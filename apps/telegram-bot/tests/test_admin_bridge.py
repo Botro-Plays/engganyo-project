@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from guardbot import admin_bridge, admin_bridge_features, config, database, platform_api
+from guardbot import admin_bridge, admin_bridge_announcements, admin_bridge_features, config, database, platform_api
 from guardbot.handlers import clones
 from guardbot.handlers import announcements as announcement_runtime
 
@@ -54,7 +54,7 @@ class FakeBot:
         self.left_chats = []
         self.invite_links = []
 
-    async def send_message(self, user_id, text, parse_mode=None):
+    async def send_message(self, user_id, text, parse_mode=None, reply_markup=None):
         self.sent.append((user_id, text, parse_mode))
 
     async def send_document(self, user_id, document, caption=None):
@@ -208,6 +208,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check("closed ticket appears in filtered list", tickets["total"] == 1)
 
     class FakeManager:
+        apps = {}
+
         async def start(self, token):
             return object()
         async def stop(self, token):
@@ -347,7 +349,7 @@ with tempfile.TemporaryDirectory() as tmp:
         send_ctx = FakeCtx()
         send_ctx.application = app
         calls = []
-        async def fake_deliver(ctx, aid, report_chat):
+        async def fake_deliver(ctx, aid, report_chat, **kw):
             calls.append((aid, report_chat))
         old_deliver = announcement_runtime._deliver
         announcement_runtime._deliver = fake_deliver
@@ -364,9 +366,106 @@ with tempfile.TemporaryDirectory() as tmp:
             announcement_runtime._deliver = old_deliver
 
     send_result, send_calls, send_status, send_ctx = asyncio.run(send_now_flow())
-    check("send now starts deduplicated delivery", send_result["started"] is True and send_calls and send_status["status"] == "done")
+    send_job = d.one("SELECT * FROM web_delivery_jobs WHERE command_id=?", ("send-fixed",))
+    check("send now starts deduplicated delivery",
+          send_result["started"] is True and send_calls and send_status["status"] == "done"
+          and send_job is not None and send_job["status"] == "done" and send_result["jobId"] == send_job["id"])
     send_replayed = execute("ANNOUNCEMENT_SEND_NOW", {"announcementId": new_id}, command_id="send-fixed", ctx=send_ctx)
-    check("send now replay does not start twice", send_replayed.get("reused") is True and len(send_calls) == 1)
+    replay_jobs = d.one("SELECT COUNT(*) c FROM web_delivery_jobs WHERE command_id=?", ("send-fixed",))
+    check("send now replay does not start twice or create a second job",
+          send_replayed.get("reused") is True and len(send_calls) == 1 and replay_jobs["c"] == 1)
+    delivery_with_jobs = execute("ANNOUNCEMENT_DELIVERY_GET", {"announcementId": new_id})
+    check("delivery status exposes durable job",
+          delivery_with_jobs["delivery"]["webRun"]["status"] == "done"
+          and delivery_with_jobs["delivery"]["jobs"][0]["jobId"] == send_job["id"])
+
+    class DeadApplication:
+        """create_task records but never schedules - the process died first."""
+
+        def __init__(self):
+            self.dropped = []
+
+        def create_task(self, coroutine):
+            self.dropped.append(coroutine)
+            coroutine.close()
+            return None
+
+    async def crash_before_schedule_flow():
+        """Command recorded + job queued, then 'crash': no runner executes until recovery."""
+        dead_ctx = FakeCtx()
+        dead_ctx.application = DeadApplication()
+        calls = []
+
+        async def fake_deliver(ctx2, aid, report_chat, **kw):
+            calls.append((aid, report_chat))
+
+        old_deliver = announcement_runtime._deliver
+        announcement_runtime._deliver = fake_deliver
+        try:
+            result = await admin_bridge.execute({
+                "type": "ANNOUNCEMENT_SEND_NOW",
+                "params": {"announcementId": new_id},
+                "commandId": "send-crash-pre",
+            }, dead_ctx)
+            job = d.one("SELECT * FROM web_delivery_jobs WHERE command_id=?", ("send-crash-pre",))
+            mid_state = job["status"]
+            admin_bridge_announcements._RUNNING_JOBS.clear()  # process restart clears in-memory state
+            live_ctx = FakeCtx()
+            live_ctx.application = FakeApplication()
+            recovered = admin_bridge_announcements.recover_delivery_jobs(live_ctx)
+            if live_ctx.application.tasks:
+                await asyncio.gather(*live_ctx.application.tasks)
+            final = d.one("SELECT * FROM web_delivery_jobs WHERE command_id=?", ("send-crash-pre",))
+            return result, mid_state, recovered, final, calls
+        finally:
+            announcement_runtime._deliver = old_deliver
+
+    cbs_result, mid_state, recovered, final_job, cbs_calls = asyncio.run(crash_before_schedule_flow())
+    check("crash before scheduling leaves queued job recovered on restart",
+          cbs_result["started"] is True and mid_state == "queued" and recovered >= 1
+          and final_job["status"] == "done" and cbs_calls)
+    replayed = execute("ANNOUNCEMENT_SEND_NOW", {"announcementId": new_id}, command_id="send-crash-pre", ctx=send_ctx)
+    check("replayed recovered command reuses effect without a second job",
+          replayed.get("reused") is True
+          and d.one("SELECT COUNT(*) c FROM web_delivery_jobs WHERE command_id=?", ("send-crash-pre",))["c"] == 1)
+
+    async def crash_mid_delivery_flow():
+        """Job dies mid-delivery with one target checkpointed; resume sends only the rest."""
+        app = FakeApplication()
+        ctx = FakeCtx()
+        ctx.application = app
+        sent_targets = []
+
+        async def fake_send_msgdata(bot, chat_id, data, **kw):
+            sent_targets.append(chat_id)
+            return object()
+
+        old_send = announcement_runtime.send_msgdata
+        announcement_runtime.send_msgdata = fake_send_msgdata
+        try:
+            first_done = {"group:-1001": "ok"}
+            now = int(time.time())
+            d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?)",
+                ("send-crash-mid", new_id, "running", 1, 0, json.dumps({"done": first_done}), now, now))
+            recovered = admin_bridge_announcements.recover_delivery_jobs(ctx)
+            if app.tasks:
+                await asyncio.gather(*app.tasks)
+            job = d.one("SELECT * FROM web_delivery_jobs WHERE command_id=?", ("send-crash-mid",))
+            return recovered, job, sent_targets
+        finally:
+            announcement_runtime.send_msgdata = old_send
+
+    mid_recovered, mid_job, mid_sent = asyncio.run(crash_mid_delivery_flow())
+    mid_progress = json.loads(mid_job["progress"])
+    check("crash during partial delivery resumes without re-sending confirmed targets",
+          mid_recovered == 1 and mid_job["status"] == "done" and mid_job["attempt"] >= 2
+          and mid_progress.get("resumed") is True
+          and mid_progress["done"].get("group:-1001") == "ok"
+          and mid_progress["done"].get("channel:-2002") == "ok"
+          and -1001 not in mid_sent and -2002 in mid_sent)
+    check("mid-delivery resume reports inspectable progress",
+          execute("ANNOUNCEMENT_DELIVERY_GET", {"announcementId": new_id})["delivery"]["jobs"][0]["targetsDone"] == 3)
     deleted = execute("ANNOUNCEMENT_DELETE", {"announcementId": new_id})
     check("announcement delete succeeds", deleted["deleted"] is True and d.one("SELECT * FROM announcements WHERE id=?", (new_id,)) is None)
 

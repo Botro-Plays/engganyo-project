@@ -414,7 +414,19 @@ async def make_from_message(ctx, uid: int, msg, audience: str = ""):
 
 
 # ------------------------------------------------------------------ delivery
-async def _deliver(ctx, aid: int, admin_chat: int):
+async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None, pre_counted_ok: int = 0,
+                   pre_counted_bad: int = 0):
+    """Deliver an announcement to its selected audience.
+
+    checkpoint(key, ok) - optional durable per-target hook; key is one of
+    "dm:<bot_id>:<user_id>", "group:<chat_id>", "channel:<chat_id>".
+    skip - targets already attempted by an earlier (crashed) attempt; they are
+    not sent again and their recorded outcomes are added back via
+    pre_counted_ok/pre_counted_bad so the final counters stay accurate.
+    Telegram cannot confirm whether a send in flight during a crash actually
+    reached the recipient, so recovery is at-least-once per target, never
+    exactly-once.
+    """
     d = database.get()
     row = d.one("SELECT * FROM announcements WHERE id=?", (aid,))
     if not row:
@@ -427,51 +439,77 @@ async def _deliver(ctx, aid: int, admin_chat: int):
         bot = _bot_instance(bid, ctx)
         b_ok = b_bad = 0
         for uid in _audience(bid):
+            key = f"dm:{bid}:{uid}"
+            if skip and key in skip:
+                continue
             if bot is None:
                 b_bad += 1
+                if checkpoint:
+                    checkpoint(key, False)
                 continue
+            sent = False
             try:
                 m = await send_msgdata(bot, uid, data, user_id=uid, group_title="", store_chat=0)
+                sent = bool(m)
                 b_ok, b_bad = (b_ok + 1, b_bad) if m else (b_ok, b_bad + 1)
             except Forbidden:
                 b_bad += 1
             except RetryAfter as e:
                 await asyncio.sleep(e.retry_after + 1)
+                b_bad += 1
             except TelegramError:
                 b_bad += 1
+            if checkpoint:
+                checkpoint(key, sent)
             await asyncio.sleep(0.05)
         ok, bad = ok + b_ok, bad + b_bad
         lines.append(f"▫️ {esc(names.get(bid, str(bid)))}: ✅ {b_ok} · ❌ {b_bad}")
     g_ok = g_bad = 0
     for g in _group_targets(row):
+        key = f"group:{g['chat_id']}"
+        if skip and key in skip:
+            continue
         bot = _bot_instance(g["bot_id"], ctx) or ctx.bot
+        sent = False
         try:
             await send_msgdata(bot, g["chat_id"], data, group_title=g["title"] or "", store_chat=g["chat_id"])
+            sent = True
             g_ok += 1
         except RetryAfter as e:
             await asyncio.sleep(e.retry_after + 1)
             g_bad += 1
         except TelegramError:
             g_bad += 1
+        if checkpoint:
+            checkpoint(key, sent)
         await asyncio.sleep(0.1)
     if g_ok or g_bad:
         lines.append(f"▫️ Groups: ✅ {g_ok} · ❌ {g_bad}")
     c_ok = c_bad = 0
     for c in _channel_targets(row):
+        key = f"channel:{c['chat_id']}"
+        if skip and key in skip:
+            continue
         bot = _bot_instance(c["bot_id"], ctx) or ctx.bot
+        sent = False
         try:
             await send_msgdata(bot, c["chat_id"], data, group_title=c["title"] or "", store_chat=c["chat_id"])
+            sent = True
             c_ok += 1
         except RetryAfter as e:
             await asyncio.sleep(e.retry_after + 1)
             c_bad += 1
         except TelegramError:
             c_bad += 1
+        if checkpoint:
+            checkpoint(key, sent)
         await asyncio.sleep(0.1)
     if c_ok or c_bad:
         lines.append(f"▫️ Channels: ✅ {c_ok} · ❌ {c_bad}")
-    d.x("UPDATE announcements SET sent=sent+?, failed=failed+?, dm=1 WHERE id=?", (ok + g_ok + c_ok, bad + g_bad + c_bad, aid))
-    d.audit(row["by_admin"] or 0, "announcement_sent", f"#{aid} ok={ok + g_ok + c_ok} fail={bad + g_bad + c_bad}")
+    d.x("UPDATE announcements SET sent=sent+?, failed=failed+?, dm=1 WHERE id=?",
+        (ok + g_ok + c_ok + pre_counted_ok, bad + g_bad + c_bad + pre_counted_bad, aid))
+    d.audit(row["by_admin"] or 0, "announcement_sent",
+            f"#{aid} ok={ok + g_ok + c_ok + pre_counted_ok} fail={bad + g_bad + c_bad + pre_counted_bad}")
     try:
         await ctx.bot.send_message(admin_chat, f"📬 <b>Announcement #{aid} sent</b>\n" + "\n".join(lines),
                                    reply_markup=rows_of(P, [[("📣 Announcements", "home")]]))
