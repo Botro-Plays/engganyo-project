@@ -95,6 +95,11 @@ CREATE TABLE IF NOT EXISTS pending_inputs(
   ts INTEGER, PRIMARY KEY(user_id,chat_id));
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT, admin_id INTEGER, action TEXT, detail TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS web_delivery_jobs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT UNIQUE, announcement_id INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued', attempt INTEGER NOT NULL DEFAULT 0,
+  progress TEXT NOT NULL DEFAULT '{}', report_chat INTEGER NOT NULL DEFAULT 0,
+  error TEXT, created_at INTEGER, started_at INTEGER, finished_at INTEGER, updated_at INTEGER);
 """
 
 

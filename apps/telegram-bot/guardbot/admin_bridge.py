@@ -16,7 +16,7 @@ from typing import Any
 from telegram.ext import ContextTypes
 
 from . import config, database, platform_api
-from .admin_bridge_announcements import MUTATION_HANDLERS as ANNOUNCEMENT_MUTATIONS, READ_HANDLERS as ANNOUNCEMENT_READS
+from .admin_bridge_announcements import MUTATION_HANDLERS as ANNOUNCEMENT_MUTATIONS, READ_HANDLERS as ANNOUNCEMENT_READS, recover_delivery_jobs
 from .admin_bridge_features import MUTATION_HANDLERS, READ_HANDLERS
 
 log = logging.getLogger(__name__)

@@ -1,4 +1,16 @@
-"""Announcement composer and delivery operations for the website admin bridge."""
+"""Announcement composer and delivery operations for the website admin bridge.
+
+Web "send now" commands are persisted as durable rows in web_delivery_jobs
+before any in-memory runner is scheduled, so a process crash cannot strand a
+command in a started-but-undelivered state. On startup the bridge resumes
+every unfinished job. Per-target outcomes are checkpointed in the job row as
+delivery proceeds; resumed jobs skip already-attempted targets and re-send
+only unconfirmed ones. Telegram cannot confirm whether a send that was in
+flight during a crash reached the recipient, so delivery is at-least-once
+per target, never exactly-once. Job state is inspectable through
+ANNOUNCEMENT_DELIVERY_GET.
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -105,10 +117,32 @@ def announcement_options(params: dict, ctx) -> dict:
     return {"bots": bots, "groups": groups, "channels": channels, "everyChoices": sorted(EVERY_CHOICES), "mediaTypes": sorted(MEDIA_TYPES)}
 
 
+def _job_public(job) -> dict:
+    progress = _json(job["progress"], {})
+    done_map = progress.get("done") or {}
+    return {
+        "jobId": job["id"],
+        "commandId": job["command_id"],
+        "status": job["status"],
+        "attempt": job["attempt"],
+        "targetsDone": len(done_map),
+        "targetsOk": sum(1 for v in done_map.values() if v == "ok"),
+        "targetsBad": sum(1 for v in done_map.values() if v == "bad"),
+        "resumed": bool(progress.get("resumed")),
+        "error": job["error"],
+        "createdAt": job["created_at"],
+        "startedAt": job["started_at"],
+        "finishedAt": job["finished_at"],
+        "updatedAt": job["updated_at"],
+    }
+
+
 def announcement_delivery_get(params: dict) -> dict:
     aid = _int(params, "announcementId")
     row = _row(aid)
-    status = database.get().kv_get(f"web_delivery:{aid}", None)
+    jobs = database.get().q(
+        "SELECT * FROM web_delivery_jobs WHERE announcement_id=? ORDER BY id DESC LIMIT 10", (aid,))
+    latest = _job_public(jobs[0]) if jobs else database.get().kv_get(f"web_delivery:{aid}", None)
     return {"delivery": {
         "announcementId": aid,
         "exists": bool(row),
@@ -116,7 +150,8 @@ def announcement_delivery_get(params: dict) -> dict:
         "failed": row["failed"] if row else 0,
         "shown": row["shown"] if row else 0,
         "lastAt": row["last_at"] if row else 0,
-        "webRun": status,
+        "webRun": latest,
+        "jobs": [_job_public(j) for j in jobs],
     }}
 
 
@@ -214,6 +249,74 @@ def announcement_delete(params: dict) -> dict:
     return {"announcementId": aid, "deleted": True}
 
 
+_RUNNING_JOBS: set[int] = set()
+
+
+def _dispatch_delivery(ctx, job_id: int) -> None:
+    """Schedule the in-memory runner for a durable job row (idempotent)."""
+    if job_id in _RUNNING_JOBS:
+        return
+    _RUNNING_JOBS.add(job_id)
+
+    async def runner():
+        try:
+            await _run_delivery_job(ctx, job_id)
+        finally:
+            _RUNNING_JOBS.discard(job_id)
+
+    if getattr(ctx, "application", None) is not None:
+        ctx.application.create_task(runner())
+    else:
+        asyncio.create_task(runner())
+
+
+async def _run_delivery_job(ctx, job_id: int) -> None:
+    """Resume or run a persisted delivery job, checkpointing every target."""
+    from .handlers.announcements import _deliver
+    d = database.get()
+    job = d.one("SELECT * FROM web_delivery_jobs WHERE id=?", (job_id,))
+    if not job or job["status"] not in ("queued", "running"):
+        return
+    progress = _json(job["progress"], {})
+    done_map = progress.get("done") or {}
+    skip = set(done_map)
+    pre_ok = sum(1 for v in done_map.values() if v == "ok")
+    pre_bad = sum(1 for v in done_map.values() if v == "bad")
+    if job["status"] == "running":
+        progress["resumed"] = True
+    now = int(time.time())
+    d.x("UPDATE web_delivery_jobs SET status='running', attempt=attempt+1, progress=?, started_at=?, updated_at=? WHERE id=?",
+        (json.dumps(progress), now, now, job_id))
+    aid = job["announcement_id"]
+
+    def checkpoint(key: str, sent: bool) -> None:
+        done_map[key] = "ok" if sent else "bad"
+        progress["done"] = done_map
+        database.get().x("UPDATE web_delivery_jobs SET progress=?, updated_at=? WHERE id=?",
+                         (json.dumps(progress), int(time.time()), job_id))
+
+    status, error = "done", None
+    try:
+        await _deliver(ctx, aid, job["report_chat"], checkpoint=checkpoint, skip=skip,
+                       pre_counted_ok=pre_ok, pre_counted_bad=pre_bad)
+    except Exception as e:  # noqa: BLE001 - delivery state must become inspectable
+        status, error = "failed", str(e)[:300]
+    now = int(time.time())
+    d.x("UPDATE web_delivery_jobs SET status=?, error=?, progress=?, finished_at=?, updated_at=? WHERE id=?",
+        (status, error, json.dumps(progress), now, now, job_id))
+    database.get().kv_set(f"web_delivery:{aid}", {"status": status, "jobId": job_id, "finishedAt": now, "error": error})
+
+
+def recover_delivery_jobs(ctx) -> int:
+    """Dispatch runners for every job a previous process left unfinished."""
+    if ctx is None:
+        return 0
+    rows = database.get().q("SELECT id FROM web_delivery_jobs WHERE status IN ('queued','running')")
+    for row in rows:
+        _dispatch_delivery(ctx, row["id"])
+    return len(rows)
+
+
 async def announcement_send_now(params: dict, ctx, command: dict) -> dict:
     if ctx is None:
         raise ValueError("Telegram runtime is unavailable")
@@ -224,32 +327,32 @@ async def announcement_send_now(params: dict, ctx, command: dict) -> dict:
     prior = _prior_effect(command)
     if prior:
         return {**prior, "reused": True}
-    from .handlers.announcements import _audience, _bots_of, _channel_targets, _group_targets, _deliver
+    from .handlers.announcements import _audience, _bots_of, _channel_targets, _group_targets
     bots = _bots_of(row, ctx)
     groups = _group_targets(row)
     channels = _channel_targets(row)
     people = sum(len(_audience(bot_id)) for bot_id in bots)
     if not bots and not groups and not channels:
         raise ValueError("pick bots, groups, or channels first")
-    key = f"web_delivery:{aid}"
-    database.get().kv_set(key, {"status": "running", "startedAt": int(time.time()), "commandId": command.get("commandId")})
-    started = {"announcementId": aid, "started": True, "people": people, "groups": len(groups), "channels": len(channels)}
-    _store_effect(command, started)
-
-    async def runner():
-        try:
-            report_chat = int(config.OWNER_IDS[0]) if config.OWNER_IDS else 0
-            await _deliver(ctx, aid, report_chat)
-            current = database.get().kv_get(key, {}) or {}
-            database.get().kv_set(key, {**current, "status": "done", "finishedAt": int(time.time())})
-        except Exception as e:  # noqa: BLE001 - delivery state must become inspectable
-            current = database.get().kv_get(key, {}) or {}
-            database.get().kv_set(key, {**current, "status": "failed", "finishedAt": int(time.time()), "error": str(e)[:300]})
-
-    if getattr(ctx, "application", None) is not None:
-        ctx.application.create_task(runner())
-    else:
-        asyncio.create_task(runner())
+    report_chat = int(config.OWNER_IDS[0]) if config.OWNER_IDS else 0
+    now = int(time.time())
+    d = database.get()
+    d.con.execute("BEGIN IMMEDIATE")
+    try:
+        job_id = d.x(
+            "INSERT INTO web_delivery_jobs(command_id,announcement_id,status,report_chat,progress,created_at,updated_at)"
+            " VALUES(?,?,'queued',?,'{}',?,?)",
+            (command.get("commandId"), aid, report_chat, now, now))
+        started = {"announcementId": aid, "started": True, "jobId": job_id,
+                   "people": people, "groups": len(groups), "channels": len(channels)}
+        if command.get("commandId"):
+            d.x("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (_effect_key(command), json.dumps(started)))
+        d.con.execute("COMMIT")
+    except Exception:
+        d.con.execute("ROLLBACK")
+        raise
+    _dispatch_delivery(ctx, job_id)
     return started
 
 
