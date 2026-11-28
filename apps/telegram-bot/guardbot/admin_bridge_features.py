@@ -251,6 +251,58 @@ async def group_invite_link(params: dict, ctx) -> dict:
     return {"chatId": chat_id, "inviteLink": link}
 
 
+def _music_public(chat_id: int) -> dict:
+    m = database.get().settings(chat_id)["music"]
+    from .music import engine
+    cur, queue, paused = engine.status(chat_id)
+    return {"chatId": chat_id, "enabled": bool(m.get("on")), "who": m.get("who", "admins"),
+            "limit": int(m.get("limit") or 20), "maxDuration": int(m.get("max_duration") or 1200),
+            "volume": int(m.get("volume") or 100), "configured": engine.configured(),
+            "assistantError": engine.start_error or None,
+            "nowPlaying": cur.title if cur else None, "queued": len(queue), "paused": paused}
+
+
+def music_status(params: dict) -> dict:
+    return {"music": _music_public(_int(params, "chatId"))}
+
+
+def music_set(params: dict) -> dict:
+    chat_id = _int(params, "chatId")
+    d = database.get()
+    if "enabled" in params:
+        d.set_path(chat_id, "music.on", bool(params["enabled"]))
+    if "who" in params:
+        who = str(params["who"])
+        if who not in ("admins", "all"):
+            raise ValueError("who must be admins or all")
+        d.set_path(chat_id, "music.who", who)
+    for key, path, lo, hi in (("limit", "music.limit", 1, 100), ("maxDuration", "music.max_duration", 60, 14400),
+                              ("volume", "music.volume", 1, 200)):
+        if key in params:
+            value = int(params[key])
+            if not lo <= value <= hi:
+                raise ValueError(f"{key} must be between {lo} and {hi}")
+            d.set_path(chat_id, path, value)
+    audit(0, "music_set", f"{chat_id}:{sorted(params)}")
+    return {"music": _music_public(chat_id)}
+
+
+async def music_control(params: dict) -> dict:
+    chat_id = _int(params, "chatId")
+    action = str(params.get("action") or "")
+    from .music import MusicError, engine
+    controls = {"pause": engine.pause, "resume": engine.resume, "skip": engine.skip, "stop": engine.leave}
+    fn = controls.get(action)
+    if fn is None:
+        raise ValueError("action must be pause, resume, skip, or stop")
+    try:
+        changed = bool(await fn(chat_id))
+    except MusicError as e:
+        raise ValueError(e.key) from e
+    audit(0, "music_" + action, str(chat_id))
+    return {"chatId": chat_id, "action": action, "changed": changed, "music": _music_public(chat_id)}
+
+
 def _blocklist_add_one(user_id: int, reason="", until=0):
     database.get().x("INSERT OR REPLACE INTO global_blocklist(user_id,reason,until,ts) VALUES(?,?,?,?)",
                      (user_id, reason or "", until, int(time.time())))
@@ -486,6 +538,7 @@ READ_HANDLERS = {
     "GROUPS_EXPORT": groups_export,
     "GROUP_GET": group_get,
     "GROUP_FIND": group_find,
+    "MUSIC_STATUS_GET": music_status,
     "USER_FIND": user_find,
     "BLOCKLIST_LIST": blocklist_list,
     "WHITELIST_GET": lambda p: whitelist_get(),
@@ -502,6 +555,8 @@ MUTATION_HANDLERS = {
     "GROUP_LEAVE": group_leave,
     "GROUP_RESET_SETTINGS": group_reset_settings,
     "GROUP_INVITE_LINK": group_invite_link,
+    "MUSIC_SET": music_set,
+    "MUSIC_CONTROL": music_control,
     "BLOCKLIST_ADD": blocklist_add,
     "BLOCKLIST_REMOVE": blocklist_remove,
     "BLOCKLIST_IMPORT": blocklist_import,

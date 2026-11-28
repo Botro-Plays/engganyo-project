@@ -242,7 +242,13 @@ export function CloneOperations() {
 export function GroupsAdminSection() {
   const [chatIdText, setChatIdText] = useState('');
   const [groupOffset, setGroupOffset] = useState(0);
+  const [musicLimitText, setMusicLimitText] = useState('');
+  const [musicDurationText, setMusicDurationText] = useState('');
+  const [musicVolumeText, setMusicVolumeText] = useState('');
   const chatId = signedInt(chatIdText);
+  const musicLimit = positiveInt(musicLimitText);
+  const musicDuration = positiveInt(musicDurationText);
+  const musicVolume = positiveInt(musicVolumeText);
   return (
     <div className="space-y-5">
       <OperationCard
@@ -326,6 +332,134 @@ export function GroupsAdminSection() {
                 )
               }
             </ReadPanel>
+            <ReadPanel title="Music settings" type="MUSIC_STATUS_GET" params={{ chatId }}>
+              {(result) =>
+                result.music ? (
+                  <MiniTable
+                    headers={['Field', 'Value']}
+                    empty="No music settings."
+                    rows={Object.entries(result.music).map(([key, value]) => [
+                      key,
+                      typeof value === 'boolean' ? boolText(value) : String(value ?? '-'),
+                    ])}
+                  />
+                ) : (
+                  <p className="text-xs text-sc-dim">Music settings are unavailable.</p>
+                )
+              }
+            </ReadPanel>
+            <div className="grid gap-3 lg:grid-cols-2">
+              <MutationControl
+                type="MUSIC_SET"
+                params={{ chatId, enabled: true }}
+                label="Enable Music"
+                confirmLabel="Confirm Enable"
+                description="Allows /play in this group or /cplay for a channel."
+              />
+              <MutationControl
+                type="MUSIC_SET"
+                params={{ chatId, enabled: false }}
+                label="Disable Music"
+                confirmLabel="Confirm Disable"
+                description="Blocks new play and queue commands without deleting playback history."
+              />
+              <MutationControl
+                type="MUSIC_SET"
+                params={{ chatId, who: 'admins' }}
+                label="Admins Can Play"
+                confirmLabel="Confirm Admins"
+                description="Only admins and staff can add songs to the voice-chat queue."
+              />
+              <MutationControl
+                type="MUSIC_SET"
+                params={{ chatId, who: 'all' }}
+                label="Everyone Can Play"
+                confirmLabel="Confirm Everyone"
+                description="Lets members add songs while admins keep skip, pause, resume, and stop."
+              />
+            </div>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <MutationControl
+                type="MUSIC_CONTROL"
+                params={{ chatId, action: 'pause' }}
+                label="Pause Playback"
+                confirmLabel="Confirm Pause"
+                description="Pauses the active voice-chat stream."
+              />
+              <MutationControl
+                type="MUSIC_CONTROL"
+                params={{ chatId, action: 'resume' }}
+                label="Resume Playback"
+                confirmLabel="Confirm Resume"
+                description="Resumes the paused voice-chat stream."
+              />
+              <MutationControl
+                type="MUSIC_CONTROL"
+                params={{ chatId, action: 'skip' }}
+                label="Skip Song"
+                confirmLabel="Confirm Skip"
+                description="Ends the current song and starts the next queued song."
+              />
+              <MutationControl
+                type="MUSIC_CONTROL"
+                params={{ chatId, action: 'stop' }}
+                label="Stop Music"
+                confirmLabel="Confirm Stop"
+                description="Clears the queue and leaves the voice chat."
+              />
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <TextNumberInput
+                id="music-limit"
+                label="Queue Limit"
+                value={musicLimitText}
+                onChange={setMusicLimitText}
+                placeholder="1-100"
+              />
+              <TextNumberInput
+                id="music-duration"
+                label="Max Length (seconds)"
+                value={musicDurationText}
+                onChange={setMusicDurationText}
+                placeholder="60-14400"
+              />
+              <TextNumberInput
+                id="music-volume"
+                label="Volume"
+                value={musicVolumeText}
+                onChange={setMusicVolumeText}
+                placeholder="1-200"
+              />
+            </div>
+            <div className="grid gap-3 lg:grid-cols-3">
+              {musicLimit ? (
+                <MutationControl
+                  type="MUSIC_SET"
+                  params={{ chatId, limit: musicLimit }}
+                  label="Set Queue Limit"
+                  confirmLabel="Confirm Limit"
+                  description="Limits how many songs can wait in the queue."
+                />
+              ) : null}
+              {musicDuration ? (
+                <MutationControl
+                  type="MUSIC_SET"
+                  params={{ chatId, maxDuration: musicDuration }}
+                  label="Set Max Length"
+                  confirmLabel="Confirm Length"
+                  description="Rejects songs longer than this duration."
+                />
+              ) : null}
+              {musicVolume ? (
+                <MutationControl
+                  type="MUSIC_SET"
+                  params={{ chatId, volume: musicVolume }}
+                  label="Set Volume"
+                  confirmLabel="Confirm Volume"
+                  description="Sets the playback volume used for new tracks."
+                />
+              ) : null}
+            </div>
             <MutationControl
               type="GROUP_BAN"
               params={{ chatId }}

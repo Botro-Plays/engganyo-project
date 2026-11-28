@@ -64,7 +64,10 @@ async def fake_post(self, endpoint, data, **kw):
             res["dice"] = {"emoji": data.get("emoji", "🎲"), "value": 3}
         return res
     if ep == "getChat":
-        return {"id": int(data["chat_id"]), "type": "supergroup", "title": "G", "accent_color_id": 1, "max_reaction_count": 11,
+        chat_id = int(data["chat_id"])
+        if chat_id == -1005550001:
+            return {"id": chat_id, "type": "channel", "title": "News", "accent_color_id": 1, "max_reaction_count": 11}
+        return {"id": chat_id, "type": "supergroup", "title": "G", "accent_color_id": 1, "max_reaction_count": 11,
                 "permissions": {"can_send_messages": True}}
     if ep == "getUserProfilePhotos":
         return {"total_count": 0, "photos": []}
@@ -726,6 +729,77 @@ async def main():
     check("when the owner switches the anonymous-admin right off it is respected", not sent("banChatMember"))
     d.set_path(CHAT, "other.anon_perms.ban", True); d.set_path(CHAT, "other.anon_set", False)
 
+    print("- voice-chat music")
+    from guardbot.handlers import music as _mh
+    from guardbot import music as _mc
+    class _FakeEngine:
+        def __init__(self):
+            self.cur = None
+            self.q = []
+            self.paused = False
+            self.start_error = ""
+        def configured(self): return True
+        async def find_track(self, query, requester_name, requester_id):
+            return _mc.Track(query.title(), "https://youtube.example/audio", "https://youtu.be/fake", 180, None, requester_name, requester_id)
+        async def play(self, chat_id, track, limit):
+            if self.cur or self.q:
+                self.q.append(track); return "queued", len(self.q)
+            self.cur = track; return "playing", 0
+        async def skip(self, chat_id):
+            self.cur = self.q.pop(0) if self.q else None; return True
+        async def leave(self, chat_id):
+            self.cur = None; self.q.clear(); return True
+        async def pause(self, chat_id):
+            self.paused = bool(self.cur); return self.paused
+        async def resume(self, chat_id):
+            was = self.paused; self.paused = False; return was
+        async def volume(self, chat_id, volume):
+            self.volume_ = volume; return bool(self.cur)
+        def status(self, chat_id): return self.cur, list(self.q), self.paused
+    fake_engine = _FakeEngine()
+    old_engine = _mh.engine
+    _mh.engine = fake_engine
+    try:
+        reset(); await feed(msg_update(USER, "/play fake song"))
+        check("music starts disabled until an admin enables it", any("Music is off" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(USER, "/music on"))
+        check("a member cannot enable music", d.get_path(CHAT, "music.on") is False)
+        reset(); await feed(msg_update(CREATOR, "/music on"))
+        check("an admin can enable music", d.get_path(CHAT, "music.on") is True and any("Music settings updated" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(USER, "/play fake song"))
+        check("admins-only mode refuses a member", any("Admins only" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        d.set_path(CHAT, "music.who", "all")
+        reset(); await feed(msg_update(USER, "/play fake song"))
+        check("members can play when the group allows everyone", any("Now playing" in (m.get("text") or "") and "Fake Song" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(USER, "/play second song"))
+        check("a second song joins the queue", any("Added to the queue" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(USER, "/queue"))
+        check("the queue shows current and waiting songs", any("Fake Song" in (m.get("text") or "") and "Second Song" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(USER, "/skip"))
+        check("members cannot control playback", any("not allowed" in (m.get("text") or "").lower() for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/skip"))
+        check("an admin can skip", any("Skipped" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/pause"))
+        check("an admin can pause", any("Paused" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/resume"))
+        check("an admin can resume", any("Resumed" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/volume 80"))
+        check("an admin can set volume", fake_engine.volume_ == 80 and any("Volume" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/stop"))
+        check("an admin can stop and clear the queue", fake_engine.cur is None and not fake_engine.q and any("Music stopped" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/cmusic -1005550001 on", chat=CREATOR, chat_type="private"))
+        check("a channel admin can enable channel music from private", d.get_path(CH, "music.on") is True and any("Music settings updated" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/cplay -1005550001 channel song", chat=CREATOR, chat_type="private"))
+        check("channel playback is controlled through /cplay", fake_engine.cur is not None and fake_engine.cur.title == "Channel Song" and any("Now playing" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/cqueue -1005550001", chat=CREATOR, chat_type="private"))
+        check("channel queue can be inspected from private", any("Channel Song" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        reset(); await feed(msg_update(CREATOR, "/cstop -1005550001", chat=CREATOR, chat_type="private"))
+        check("channel music can be stopped from private", fake_engine.cur is None and any("Music stopped" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        d.set_path(CHAT, "music.on", False); d.set_path(CHAT, "music.who", "admins")
+        d.set_path(CH, "music.on", False); d.set_path(CH, "music.who", "admins")
+    finally:
+        _mh.engine = old_engine
+
     print("- tag everyone: recognising people")
     from guardbot.handlers import tagall as _tg
     for uid_ in (92001, 92002, 92003):
@@ -1041,6 +1115,8 @@ async def main():
     d.x("DELETE FROM kv WHERE key LIKE 'rk:%'")
     reset(); await feed(msg_update(USER, "⬅️ Back", chat=USER, chat_type="private"))
     check("tapping an old Back button still leads somewhere (Main menu)", any("Main menu" in (m.get("text") or m.get("caption") or "") for m in sent("sendMessage") + sent("sendPhoto")), sent("sendMessage"))
+    reset(); await feed(msg_update(USER, "❌ Cancel", chat=USER, chat_type="private"))
+    check("tapping an old Cancel button still leads somewhere (Main menu)", any("Main menu" in (m.get("text") or m.get("caption") or "") for m in sent("sendMessage") + sent("sendPhoto")), sent("sendMessage"))
 
     print("- fans DM asks first")
     from guardbot.handlers.menu import set_pending

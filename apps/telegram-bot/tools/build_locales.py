@@ -9,6 +9,7 @@ Hand-written entries already present in a locale file are kept.  Results are cac
 """
 from __future__ import annotations
 
+import ast
 import concurrent.futures as cf
 import json
 import re
@@ -25,12 +26,137 @@ from guardbot.settings_schema import MENUS, PADS  # noqa: E402
 from guardbot.strings_en import STRINGS  # noqa: E402
 
 CACHE_FILE = ROOT / "data" / "translation_cache.json"
-PACE = 2.5  # seconds between requests (the free service blocks bursts)
+PACE = 0.8  # seconds between requests (the free services still block bursts)
 GCODE = {"zh": "zh-CN", "zh-tw": "zh-TW", "he": "iw", "uz-cyr": "uz", "ku": "ckb", "sr": "sr"}
 PROTECT = re.compile(
-    r"(<[^>]+>|\{\{[^}]*\}\}|\{\[[^\]]*\]\}|\{[A-Za-z_]+\}|%\w+%|https?://\S+|/[a-z_]{2,}|@\w+|\n|"
+    r"(<[^>]+>|\{\{[^}]*\}\}|\{\[[^\]]*\]\}|\{[A-Za-z_]+\}|\{\}|%\w+%|&[A-Za-z]+;|https?://\S+|(?:www\.)?t\.me/\S+|/[a-z_]{2,}|@\w+|\n|"
     r"[\U0001F000-\U0001FAFF☀-➿⬀-⯿←-⇿⌀-⏿️‍⃣─-╿•└├➔»«…↩️\d]+)")
 HAS_LETTER = re.compile(r"[^\W\d_]", re.U)
+_EMOJI = re.compile(r"[\U0001F000-\U0001FAFF☀-➿⬀-⯿←-⇿⌀-⏿]")
+_BUTTON_CALLS = {"KeyboardButton", "InlineKeyboardButton"}
+_TEXT_CALLS = {
+    "reply_text", "reply_html", "reply_markdown", "send_message", "edit_message_text", "edit_text",
+    "answer", "say", "show", "prompt", "set_my_commands", "send_photo", "reply_photo", "send_video",
+    "reply_video", "send_document", "reply_document", "send_audio", "reply_audio", "send_animation",
+    "reply_animation", "send_media_group",
+}
+_TEXT_KW = {"text", "caption", "input_field_placeholder", "placeholder", "show_alert", "message", "desc"}
+
+
+def _public_dynamic(text: str) -> bool:
+    """Likely people-facing dynamic text, not callback data, SQL, paths or machine strings."""
+    return "{}" in text and bool(_EMOJI.search(text) or "<" in text or (" " in text and "=?" not in text))
+
+
+def _handler_literals() -> set[str]:
+    """English literals passed straight to Telegram, so group answers can use the ui table too."""
+    out = set()
+    limit = 48
+
+    def name_of(fn):
+        return fn.attr if isinstance(fn, ast.Attribute) else fn.id if isinstance(fn, ast.Name) else ""
+
+    class Visitor(ast.NodeVisitor):
+        def __init__(self):
+            self.env = {}
+
+        def _combine(self, left: set[str], right: set[str]) -> set[str]:
+            if not left:
+                return set(right)
+            if not right:
+                return set(left)
+            if len(left) * len(right) > limit:
+                return set()
+            return {a + b for a in left for b in right}
+
+        def _generic_joined(self, node) -> str:
+            parts = []
+            for item in node.values:
+                if isinstance(item, ast.Constant):
+                    parts.append(str(item.value))
+                elif isinstance(item, ast.FormattedValue):
+                    parts.append("{}")
+            return "".join(parts)
+
+        def _variants(self, node) -> set[str]:
+            if isinstance(node, ast.Constant):
+                return {node.value} if isinstance(node.value, str) else set()
+            if isinstance(node, ast.Name):
+                return set(self.env.get(node.id, ()))
+            if isinstance(node, ast.IfExp):
+                vals = self._variants(node.body) | self._variants(node.orelse)
+                return vals if len(vals) <= limit else set()
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+                return self._combine(self._variants(node.left) or {"{}"}, self._variants(node.right) or {"{}"})
+            if isinstance(node, ast.Call) and name_of(node.func) == "chr" and node.args and isinstance(node.args[0], ast.Constant):
+                try:
+                    return {chr(int(node.args[0].value))}
+                except (TypeError, ValueError):
+                    return {"{}"}
+            if not isinstance(node, ast.JoinedStr):
+                return set()
+            parts = {""}
+            for item in node.values:
+                if isinstance(item, ast.Constant):
+                    vals = {str(item.value)}
+                elif isinstance(item, ast.FormattedValue):
+                    vals = self._variants(item.value) or {"{}"}
+                else:
+                    vals = {"{}"}
+                parts = self._combine(parts, vals)
+                if not parts:
+                    return {self._generic_joined(node)}
+            return parts
+
+        def _scan_vars(self, node):
+            for item in ast.walk(node):
+                value = getattr(item, "value", None)
+                if not isinstance(item, (ast.Assign, ast.AnnAssign)) or value is None:
+                    continue
+                vals = self._variants(value)
+                targets = item.targets if isinstance(item, ast.Assign) else [item.target]
+                for target in targets:
+                    if isinstance(target, ast.Name) and vals:
+                        self.env.setdefault(target.id, set()).update(vals)
+
+        def _collect(self, node):
+            out.update(x for x in self._variants(node) if isinstance(x, str))
+
+        def visit_FunctionDef(self, node):
+            old, self.env = self.env, {}
+            self._scan_vars(node)
+            self.generic_visit(node)
+            self.env = old
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_Return(self, node):
+            if node.value is not None:
+                out.update(x for x in self._variants(node.value) if isinstance(x, str) and _public_dynamic(x))
+            self.generic_visit(node)
+
+        def visit_Call(self, node):
+            name = name_of(node.func)
+            if name in _BUTTON_CALLS and node.args:
+                self._collect(node.args[0])
+            if name in _TEXT_CALLS:
+                for arg in node.args:
+                    self._collect(arg)
+                for kw in node.keywords:
+                    if kw.arg in _TEXT_KW:
+                        self._collect(kw.value)
+            if name == "command":
+                for kw in node.keywords:
+                    if kw.arg == "desc":
+                        self._collect(kw.value)
+            self.generic_visit(node)
+
+    for path in (ROOT / "guardbot" / "handlers").glob("*.py"):
+        try:
+            Visitor().visit(ast.parse(path.read_text(encoding="utf-8")))
+        except (OSError, SyntaxError):
+            continue
+    return {x for x in out if isinstance(x, str) and x.strip() and HAS_LETTER.search(x)}
 
 
 def english_units() -> dict[str, list[str]]:
@@ -61,7 +187,7 @@ def english_units() -> dict[str, list[str]]:
         walk(m["rows"])
     words = ["Back", "Close", "Turn off", "Turn on", "Off", "Warn", "Kick", "Mute", "Ban", "Delete Messages", "Text", "See", "Media",
              "Buttons", "Button", "Full preview", "Select a Topic", "Settings", "Time Zone", "Duration", "Information", "Everyone", "Nobody",
-             "Staff", "Private", "Founder", "Staff Group", "On ✅", "Off ❌", "Active ✔️", "Off ✖️", "Active ✅", "Active", "Yes ✔️", "No✖️",
+             "Staff", "Admins", "Private", "Founder", "Staff Group", "On ✅", "Off ❌", "Active ✔️", "Off ✖️", "Active ✅", "Active", "Yes ✔️", "No✖️",
              "Deletion", "Deactivated", "Deactivated ❌", "👥 Everyone", "👮🏼 Staff", "🤖 Private", "✖️ Nobody", "👑 Founder", "👥 Staff Group",
              "📌 Remove from pinned", "🗑 Delete messages", "delete instantly 💥", "Warned List", "Free all", "Confirm", "Cancel", "Custom",
              "Variables", "All Admins", "Only Change Group info", "Button", "Recaptcha", "Presentation", "Regulation", "Math", "Quiz",
@@ -80,6 +206,7 @@ def english_units() -> dict[str, list[str]]:
     ui.add(helpmenu.HELP_HOME)
     for d in (menu._WMODE, menu._CAPDESC, menu._LINKED, menu._WHO, menu._SENDTO, menu._PERM, menu._CAPMODE):
         ui.update(d.values())
+    ui.update(_handler_literals())
     return {"strings": sorted(set(STRINGS.values())), "ui": sorted(u for u in ui if u and HAS_LETTER.search(u))}
 
 
@@ -136,19 +263,46 @@ def script_adjust(code: str, text: str) -> str:
 
 
 class _Gtx:
-    """Google's keyless 'gtx' endpoint (separate limits from the web-page endpoint that deep_translator uses)."""
+    """Google translation through public endpoints, with Google's keyless endpoint as a fallback."""
     URL = "https://translate.googleapis.com/translate_a/single"
+    MOZHI = ("https://mozhi.ducks.party", "https://mozhi.pussthecat.org")
 
     def __init__(self, target):
         import requests
         self.r, self.target = requests, target
 
-    def translate(self, text):
+    def _mozhi(self, text):
+        last = None
+        for host in self.MOZHI:
+            try:
+                resp = self.r.post(host + "/api/translate", timeout=30,
+                                   data={"engine": "google", "from": "en", "to": self.target,
+                                         "text": text.replace("&", " and ")})
+                if resp.status_code == 200:
+                    out = (resp.json().get("translated-text") or "").strip("\n")
+                    if out:
+                        return out
+                last = RuntimeError(f"Mozhi HTTP {resp.status_code}")
+            except Exception as e:  # keep the next public frontend
+                last = e
+        if last:
+            raise last
+        raise RuntimeError("Mozhi returned an empty translation")
+
+    def _google(self, text):
         resp = self.r.post(self.URL, data={"client": "gtx", "sl": "en", "tl": self.target, "dt": "t", "q": text}, timeout=30)
         if resp.status_code == 429:
             raise RuntimeError("TooManyRequests")
         resp.raise_for_status()
         return "".join(part[0] for part in resp.json()[0] if part and part[0])
+
+    def translate(self, text, google=True):
+        try:
+            return self._mozhi(text)
+        except Exception:
+            if not google:
+                raise
+            return self._google(text)
 
 
 class Translator:
@@ -172,18 +326,14 @@ class Translator:
             while i < len(todo) and len(batch) < 30 and size + len(todo[i]) < 3800:
                 batch.append(todo[i]); size += len(todo[i]) + 1; i += 1
             res = None
-            for attempt in range(8):
-                try:
-                    time.sleep(PACE)
-                    out = tr.translate("\n".join(b.strip() for b in batch))
-                    parts = (out or "").split("\n")
-                    if len(parts) == len(batch):
-                        res = parts
-                    break
-                except Exception as e:  # noqa
-                    wait = min(240, 20 * 2 ** attempt) if "TooMany" in repr(e) else 3 * (attempt + 1)
-                    print(f"    [{code}] {repr(e)[:40]} - waiting {wait}s", flush=True)
-                    time.sleep(wait)
+            try:
+                time.sleep(PACE)
+                out = tr.translate("\n".join(b.strip() for b in batch), google=False)
+                parts = (out or "").split("\n")
+                if len(parts) == len(batch):
+                    res = parts
+            except Exception as e:  # noqa - fragmented batches can fail even when single fragments work
+                print(f"    [{code}] batch unavailable ({repr(e)[:60]}), translating one by one", flush=True)
             if res is None:  # fall back to one by one (paced)
                 res = []
                 for b in batch:

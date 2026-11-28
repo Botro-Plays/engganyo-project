@@ -152,8 +152,8 @@ def translate_label(lang: str | None, lbl: str) -> str:
 _REV: dict[str, str] | None = None
 
 
-def english_of(lbl: str) -> str:
-    """Translated home label (any language) -> its English label; unknown labels come back unchanged."""
+def english_label(lbl: str) -> str:
+    """Translated label (any language, emoji stripped) -> its English label; unknown labels come back unchanged."""
     global _REV
     if _REV is None:
         _REV = {}
@@ -161,16 +161,22 @@ def english_of(lbl: str) -> str:
             for en, loc in CORE[lg].items():
                 if en != "Lang":
                     _REV.setdefault(loc.lower(), en)
+    core = _LEAD.match(lbl.strip()).group(2)
+    return _REV.get(core.lower(), core)
+
+
+def english_of(lbl: str) -> str:
+    """Translated home label (any language) -> its English label, keeping any leading emoji."""
     m = _LEAD.match(lbl.strip())
-    pre, core = (m.group(1) or "").strip(), m.group(2)
-    en = _REV.get(core.lower())
-    return (pre + " " if pre else "") + en if en else lbl.strip()
+    pre = (m.group(1) or "").strip()
+    en = english_label(lbl)
+    return (pre + " " if pre else "") + en
 
 
 # ---------------------------------------------------------------- every language: words learned from the locale files
 _RE: dict[str, object] = {}
-_GROUPS = {"back": ("Back",), "close": ("Close",), "menu": ("Main Menu", "Main menu", "Menu"), "mainmenu": ("Main Menu", "Main menu"),
-           "more": ("More", "Next", "Previous")}
+_GROUPS = {"back": ("Back",), "close": ("Close",), "cancel": ("Cancel",), "menu": ("Main Menu", "Main menu", "Menu"),
+           "mainmenu": ("Main Menu", "Main menu"), "more": ("More", "Next", "Previous")}
 
 
 def extend(ui_tables: dict) -> None:
@@ -205,7 +211,7 @@ def _re(name: str, groups: tuple[str, ...], tail: str = r"\b"):
 
 def is_nav(lbl: str) -> bool:
     t = lbl.strip()
-    return bool(_re("nav", ("back", "close", "menu"), r"(?:\b|$)").match(t) or _re("navmore", ("more",), "$").match(t)
+    return bool(_re("nav", ("back", "close", "cancel", "menu"), r"(?:\b|$)").match(t) or _re("navmore", ("more",), "$").match(t)
                 or re.match(r"^(?:[^\w]*)(?:next|prev|previous|home|more pages)\b", t, re.I))
 
 

@@ -41,7 +41,7 @@ Two accounts were used from two Chrome profiles: account A (owner, group owner) 
 Test group `test` (@teststsghjj) and test channels testvjan / Test222. Do **not** mass-post in the large group named "None". Telegram Web hash links do not open chats; use the search box. Bots cannot list group members: people are recognised passively.
 
 ## Known limits / open items
-- Languages: English plus 33 machine-translated languages (menus, messages, picture titles). Hand-written core words are in `guardbot/core_ui.py` (they win over the machine translation in `locales/*.json`, built with `tools/build_locales.py`). Dynamic texts that contain names/numbers stay English.
+- Languages: English plus 33 machine-translated languages (menus, messages, picture titles). Hand-written core words are in `guardbot/core_ui.py` (they win over the machine translation in `locales/*.json`, built with `tools/build_locales.py`). Reusable dynamic texts with names/numbers are translated through `{}` patterns; truly free-form values stay in the sender's language.
 - The portal check is in-chat (button or maths), not a hosted web captcha page.
 - Clone groups and channels appear in announcements once the clone has seen the chat; people appear after they write to the clone once.
 - Flood / anti-spam rules and some channel flows were only unit-tested, not exercised live.

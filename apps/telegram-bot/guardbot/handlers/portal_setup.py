@@ -41,6 +41,14 @@ def _save(uid: int, st: dict | None):
     database.get().kv_set(f"psetup:{uid}", st)
 
 
+def _nav_row(back: bool = False):
+    row = []
+    if back:
+        row.append(KeyboardButton("⬅️ Back"))
+    row.append(KeyboardButton(CANCEL))
+    return [row, [KeyboardButton("🏠 Main Menu")]]
+
+
 def kb_target() -> ReplyKeyboardMarkup:
     group_bot = _rights(can_invite_users=True, can_delete_messages=True, can_restrict_members=True)
     chan_bot = _rights(can_invite_users=True, can_post_messages=True, can_edit_messages=True)
@@ -49,7 +57,7 @@ def kb_target() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup([
         [KeyboardButton("👥 Select a Group", request_chat=KeyboardButtonRequestChat(REQ_GROUP, False, user_administrator_rights=want_g, bot_administrator_rights=group_bot)),
          KeyboardButton("📡 Select a Channel", request_chat=KeyboardButtonRequestChat(REQ_CHANNEL, True, user_administrator_rights=want_c, bot_administrator_rights=chan_bot))],
-        [KeyboardButton(CANCEL)]], resize_keyboard=True, one_time_keyboard=False, input_field_placeholder="Pick what to protect…")
+        *_nav_row()], resize_keyboard=True, one_time_keyboard=False, input_field_placeholder="Pick what to protect…")
 
 
 def kb_host() -> ReplyKeyboardMarkup:
@@ -57,7 +65,7 @@ def kb_host() -> ReplyKeyboardMarkup:
     bot = _rights(can_post_messages=True, can_edit_messages=True, can_invite_users=True)
     return ReplyKeyboardMarkup([
         [KeyboardButton("📡 Select a Channel", request_chat=KeyboardButtonRequestChat(REQ_HOST, True, user_administrator_rights=want, bot_administrator_rights=bot))],
-        [KeyboardButton(CANCEL)]], resize_keyboard=True, one_time_keyboard=False, input_field_placeholder="Pick the portal channel…")
+        *_nav_row(back=True)], resize_keyboard=True, one_time_keyboard=False, input_field_placeholder="Pick the portal channel…")
 
 
 @command("setup", "portalsetup", role="👑", desc="Create a Portal: pick the group, then the channel for the portal", private=True)
@@ -208,13 +216,23 @@ for _f in ("text", "media", "btn"):
     on_input("pts_" + _f)(_draft_input(_f))
 
 
-async def on_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+async def on_nav(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     msg, user = update.effective_message, update.effective_user
-    if msg.chat.type != "private" or database.get().kv_get(f"psetup:{user.id}", None) is None:
+    st = database.get().kv_get(f"psetup:{user.id}", None)
+    if msg.chat.type != "private" or st is None:
         return  # not in the middle of /setup: the label means nothing here
-    _save(user.id, None)
-    from .home import send_home
-    await send_home(ctx, user.id)
+    from .. import core_ui
+    label = core_ui.english_label(msg.text or "")
+    if label not in ("Cancel", "Main Menu", "Close", "Back"):
+        return
+    if label == "Back" and st.get("target"):
+        _save(user.id, {})
+        await ctx.bot.send_message(msg.chat.id, "🚪 <b>Portal Setup</b>\n<blockquote>Pick the group you want to protect. "
+                                   "I will be added as admin automatically.</blockquote>", reply_markup=kb_target())
+    else:
+        _save(user.id, None)
+        from .home import send_home
+        await send_home(ctx, user.id)
     raise ApplicationHandlerStop
 
 
@@ -230,4 +248,4 @@ async def act_setup(update, ctx, cid, q):
 def register(app):
     app.add_handler(CallbackQueryHandler(draft_cb, pattern=r"^pts\|"))
     app.add_handler(MessageHandler(F.ChatType.PRIVATE & F.StatusUpdate.CHAT_SHARED, on_shared), group=-3)
-    app.add_handler(MessageHandler(F.ChatType.PRIVATE & F.Regex("^❌ Cancel$"), on_cancel), group=-6)  # own group: the generic pending-answer handler of group -3 would swallow it
+    app.add_handler(MessageHandler(F.ChatType.PRIVATE & F.TEXT & ~F.COMMAND, on_nav), group=-6)

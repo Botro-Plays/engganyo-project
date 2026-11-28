@@ -213,6 +213,8 @@ def _fmt(cid: int, v, f: str) -> str:
         return _LINKED.get(v, str(v))
     if f == "who":
         return _WHO.get(v, str(v))
+    if f == "mwho":
+        return "Everyone" if v == "all" else "Admins"
     if f == "linkst":
         return v if v else "Not set"
     if f == "perm":
