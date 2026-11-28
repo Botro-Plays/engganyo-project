@@ -800,6 +800,64 @@ async def main():
     finally:
         _mh.engine = old_engine
 
+    print("- music without an assistant account (audio messages)")
+    import tempfile as _tf, shutil as _sh, os as _os
+    _folder = _tf.mkdtemp(prefix="guardmusic_test_")
+    with open(_os.path.join(_folder, "song.mp3"), "wb") as _f:
+        _f.write(b"ID3fake-mp3")
+    _calls_audio = []
+    async def _fake_fetch(chat_id, query, max_seconds, limit):
+        _calls_audio.append((chat_id, query, max_seconds, limit))
+        if "toolong" in query:
+            raise _mc.MusicError("MUSIC_TOO_LONG", limit="10m")
+        return _mc.AudioFile(path=_os.path.join(_folder, "song.mp3"), title=query.title(), performer="Artist", duration=200,
+                             webpage_url="https://youtu.be/fake", folder=_os.path.join(_folder, "unused"))
+    _old_fetch = _mc.fetch_audio
+    _mc.fetch_audio = _fake_fetch
+    try:
+        check("the assistant is not configured in the test environment", not _mh.engine.configured())
+        d.set_path(CHAT, "music.on", True); d.set_path(CHAT, "music.who", "admins"); d.set_path(CHAT, "music.max_duration", 600)
+        reset(); await feed(msg_update(USER, "/play night changes"))
+        check("without an assistant, members still obey admins-only", not sent("sendAudio") and any("Admins only" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        d.set_path(CHAT, "music.who", "all")
+        reset(); await feed(msg_update(USER, "/play night changes"))
+        sa = sent("sendAudio")
+        check("without an assistant, /play posts the song as an audio message in the group", sa and sa[0].get("chat_id") in (CHAT, str(CHAT)) and "Night Changes" in str(sa[0].get("caption")) and sa[0].get("performer") == "Artist", sa or sent("sendMessage"))
+        check("the group's length limit is passed to the downloader", _calls_audio and _calls_audio[-1][2] == 600)
+        reset(); await feed(msg_update(USER, "/play toolong song"))
+        check("a song over the limit is refused with the group limit", not sent("sendAudio") and any("Too long" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        d.set_path(CHAT, "music.on", False)
+        reset(); await feed(msg_update(USER, "/play night changes"))
+        check("disabled music sends nothing even without an assistant", not sent("sendAudio") and any("Music is off" in (m.get("text") or "") for m in sent("sendMessage")))
+        d.set_path(CH, "music.on", True)
+        reset(); await feed(msg_update(CREATOR, "/cplay -1005550001 channel tune", chat=CREATOR, chat_type="private"))
+        sa = sent("sendAudio")
+        check("/cplay posts the audio to the channel and confirms privately", sa and sa[0].get("chat_id") in (CH, str(CH)) and any("Channel Tune" in (m.get("text") or "") and m.get("chat_id") in (CREATOR, str(CREATOR)) for m in sent("sendMessage")), sa or sent("sendMessage"))
+        d.set_path(CH, "music.on", False); d.set_path(CHAT, "music.who", "admins")
+    finally:
+        _mc.fetch_audio = _old_fetch
+        _sh.rmtree(_folder, ignore_errors=True)
+
+    from guardbot.music import _fetch_audio_sync as _fas
+    import asyncio as _aio
+    async def _limits():
+        _mc._audio_pending[777] = 3
+        try:
+            await _mc.fetch_audio(777, "x", 600, 3)
+            full = False
+        except _mc.MusicError as e:
+            full = e.key == "MUSIC_QUEUE_FULL"
+        _mc._audio_pending.pop(777, None)
+        try:
+            await _mc.fetch_audio(778, "https://example.com/not-youtube", 600, 3)
+            other = False
+        except _mc.MusicError as e:
+            other = e.key == "MUSIC_ONLY_YOUTUBE"
+        return full, other
+    _full, _other = await _limits()
+    check("too many songs waiting in one chat is refused", _full)
+    check("only YouTube links are accepted", _other)
+
     print("- tag everyone: recognising people")
     from guardbot.handlers import tagall as _tg
     for uid_ in (92001, 92002, 92003):
