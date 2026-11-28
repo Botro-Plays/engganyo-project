@@ -95,6 +95,7 @@ DEFAULT_SETTINGS = {
     "cmdperm": {"staff": "all", "rules": "all", "me": "private", "translate": "all", "link": "all"},
     "link": {"url": ""},
     "tag": {"on": False},
+    "music": {"on": False, "who": "admins", "limit": 20, "max_duration": 1200, "volume": 100},
 }
 
 # ------------------------------------------------------------------------------------------------ pads
@@ -113,6 +114,9 @@ PADS = {
                                                       [15, 16, 17, 18, 19], [20, 21, 22, 23]], "fmt": "hour"},
     "schedsecs": {"t": "Select after how long the message is deleted.", "rows": [[0, 15, 30, 60], [120, 300, 600, 1800, 3600]], "fmt": "secoff"},
     "editmin": {"t": "Messages edited after how many minutes will be deleted?", "rows": [[1, 2, 3, 5], [10, 15, 30, 60]]},
+    "musicq": {"t": "Select the maximum number of songs in the waiting list.", "rows": [[5, 10, 15, 20], [30, 40, 50]]},
+    "musicdur": {"t": "Select the maximum song length.", "rows": [[300, 600, 900, 1200], [1800, 3600]], "fmt": "sec"},
+    "musicvol": {"t": "Select the voice-chat volume.", "rows": [[25, 50, 75, 100], [125, 150, 175, 200]]},
 }
 
 
@@ -169,7 +173,7 @@ MENUS = {
             [("sub", "warns", "Warns"), ("sub", "night", "Night")],
             [("sub", "tag", "Tag"), ("sub", "link", "Link")],
             [("sub", "tagall", "🔔 Tag Everyone"), ("sub", "invite", "🏆 Invite Contest")],
-            [("sub", "portal", "🚪 Portal")],
+            [("sub", "portal", "🚪 Portal"), ("sub", "music", "🎵 Music")],
             [("sub", "guardian", "Guardian Bot")],
             [("sub", "approval", "Approval mode")],
             [("sub", "delete", "Deleting Messages")],
@@ -484,6 +488,16 @@ MENUS = {
         "t": "<b>Group link</b>\nHere you can set the link of the group, which will be visible with the command /link.\n\nStatus: {{link.url:linkst}}",
         "parent": "main", "rows": [[("txt", "link.url", "✏️ Set link")]],
     },
+    "music": {
+        "t": "<b>Music</b>\nLet people play YouTube audio in the voice chat with /play. Channels use admin-only /cplay.\n\n"
+             "Status: {{music.on:activeoff}}\nWho can play: {{music.who:mwho}}\nWaiting list: {{music.limit}}\n"
+             "Maximum length: {{music.max_duration:secs}}\nVolume: {{music.volume}}%",
+        "parent": "main",
+        "rows": [[("onoff", "music.on")],
+                 [("opt", "music.who", "admins", "Admins Only"), ("opt", "music.who", "all", "Everyone")],
+                 [("pad", "music.limit", "Queue Limit", "musicq"), ("pad", "music.max_duration", "Max Length", "musicdur")],
+                 [("pad", "music.volume", "Volume", "musicvol")]],
+    },
     "guardian": {
         "t": "<b>Join Check</b>\nA friendly welcome for new people. Every part works on its own, with or without verification.\n\n"
              "<b>1 · Before they join</b>\nWhen someone asks to join through a link with <i>request admin approval</i>, they get your picture message "
@@ -794,6 +808,7 @@ MENUS.update({
         [("sub", "c_log", "📒 Log"), ("act", "c_cs", "⚙️ Setup")],
         [("act", "c_bot", "🧬 Own Bot"), ("act", "c_support", "💬 Support")],
         [("sub", "lang", "🌍 Lang"), ("act", "c_guide", "📚 Tips"), ("sub", "c_portal", "🚪 Portal")],
+        [("sub", "music", "🎵 Music")],
         [("act", "close", "Close")]]},
     "c_log": {"t": "", "parent": "c_main", "rows": [
         [("sub", "logch", "🗞 Log channel")],

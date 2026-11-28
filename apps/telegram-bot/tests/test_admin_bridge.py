@@ -494,6 +494,34 @@ with tempfile.TemporaryDirectory() as tmp:
     check("concurrent mentionall handling announces once per group", len(race_sent) == 1 and int(d.kv_get(f"annuse:{-1001}", 0) or 0) == 1 and d.one("SELECT shown FROM announcements WHERE id=?", (race_aid,))["shown"] == 1)
     d.x("DELETE FROM announcements WHERE id=?", (race_aid,))
 
+    music_status = execute("MUSIC_STATUS_GET", {"chatId": -1001})
+    check("music status exposes settings and assistant state", music_status["music"]["enabled"] is False and music_status["music"]["who"] == "admins" and "configured" in music_status["music"])
+    music_set = execute("MUSIC_SET", {"chatId": -1001, "enabled": True, "who": "all", "limit": 12, "maxDuration": 900, "volume": 80})
+    check("music bridge updates all settings", music_set["music"]["enabled"] is True and music_set["music"]["who"] == "all" and music_set["music"]["limit"] == 12 and music_set["music"]["maxDuration"] == 900 and music_set["music"]["volume"] == 80)
+    try:
+        execute("MUSIC_SET", {"chatId": -1001, "limit": 0})
+        music_bad_rejected = False
+    except ValueError:
+        music_bad_rejected = True
+    check("music bridge rejects out-of-range settings", music_bad_rejected and d.settings(-1001)["music"]["limit"] == 12)
+
+    from guardbot import music as music_runtime
+    old_leave = music_runtime.engine.leave
+    async def fake_leave(chat_id):
+        return chat_id == -1001
+    music_runtime.engine.leave = fake_leave
+    try:
+        music_stop = execute("MUSIC_CONTROL", {"chatId": -1001, "action": "stop"})
+    finally:
+        music_runtime.engine.leave = old_leave
+    check("music bridge controls playback", music_stop["changed"] is True and music_stop["music"]["chatId"] == -1001)
+    try:
+        execute("MUSIC_CONTROL", {"chatId": -1001, "action": "explode"})
+        music_control_rejected = False
+    except ValueError:
+        music_control_rejected = True
+    check("music bridge rejects invalid playback action", music_control_rejected)
+
     mention = execute("MENTION_STATUS_GET")
     check("mention mode exposes cooldown", mention["mention"]["groupCooldownSeconds"] == 3600)
     settings = execute("OWNER_SETTINGS_GET")

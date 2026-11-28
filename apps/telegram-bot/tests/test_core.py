@@ -87,7 +87,7 @@ from guardbot.app import build_application
 app = build_application(config.BOT_TOKEN, False)
 from guardbot.core.registry import COMMANDS, ACTIONS, INPUTS
 check("many commands", len(COMMANDS) >= 120)
-need_cmds = "ban unban kick mute unmute warn unwarn warns info infopvt settings config reload help staff rules link pin npin spin editpin delpin repin unpin unpinall pinned send del logdel delall delallgo multidel mdel purge personal remove reply unreply alias magic unmagic block unblock silence unsilence mban mkick mmute munban munmute delban delkick delwarn delmute sban skick smute swarn wm backup lang me translate trad support admin gban graphic trend top10 views list inactives lotteria slot dice game cofounder admin mod muter cleaner helper free listroles report chatid geturl topic_default staffgroup".split()
+need_cmds = "ban unban kick mute unmute warn unwarn warns info infopvt settings config reload help staff rules link pin npin spin editpin delpin repin unpin unpinall pinned send del logdel delall delallgo multidel mdel purge personal remove reply unreply alias magic unmagic block unblock silence unsilence mban mkick mmute munban munmute delban delkick delwarn delmute sban skick smute swarn wm backup lang me translate trad support admin gban graphic trend top10 views list inactives lotteria slot dice game cofounder admin mod muter cleaner helper free listroles report chatid geturl topic_default staffgroup play queue nowplaying skip stop pause resume volume music cplay cqueue cskip cstop cpause cresume cvolume cmusic".split()
 missing = [c for c in need_cmds if c not in COMMANDS]
 check(f"commands missing: {missing}", not missing)
 used_actions = {it[1] for m in MENUS.values() for r in m["rows"] for it in r if it[0] == "act"} - {"close"}
@@ -111,6 +111,62 @@ check(f"locales with missing or extra message keys: {_incomplete}", not _incompl
 _empty = [code for code in _advertised if any(not str(v).strip() for v in lang._strings.get(code, {}).values())]
 check(f"locales with empty messages: {_empty}", not _empty)
 check("tr", "Warning" in lang.tr(-100, "AUTO_WARNED", user="u", n=1, max=3, reason="r"))
+d.x("INSERT OR REPLACE INTO users(user_id,first_name,lang,started) VALUES(?,?,?,1)", (7, "Ann", "tl"))
+check("tr_user uses the saved user language", lang.tr_user(7, "LANG_OK", lang="x") == lang._strings["tl"]["LANG_OK"].format(lang="x"))
+_bad_patterns = [f"{code}:{src}" for code in _advertised for src, loc in lang._ui.get(code, {}).items()
+                 if "{}" in src and (not str(loc).strip() or loc.count("{}") != src.count("{}"))]
+check(f"dynamic message patterns keep every placeholder: {_bad_patterns[:3]}", not _bad_patterns)
+lang.VIEW_LANG.set("tl")
+_dynamic = lang.ui(None, "✅ <b>You are already in test</b>")
+_dynamic_helper = lang.ui(None, "<b>test</b> is being protected by Engganyo\n\nClick below to verify you're human")
+lang.VIEW_LANG.set(None)
+check("dynamic literal text is translated while keeping inserted values", _dynamic != "✅ <b>You are already in test</b>" and "test" in _dynamic)
+check("dynamic helper text is translated while keeping inserted values", _dynamic_helper != "<b>test</b> is being protected by Engganyo\n\nClick below to verify you're human" and "test" in _dynamic_helper)
+from guardbot import music
+check("music search defaults to YouTube search", music.engine._ydl_query("lofi beats") == "ytsearch1:lofi beats")
+
+
+async def _music_skip_last_leaves():
+    eng = music.MusicEngine()
+
+    class Calls:
+        def __init__(self):
+            self.played, self.left = [], []
+
+        async def play(self, chat_id, track):
+            self.played.append(track.stream_url)
+
+        async def leave_call(self, chat_id):
+            self.left.append(chat_id)
+            return True
+
+    eng.calls = Calls()
+
+    async def started():
+        return True
+
+    async def start_track(chat_id, track):
+        await eng.calls.play(chat_id, track)
+
+    eng.start = started
+    eng._start_track = start_track
+    one = music.Track("one", "u1", "https://youtu.be/1", 60, None, "u", 1)
+    two = music.Track("two", "u2", "https://youtu.be/2", 60, None, "u", 1)
+    await eng.play(-100, one, 5)
+    await eng.play(-100, two, 5)
+    await eng.skip(-100)
+    queued_started = eng.status(-100)[0].title == "two" and not eng.calls.left
+    await eng.skip(-100)
+    return queued_started and eng.calls.played == ["u1", "u2"] and eng.calls.left == [-100] and eng.status(-100)[0] is None
+
+
+check("skipping the last queued song leaves the voice chat immediately", asyncio.run(_music_skip_last_leaves()))
+try:
+    music.engine._ydl_query("https://example.com/audio.mp3")
+    raise AssertionError("non-YouTube URL accepted")
+except music.MusicError as e:
+    check("music rejects non-YouTube URLs", e.key == "MUSIC_ONLY_YOUTUBE")
+check("music defaults are safe", d.settings(-100)["music"]["on"] is False and d.settings(-100)["music"]["who"] == "admins")
 # --- Support links work however they were written in the settings
 from guardbot import config as _cfg
 for raw_, want_ in (("Engganyo", "Engganyo"), ("@Engganyo", "Engganyo"), ("t.me/Engganyo", "Engganyo"), ("https://t.me/Engganyo/", "Engganyo"),

@@ -36,10 +36,11 @@ Keep it running 24/7 with `run_forever.ps1` (Windows watchdog, logs to `logs/bot
 | 📣 Tag Everyone | `/mentionall` or `@all`: one tiny emoji that mentions the whole group invisibly |
 | 🏆 Invite Contest | Ranks who brings the most people, with hand-added credit |
 | 🚪 Portal | Safeguard-style verified entrance: `/setup`, pick group, pick channel, "tap to verify" post, single-use expiring links |
-| 📢 Announcements | Developer announcements to every chat of any bot, groups included; `/mentionall` can show one every N uses; never sent to channels |
+| 📢 Announcements | Developer announcements to every chat of any bot, groups and channels included when selected; `/mentionall` can show one every N uses |
 | 🎨 Start Studio | Owners of a cloned bot design their own `/start` welcome (text, picture, buttons) |
 | 🤖 My Bots | Anyone can paste a BotFather token to get their own branded copy (with a confirmation step) |
 | 📺 Channel tools | Composer, planner, library, button dashboard, mirror, gated posts, welcome flow, Fans DM, log |
+| 🎵 Music | YouTube audio in group voice chats with `/play`; channel admins use `/cplay` from private because channel subscribers cannot send bot commands |
 | 🖼 Picture cards | Every private screen gets a pixel-font card with the logo, auto-fitted titles and links |
 | 🌍 Languages | 33 languages besides English (see below) |
 | 🧰 Developer panel | Stats, groups, user lookup, blocklist, announcements, clones, backups, audit log |
@@ -49,6 +50,12 @@ Full lists: [docs/FEATURES.md](docs/FEATURES.md), [docs/COMMANDS.md](docs/COMMAN
 ## 🎛 Toggles
 
 Every on/off switch in every section is 🟢 when on and 🔴 when off.
+
+## 🎵 Voice-chat music
+
+Telegram bots cannot join voice chats. Music playback uses one separate Telegram user-account assistant configured with `MUSIC_API_ID`, `MUSIC_API_HASH` and `MUSIC_ASSISTANT_SESSION`; the bot account still handles all commands and permissions. Add the assistant account to the group or channel and give it permission to join/start video chats when it should start the call itself. For private channels, add the bot too so it can verify the admin before accepting `/cplay`.
+
+Enable music per chat in Settings ▸ Music, or with `/music on` (groups) and `/cmusic @channel on` (channels). Group members use `/play` only when the admin allows it; channel music is always admin-controlled with `/cplay`, `/cqueue`, `/cskip`, `/cstop`, `/cpause`, `/cresume` and `/cvolume` because channel subscribers cannot send bot commands.
 
 ## 🧭 How the private chat behaves
 
@@ -79,8 +86,8 @@ The bot reloads `locales/*.json` every 10 minutes. Picture cards use the brand p
 Run all four after every change:
 
 ```powershell
-.venv\Scripts\python tests\test_flow.py        # end to end through the real handlers with a fake Telegram API (343 checks)
-.venv\Scripts\python tests\test_core.py        # menus, commands, strings (1175 checks)
+.venv\Scripts\python tests\test_flow.py        # end to end through the real handlers with a fake Telegram API
+.venv\Scripts\python tests\test_core.py        # menus, commands, strings
 .venv\Scripts\python tests\test_style.py       # every menu in en / it / es / pt: valid, short labels, no dead ends
 .venv\Scripts\python tests\check_strings.py    # message strings
 ```

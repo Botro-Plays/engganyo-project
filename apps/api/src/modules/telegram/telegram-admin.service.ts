@@ -269,8 +269,48 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
     case 'GROUP_LEAVE':
     case 'GROUP_RESET_SETTINGS':
     case 'GROUP_INVITE_LINK':
+    case 'MUSIC_STATUS_GET':
       nonZeroInt(params, 'chatId');
       break;
+    case 'MUSIC_SET': {
+      nonZeroInt(params, 'chatId');
+      const editable = ['enabled', 'who', 'limit', 'maxDuration', 'volume'];
+      if (!editable.some((key) => params[key] !== undefined)) {
+        throw new BadRequestException('at least one music setting is required');
+      }
+      if (params.enabled !== undefined && typeof params.enabled !== 'boolean') {
+        throw new BadRequestException('enabled must be a boolean');
+      }
+      if (params.who !== undefined && !['admins', 'all'].includes(String(params.who))) {
+        throw new BadRequestException('who must be admins or all');
+      }
+      if (params.limit !== undefined) {
+        const value = numericParam(params.limit);
+        if (!Number.isInteger(value) || value < 1 || value > 100) {
+          throw new BadRequestException('limit must be an integer between 1 and 100');
+        }
+      }
+      if (params.maxDuration !== undefined) {
+        const value = numericParam(params.maxDuration);
+        if (!Number.isInteger(value) || value < 60 || value > 14400) {
+          throw new BadRequestException('maxDuration must be an integer between 60 and 14400');
+        }
+      }
+      if (params.volume !== undefined) {
+        const value = numericParam(params.volume);
+        if (!Number.isInteger(value) || value < 1 || value > 200) {
+          throw new BadRequestException('volume must be an integer between 1 and 200');
+        }
+      }
+      break;
+    }
+    case 'MUSIC_CONTROL': {
+      nonZeroInt(params, 'chatId');
+      if (!['pause', 'resume', 'skip', 'stop'].includes(String(params.action))) {
+        throw new BadRequestException('action must be pause, resume, skip, or stop');
+      }
+      break;
+    }
     case 'BLOCKLIST_ADD':
     case 'BLOCKLIST_REMOVE':
     case 'ADMIN_ADD':

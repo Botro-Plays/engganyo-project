@@ -24,6 +24,7 @@ from .strings_en import STRINGS as EN
 log = logging.getLogger(__name__)
 _strings: dict[str, dict] = {}
 _ui: dict[str, dict] = {}
+_ui_patterns: dict[str, list] = {}
 LANG_NAMES = {"en": "English"}
 CUR_LANG: ContextVar[str | None] = ContextVar("cur_lang", default=None)  # language of the user in a private chat
 VIEW_LANG: ContextVar[str | None] = ContextVar("view_lang", default=None)  # the same, only while the person is in a private chat with the bot
@@ -46,6 +47,7 @@ CLIENT_MAP = {"zh-hans": "zh", "zh-hant": "zh-tw", "zh-cn": "zh", "zh-tw": "zh-t
 def load_locales():
     _strings.clear()
     _ui.clear()
+    _ui_patterns.clear()
     for f in config.LOCALES_DIR.glob("*.json"):
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
@@ -120,7 +122,19 @@ def tr(chat_id: int | None, key: str, **kw) -> str:
 
 
 def tr_user(user_id: int | None, key: str, **kw) -> str:
-    text = EN.get(key, key)
+    """English keyed message in the saved language of one user (private alerts, clone notices)."""
+    lang = config.DEFAULT_LANG
+    if user_id and database.db is not None:
+        try:
+            r = database.get().one("SELECT lang FROM users WHERE user_id=?", (user_id,))
+            lang = r["lang"] or lang if r else lang
+        except Exception:
+            pass
+    text = _lookup(lang, key, None)
+    if text is None:
+        text = key
+    if lang == "variables":
+        return key
     try:
         return text.format(**kw) if kw else text
     except (KeyError, IndexError, ValueError):
@@ -139,6 +153,35 @@ def _view(chat_id: int | None) -> str:
     return chat_lang(chat_id)[0]
 
 
+def _patterns(lang: str, table: dict) -> list:
+    """Translated dynamic literals: builder patterns use {} where an f-string value goes."""
+    pats = _ui_patterns.get(lang)
+    if pats is not None:
+        return pats
+    pats = []
+    for english, local in table.items():
+        count = english.count("{}")
+        if count and local.count("{}") == count:
+            regex = re.escape(english).replace(re.escape("{}"), "(.*?)")
+            pats.append((len(english), re.compile("^" + regex + "$", re.S), local))
+    pats.sort(reverse=True, key=lambda item: item[0])
+    _ui_patterns[lang] = pats
+    return pats
+
+
+def _pattern_ui(lang: str, table: dict, text: str) -> str | None:
+    for _n, regex, local in _patterns(lang, table):
+        m = regex.match(text)
+        if not m:
+            continue
+        values = iter(m.groups())
+        try:
+            return re.sub(r"\{\}", lambda _m: next(values), local)
+        except StopIteration:
+            return None
+    return None
+
+
 def ui(chat_id: int | None, text: str) -> str:
     """Translate a menu text / word by its English literal (placeholders {{…}} and tags are preserved by the build script)."""
     lang = _view(chat_id)
@@ -147,7 +190,9 @@ def ui(chat_id: int | None, text: str) -> str:
     table = _ui.get(lang)
     if not table:
         return text
-    return table.get(text, text)
+    if text in table:
+        return table[text]
+    return _pattern_ui(lang, table, text) or text
 
 
 _TRAIL = re.compile(r"((?:\s*(?:✔️|✖️|✅|❌|🆕|🔐|⤵️))+)$")
@@ -177,4 +222,5 @@ def ui_label(chat_id: int | None, label: str) -> str:
     if lm and body[lm.end():] in table:
         sep = body[lm.start():lm.end()]
         return pre + sep + table[body[lm.end():]] + trail + post
-    return label
+    translated = _pattern_ui(lang, table, label)
+    return translated if translated is not None else label
