@@ -295,18 +295,24 @@ with tempfile.TemporaryDirectory() as tmp:
         mention_enable_rejected = "explicit groups" in str(e)
     check("mention enable requires explicit groups", mention_enable_rejected)
     execute("ANNOUNCEMENT_DELETE", {"announcementId": bots_only["announcementId"]})
-    create_params = {"text": "Web hello", "buttons": "Open|https://example.com", "bots": [202], "groups": [-1001], "channels": [-2002], "mentionEnabled": True, "every": 2}
+    create_params = {"text": "Web hello", "buttons": "Open|https://example.com", "bots": [202], "groups": [-1001], "mentionEnabled": True, "every": 2}
+    try:
+        execute("ANNOUNCEMENT_CREATE", {**create_params, "channels": [-2002]})
+        channel_create_rejected = False
+    except ValueError as e:
+        channel_create_rejected = "channels are never announced" in str(e)
+    check("announcement create refuses channel targets", channel_create_rejected)
     created = execute("ANNOUNCEMENT_CREATE", create_params, command_id="create-fixed")
     check("announcement create returns id", created["created"] is True and created["announcementId"] > 0)
     created_again = execute("ANNOUNCEMENT_CREATE", create_params, command_id="create-fixed")
     check("announcement create is deduped by command id", created_again.get("reused") is True and d.one("SELECT COUNT(*) c FROM announcements")["c"] == before_count + 1)
     new_id = created["announcementId"]
     new_row = d.one("SELECT * FROM announcements WHERE id=?", (new_id,))
-    check("announcement create stores audience", json.loads(new_row["bots"]) == [202] and json.loads(new_row["groups"]) == [-1001] and json.loads(new_row["channels"]) == [-2002] and new_row["grp"] == 1)
+    check("announcement create stores audience", json.loads(new_row["bots"]) == [202] and json.loads(new_row["groups"]) == [-1001] and json.loads(new_row["channels"]) == [] and new_row["grp"] == 1)
     fetched = execute("ANNOUNCEMENT_GET", {"announcementId": new_id})
     check("announcement get exposes editable content safely", fetched["announcement"]["message"]["text"] == "Web hello" and fetched["announcement"]["message"]["buttons"] == "Open|https://example.com")
     audience_read = execute("ANNOUNCEMENT_AUDIENCE_GET", {"announcementId": new_id})
-    check("announcement audience read exposes raw selection", audience_read["audience"]["botsSelected"] == [202] and audience_read["audience"]["groupsSelected"] == [-1001] and audience_read["audience"]["channelsSelected"] == [-2002] and audience_read["audience"]["mentionEvery"] == 2)
+    check("announcement audience read exposes raw selection", audience_read["audience"]["botsSelected"] == [202] and audience_read["audience"]["groupsSelected"] == [-1001] and audience_read["audience"]["channelsSelected"] == [] and audience_read["audience"]["usersSelected"] == [] and audience_read["audience"]["mentionEvery"] == 2)
     inventory_after_create = execute("ANNOUNCEMENTS_LIST", {"limit": 10})
     created_summary = next(x for x in inventory_after_create["announcements"] if x["id"] == new_id)
     check("announcement inventory detects stored buttons", created_summary["message"]["hasButtons"] is True)
@@ -342,7 +348,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("announcement delivery status shape", delivery["delivery"]["announcementId"] == new_id and "webRun" in delivery["delivery"])
     options_ctx = FakeCtx()
     options = execute("ANNOUNCEMENT_OPTIONS_GET", ctx=options_ctx)
-    check("announcement options include bots groups and choices", any(x["botId"] == 202 for x in options["bots"]) and any(x["chatId"] == -1001 for x in options["groups"]) and any(x["chatId"] == -2002 for x in options["channels"]) and options["everyChoices"] == [1, 2, 3, 5, 10, 20])
+    check("announcement options include bots groups and choices", any(x["botId"] == 202 for x in options["bots"]) and any(x["chatId"] == -1001 for x in options["groups"]) and any(x["chatId"] == -2002 and x["announceable"] is False for x in options["channels"]) and options["everyChoices"] == [1, 2, 3, 5, 10, 20])
 
     async def send_now_flow():
         app = FakeApplication()
@@ -429,6 +435,21 @@ with tempfile.TemporaryDirectory() as tmp:
           replayed.get("reused") is True
           and d.one("SELECT COUNT(*) c FROM web_delivery_jobs WHERE command_id=?", ("send-crash-pre",))["c"] == 1)
 
+    d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,?)", (202, 102, now))
+    picked = execute("ANNOUNCEMENT_SET_AUDIENCE", {"announcementId": new_id, "bots": [], "groups": [-1001], "users": ["202:102", "202:abc", "bad"]})
+    check("audience can pick individual people", picked["users"] == ["202:102"])
+    from guardbot.handlers.announcements import _dm_targets
+    check("picked people replace whole-bot delivery", _dm_targets(d.one("SELECT * FROM announcements WHERE id=?", (new_id,)), FakeCtx()) == {202: [102]})
+    d.x("UPDATE announcements SET users='[\"202:555\"]' WHERE id=?", (new_id,))
+    check("a picked person outside the bot audience is ignored", _dm_targets(d.one("SELECT * FROM announcements WHERE id=?", (new_id,)), FakeCtx()) == {})
+    try:
+        execute("ANNOUNCEMENT_SEND_NOW", {"announcementId": new_id}, ctx=FakeCtx())
+        empty_send_refused = False
+    except ValueError as e:
+        empty_send_refused = "pick bots or people" in str(e)
+    check("send now refuses when nobody would receive it", empty_send_refused)
+    execute("ANNOUNCEMENT_SET_AUDIENCE", {"announcementId": new_id, "bots": ["all"], "groups": [-1001], "users": []})
+
     async def crash_mid_delivery_flow():
         """Job dies mid-delivery with one target checkpointed; resume sends only the rest."""
         app = FakeApplication()
@@ -441,9 +462,11 @@ with tempfile.TemporaryDirectory() as tmp:
             return object()
 
         old_send = announcement_runtime.send_msgdata
+        old_instance = announcement_runtime._bot_instance
         announcement_runtime.send_msgdata = fake_send_msgdata
+        announcement_runtime._bot_instance = lambda bid, c: c.bot
         try:
-            first_done = {"group:-1001": "ok"}
+            first_done = {"dm:202:101": "ok"}
             now = int(time.time())
             d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
                 " VALUES(?,?,?,?,?,?,?,?)",
@@ -455,17 +478,19 @@ with tempfile.TemporaryDirectory() as tmp:
             return recovered, job, sent_targets
         finally:
             announcement_runtime.send_msgdata = old_send
+            announcement_runtime._bot_instance = old_instance
 
     mid_recovered, mid_job, mid_sent = asyncio.run(crash_mid_delivery_flow())
     mid_progress = json.loads(mid_job["progress"])
     check("crash during partial delivery resumes without re-sending confirmed targets",
           mid_recovered == 1 and mid_job["status"] == "done" and mid_job["attempt"] >= 2
           and mid_progress.get("resumed") is True
-          and mid_progress["done"].get("group:-1001") == "ok"
-          and mid_progress["done"].get("channel:-2002") == "ok"
-          and -1001 not in mid_sent and -2002 in mid_sent)
+          and mid_progress["done"].get("dm:202:101") == "ok"
+          and mid_progress["done"].get("dm:202:102") == "ok"
+          and 101 not in mid_sent and 102 in mid_sent
+          and not any(chat < 0 for chat in mid_sent))
     check("mid-delivery resume reports inspectable progress",
-          execute("ANNOUNCEMENT_DELIVERY_GET", {"announcementId": new_id})["delivery"]["jobs"][0]["targetsDone"] == 3)
+          execute("ANNOUNCEMENT_DELIVERY_GET", {"announcementId": new_id})["delivery"]["jobs"][0]["targetsDone"] == 2)
     deleted = execute("ANNOUNCEMENT_DELETE", {"announcementId": new_id})
     check("announcement delete succeeds", deleted["deleted"] is True and d.one("SELECT * FROM announcements WHERE id=?", (new_id,)) is None)
 
@@ -481,20 +506,22 @@ with tempfile.TemporaryDirectory() as tmp:
             return object()
 
         rec_aid = d.x("INSERT INTO announcements(data,bots,groups,channels,grp,active,created,every) VALUES(?,?,?,?,0,1,?,1)",
-                      (json.dumps({"text": "Resume me", "media": None}), "[]", "[-1001]", "[-2002]", int(time.time())))
+                      (json.dumps({"text": "Resume me", "media": None}), "[202]", "[-1001]", "[]", int(time.time())))
         now = int(time.time())
         d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
             ("lifecycle-queued", rec_aid, "queued", 0, 0, "{}", now, now))
         d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
-            ("lifecycle-running", rec_aid, "running", 1, 0, json.dumps({"done": {"group:-1001": "ok"}}), now, now))
+            ("lifecycle-running", rec_aid, "running", 1, 0, json.dumps({"done": {"dm:202:101": "ok"}}), now, now))
         d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
-            ("lifecycle-done", rec_aid, "done", 1, 0, json.dumps({"done": {"group:-1001": "ok"}}), now, now))
+            ("lifecycle-done", rec_aid, "done", 1, 0, json.dumps({"done": {"dm:202:101": "ok"}}), now, now))
 
         old_send = announcement_runtime.send_msgdata
+        old_instance = announcement_runtime._bot_instance
         announcement_runtime.send_msgdata = fake_send_msgdata
+        announcement_runtime._bot_instance = lambda bid, c: c.bot
         try:
             admin_bridge._DELIVERY_RECOVERY_DONE = False
             admin_bridge_announcements._RUNNING_JOBS.clear()
@@ -510,14 +537,15 @@ with tempfile.TemporaryDirectory() as tmp:
             return queued_job, running_job, done_job, sent, rec_aid
         finally:
             announcement_runtime.send_msgdata = old_send
+            announcement_runtime._bot_instance = old_instance
 
     q_job, r_job, dn_job, life_sent, rec_aid = asyncio.run(lifecycle_recovery_flow())
     rq = json.loads(r_job["progress"])
     check("poll_job lifecycle resumes queued and crashed-running jobs without manual recovery call",
           q_job["status"] == "done" and r_job["status"] == "done" and dn_job["attempt"] == 1
-          and rq.get("resumed") is True and rq["done"].get("group:-1001") == "ok")
+          and rq.get("resumed") is True and rq["done"].get("dm:202:101") == "ok")
     check("lifecycle resume skips confirmed target and sends remaining",
-          life_sent.count(-1001) == 1 and life_sent.count(-2002) == 2)
+          life_sent.count(101) == 1 and life_sent.count(102) == 2 and not any(chat < 0 for chat in life_sent))
     d.x("DELETE FROM announcements WHERE id=?", (rec_aid,))
 
     race_aid = d.x("INSERT INTO announcements(data,bots,groups,grp,active,created,every) VALUES(?,?,?,1,1,?,1)",
@@ -594,6 +622,103 @@ with tempfile.TemporaryDirectory() as tmp:
     done, completed, failed = asyncio.run(unsupported_is_failed_not_completed())
     check("unsupported command is not completed", done == 0 and not completed)
     check("unsupported command is failed through fencing token", failed and failed[0][0] == "cmd1" and failed[0][1] == "claim1")
+
+    from guardbot import directory_sync
+
+    async def directory_flow():
+        posts = []
+
+        async def fake_post(path, payload):
+            posts.append((path, payload))
+            return {"ok": True}
+
+        old_post = platform_api._post
+        old_enabled = platform_api.enabled
+        platform_api._post = fake_post
+        platform_api.enabled = lambda: True
+        try:
+            dctx = FakeCtx()
+            dctx.bot.username = "MainBot"
+            ok = await directory_sync.sweep(dctx)
+            directory_sync._last_fingerprint = None
+            directory_sync._last_sweep = 0
+            await directory_sync.directory_job(dctx)
+            first = len(posts)
+            await directory_sync.directory_job(dctx)
+            return ok, posts, first, len(posts)
+        finally:
+            platform_api._post = old_post
+            platform_api.enabled = old_enabled
+
+    dir_ok, dir_posts, after_first, after_second = asyncio.run(directory_flow())
+    sync = [p for p in dir_posts if p[0].endswith("/sync")]
+    kinds = {p[1]["kind"] for p in sync}
+    chats_rows = [r for p in sync if p[1]["kind"] == "chats" for r in p[1]["rows"]]
+    users_rows = [r for p in sync if p[1]["kind"] == "users" for r in p[1]["rows"]]
+    bots_rows = [r for p in sync if p[1]["kind"] == "bots" for r in p[1]["rows"]]
+    check("directory sweep pushes bots users and chats then finishes each", dir_ok and kinds == {"bots", "users", "chats"}
+          and {p[1]["kind"] for p in dir_posts if p[0].endswith("/finish")} == {"bots", "chats", "users"})
+    check("directory marks the main bot and clones", any(b["isMain"] for b in bots_rows) and any(b["botId"] == 202 and not b["isMain"] and b["userCount"] >= 2 for b in bots_rows))
+    check("directory includes clone groups and channels with their owning bot", any(c["botId"] == 202 and c["type"] == "channel" for c in chats_rows) and any(c["botId"] == 202 and c["type"] == "supergroup" for c in chats_rows))
+    check("directory includes clone users", any(u["botId"] == 202 and u["userId"] == 101 for u in users_rows))
+    check("directory payload has no secret material", not list(scan({"rows": users_rows + chats_rows + bots_rows})))
+    check("unchanged data does not trigger a second sweep", after_second == after_first)
+
+    attach_id = "ckabcdefghijklmnopqrstuv1"
+    with_file = execute("ANNOUNCEMENT_CREATE", {"text": "See file", "bots": [202], "groups": [], "attachmentId": attach_id, "mediaType": "document"})
+    file_row = d.one("SELECT data FROM announcements WHERE id=?", (with_file["announcementId"],))
+    check("announcement stores an uploaded attachment reference", json.loads(file_row["data"])["media"] == {"type": "document", "id": "webfile:" + attach_id})
+    try:
+        execute("ANNOUNCEMENT_CREATE", {"text": "Bad", "bots": [202], "groups": [], "attachmentId": "../etc/passwd"})
+        bad_attach_rejected = False
+    except ValueError as e:
+        bad_attach_rejected = "attachmentId" in str(e)
+    check("a malformed attachment id is rejected", bad_attach_rejected)
+    kept = execute("ANNOUNCEMENT_UPDATE_CONTENT", {"announcementId": with_file["announcementId"], "text": "See file again"})
+    check("editing text keeps the uploaded attachment", json.loads(d.one("SELECT data FROM announcements WHERE id=?", (with_file["announcementId"],))["data"])["media"]["id"] == "webfile:" + attach_id and kept["updated"])
+
+    async def webfile_flow():
+        import base64
+        from guardbot.core import utils as core_utils
+
+        class DocBot:
+            def __init__(self):
+                self.docs = []
+
+            async def send_document(self, document=None, **kw):
+                self.docs.append((document, kw))
+                return object()
+
+            async def _other(self, *a, **kw):
+                return object()
+
+            send_photo = send_video = send_animation = send_audio = send_voice = send_sticker = send_video_note = _other
+
+        async def ok_fetch(file_id):
+            return {"filename": "promo.pdf", "mimeType": "application/pdf", "dataBase64": base64.b64encode(b"%PDF-1.4 test").decode()}
+
+        async def missing_fetch(file_id):
+            return None
+
+        old_fetch = platform_api.fetch_attachment
+        core_utils._WEBFILE_CACHE.clear()
+        bot = DocBot()
+        try:
+            platform_api.fetch_attachment = ok_fetch
+            first = await core_utils.send_msgdata(bot, 5, {"text": "Caption **", "media": {"type": "document", "id": "webfile:" + attach_id}}, store_chat=0)
+            platform_api.fetch_attachment = missing_fetch  # second send must come from cache
+            second = await core_utils.send_msgdata(bot, 6, {"text": "Caption", "media": {"type": "document", "id": "webfile:" + attach_id}}, store_chat=0)
+            core_utils._WEBFILE_CACHE.clear()
+            missing = await core_utils.send_msgdata(bot, 7, {"text": "Caption", "media": {"type": "document", "id": "webfile:" + attach_id}}, store_chat=0)
+            return bot, first, second, missing
+        finally:
+            platform_api.fetch_attachment = old_fetch
+            core_utils._WEBFILE_CACHE.clear()
+
+    wf_bot, wf_first, wf_second, wf_missing = asyncio.run(webfile_flow())
+    check("uploaded attachment is sent to Telegram as a real file with its name", wf_first is not None and wf_bot.docs[0][0].filename == "promo.pdf" and wf_bot.docs[0][0].input_file_content == b"%PDF-1.4 test")
+    check("the same attachment is not downloaded again for the next person", wf_second is not None and len(wf_bot.docs) == 2)
+    check("a missing attachment fails that delivery instead of sending text only", wf_missing is None and len(wf_bot.docs) == 2)
 
     repo_root = Path(__file__).resolve().parents[3]
     dto_text = (repo_root / "apps/api/src/modules/telegram/telegram-admin.dto.ts").read_text(encoding="utf-8")

@@ -33,6 +33,8 @@ import { SocialIdentityService } from '../../database/social-identity.service';
 import { TelegramService } from './telegram.service';
 import { TelegramBotService } from './telegram-bot.service';
 import { TelegramAdminService } from './telegram-admin.service';
+import { TelegramDirectoryService } from './telegram-directory.service';
+import { TelegramAttachmentService } from './telegram-attachment.service';
 import { TelegramBotController } from './telegram.controller';
 import { TelegramFeatureGuard, TelegramBotKeyGuard } from './telegram.guards';
 import { SocialAuthService } from '../social-auth/social-auth.service';
@@ -659,6 +661,8 @@ run('telegram bot controller - runtime validation over HTTP', () => {
       providers: [
         { provide: TelegramBotService, useValue: botSvc },
         { provide: TelegramAdminService, useValue: new TelegramAdminService(prismaSvc, cfg()) },
+        { provide: TelegramDirectoryService, useValue: new TelegramDirectoryService(prismaSvc) },
+        { provide: TelegramAttachmentService, useValue: new TelegramAttachmentService(prismaSvc) },
         TelegramFeatureGuard,
         TelegramBotKeyGuard,
         { provide: ConfigService, useValue: cfg() },
@@ -722,5 +726,40 @@ run('telegram bot controller - runtime validation over HTTP', () => {
 
     // A non-UUID token is a 400, not a service-level miss.
     expect((await post('/telegram/bot/commands', { updateId: 902, claimToken: 'nope' })).status).toBe(400);
+  });
+
+  it('directory sync and attachment download are bot-key protected and validated', async () => {
+    const row = { botId: 4242, userId: 7, botLabel: '@HttpBot', isMain: false, firstName: 'Zed', started: true, seenAt: 1770000000 };
+    const body = { kind: 'users', sweep: 'http-sweep', rows: [row] };
+    expect((await post('/telegram/bot/directory/sync', body, 'bad-key')).status).toBe(401);
+    expect((await post('/telegram/bot/directory/sync', body)).status).toBe(200);
+    expect(await prisma.telegramDirectoryUser.count({ where: { botId: '4242', userId: '7' } })).toBe(1);
+    expect((await post('/telegram/bot/directory/sync', { ...body, rows: [{ ...row, botId: 'x' }] })).status).toBe(400);
+    expect((await post('/telegram/bot/directory/sync', { ...body, kind: 'secrets' })).status).toBe(400);
+    const tooMany = Array.from({ length: 251 }, (_, i) => ({ ...row, userId: 1000 + i }));
+    expect((await post('/telegram/bot/directory/sync', { ...body, rows: tooMany })).status).toBe(400);
+    const done = await post('/telegram/bot/directory/finish', { kind: 'users', sweep: 'http-sweep-2' });
+    expect(done.status).toBe(200);
+    expect(await prisma.telegramDirectoryUser.count({ where: { botId: '4242' } })).toBe(0);
+
+    const missing = await fetch(`${base}/telegram/bot/attachments/zzzzzzzzzzzzzzzzzzzzzzzz`, {
+      headers: { 'x-telegram-bot-key': 'svc-key-test' },
+    });
+    expect(missing.status).toBe(404);
+    const bad = await fetch(`${base}/telegram/bot/attachments/..%2Fetc`, {
+      headers: { 'x-telegram-bot-key': 'svc-key-test' },
+    });
+    expect([400, 404]).toContain(bad.status);
+    const file = await prisma.telegramAnnouncementFile.create({
+      data: { filename: 'a.txt', mimeType: 'text/plain', size: 2, data: Buffer.from('hi') },
+    });
+    const ok = await fetch(`${base}/telegram/bot/attachments/${file.id}`, { headers: { 'x-telegram-bot-key': 'svc-key-test' } });
+    expect(ok.status).toBe(200);
+    const json = (await ok.json()) as { filename: string; dataBase64: string };
+    expect(json.filename).toBe('a.txt');
+    expect(Buffer.from(json.dataBase64, 'base64').toString()).toBe('hi');
+    const noKey = await fetch(`${base}/telegram/bot/attachments/${file.id}`);
+    expect(noKey.status).toBe(401);
+    await prisma.telegramAnnouncementFile.delete({ where: { id: file.id } });
   });
 });

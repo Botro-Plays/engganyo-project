@@ -33,7 +33,7 @@ PROTECT = re.compile(
     r"[\U0001F000-\U0001FAFF☀-➿⬀-⯿←-⇿⌀-⏿️‍⃣─-╿•└├➔»«…↩️\d]+)")
 HAS_LETTER = re.compile(r"[^\W\d_]", re.U)
 _EMOJI = re.compile(r"[\U0001F000-\U0001FAFF☀-➿⬀-⯿←-⇿⌀-⏿]")
-_BUTTON_CALLS = {"KeyboardButton", "InlineKeyboardButton"}
+_BUTTON_CALLS = {"KeyboardButton", "InlineKeyboardButton", "B", "_B"}  # B / _B are the handlers' aliases of InlineKeyboardButton
 _TEXT_CALLS = {
     "reply_text", "reply_html", "reply_markdown", "send_message", "edit_message_text", "edit_text",
     "answer", "say", "show", "prompt", "set_my_commands", "send_photo", "reply_photo", "send_video",

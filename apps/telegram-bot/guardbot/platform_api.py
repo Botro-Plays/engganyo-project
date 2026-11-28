@@ -133,3 +133,18 @@ async def fail_admin_command(command_id: str, claim_token: str, error: str) -> d
     return await _post("/telegram/bot/admin-commands/fail", {
         "commandId": command_id, "claimToken": claim_token, "error": error[:500],
     })
+
+
+async def fetch_attachment(attachment_id: str) -> dict | None:
+    """Download an admin-uploaded announcement file (base64 JSON) for upload to Telegram."""
+    try:
+        async with httpx.AsyncClient(base_url=API_BASE, timeout=90) as c:
+            r = await c.get(f"/telegram/bot/attachments/{attachment_id}", headers={"X-Telegram-Bot-Key": SERVICE_KEY})
+        if r.status_code >= 400:
+            log.warning("platform attachment %s -> %s", attachment_id, r.status_code)
+            return None
+        body = r.json()
+        return body.get("data", body)
+    except Exception as e:  # noqa: BLE001 - a missing file fails that delivery, nothing else
+        log.warning("platform attachment %s failed: %s", attachment_id, e)
+        return None

@@ -1,10 +1,11 @@
 import {
   Controller, Get, Post, Patch, Delete, Body, Param, Query,
-  UseGuards, HttpCode, HttpStatus,
+  UseGuards, UseInterceptors, UploadedFile, HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Prisma, UserRole, RoomStatus } from '@prisma/client';
 import { InjectQueue } from '@nestjs/bull';
+import { SkipThrottle } from '@nestjs/throttler';
 import { Queue } from 'bullmq';
 
 import { AdminService } from './admin.service';
@@ -32,6 +33,14 @@ import { RoomsService } from '../rooms/rooms.service';
 import { ResolveRoomDisputeDto } from '../rooms/dto/rooms.dto';
 import { TelegramAdminService } from '../telegram/telegram-admin.service';
 import { TelegramAdminCommandRequestDto, TelegramAdminCommandsQueryDto } from '../telegram/telegram-admin.dto';
+import { TelegramDirectoryService } from '../telegram/telegram-directory.service';
+import { DirectoryQueryDto } from '../telegram/telegram-directory.dto';
+import {
+  MAX_ATTACHMENT_BYTES,
+  TelegramAttachmentService,
+} from '../telegram/telegram-attachment.service';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 
 @ApiTags('admin')
 @Controller({ path: 'admin' })
@@ -44,6 +53,8 @@ export class AdminController {
     private readonly roomsService: RoomsService,
     private readonly smtp: SmtpSettingsService,
     private readonly telegramAdminService: TelegramAdminService,
+    private readonly telegramDirectoryService: TelegramDirectoryService,
+    private readonly telegramAttachmentService: TelegramAttachmentService,
     @InjectQueue('email') private readonly emailQueue: Queue,
     @InjectQueue('analytics') private readonly analyticsQueue: Queue,
     @InjectQueue('trust-score') private readonly trustScoreQueue: Queue,
@@ -61,6 +72,7 @@ export class AdminController {
   // ─── Telegram Bot Admin Bridge ───────────────────────────
 
   @Post('telegram-bot/commands')
+  @SkipThrottle()
   @HttpCode(HttpStatus.OK)
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: 'Create an audited Telegram bot admin command - SUPER_ADMIN only' })
@@ -72,6 +84,7 @@ export class AdminController {
   }
 
   @Get('telegram-bot/commands')
+  @SkipThrottle()
   @HttpCode(HttpStatus.OK)
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: 'List Telegram bot admin commands created by this admin' })
@@ -83,11 +96,72 @@ export class AdminController {
   }
 
   @Get('telegram-bot/commands/:id')
+  @SkipThrottle()
   @HttpCode(HttpStatus.OK)
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOperation({ summary: 'Read one Telegram bot admin command and its sanitized result' })
   getTelegramBotCommand(@CurrentUser() admin: JwtPayload, @Param('id') id: string) {
     return this.telegramAdminService.getCommand(admin.sub, id);
+  }
+
+  @Post('telegram-bot/attachments')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_ATTACHMENT_BYTES } }),
+  )
+  @ApiOperation({ summary: 'Upload a file (up to 20 MB) to attach to a Telegram announcement' })
+  uploadTelegramAttachment(
+    @CurrentUser() admin: JwtPayload,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.telegramAttachmentService.create(admin.sub, file);
+  }
+
+  @Get('telegram-bot/directory/summary')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Live bot directory: bots with user, group, and channel counts' })
+  telegramDirectorySummary() {
+    return this.telegramDirectoryService.summary();
+  }
+
+  @Get('telegram-bot/directory/users')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Live bot users table (search, sort, filter by bot, paginate)' })
+  telegramDirectoryUsers(@Query() query: DirectoryQueryDto) {
+    return this.telegramDirectoryService.listUsers(query);
+  }
+
+  @Get('telegram-bot/directory/users/keys')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Every user key matching the current filter, for select all' })
+  telegramDirectoryUserKeys(@Query() query: DirectoryQueryDto) {
+    return this.telegramDirectoryService.userKeys(query);
+  }
+
+  @Get('telegram-bot/directory/chats')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Live bot groups and channels table (search, sort, filter by bot)' })
+  telegramDirectoryChats(@Query() query: DirectoryQueryDto) {
+    return this.telegramDirectoryService.listChats(query);
+  }
+
+  @Get('telegram-bot/directory/groups/ids')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Every active group id matching the current filter, for select all' })
+  telegramDirectoryGroupIds(@Query() query: DirectoryQueryDto) {
+    return this.telegramDirectoryService.groupIds(query);
   }
 
   // ─── Users ────────────────────────────────────────────────

@@ -156,6 +156,36 @@ def _channel_targets(row) -> list:
     return allc if "all" in cs else [c for c in allc if c["chat_id"] in cs]
 
 
+def _users_of(row) -> list:
+    return json.loads(row["users"] or "[]") if "users" in row.keys() else []
+
+
+def _dm_targets(row, ctx) -> dict[int, list[int]]:
+    """{bot id: [user ids]} that receive this announcement in private chat.
+
+    A non-empty "users" pick ("botId:userId") narrows delivery to exactly those people (each must really be in
+    that bot's audience). Otherwise every person of the selected bots is included.
+    """
+    picked = _users_of(row)
+    if not picked:
+        return {b: _audience(b) for b in _bots_of(row, ctx)}
+    known = {b for b, _ in _catalog(ctx)}
+    audiences: dict[int, set] = {}
+    out: dict[int, list[int]] = {}
+    for item in picked:
+        try:
+            b, u = (int(x) for x in str(item).split(":", 1))
+        except ValueError:
+            continue
+        if b not in known:
+            continue
+        if b not in audiences:
+            audiences[b] = set(_audience(b))
+        if u in audiences[b]:
+            out.setdefault(b, []).append(u)
+    return {b: sorted(set(v)) for b, v in out.items()}
+
+
 def _label(row, ctx) -> str:
     bots = json.loads(row["bots"] or "[]")
     if "all" in bots:
@@ -343,18 +373,17 @@ async def anc_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         d.audit(uid, "announcement_delete", f"#{aid}")
         return await show_home(ctx, q, uid)
     if op == "s":
-        bots = _bots_of(row, ctx)
-        groups = _group_targets(row)
-        channels = _channel_targets(row)
-        n = sum(len(_audience(b)) for b in bots)
-        if not bots and not groups and not channels:
-            return await q.answer("Pick bots, groups, or channels first", show_alert=True)
+        targets = _dm_targets(row, ctx)
+        n = sum(len(v) for v in targets.values())
+        if not n:
+            return await q.answer("Pick bots or people first", show_alert=True)
         if len(parts) > 3 and parts[3] == "go":
             ctx.application.create_task(_deliver(ctx, aid, chat_id))
-            return await put(ctx, q, uid, f"🚀 <b>Sending…</b>\n{n} people · {len(groups)} group(s) · {len(channels)} channel(s). I'll report here when it's done.",
+            return await put(ctx, q, uid, f"🚀 <b>Sending…</b>\n{n} people in private chat. I'll report here when it's done.",
                              rows_of(P, [[("⬅️ Back", f"v|{aid}")]]))
-        text = (f"🚀 <b>Send now?</b>\n🤖 Bots: <b>{esc(_label(row, ctx))}</b> · {n} people\n🏘 Groups: <b>{_glabel(row)}</b> · {len(groups)}\n📢 Channels: <b>{len(channels)}</b>\n"
-                "<i>It goes out immediately.</i>")
+        who = f"{len(_users_of(row))} picked" if _users_of(row) else _label(row, ctx)
+        text = (f"🚀 <b>Send now?</b>\n🤖 Bots: <b>{esc(who)}</b> · {n} people\n"
+                "<i>Private chats only. Groups get it when an admin uses /mentionall; channels are never posted to.</i>")
         return await put(ctx, q, uid, text, rows_of(P, [[("✅ Send", f"s|{aid}|go"), ("⬅️ Back", f"v|{aid}")]]))
 
 
@@ -409,8 +438,8 @@ async def make_from_message(ctx, uid: int, msg, audience: str = ""):
     d = database.get()
     bots = [ctx.bot.id] if audience in ("users", "both", "") else []
     groups = ["all"] if audience in ("groups", "both") else []
-    return d.x("INSERT INTO announcements(data,bots,groups,dm,grp,active,created,by_admin) VALUES(?,?,?,0,0,1,?,?)",
-               (json.dumps(data), json.dumps(bots), json.dumps(groups), now(), uid))
+    return d.x("INSERT INTO announcements(data,bots,groups,dm,grp,active,created,by_admin) VALUES(?,?,?,0,?,1,?,?)",
+               (json.dumps(data), json.dumps(bots), json.dumps(groups), 1 if groups else 0, now(), uid))
 
 
 # ------------------------------------------------------------------ delivery
@@ -419,7 +448,8 @@ async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None
     """Deliver an announcement to its selected audience.
 
     checkpoint(key, ok) - optional durable per-target hook; key is one of
-    "dm:<bot_id>:<user_id>", "group:<chat_id>", "channel:<chat_id>".
+    "dm:<bot_id>:<user_id>". Send Now is private-chat only: groups get announcements through /mentionall and
+    channels are never posted to.
     skip - targets already attempted by an earlier (crashed) attempt; they are
     not sent again and their recorded outcomes are added back via
     pre_counted_ok/pre_counted_bad so the final counters stay accurate.
@@ -435,10 +465,10 @@ async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None
     ok = bad = 0
     lines = []
     names = dict(_catalog(ctx))
-    for bid in _bots_of(row, ctx):
+    for bid, audience in _dm_targets(row, ctx).items():
         bot = _bot_instance(bid, ctx)
         b_ok = b_bad = 0
-        for uid in _audience(bid):
+        for uid in audience:
             key = f"dm:{bid}:{uid}"
             if skip and key in skip:
                 continue
@@ -464,52 +494,10 @@ async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None
             await asyncio.sleep(0.05)
         ok, bad = ok + b_ok, bad + b_bad
         lines.append(f"▫️ {esc(names.get(bid, str(bid)))}: ✅ {b_ok} · ❌ {b_bad}")
-    g_ok = g_bad = 0
-    for g in _group_targets(row):
-        key = f"group:{g['chat_id']}"
-        if skip and key in skip:
-            continue
-        bot = _bot_instance(g["bot_id"], ctx) or ctx.bot
-        sent = False
-        try:
-            await send_msgdata(bot, g["chat_id"], data, group_title=g["title"] or "", store_chat=g["chat_id"])
-            sent = True
-            g_ok += 1
-        except RetryAfter as e:
-            await asyncio.sleep(e.retry_after + 1)
-            g_bad += 1
-        except TelegramError:
-            g_bad += 1
-        if checkpoint:
-            checkpoint(key, sent)
-        await asyncio.sleep(0.1)
-    if g_ok or g_bad:
-        lines.append(f"▫️ Groups: ✅ {g_ok} · ❌ {g_bad}")
-    c_ok = c_bad = 0
-    for c in _channel_targets(row):
-        key = f"channel:{c['chat_id']}"
-        if skip and key in skip:
-            continue
-        bot = _bot_instance(c["bot_id"], ctx) or ctx.bot
-        sent = False
-        try:
-            await send_msgdata(bot, c["chat_id"], data, group_title=c["title"] or "", store_chat=c["chat_id"])
-            sent = True
-            c_ok += 1
-        except RetryAfter as e:
-            await asyncio.sleep(e.retry_after + 1)
-            c_bad += 1
-        except TelegramError:
-            c_bad += 1
-        if checkpoint:
-            checkpoint(key, sent)
-        await asyncio.sleep(0.1)
-    if c_ok or c_bad:
-        lines.append(f"▫️ Channels: ✅ {c_ok} · ❌ {c_bad}")
     d.x("UPDATE announcements SET sent=sent+?, failed=failed+?, dm=1 WHERE id=?",
-        (ok + g_ok + c_ok + pre_counted_ok, bad + g_bad + c_bad + pre_counted_bad, aid))
+        (ok + pre_counted_ok, bad + pre_counted_bad, aid))
     d.audit(row["by_admin"] or 0, "announcement_sent",
-            f"#{aid} ok={ok + g_ok + c_ok + pre_counted_ok} fail={bad + g_bad + c_bad + pre_counted_bad}")
+            f"#{aid} ok={ok + pre_counted_ok} fail={bad + pre_counted_bad}")
     try:
         await ctx.bot.send_message(admin_chat, f"📬 <b>Announcement #{aid} sent</b>\n" + "\n".join(lines),
                                    reply_markup=rows_of(P, [[("📣 Announcements", "home")]]))
