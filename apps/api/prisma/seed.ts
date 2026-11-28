@@ -96,42 +96,6 @@ async function main(): Promise<void> {
   });
   console.log(`✅ Owner account (botro) ensured as SUPER_ADMIN`);
 
-  // ─── Co-owner / super-admin account ──────────────────────────
-  const jomarPassword = await argon2.hash(
-    process.env['JOMAR_PASSWORD'] ?? 'Jomar@123456',
-  );
-
-  const jomar = await prisma.user.upsert({
-    where: { email: 'jomaralcantara0828@gmail.com' },
-    update: { role: UserRole.SUPER_ADMIN },
-    create: {
-      email: 'jomaralcantara0828@gmail.com',
-      username: 'jomstaid',
-      passwordHash: jomarPassword,
-      displayName: 'Jomar',
-      role: UserRole.SUPER_ADMIN,
-      status: UserStatus.ACTIVE,
-      referralCode: 'JOMSTAID',
-      profile: {
-        create: {
-          isPublic: true,
-        },
-      },
-      wallet: {
-        create: {
-          balance: 0,
-        },
-      },
-      trustScore: {
-        create: {
-          score: 100,
-          level: 'VERIFIED',
-        },
-      },
-    },
-  });
-  console.log(`✅ Co-owner account (jomstaid) ensured as SUPER_ADMIN`);
-
   // ─── Welcome notification for botro ──────────────────────────
   const botroWelcome = await prisma.notification.findFirst({
     where: { userId: botro.id, type: NotificationType.WELCOME },

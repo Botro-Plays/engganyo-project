@@ -469,6 +469,57 @@ with tempfile.TemporaryDirectory() as tmp:
     deleted = execute("ANNOUNCEMENT_DELETE", {"announcementId": new_id})
     check("announcement delete succeeds", deleted["deleted"] is True and d.one("SELECT * FROM announcements WHERE id=?", (new_id,)) is None)
 
+    async def lifecycle_recovery_flow():
+        """Restart via the real poll_job lifecycle: unfinished jobs resume even with no commands."""
+        live_ctx = FakeCtx()
+        live_ctx.application = FakeApplication()
+        live_ctx.bot.id = 999
+        sent = []
+
+        async def fake_send_msgdata(bot, chat_id, data, **kw):
+            sent.append(chat_id)
+            return object()
+
+        rec_aid = d.x("INSERT INTO announcements(data,bots,groups,channels,grp,active,created,every) VALUES(?,?,?,?,0,1,?,1)",
+                      (json.dumps({"text": "Resume me", "media": None}), "[]", "[-1001]", "[-2002]", int(time.time())))
+        now = int(time.time())
+        d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("lifecycle-queued", rec_aid, "queued", 0, 0, "{}", now, now))
+        d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("lifecycle-running", rec_aid, "running", 1, 0, json.dumps({"done": {"group:-1001": "ok"}}), now, now))
+        d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("lifecycle-done", rec_aid, "done", 1, 0, json.dumps({"done": {"group:-1001": "ok"}}), now, now))
+
+        old_send = announcement_runtime.send_msgdata
+        announcement_runtime.send_msgdata = fake_send_msgdata
+        try:
+            admin_bridge._DELIVERY_RECOVERY_DONE = False
+            admin_bridge_announcements._RUNNING_JOBS.clear()
+            platform_api.enabled = lambda: True
+            platform_api.recover_admin_commands = AsyncMock(return_value={"recovered": 0})
+            platform_api.claim_admin_commands = AsyncMock(return_value=[])
+            await admin_bridge.poll_job(live_ctx)  # real lifecycle entry point, zero commands claimed
+            if live_ctx.application.tasks:
+                await asyncio.gather(*live_ctx.application.tasks)
+            queued_job = d.one("SELECT * FROM web_delivery_jobs WHERE command_id=?", ("lifecycle-queued",))
+            running_job = d.one("SELECT * FROM web_delivery_jobs WHERE command_id=?", ("lifecycle-running",))
+            done_job = d.one("SELECT * FROM web_delivery_jobs WHERE command_id=?", ("lifecycle-done",))
+            return queued_job, running_job, done_job, sent, rec_aid
+        finally:
+            announcement_runtime.send_msgdata = old_send
+
+    q_job, r_job, dn_job, life_sent, rec_aid = asyncio.run(lifecycle_recovery_flow())
+    rq = json.loads(r_job["progress"])
+    check("poll_job lifecycle resumes queued and crashed-running jobs without manual recovery call",
+          q_job["status"] == "done" and r_job["status"] == "done" and dn_job["attempt"] == 1
+          and rq.get("resumed") is True and rq["done"].get("group:-1001") == "ok")
+    check("lifecycle resume skips confirmed target and sends remaining",
+          life_sent.count(-1001) == 1 and life_sent.count(-2002) == 2)
+    d.x("DELETE FROM announcements WHERE id=?", (rec_aid,))
+
     race_aid = d.x("INSERT INTO announcements(data,bots,groups,grp,active,created,every) VALUES(?,?,?,1,1,?,1)",
                    (json.dumps({"text": "Race safe", "media": None}), "[]", json.dumps([-1001]), now))
     d.x("DELETE FROM kv WHERE key IN (?,?,?)", (f"annuse:{-1001}", f"annlast:{-1001}", f"annmsg:{-1001}"))
