@@ -229,6 +229,43 @@ describe('A01: token purpose separation', () => {
     expect(() => jwt.verify(refreshToken, { secret: ACCESS_SECRET })).toThrow();
     await expect(makeStrategy().validate(refreshPayload)).rejects.toBeInstanceOf(UnauthorizedException);
   });
+
+  it('issues distinct refresh tokens for same-user logins inside one second', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-01-01T00:00:00.000Z').getTime());
+    try {
+      const twoFactor = makeTwoFactorService();
+      const authService = new AuthService(
+        prismaStub as never, jwt, config,
+        {} as never, { recordIp: jest.fn() } as never,
+        twoFactor, {} as never, redisStub as never, {} as never,
+      );
+      const totpSecret = authenticator.generateSecret(20);
+      const encryptedSecret = (twoFactor as unknown as { encrypt(t: string): string }).encrypt(totpSecret);
+      const dbUser = {
+        id: 'user-1', email: 'u@x.com', username: 'u', displayName: null,
+        avatarUrl: null, bio: null, role: UserRole.USER, status: UserStatus.ACTIVE,
+        xp: 0, level: 1, vp: 0, vipTierId: null, creditBalance: 0,
+        reputationScore: 0, twoFactorTotpSecret: encryptedSecret,
+        twoFactorEmailEnabled: false,
+      };
+      prismaStub.user.findUnique.mockResolvedValue(dbUser);
+      prismaStub.user.update.mockResolvedValue(dbUser);
+      const challenge = await twoFactor.generateTwoFactorToken('user-1');
+      const code = authenticator.generate(totpSecret);
+      const res1 = { cookie: jest.fn(), clearCookie: jest.fn() } as unknown as Response & { cookie: jest.Mock };
+      const res2 = { cookie: jest.fn(), clearCookie: jest.fn() } as unknown as Response & { cookie: jest.Mock };
+
+      const result1 = await authService.completeTwoFactorLogin(challenge, code, 'totp', res1);
+      const result2 = await authService.completeTwoFactorLogin(challenge, code, 'totp', res2);
+
+      const refreshToken1 = res1.cookie.mock.calls[0][1] as string;
+      const refreshToken2 = res2.cookie.mock.calls[0][1] as string;
+      expect(result1.accessToken).not.toBe(result2.accessToken);
+      expect(refreshToken1).not.toBe(refreshToken2);
+    } finally {
+      now.mockRestore();
+    }
+  });
 });
 
 describe('A01: JWT_2FA_SECRET production validation', () => {

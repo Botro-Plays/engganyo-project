@@ -9,6 +9,7 @@ export interface JwtPayload {
   role: UserRole;
   status: UserStatus;
   purpose?: JwtPurpose;
+  jti?: string;
   iat?: number;      // issued at
   exp?: number;      // expiry
 }

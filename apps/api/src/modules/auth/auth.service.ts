@@ -618,11 +618,11 @@ export class AuthService {
 
   private async generateTokens(payload: JwtPayload): Promise<TokenPair> {
     const [accessToken, refreshToken] = await Promise.all([
-      this.jwtService.signAsync({ ...payload, purpose: 'access' }, {
+      this.jwtService.signAsync({ ...payload, purpose: 'access', jti: nanoid() }, {
         secret: this.configService.get<string>('jwt.accessSecret'),
         expiresIn: this.configService.get<string>('jwt.accessExpiresIn', '15m'),
       }),
-      this.jwtService.signAsync({ ...payload, purpose: 'refresh' }, {
+      this.jwtService.signAsync({ ...payload, purpose: 'refresh', jti: nanoid() }, {
         secret: this.configService.get<string>('jwt.refreshSecret'),
         expiresIn: this.configService.get<string>('jwt.refreshExpiresIn', '7d'),
       }),
