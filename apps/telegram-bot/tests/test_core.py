@@ -110,6 +110,9 @@ _incomplete = [code for code in _advertised if set(lang._strings.get(code, {})) 
 check(f"locales with missing or extra message keys: {_incomplete}", not _incomplete)
 _empty = [code for code in _advertised if any(not str(v).strip() for v in lang._strings.get(code, {}).values())]
 check(f"locales with empty messages: {_empty}", not _empty)
+_inline_label = "📖 How To Create a Bot"  # built with the handlers' B(...) alias of InlineKeyboardButton
+_unlabelled = [code for code in _advertised if not lang._ui.get(code, {}).get(_inline_label)]
+check(f"inline buttons built with the B alias are translated in every language (missing: {_unlabelled})", not _unlabelled)
 check("tr", "Warning" in lang.tr(-100, "AUTO_WARNED", user="u", n=1, max=3, reason="r"))
 d.x("INSERT OR REPLACE INTO users(user_id,first_name,lang,started) VALUES(?,?,?,1)", (7, "Ann", "tl"))
 check("tr_user uses the saved user language", lang.tr_user(7, "LANG_OK", lang="x") == lang._strings["tl"]["LANG_OK"].format(lang="x"))
