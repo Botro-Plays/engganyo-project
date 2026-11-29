@@ -16,6 +16,7 @@ from ..core import perms as P
 from ..core.registry import command
 from ..core.utils import esc, fmt_dur, fullname, mention
 from ..lang import tr, ui
+from .. import music as music_mod
 from ..music import MusicError, engine
 
 log = logging.getLogger(__name__)
@@ -59,6 +60,8 @@ async def _play(update, ctx, chat_id: int, query: str, perms=None, private_reply
     if len(query.strip()) > 500:
         return await msg.reply_text(tr(lang_chat, "MUSIC_NOT_FOUND"))
     wait = await msg.reply_text(tr(lang_chat, "MUSIC_SEARCHING"))
+    if not engine.configured():
+        return await _play_audio(ctx, msg, user, chat_id, lang_chat, query, m, wait)
     try:
         track = await engine.find_track(query, _requester(user), user.id)
         if m.get("max_duration") and track.duration > int(m["max_duration"]):
@@ -74,6 +77,35 @@ async def _play(update, ctx, chat_id: int, query: str, perms=None, private_reply
             pass
     key = "MUSIC_PLAYING" if state == "playing" else "MUSIC_QUEUED"
     await msg.reply_text(tr(lang_chat, key, title=esc(track.title), duration=_duration(track.duration), user=track.requested_by, n=pos))
+
+
+async def _play_audio(ctx, msg, user, chat_id: int, lang_chat, query: str, m: dict, wait):
+    """No assistant account: the bot downloads the song and posts it as a regular audio message."""
+    audio = None
+    try:
+        limit_s = int(m.get("max_duration") or 0) or music_mod.AUDIO_MAX_SECONDS
+        audio = await music_mod.fetch_audio(chat_id, query, limit_s, int(m.get("limit") or 20))
+        caption = tr(lang_chat, "MUSIC_PLAYING", title=esc(audio.title), duration=_duration(audio.duration), user=_requester(user), n=0)
+        in_group = msg.chat.type != "private"
+        with open(audio.path, "rb") as fh:
+            await ctx.bot.send_audio(chat_id=chat_id, audio=fh, title=audio.title[:100], performer=audio.performer or None,
+                                     duration=audio.duration or None, caption=caption[:1000], parse_mode="HTML",
+                                     filename=f"{audio.title[:60]}.mp3", reply_to_message_id=msg.message_id if in_group else None,
+                                     allow_sending_without_reply=True if in_group else None)
+        if not in_group:
+            await msg.reply_text(tr(lang_chat, "MUSIC_PLAYING", title=esc(audio.title), duration=_duration(audio.duration), user=_requester(user), n=0))
+    except MusicError as e:
+        await _error(msg, lang_chat, e)
+    except TelegramError as e:
+        log.info("music audio send failed: %s", e)
+        await _error(msg, lang_chat, MusicError("MUSIC_NOT_FOUND"))
+    finally:
+        if audio is not None:
+            audio.cleanup()
+        try:
+            await wait.delete()
+        except TelegramError:
+            pass
 
 
 def _split_channel_args(args: str) -> tuple[str, str]:

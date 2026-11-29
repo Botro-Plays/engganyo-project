@@ -53,7 +53,7 @@ Every on/off switch in every section is 🟢 when on and 🔴 when off.
 
 ## 🎵 Voice-chat music
 
-Telegram bots cannot join voice chats. Music playback uses one separate Telegram user-account assistant configured with `MUSIC_API_ID`, `MUSIC_API_HASH` and `MUSIC_ASSISTANT_SESSION`; the bot account still handles all commands and permissions. Add the assistant account to the group or channel and give it permission to join/start video chats when it should start the call itself. For private channels, add the bot too so it can verify the admin before accepting `/cplay`.
+Without any extra account, `/play` (groups) and `/cplay` (channels, from private chat) download the song and post it as a normal Telegram audio message, so music works with only the bot token (admin on/off, who can play, queue limit and max length still apply; files are capped near 48 MB). For true voice-chat playback, Telegram bots cannot join voice chats, so that optional mode uses one separate Telegram user-account assistant configured with `MUSIC_API_ID`, `MUSIC_API_HASH` and `MUSIC_ASSISTANT_SESSION`; the bot account still handles all commands and permissions. Add the assistant account to the group or channel and give it permission to join/start video chats when it should start the call itself. For private channels, add the bot too so it can verify the admin before accepting `/cplay`.
 
 Enable music per chat in Settings ▸ Music, or with `/music on` (groups) and `/cmusic @channel on` (channels). Group members use `/play` only when the admin allows it; channel music is always admin-controlled with `/cplay`, `/cqueue`, `/cskip`, `/cstop`, `/cpause`, `/cresume` and `/cvolume` because channel subscribers cannot send bot commands.
 

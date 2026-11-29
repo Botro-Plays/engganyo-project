@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
+import shutil
+import tempfile
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -333,3 +336,79 @@ class MusicEngine:
 
 
 engine = MusicEngine()
+
+
+AUDIO_MAX_BYTES = 48 * 1024 * 1024
+AUDIO_MAX_SECONDS = 50 * 60
+_audio_slots = asyncio.Semaphore(2)
+_audio_pending: dict[int, int] = {}
+
+
+@dataclass
+class AudioFile:
+    path: str
+    title: str
+    performer: str
+    duration: int
+    webpage_url: str
+    folder: str
+
+    def cleanup(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
+def _fetch_audio_sync(target: str, max_seconds: int) -> AudioFile:
+    from yt_dlp import YoutubeDL
+    base = {"quiet": True, "no_warnings": True, "noplaylist": True, "socket_timeout": 20, "retries": 2}
+    with YoutubeDL({**base, "skip_download": True, "format": "bestaudio/best"}) as ydl:
+        info = ydl.extract_info(target, download=False)
+        if info and info.get("entries"):
+            info = next((x for x in info["entries"] if x), None)
+        if info and info.get("_type") == "url" and info.get("url") and not info.get("formats"):
+            info = ydl.extract_info(info["url"], download=False)
+    if not info:
+        raise MusicError("MUSIC_NOT_FOUND")
+    duration = max(0, int(info.get("duration") or 0))
+    if duration > min(max_seconds, AUDIO_MAX_SECONDS):
+        from .core.utils import fmt_dur
+        raise MusicError("MUSIC_TOO_LONG", limit=fmt_dur(min(max_seconds, AUDIO_MAX_SECONDS)))
+    folder = tempfile.mkdtemp(prefix="guardmusic_")
+    try:
+        opts = {**base, "format": "bestaudio/best", "outtmpl": os.path.join(folder, "%(id)s.%(ext)s"),
+                "max_filesize": 120 * 1024 * 1024,
+                "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "128"}]}
+        with YoutubeDL(opts) as ydl:
+            ydl.download([info.get("webpage_url") or info.get("original_url") or target])
+        files = [f for f in os.listdir(folder) if f.endswith(".mp3")]
+        if not files:
+            raise MusicError("MUSIC_NOT_FOUND")
+        path = os.path.join(folder, files[0])
+        if os.path.getsize(path) > AUDIO_MAX_BYTES:
+            raise MusicError("MUSIC_TOO_LONG", limit="~45 MB")
+        return AudioFile(path=path, title=info.get("title") or "YouTube audio",
+                         performer=(info.get("artist") or info.get("uploader") or info.get("channel") or "")[:64],
+                         duration=duration, webpage_url=info.get("webpage_url") or target, folder=folder)
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+
+
+async def fetch_audio(chat_id: int, query: str, max_seconds: int, limit: int) -> AudioFile:
+    """Bot-only mode: download one song as an MP3 so the bot can post it as a normal audio message."""
+    if _audio_pending.get(chat_id, 0) >= max(1, limit):
+        raise MusicError("MUSIC_QUEUE_FULL", n=limit)
+    q = query.strip()
+    if _URL.match(q) and not _YT_HOST.match(q):
+        raise MusicError("MUSIC_ONLY_YOUTUBE")
+    target = q if _YT_HOST.match(q) else "ytsearch1:" + q
+    _audio_pending[chat_id] = _audio_pending.get(chat_id, 0) + 1
+    try:
+        async with _audio_slots:
+            return await asyncio.to_thread(_fetch_audio_sync, target, max_seconds)
+    except MusicError:
+        raise
+    except Exception as e:
+        log.info("music audio failed: %s", type(e).__name__)
+        raise MusicError("MUSIC_NOT_FOUND") from e
+    finally:
+        _audio_pending[chat_id] = max(0, _audio_pending.get(chat_id, 1) - 1)
