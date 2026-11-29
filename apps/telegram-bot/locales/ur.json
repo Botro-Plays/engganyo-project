@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>حد تک رسائی</b>\n<i>آپ مزید بوٹ شامل نہیں کر سکتے۔</i>",
   "CLONE_OK": "✅ <b>آپ کے بوٹ @{bot} زندہ ہے۔</b>\nاسے اپنے گروپس اور چینلز میں بطور ایڈمن شامل کریں - سیٹنگز کا اشتراک اور محفوظ کیا جاتا ہے۔\n\n🎨 اسے اپنی جگہ بنائیں: <b>سٹوڈیو شروع کریں</b> اس بوٹ میں (یا بھیجنے والے) /setstart) اپنے استقبال پیغام اور بٹن کو ڈیزائن کرنے کے لیے۔",
   "CLONE_OWNER_NOTICE": "یا️ آپ اسے دیکھ سکتے ہیں کیونکہ آپ @{bot}.\nشروع شروع پیغام ہے.",
-  "SETSTART_USAGE": "✏️ <b>شروعاتی پیغام کیسے ترتیب دیا جا سکتا ہے</b>\n<code>/setstart ہیلو %mention%- خوش آمدید!</code>\n\nاہلیان: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>شروعاتی پیغام کیسے ترتیب دیا جا سکتا ہے</b>\n<code>/setstart ہیلو %mention%- خوش آمدید!</code>\n\nاہلیان: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>حال:</b> <code>{}</code>",

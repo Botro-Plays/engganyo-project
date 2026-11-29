@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Batas tercapai</b>\n<i>Anda tidak dapat menambahkan lebih banyak robot.</i>",
   "CLONE_OK": "✅ <b>Robot Anda @{bot} adalah hidup</b>\nTambahkan ke grup dan saluran Anda sebagai admin - pengaturan dibagikan dan disimpan.\n\n🎨 Buatlah milikmu: terbuka <b>Mulai Studio</b> dalam bot ini (atau kirim /setstart) untuk merancang pesan selamat datang dan tombol.",
   "CLONE_OWNER_NOTICE": "♫️ Anda melihat ini karena Anda sendiri @{bot}.\nPesan awal kustom hidup.",
-  "SETSTART_USAGE": "✏️ <b>Cara menata pesan awal</b>\n<code>/setstart Hai %mention%Selamat datang!</code>\n\nVariabel: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Cara menata pesan awal</b>\n<code>/setstart Hai %mention%Selamat datang!</code>\n\nVariabel: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Saat ini:</b> <code>{}</code>",

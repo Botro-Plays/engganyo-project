@@ -55,6 +55,12 @@ async def cmd_start(update, ctx, args):
             return await enter(update, ctx, cid_)
         from .menu import private_settings
         return await private_settings(update, ctx, cid_)
+    v_ = re.fullmatch(r"vfy_?(\d+)", args)
+    if v_:
+        from .members import deliver_dm_captcha
+        if await deliver_dm_captcha(ctx, -int(v_.group(1)), user):
+            return
+        return await ctx.bot.send_message(chat.id, tr(None, "CAPTCHA_NONE"), parse_mode=ParseMode.HTML)
     from .engganyo import link_code_of
     if link_code_of(args):  # clean link<code> (no underscore) and the older link_<code>
         from .engganyo import connect_with_code
@@ -351,7 +357,7 @@ async def report_admins(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if s.get("only_reply", True) and not msg.reply_to_message:
         return await say(ctx, chat.id, tr(chat.id, "REPORT_ONLY_REPLY"), reply_to=msg.message_id, auto_delete=12)
     if s.get("reason_required"):
-        reason = re.sub(r"(?<!\w)@admins?(?!\w)|^[/!.;]report(?:@\w+)?", "", msg.text or msg.caption or "", flags=re.I).strip()
+        reason = re.sub(r"(?<!\w)@(admins?|manager)(?!\w)|^[/!.;]report(?:@\w+)?", "", msg.text or msg.caption or "", flags=re.I).strip()
         if not reason:
             return await say(ctx, chat.id, tr(chat.id, "REPORT_NEED_REASON"), reply_to=msg.message_id, auto_delete=12)
     admins = await P.tg_admins(ctx, chat.id)

@@ -29,7 +29,9 @@ async def track_private(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if chat is not None and chat.type in ("group", "supergroup", "channel"):
             mc = update.my_chat_member
             if mc and mc.new_chat_member.status in ("left", "kicked"):
-                d.x("DELETE FROM bot_chats WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat.id))
+                d.x("UPDATE bot_chats SET active=0 WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat.id))
+                if not d.one("SELECT 1 FROM bot_chats WHERE chat_id=? AND active=1 LIMIT 1", (chat.id,)):
+                    d.set_chat(chat.id, active=0)
                 ctx.bot_data.setdefault("bot_chats_seen", set()).discard(chat.id)
                 return
             seen = ctx.bot_data.setdefault("bot_chats_seen", set())
@@ -37,7 +39,8 @@ async def track_private(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 seen.add(chat.id)
                 d.ensure_chat(chat.id, chat.title or "", chat.type)
                 d.x("UPDATE chats SET bot_id=COALESCE(bot_id,?) WHERE chat_id=?", (ctx.bot.id, chat.id))
-                d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id,ts) VALUES(?,?,?)", (ctx.bot.id, chat.id, now()))
+                d.x("INSERT INTO bot_chats(bot_id,chat_id,ts,active) VALUES(?,?,?,1) "
+                    "ON CONFLICT(bot_id,chat_id) DO UPDATE SET active=1,ts=excluded.ts", (ctx.bot.id, chat.id, now()))
             return
         if chat is None or chat.type != "private" or user is None or user.is_bot:
             return
@@ -45,6 +48,8 @@ async def track_private(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if user.id in cache:
             return
         cache.add(user.id)
+        d.touch_user(user)
+        d.x("UPDATE users SET started=1 WHERE user_id=?", (user.id,))  # a private message proves the bot is not blocked
         d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,?)", (ctx.bot.id, user.id, now()))
     except Exception as e:  # noqa: BLE001
         log.debug("track: %s", e)
@@ -97,9 +102,11 @@ def _bot_instance(bot_id, ctx):
 
 
 def _audience(bot_id: int) -> list[int]:
-    """People who wrote to that bot in private. A clone's owner and the developers have surely started it, so they are always included."""
+    """People who wrote to that bot in private and can still be reached (started=1 drops when they block it).
+    A clone's owner and the developers have surely started it, so they are always included."""
     d = database.get()
-    ids = {r["user_id"] for r in d.q("SELECT user_id FROM bot_users WHERE bot_id=?", (bot_id,))}
+    ids = {r["user_id"] for r in d.q("SELECT b.user_id FROM bot_users b JOIN users u ON u.user_id=b.user_id "
+                                   "WHERE b.bot_id=? AND u.started=1", (bot_id,))}
     c = d.one("SELECT owner_id FROM clones WHERE bot_id=?", (bot_id,))
     if c:
         ids.add(c["owner_id"])
@@ -112,7 +119,7 @@ def _all_groups() -> list:
     d = database.get()
     out = []
     for g in d.q("SELECT chat_id,title,member_count FROM chats WHERE active=1 AND banned=0 AND type IN ('group','supergroup') ORDER BY lower(title)"):
-        bots = [r["bot_id"] for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? ORDER BY ts", (g["chat_id"],))]
+        bots = [r["bot_id"] for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? AND active=1 ORDER BY ts", (g["chat_id"],))]
         if bots:
             out.append({"chat_id": g["chat_id"], "title": g["title"], "member_count": g["member_count"], "bot_id": bots[0], "bots": bots})
     return out
@@ -133,7 +140,7 @@ def _all_channels() -> list:
     d = database.get()
     out = []
     for g in d.q("SELECT chat_id,title,member_count FROM chats WHERE active=1 AND banned=0 AND type='channel' ORDER BY lower(title)"):
-        bots = [r["bot_id"] for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? ORDER BY ts", (g["chat_id"],))]
+        bots = [r["bot_id"] for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? AND active=1 ORDER BY ts", (g["chat_id"],))]
         if bots:
             out.append({"chat_id": g["chat_id"], "title": g["title"], "member_count": g["member_count"], "bot_id": bots[0], "bots": bots})
     return out
@@ -240,6 +247,7 @@ async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None
                 b_ok, b_bad = (b_ok + 1, b_bad) if m else (b_ok, b_bad + 1)
             except Forbidden:
                 b_bad += 1
+                d.x("UPDATE users SET started=0 WHERE user_id=?", (uid,))  # they blocked or deleted the bot
             except RetryAfter as e:
                 await asyncio.sleep(e.retry_after + 1)
                 b_bad += 1

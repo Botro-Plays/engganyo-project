@@ -83,7 +83,7 @@ def _user_rows(bots: list[dict]):
     for b in bots:
         bid = b["botId"]
         seen = {r["user_id"]: r["ts"] for r in d.q("SELECT user_id,ts FROM bot_users WHERE bot_id=?", (bid,))}
-        for uid in _audience_ids(bid):
+        for uid in sorted(set(seen) | set(_audience_ids(bid))):
             u = d.one("SELECT first_name,last_name,username,lang,started FROM users WHERE user_id=?", (uid,))
             yield {
                 "botId": bid, "botLabel": b["label"], "isMain": b["isMain"], "userId": uid,
@@ -97,15 +97,15 @@ def _chat_rows(bots: list[dict]):
     d = database.get()
     labels = {b["botId"]: b for b in bots}
     for r in d.q(
-            "SELECT b.bot_id,b.chat_id,b.ts,c.title,c.type,c.active,c.banned,c.member_count FROM bot_chats b "
-            "JOIN chats c ON c.chat_id=b.chat_id WHERE c.type IN ('group','supergroup','channel')"):
+            "SELECT b.bot_id,b.chat_id,b.ts,b.active AS bot_active,c.title,c.type,c.active,c.banned,c.member_count "
+            "FROM bot_chats b JOIN chats c ON c.chat_id=b.chat_id WHERE c.type IN ('group','supergroup','channel')"):
         b = labels.get(r["bot_id"])
         if b is None:
             continue
         yield {
             "botId": r["bot_id"], "botLabel": b["label"], "isMain": b["isMain"], "chatId": r["chat_id"],
             "title": r["title"], "type": r["type"], "memberCount": r["member_count"] or 0,
-            "active": bool(r["active"]), "banned": bool(r["banned"]), "seenAt": r["ts"] or 0,
+            "active": bool(r["active"]) and bool(r["bot_active"]), "banned": bool(r["banned"]), "seenAt": r["ts"] or 0,
         }
 
 
@@ -166,6 +166,20 @@ async def sweep(ctx) -> bool:
     ok = ok and await _push("state", _state_rows())
     ok = ok and await _push("announcements", _announcement_rows())
     return ok
+
+
+def kick(ctx=None) -> None:
+    """Announcement (or other mirrored) data just changed: push the announcements kind right
+    away and force the next scheduled tick to run a full sweep too."""
+    global _last_fingerprint
+    _last_fingerprint = None
+    app_obj = getattr(ctx, "application", None) if ctx is not None else None
+    if app_obj is None or not platform_api.enabled():
+        return
+    try:
+        app_obj.create_task(_push("announcements", _announcement_rows()))
+    except Exception as e:  # noqa: BLE001 - the periodic sweep still picks the change up
+        log.debug("announcements kick: %s", e)
 
 
 async def directory_job(ctx) -> None:

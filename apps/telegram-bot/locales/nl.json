@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Maximumhoeveelheid</b>\n<i>Je kunt niet meer bots toevoegen.</i>",
   "CLONE_OK": "✅ <b>Uw bot @{bot} is live</b>\nVoeg het toe aan uw groepen en kanalen als beheerder - instellingen worden gedeeld en opgeslagen.\n\n🎨 Maak het van jou: open <b>Studio starten</b> in deze bot (of versturen /setstart) om de welkome boodschap en knoppen te ontwerpen.",
   "CLONE_OWNER_NOTICE": "e️ Je ziet dit omdat je eigen @{bot}.\nAangepast startbericht staat aan.",
-  "SETSTART_USAGE": "✏️ <b>Hoe het startbericht in te stellen</b>\n<code>/setstart Hoi. %mention%Welkom.</code>\n\nVariabelen: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Hoe het startbericht in te stellen</b>\n<code>/setstart Hoi. %mention%Welkom.</code>\n\nVariabelen: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Huidig:</b> <code>{}</code>",

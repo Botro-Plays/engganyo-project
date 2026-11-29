@@ -199,7 +199,7 @@ export function AudienceDirectory() {
   const isSelected = (row: any) =>
     tab === 'users' ? userKeys.has(row.key) : groupIds.has(Number(row.chatId));
   const eligible = (row: any) =>
-    tab === 'users' ? true : row.announceable && row.active && !row.banned;
+    tab === 'users' ? row.started : row.announceable && row.active && !row.banned;
 
   const toggleRow = (row: any) => {
     setNotice(null);
@@ -242,7 +242,7 @@ export function AudienceDirectory() {
     setNotice(null);
     try {
       if (tab === 'users') {
-        const res = await directoryGet<any>('users/keys', { bot, q: q || undefined });
+        const res = await directoryGet<any>('users/keys', { bot, q: q || undefined, started: 'true' });
         if (res.total > res.keys.length) {
           setNotice(
             `${res.total} people match, more than the ${res.limit} that can be picked one by one. Narrow the search, or select the whole bot with its checkbox above.`,
@@ -318,9 +318,16 @@ export function AudienceDirectory() {
           { key: 'lang', label: 'Language', sort: 'lang', render: (r) => r.lang ?? '-' },
           {
             key: 'started',
-            label: 'Started',
+            label: 'Can receive',
             sort: 'started',
-            render: (r) => (r.started ? 'Yes' : 'No'),
+            render: (r) =>
+              r.started ? (
+                'Yes'
+              ) : (
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                  Unavailable: blocked or deleted the bot
+                </span>
+              ),
           },
           {
             key: 'seen',
@@ -363,7 +370,18 @@ export function AudienceDirectory() {
             key: 'state',
             label: 'State',
             sort: 'state',
-            render: (r) => `${r.active ? 'Active' : 'Inactive'}${r.banned ? ', banned' : ''}`,
+            render: (r) => (
+              <span>
+                {r.active ? (
+                  'Active'
+                ) : (
+                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                    Unavailable: bot removed
+                  </span>
+                )}
+                {r.banned ? ', banned' : ''}
+              </span>
+            ),
           },
           {
             key: 'seen',

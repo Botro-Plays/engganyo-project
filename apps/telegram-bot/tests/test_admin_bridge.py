@@ -314,6 +314,7 @@ with tempfile.TemporaryDirectory() as tmp:
           replayed.get("reused") is True
           and d.one("SELECT COUNT(*) c FROM web_delivery_jobs WHERE command_id=?", ("send-crash-pre",))["c"] == 1)
 
+    d.x("INSERT OR IGNORE INTO users(user_id,first_name,started) VALUES(102,'Bob',1)")
     d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,?)", (202, 102, now))
     picked = execute("ANNOUNCEMENT_SET_AUDIENCE", {"announcementId": new_id, "bots": [], "groups": [-1001], "users": ["202:102", "202:abc", "bad"]})
     check("audience can pick individual people", picked["users"] == ["202:102"])

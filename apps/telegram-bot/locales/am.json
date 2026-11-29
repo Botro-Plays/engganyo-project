@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>ገደብ ደርሷል</b>\n<i>ተጨማሪ ቦቶች ማከል አይችሉም።</i>",
   "CLONE_OK": "✅ <b>የእርስዎ ቦት @{bot} የቀጥታ ነው</b>\nእንደ አስተዳዳሪ ወደ ቡድኖችዎ እና ሰርጦችዎ ያክሉት - ቅንጅቶች ተጋርተው ተቀምጠዋል።\n\n🎨 ያንተ ያድርጉት፡ ክፈት <b>ስቱዲዮን ጀምር</b> በዚህ ቦት ውስጥ (ወይም ላክ /setstart) የእንኳን ደህና መጣችሁ መልእክት እና አዝራሮችን ለመንደፍ።",
   "CLONE_OWNER_NOTICE": "ℹ️ ይህንን የሚያዩት @ ባለቤት ስለሆኑ ነው{bot}.\nብጁ ጅምር መልእክት በርቷል።",
-  "SETSTART_USAGE": "✏️ <b>የመነሻ መልእክት እንዴት እንደሚዘጋጅ</b>\n<code>/setstart ሰላም %mention%፣ እንኳን ደህና መጣህ!</code>\n\nተለዋዋጮች %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>የመነሻ መልእክት እንዴት እንደሚዘጋጅ</b>\n<code>/setstart ሰላም %mention%፣ እንኳን ደህና መጣህ!</code>\n\nተለዋዋጮች %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>የአሁኑ፡</b> <code>{}</code>",

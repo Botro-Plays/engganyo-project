@@ -593,12 +593,12 @@ async def cmd_settings(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str
         return await say(ctx, chat.id, tr(chat.id, "NO_PERMISSION"), kind="reply", reply_to=msg.message_id)
     await log_event(ctx, chat.id, f"⚙️ Settings opened by {esc(user.full_name)}", "settings")
     anonymous = bool(msg.sender_chat and msg.sender_chat.id == chat.id) or user.id == 1087968824
-    if anonymous:  # an anonymous admin has no personal keyboard in the group: use buttons under the message instead
+    if anonymous:  # an anonymous admin cannot own a selective keyboard: the private link is the only safe path
         link = f"https://t.me/{ctx.bot.username}?start=cfg{abs(chat.id)}"
         return await say(ctx, chat.id, tr(chat.id, "PVT_SETTINGS"), reply_to=msg.message_id,
                          thread=msg.message_thread_id if msg.is_topic_message else None,
-                         markup=InlineKeyboardMarkup([[B("⚙️ Open settings here", callback_data=f"m|{chat.id}|main")],
-                                                      [B("🔒 Settings in private chat", url=link)]]))
+                         markup=InlineKeyboardMarkup([[B("🔒 Settings in private chat", url=link)]]))
+    # rk.show posts a selective keyboard: only the admin who ran /settings sees the panel and every screen after it
     from . import rk
     kb = InlineKeyboardMarkup([[B("⚙️ Open settings here", callback_data=f"m|{chat.id}|main")],
                                [B("🔒 Settings in private chat", callback_data="x|pvt")]])

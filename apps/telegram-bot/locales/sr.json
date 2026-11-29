@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Ograničenje je dostignuto</b>\n<i>Ne možete dodati više botova.</i>",
   "CLONE_OK": "✅ <b>Vaš bot @{bot} je uživo</b>\nDodajte ga u svoje grupe i kanale kao administrator - podešavanja se dele i čuvaju.\n\n🎨 Učinite to svojim: otvorite <b>Pokrenite Studio</b> u ovom botu (ili pošaljite /setstart) da dizajnira poruku dobrodošlice i dugmad.",
   "CLONE_OWNER_NOTICE": "ℹ️ Ovo vidite jer posedujete @{bot}.\nPrilagođena početna poruka je uključena.",
-  "SETSTART_USAGE": "✏️ <b>Kako postaviti početnu poruku</b>\n<code>/setstart Zdravo %mention%, dobrodošli!</code>\n\nPromenljive: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Kako postaviti početnu poruku</b>\n<code>/setstart Zdravo %mention%, dobrodošli!</code>\n\nPromenljive: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>trenutno:</b> <code>{}</code>",

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState, type ReactNode } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Loader2, ShieldCheck, Trash2 } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { MutationControl, OperationCard, TextNumberInput, positiveInt } from './operations';
@@ -84,6 +84,152 @@ function RemoveBlockEntry({ userId, onDone }: { userId: string; onDone: () => vo
   );
 }
 
+function AddBlockEntry({ userId, onDone }: { userId: string; onDone: () => void }) {
+  return (
+    <MutationControl
+      type="BLOCKLIST_ADD"
+      params={{ userId: Number(userId) }}
+      label="Block"
+      confirmLabel="Confirm Block"
+      description="Blocks this person from every bot until you unblock them."
+      dangerous
+      onDone={onDone}
+    />
+  );
+}
+
+function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: () => void }) {
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const limit = 25;
+
+  useEffect(() => {
+    const t = setTimeout(() => setQ(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+  useEffect(() => setPage(1), [q]);
+
+  const people = useQuery({
+    queryKey: ['admin', 'telegram-bot', 'directory', 'users', { q, page, limit }],
+    queryFn: async () =>
+      (
+        await apiClient.get('admin/telegram-bot/directory/users', {
+          params: { q: q || undefined, page, limit },
+        })
+      ).data.data as {
+        total: number;
+        rows: Array<{
+          key: string;
+          botLabel: string;
+          isMain: boolean;
+          userId: string;
+          firstName: string | null;
+          lastName: string | null;
+          username: string | null;
+          started: boolean;
+          seenAt: string;
+        }>;
+      },
+    refetchInterval: 5000,
+    placeholderData: keepPreviousData,
+  });
+
+  const total = people.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / limit));
+
+  return (
+    <OperationCard
+      title="People"
+      description="Everyone the bots know, saved in the platform database. Search a person and block or unblock them straight from their row."
+    >
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <input
+          aria-label="Search people"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name, @username, or user ID"
+          className="min-h-10 w-full max-w-sm rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+        />
+        <span className="text-xs text-sc-dim">
+          {total} {total === 1 ? 'person' : 'people'}
+        </span>
+      </div>
+      {people.isLoading ? (
+        <div className="flex items-center gap-2 text-sm text-sc-muted">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading people.
+        </div>
+      ) : people.error ? (
+        <p role="alert" className="text-sm text-red-300">
+          {getApiErrorMessage(people.error)}
+        </p>
+      ) : (
+        <MiniTable
+          headers={['User', 'User ID', 'Bot', 'Status', 'Action']}
+          empty="No people match. The bot lists everyone it has seen within a few seconds."
+          rows={(people.data?.rows ?? []).map((r) => {
+            const blocked = blockedIds.has(r.userId);
+            return [
+              <span key="n" className="text-sc-text">
+                {[r.firstName, r.lastName].filter(Boolean).join(' ') || '(no name)'}
+                {r.username ? <span className="ml-1 text-xs text-sc-dim">@{r.username}</span> : null}
+              </span>,
+              <code key="id">{r.userId}</code>,
+              <span key="b">
+                {r.botLabel}{' '}
+                <span
+                  className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
+                >
+                  {r.isMain ? 'Main' : 'Clone'}
+                </span>
+              </span>,
+              blocked ? (
+                <span key="s" className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-200">
+                  Blocked
+                </span>
+              ) : r.started ? (
+                'Active'
+              ) : (
+                <span key="s" className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                  Unavailable: blocked or deleted the bot
+                </span>
+              ),
+              blocked ? (
+                <RemoveBlockEntry key="a" userId={r.userId} onDone={reload} />
+              ) : (
+                <AddBlockEntry key="a" userId={r.userId} onDone={reload} />
+              ),
+            ];
+          })}
+        />
+      )}
+      {pages > 1 && (
+        <div className="mt-3 flex items-center gap-3 text-xs text-sc-muted">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+            className="rounded-lg border border-surface-border px-2 py-1 disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span>
+            Page {page} of {pages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= pages}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded-lg border border-surface-border px-2 py-1 disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      )}
+    </OperationCard>
+  );
+}
+
 export function AccessControlSection() {
   const blocklist = useQuery({
     queryKey: ['admin', 'telegram-bot', 'blocklist'],
@@ -129,6 +275,8 @@ export function AccessControlSection() {
     .filter((v) => Number.isSafeInteger(v) && v > 0);
   const whitelist = state.data?.whitelist ?? [];
   const whitelistNext = [...whitelist, newWhitelist.trim()].filter(Boolean);
+
+  const blockedIds = new Set((blocklist.data?.entries ?? []).map((e) => e.userId));
 
   const reload = () => {
     void blocklist.refetch();
@@ -253,6 +401,8 @@ export function AccessControlSection() {
           </div>
         </details>
       </OperationCard>
+
+      <PeopleCard blockedIds={blockedIds} reload={reload} />
 
       <OperationCard
         title="Global whitelist"

@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>제한 도달</b>\n<i>더 많은 봇을 추가할 수 없습니다.</i>",
   "CLONE_OK": "✅ <b>봇 @{bot} 이름 *</b>\n그룹과 채널에 관리자로 추가하세요. 설정은 공유되고 저장됩니다.\n\n🎨 당신의 것을 만드십시오: 열 <b>스튜디오</b> 이 봇에서 (또는 전송 /setstart) 그것의 환영 메시지 및 단추를 디자인하기 위하여.",
   "CLONE_OWNER_NOTICE": "₢ 킹️ 당신은 당신이 자신의 @ 때문에이 참조{bot}.\n주문 시작 메시지가 켜집니다.",
-  "SETSTART_USAGE": "✏️ <b>시작 메시지를 설정하는 방법</b>\n<code>/setstart 이름 * %mention%, 환영!</code>\n\n변수: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>시작 메시지를 설정하는 방법</b>\n<code>/setstart 이름 * %mention%, 환영!</code>\n\n변수: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>현재:</b> <code>{}</code>",

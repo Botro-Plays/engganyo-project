@@ -166,6 +166,28 @@ async function seedDirectory(request: APIRequestContext) {
         started: true,
         seenAt: 1770000100,
       },
+      {
+        botId: 999,
+        userId: 103,
+        ...main,
+        firstName: 'Eve',
+        lastName: 'Vil',
+        username: 'eve',
+        lang: 'en',
+        started: false,
+        seenAt: 1770000050,
+      },
+      {
+        botId: 999,
+        userId: 104,
+        ...main,
+        firstName: 'Mallory',
+        lastName: 'Ghost',
+        username: 'mallory',
+        lang: 'en',
+        started: false,
+        seenAt: 1770000040,
+      },
     ],
   });
   await post('directory/sync', {
@@ -202,6 +224,17 @@ async function seedDirectory(request: APIRequestContext) {
         type: 'channel',
         memberCount: 500,
         active: true,
+        banned: false,
+        seenAt: 1770000000,
+      },
+      {
+        botId: 999,
+        chatId: -1003,
+        ...main,
+        title: 'E2E Removed Group',
+        type: 'group',
+        memberCount: 9,
+        active: false,
         banned: false,
         seenAt: 1770000000,
       },
@@ -347,9 +380,18 @@ test.describe('admin telegram bot control center', () => {
     // Access Control tables come straight from the mirrored database.
     await page.getByRole('tab', { name: 'Access Control' }).click();
     await expect(page.getByRole('heading', { name: 'Global blocklist' })).toBeVisible();
-    const blockedRow = page.getByRole('row').filter({ hasText: '103' });
+    const blockedRow = page.getByRole('row').filter({ hasText: '103' }).filter({ hasText: 'spam' });
     await expect(blockedRow).toContainText('spam');
     await expect(page.getByRole('heading', { name: 'Global whitelist' })).toBeVisible();
+    // The People table lists everyone with a per-row action and reachability tags.
+    await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
+    const peopleRow = page.getByRole('row').filter({ hasText: 'Bob Builder' });
+    await expect(peopleRow).toBeVisible();
+    await expect(peopleRow.getByRole('button', { name: 'Block' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'Mallory' })).toContainText(
+      'Unavailable: blocked or deleted the bot',
+    );
+    await expect(page.getByRole('row').filter({ hasText: 'Eve Vil' })).toContainText('Blocked');
     await expect(page.getByRole('row').filter({ hasText: 'example.com' })).toBeVisible();
 
     // System reads the mirrored state row.
@@ -397,6 +439,8 @@ test.describe('admin telegram bot control center', () => {
     const rowOf = (text: string) => dir.getByRole('row').filter({ hasText: text });
     await expect(rowOf('Ada Lovelace').first()).toBeVisible();
     await expect(rowOf('Bob Builder')).toBeVisible();
+    // Unreachable people are tagged with the reason instead of being silently dropped.
+    await expect(rowOf('Mallory Ghost')).toContainText('Unavailable: blocked or deleted the bot');
     await dir.getByLabel('Search').fill('bob');
     await expect(rowOf('Ada Lovelace')).toHaveCount(0);
     await dir.getByLabel('Search').fill('');
@@ -410,6 +454,9 @@ test.describe('admin telegram bot control center', () => {
     await expect(dir.getByRole('checkbox', { name: /Select E2E Clone Channel/ })).toHaveCount(0);
 
     await dir.getByRole('tab', { name: /^Groups/ }).click();
+    // A group the bot was removed from is tagged and cannot be picked.
+    await expect(rowOf('E2E Removed Group')).toContainText('Unavailable: bot removed');
+    await expect(dir.getByLabel('Select E2E Removed Group')).toBeDisabled();
     await dir.getByLabel('Select E2E Main Group').check();
 
     await page.locator('#ann-text').fill('Hello team');
@@ -493,7 +540,7 @@ test.describe('admin telegram bot control center', () => {
 
     // The mirrored blocklist row offers an Unblock action; the row swaps in a
     // confirm control that needs one more click before the final confirm.
-    const blockedRow = page.getByRole('row').filter({ hasText: '103' });
+    const blockedRow = page.getByRole('row').filter({ hasText: '103' }).filter({ hasText: 'spam' });
     await blockedRow.getByRole('button', { name: 'Unblock' }).click();
     await blockedRow.getByRole('button', { name: 'Unblock' }).click();
     await page.getByRole('button', { name: 'Confirm Unblock' }).click();

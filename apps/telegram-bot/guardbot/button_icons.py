@@ -11,7 +11,7 @@ import re
 ICONS = {
     # main screen
     "Regulation": "📜 Regulation", "Anti-Spam": "📨 Anti-Spam", "Welcome": "💬 Welcome", "Anti-Flood": "🗣 Anti-Flood",
-    "Goodbye": "👋🏻 Goodbye", "Alphabets": "🕉 Alphabets", "Captcha": "🧠 Captcha", "Checks": "🔦 Checks", "@Admin": "🆘 @Admin",
+    "Goodbye": "👋🏻 Goodbye", "Alphabets": "🕉 Alphabets", "Captcha": "🧠 Captcha", "Checks": "🔦 Checks", "Manager": "🆘 Manager",
     "Blocks": "🔐 Blocks", "Media": "📸 Media", "Porn": "🔞 Porn", "Warns": "❗️Warns", "Night": "🌒 Night", "Tag": "🛎 Tag",
     "Link": "🔗 Link", "Guardian Bot": "🕵️‍♂️ Guardian Bot 🆕", "Approval mode": "📬 Approval mode",
     "Deleting Messages": "🗑 Deleting Messages", "Close": "✅ Close", "Other": "▶️ Other", "Back": "🔙 Back",

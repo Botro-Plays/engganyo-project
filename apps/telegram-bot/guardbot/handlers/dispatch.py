@@ -149,7 +149,7 @@ async def non_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE, text: str)
     if text and await tagall.try_text(update, ctx, text):
         return
     # @admin / @report
-    if text and re.search(r"(?<!\w)@admins?(?!\w)", text, re.I) and s["admin_tag"]["on"] and perms.level < 2:
+    if text and re.search(r"(?<!\w)@(admins?|manager)(?!\w)", text, re.I) and s["admin_tag"]["on"] and perms.level < 2:
         from .misc import report_admins
         if not rate_limited(ctx, chat.id, "report", LIMITS["report"]):
             await report_admins(update, ctx)
