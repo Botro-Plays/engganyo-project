@@ -12,8 +12,8 @@ from telegram.ext import Application, ApplicationBuilder, ContextTypes, Defaults
 
 from . import admin_bridge, config, database, directory_sync, lang, platform_api
 from .lang import CUR_LANG, user_lang
-from .handlers import (actions, actions2, admin_panel, announce, clones, custom, dispatch, engganyo, extra_cmds, extras, filters, helpmenu, members, menu, misc,
-                       moderation, music, roles, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio)
+from .handlers import (actions, actions2, announce, clones, custom, dispatch, engganyo, extra_cmds, extras, filters, helpmenu, members, menu, misc,
+                       moderation, roles, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio)
 
 log = logging.getLogger("guardbot")
 ALLOWED_UPDATES = clones.ALLOWED_UPDATES
@@ -109,8 +109,8 @@ def build_application(token: str, is_clone: bool = False) -> Application:
     app = ApplicationBuilder().application_class(ChatSerialApplication).bot(bot).concurrent_updates(64).build()
     app.bot_data["is_clone"] = is_clone
     # order matters only through handler *groups* (see each module); register everything
-    for mod in (menu, filters, members, dispatch, moderation, roles, custom, misc, actions, actions2, extras, extra_cmds, admin_panel, clones,
-                announce, helpmenu, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, music, engganyo):
+    for mod in (menu, filters, members, dispatch, moderation, roles, custom, misc, actions, actions2, extras, extra_cmds, clones,
+                announce, helpmenu, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, engganyo):
         reg = getattr(mod, "register", None)
         if reg:
             reg(app)
@@ -155,8 +155,6 @@ async def run():
         # before any platform update can be claimed under the wrong identity.
         await platform_api.verify_identity(main_app.bot)
     await main_app.start()
-    if config.MUSIC_ENABLED:
-        asyncio.get_running_loop().create_task(music.engine.start())
     if platform_api.enabled() and main_app.job_queue is not None:
         # Recovery sweep: Telegram acknowledged updates are never resent,
         # so crash-abandoned inbox rows are finished from persisted state.
@@ -189,7 +187,6 @@ async def run():
         pass
     finally:
         log.info("shutting down…")
-        await music.engine.stop()
         await manager.stop_all()
         await main_app.updater.stop()
         await main_app.stop()

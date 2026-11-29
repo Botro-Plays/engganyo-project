@@ -28,7 +28,7 @@ Telegram ──▶ PTB Application (one per bot token; clones run in the same as
 `chats` (settings JSON, flags, log/staff ids) · `users` · `members` (msgs, last_msg, joined_at, added_by) · `roles`
 (+timed, plate, extra) · `custom_roles` · `warns` · `personals/replies/aliases/magic/blocked_media` · `recurring` ·
 `scheduled_deletes` · `tracked` (recent message ids for purge/clear) · `captcha_pending` · `stats_daily` ·
-`global_blocklist` · `personal_bl*` · `clones` · `tickets` · `buttons` (callback targets) ·
+`global_blocklist` · `personal_bl*` · `clones` · `buttons` (callback targets) ·
 `lang_custom` · `pending_inputs` · `kv` · `audit`.
 
 ## Recipes

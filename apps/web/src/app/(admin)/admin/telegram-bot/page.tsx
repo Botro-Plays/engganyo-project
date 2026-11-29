@@ -29,7 +29,6 @@ import {
   LookupPanels,
   StartOperations,
   SystemAdminSection,
-  TicketsAdminSection,
 } from './operation-sections';
 import { AnnouncementAdvancedControls, AnnouncementComposer } from './announcement-composer';
 
@@ -67,7 +66,6 @@ type SectionKey =
   | 'announcements'
   | 'mention'
   | 'access'
-  | 'tickets'
   | 'system'
   | 'settings'
   | 'commands';
@@ -81,7 +79,6 @@ const sections: Array<{ key: SectionKey; label: string; icon: typeof Bot }> = [
   { key: 'announcements', label: 'Announcements', icon: Megaphone },
   { key: 'mention', label: 'Mention Mode', icon: MessageSquare },
   { key: 'access', label: 'Access Control', icon: ShieldCheck },
-  { key: 'tickets', label: 'Tickets', icon: ListOrdered },
   { key: 'system', label: 'System', icon: Settings2 },
   { key: 'settings', label: 'Owner Settings', icon: Settings2 },
   { key: 'commands', label: 'Command Log', icon: ListOrdered },
@@ -247,7 +244,6 @@ function StatGrid({ counts }: { counts: Record<string, number> }) {
     ['activeClones', 'Active clones'],
     ['announcements', 'Announcements'],
     ['activeAnnouncements', 'Active announcements'],
-    ['openTickets', 'Open tickets'],
     ['channelPosts', 'Channel posts'],
     ['membersTracked', 'Members tracked'],
     ['messagesToday', 'Messages today'],
@@ -892,7 +888,6 @@ export default function TelegramBotAdminPage() {
       {section === 'announcements' && <AnnouncementsSection />}
       {section === 'mention' && <MentionSection />}
       {section === 'access' && <AccessAdminSection />}
-      {section === 'tickets' && <TicketsAdminSection />}
       {section === 'system' && <SystemAdminSection />}
       {section === 'settings' && <SettingsSection />}
       {section === 'commands' && <CommandLogSection />}

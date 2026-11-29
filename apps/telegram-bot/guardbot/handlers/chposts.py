@@ -563,9 +563,6 @@ async def bd_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await q.message.delete()
         except TelegramError:
             pass
-        if str(st.get("ret") or "").startswith("anc:"):
-            from . import announcements
-            return await announcements.dash_done(ctx, uid, int(st.pop("ret").split(":")[1]), None, st)
         if str(st.get("ret") or "").startswith("sst:"):
             from . import studio
             return await studio.done_buttons(ctx, uid, int(st.pop("ret").split(":")[1]), None)
@@ -579,9 +576,6 @@ async def bd_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await q.message.delete()
         except TelegramError:
             pass
-        if str(st.get("ret") or "").startswith("anc:"):
-            from . import announcements
-            return await announcements.dash_done(ctx, uid, int(st.pop("ret").split(":")[1]), st["post"]["buttons"], st)
         if str(st.get("ret") or "").startswith("sst:"):
             from . import studio
             return await studio.done_buttons(ctx, uid, int(st.pop("ret").split(":")[1]), st["post"]["buttons"])

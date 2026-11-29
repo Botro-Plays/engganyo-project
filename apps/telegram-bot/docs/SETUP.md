@@ -36,7 +36,6 @@ pip install -r requirements.txt ; python main.py
    (and *Manage topics* in forum groups).
 2. Send `/reload` - the bot reports missing rights.
 3. `/settings` (or `/pvtconfig` to configure in private). Try `/protection` for a safe preset.
-4. In the bot's private chat: `/panel` (developers only).
 
 ### Important behaviours
 * Admins and users with a *moderator / muter / free / custom* role are **ignored by automatic punishments**.
@@ -57,7 +56,7 @@ pip install -r requirements.txt ; python main.py
 * **Webhook** mode: set `WEBHOOK_URL=https://your.domain` (reverse-proxy to `WEBHOOK_PORT`). Polling needs nothing.
 
 ## 6. Backups & updates
-* Database: `data/guardbot.db` (SQLite). Copy it while the bot is stopped, or use *Developer panel ➜ System ➜ Send DB backup*.
+* Database: `data/guardbot.db` (SQLite). Copy it while the bot is stopped, or use the *System* section of the engganyo.com admin panel.
 * Per-group backup: `/backup` (founder) → JSON file; send the file to a group to restore.
 * Update: replace the `guardbot/` folder, `pip install -r requirements.txt`, restart. New settings are merged with defaults
   automatically - existing groups keep their configuration.

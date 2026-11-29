@@ -36,10 +36,7 @@ async def set_role(ctx, chat_id: int, uid: int, role: str, remove: bool = False,
 def _role_cmd(role: str, removing: bool, need_level: int):
     async def h(update, ctx, args):
         chat, msg = update.effective_chat, update.effective_message
-        if chat.type == "private":  # /admin in private = developer panel (bot admins only)
-            if role == "admin" and not removing:
-                from .admin_panel import cmd_admin
-                await cmd_admin(update, ctx, args)
+        if chat.type == "private":
             return
         perms = await P.sender_perms(update, ctx)
         if perms.level < need_level:

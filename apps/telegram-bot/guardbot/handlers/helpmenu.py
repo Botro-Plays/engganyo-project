@@ -51,10 +51,10 @@ def _home_kb() -> InlineKeyboardMarkup:
 
 def _kb_for(page: str) -> InlineKeyboardMarkup:
     if page == "roles":
-        rows = [[B("Founder", callback_data="hp|r_founder"), B("Co-Founder", callback_data="hp|r_cofounder")],
-                [B("Admin", callback_data="hp|r_admin"), B("Moderator", callback_data="hp|r_mod")],
-                [B("Chat Cleaner", callback_data="hp|r_cleaner"), B("Muter", callback_data="hp|r_muter")],
-                [B("Helper", callback_data="hp|r_helper"), B("Free", callback_data="hp|r_free")]]
+        rows = [[B("👑 Founder", callback_data="hp|r_founder"), B("⚜ Co-Founder", callback_data="hp|r_cofounder")],
+                [B("👮 Admin", callback_data="hp|r_admin"), B("👷🏻‍♂️ Moderator", callback_data="hp|r_mod")],
+                [B("🛃 Chat Cleaner", callback_data="hp|r_cleaner"), B("🙊 Muter", callback_data="hp|r_muter")],
+                [B("⛑ Helper", callback_data="hp|r_helper"), B("🔓 Free", callback_data="hp|r_free")]]
         return InlineKeyboardMarkup(rows + [[B("⬅️ Back", callback_data="hp|home")]])
     if page.startswith("r_"):
         return InlineKeyboardMarkup([[B("⬅️ Back", callback_data="hp|roles")]])

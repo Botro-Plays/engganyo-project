@@ -21,7 +21,7 @@ In a group `/settings` answers *"Where do you want to open the settings menu?"* 
 | Porn | punishment for porn / child-porn / gore images | 🟡 NudeNet if installed, otherwise a light heuristic |
 | Warns | Warned List (+ Free all with confirmation), Off/Kick/Mute/Ban, mute duration, max 2–6 | ✅ |
 | Night | Delete medias / Global Silence, Set time slot (hour pads), Start&End advises, Time Zone | ✅ |
-| Tag · Link · Guardian Bot · Approval mode · Music | tag alerts · `/link` text · mini-app page · Auto-approval + approval via private captcha · YouTube voice-chat music | ✅ (Guardian mini-app = Approval mode with private captcha; music needs an assistant account) |
+| Tag · Link · Guardian Bot · Approval mode | tag alerts · `/link` text · mini-app page · Auto-approval + approval via private captcha | ✅ (Guardian mini-app = Approval mode with private captcha) |
 | Deleting Messages | Commands (per prefix & role), Global Silence, Edit Checks (old-message modification + edit suggestion), Service Messages (per-type delay, steppers), Scheduled deletion, Block cancellation help, Delete all messages (once / 48 h), Messages self-destruction | ✅ |
 | Lang | 33 languages list + Custom + Variables + Time Zone (IANA names) | ✅ English + Italian shipped, others via `locales/*.json` |
 | Other | Topic, Banned Words (+list 2), Recurring messages, Members Management, Masked users (+Exceptions), Discussion group (+First comment), Personal Commands (Commands / Replies / Alias tabs), Magic Stickers&GIFs, Message length (min/max), Channels management, Permissions (Commands Permissions, Anonymous Admin, Change settings, Custom roles), Log Channel | ✅ |
@@ -33,7 +33,7 @@ Moderation (`ban unban kick mute unmute warn unwarn warns info infopvt`, multi `
 `report`, stats (`views top10 graphic trend [N] list inactives`), games (`slot dice game lotteria`), roles (`cofounder admin mod muter cleaner helper free` + `un…`,
 timed, plates, custom roles), customization (`personal remove commands reply unreply alias unalias magic unmagic block unblock`), `backup`, `lang`, `protection [media|maximum]`,
 `silence`, `reload`/`restart`, `staffgroup`/`unsetstaffgroup`, `topic_default|welcome|goodbye|captcha`, `support`, `intervention`, blacklists (`blcreate bladd blremove bladmin bllist blimport`),
-clones, `setcommands` (full drop-down list), music (`play p`, `queue q`, `nowplaying np`, `skip`, `stop`, `pause`, `resume`, `volume`, `music`, plus private channel controls `cplay cqueue cskip cstop cpause cresume cvolume cmusic`), and the real multi-page `/help` menu.
+clones, `setcommands` (full drop-down list), and the real multi-page `/help` menu.
 
 ## "Hidden" features found in the update history, all implemented
 `{DATA} {ORA} {LANG} {NOMECOGNOME}` variables · `<del> <u> <h1> <br> <inv> <protected>` tags · `||` buttons on the same row and `@username` buttons ·
@@ -44,18 +44,10 @@ alias creation with `$`-style (`/alias name command`) · localized command names
 
 ## Not possible / different
 * Reaction moderation (`/rmute /rdel /rdelall`): the Bot API cannot restrict or delete other users' reactions.
-* There is no shared third-party blocklist; here the blocklist is **yours** (developer panel) and personal blacklists work.
+* There is no shared third-party blocklist; here the blocklist is **yours** (managed from the engganyo.com admin panel) and personal blacklists work.
 * QR-code backups → JSON file (selectable parts, confirmation before import).
 * Donation bots / channel bot / shop builder are separate products and out of scope.
 * Members Management acts on users the bot has seen (the Bot API cannot list banned/muted users).
-
-## 🎵 Music (voice chats)
-
-Telegram bots cannot join voice chats, so playback uses one configured Telegram user-account assistant (`MUSIC_API_ID`, `MUSIC_API_HASH`, `MUSIC_ASSISTANT_SESSION`). The bot still owns every command, permission check and queue.
-
-* Groups: enable in Settings ▸ Music or `/music on`; choose admins-only or everyone for `/play`.
-* Channels: channel admins control playback from private chat with `/cplay`, because subscribers cannot send bot commands in a channel.
-* Admin controls: `/skip`, `/stop`, `/pause`, `/resume`, `/volume`; channel equivalents start with `/c`.
 
 ## 🔔 Tag Everyone (groups)
 

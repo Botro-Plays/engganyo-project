@@ -60,34 +60,6 @@ describe('telegram bot admin validation - no database required', () => {
         requestKey: 'bad-user-pick',
       }),
     ).rejects.toThrow('users must be "botId:userId" strings');
-    await expect(
-      service.createCommand('admin-user', {
-        type: 'MUSIC_SET',
-        params: { chatId: -1001 },
-        requestKey: 'empty-music-settings',
-      }),
-    ).rejects.toThrow('at least one music setting is required');
-    await expect(
-      service.createCommand('admin-user', {
-        type: 'MUSIC_SET',
-        params: { chatId: -1001, who: 'subscribers' },
-        requestKey: 'bad-music-audience',
-      }),
-    ).rejects.toThrow('who must be admins or all');
-    await expect(
-      service.createCommand('admin-user', {
-        type: 'MUSIC_SET',
-        params: { chatId: -1001, limit: 0 },
-        requestKey: 'bad-music-limit',
-      }),
-    ).rejects.toThrow('limit must be an integer between 1 and 100');
-    await expect(
-      service.createCommand('admin-user', {
-        type: 'MUSIC_CONTROL',
-        params: { chatId: -1001, action: 'explode' },
-        requestKey: 'bad-music-control',
-      }),
-    ).rejects.toThrow('action must be pause, resume, skip, or stop');
   });
 
   it('rejects implicit mention audiences and invalid frequency before persistence', async () => {
