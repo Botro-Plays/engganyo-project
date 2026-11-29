@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Loader2, Play, ShieldAlert, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  Play,
+  ShieldAlert,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 
 type CommandStatus = 'PENDING' | 'CLAIMED' | 'DONE' | 'FAILED' | 'DEAD';
@@ -202,16 +210,18 @@ export function MutationControl({
 export function OperationCard({
   title,
   description,
+  icon: Icon = ShieldAlert,
   children,
 }: {
   title: string;
   description: string;
+  icon?: LucideIcon;
   children: ReactNode;
 }) {
   return (
     <section className="card-glass rounded-xl border border-surface-border p-5">
       <h2 className="flex items-center gap-2 text-base font-semibold text-sc-text">
-        <ShieldAlert className="h-4 w-4 text-amber-300" />
+        <Icon className="h-4 w-4 text-brand-300" aria-hidden="true" />
         {title}
       </h2>
       <p className="mt-1 text-sm text-sc-muted">{description}</p>

@@ -638,9 +638,9 @@ export function AudienceDirectory() {
         )}
       </div>
 
-      <div className="mt-3 overflow-x-auto rounded-lg border border-surface-border">
+      <div className="mt-3 max-h-[65vh] overflow-auto rounded-lg border border-surface-border">
         <table className="min-w-full divide-y divide-surface-border text-sm">
-          <thead className="bg-surface-hover/50">
+          <thead className="sticky top-0 z-10 bg-surface-hover">
             <tr>
               {selectable && (
                 <th className="w-10 px-3 py-2">
@@ -662,7 +662,10 @@ export function AudienceDirectory() {
           <tbody className="divide-y divide-surface-border">
             {rows.length ? (
               rows.map((row) => (
-                <tr key={rowKey(row)} className={isSelected(row) ? 'bg-brand-500/5' : undefined}>
+                <tr
+                  key={rowKey(row)}
+                  className={`transition-colors hover:bg-surface-hover/40 ${isSelected(row) ? 'bg-brand-500/5' : ''}`}
+                >
                   {selectable && (
                     <td className="px-3 py-2">
                       <input

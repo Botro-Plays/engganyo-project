@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Loader2, ShieldCheck, Trash2 } from 'lucide-react';
+import { Ban, Loader2, Settings2, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { MutationControl, OperationCard, TextNumberInput, positiveInt } from './operations';
+import { DataTable, RowAction, type DataRow } from './data-table';
 
 function fmtUnix(value: unknown): string {
   const n = Number(value);
@@ -13,62 +14,6 @@ function fmtUnix(value: unknown): string {
 
 function fmtDate(value: string | null | undefined): string {
   return value ? new Date(value).toLocaleString() : 'Not yet';
-}
-
-type TableColumn = string | { label: string; className?: string };
-
-const columnLabel = (col: TableColumn) => (typeof col === 'string' ? col : col.label);
-const columnClass = (col: TableColumn) => (typeof col === 'string' ? '' : (col.className ?? ''));
-
-function MiniTable({
-  headers,
-  rows,
-  empty,
-}: {
-  headers: TableColumn[];
-  rows: ReactNode[][];
-  empty: string;
-}) {
-  return (
-    <div className="overflow-x-auto rounded-lg border border-surface-border">
-      <table className="w-full divide-y divide-surface-border text-sm">
-        <thead className="bg-surface-hover/50">
-          <tr>
-            {headers.map((h) => (
-              <th
-                key={columnLabel(h)}
-                className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim ${columnClass(h)}`}
-              >
-                {columnLabel(h)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-surface-border">
-          {rows.length ? (
-            rows.map((row, index) => (
-              <tr key={index}>
-                {row.map((cell, cellIndex) => (
-                  <td
-                    key={cellIndex}
-                    className={`break-words px-3 py-2 align-top text-sc-muted ${columnClass(headers[cellIndex] ?? '')}`}
-                  >
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))
-          ) : (
-            <tr>
-              <td colSpan={headers.length} className="px-3 py-6 text-center text-sm text-sc-dim">
-                {empty}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 function SyncStamp({ value }: { value: string | null | undefined }) {
@@ -110,6 +55,7 @@ function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: (
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [acting, setActing] = useState<string | null>(null);
   const limit = 25;
 
   useEffect(() => {
@@ -148,8 +94,9 @@ function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: (
 
   return (
     <OperationCard
+      icon={Users}
       title="People"
-      description="Everyone the bots know, saved in the platform database. Search a person and block or unblock them straight from their row."
+      description="Everyone the bots know, saved in the platform database. Search a person, then Block or Unblock from their row."
     >
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input
@@ -172,7 +119,7 @@ function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: (
           {getApiErrorMessage(people.error)}
         </p>
       ) : (
-        <MiniTable
+        <DataTable
           headers={[
             'User',
             { label: 'User ID', className: 'hidden md:table-cell' },
@@ -181,39 +128,62 @@ function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: (
             'Action',
           ]}
           empty="No people match. The bot lists everyone it has seen within a few seconds."
-          rows={(people.data?.rows ?? []).map((r) => {
+          rows={(people.data?.rows ?? []).map((r): DataRow => {
             const blocked = blockedIds.has(r.userId);
-            return [
-              <span key="n" className="text-sc-text">
-                {[r.firstName, r.lastName].filter(Boolean).join(' ') || '(no name)'}
-                {r.username ? <span className="ml-1 text-xs text-sc-dim">@{r.username}</span> : null}
-              </span>,
-              <code key="id">{r.userId}</code>,
-              <span key="b">
-                {r.botLabel}{' '}
-                <span
-                  className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
-                >
-                  {r.isMain ? 'Main' : 'Clone'}
-                </span>
-              </span>,
-              blocked ? (
-                <span key="s" className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-200">
-                  Blocked
-                </span>
-              ) : r.started ? (
-                'Active'
-              ) : (
-                <span key="s" className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-                  Unavailable: blocked or deleted the bot
-                </span>
-              ),
-              blocked ? (
-                <RemoveBlockEntry key="a" userId={r.userId} onDone={reload} />
-              ) : (
-                <AddBlockEntry key="a" userId={r.userId} onDone={reload} />
-              ),
-            ];
+            const open = acting === r.key;
+            return {
+              cells: [
+                <span key="n" className="text-sc-text">
+                  {[r.firstName, r.lastName].filter(Boolean).join(' ') || '(no name)'}
+                  {r.username ? (
+                    <span className="ml-1 text-xs text-sc-dim">@{r.username}</span>
+                  ) : null}
+                </span>,
+                <code key="id">{r.userId}</code>,
+                <span key="b">
+                  {r.botLabel}{' '}
+                  <span
+                    className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
+                  >
+                    {r.isMain ? 'Main' : 'Clone'}
+                  </span>
+                </span>,
+                blocked ? (
+                  <span key="s" className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-200">
+                    Blocked
+                  </span>
+                ) : r.started ? (
+                  'Active'
+                ) : (
+                  <span key="s" className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                    Unavailable: blocked or deleted the bot
+                  </span>
+                ),
+                blocked ? (
+                  <RowAction
+                    key="a"
+                    label="Unblock"
+                    icon={<Ban className="h-3.5 w-3.5" aria-hidden="true" />}
+                    active={open}
+                    onClick={() => setActing(open ? null : r.key)}
+                  />
+                ) : (
+                  <RowAction
+                    key="a"
+                    label="Block"
+                    icon={<Ban className="h-3.5 w-3.5" aria-hidden="true" />}
+                    danger
+                    active={open}
+                    onClick={() => setActing(open ? null : r.key)}
+                  />
+                ),
+              ],
+              detail: open
+                ? blocked
+                  ? <RemoveBlockEntry userId={r.userId} onDone={() => { setActing(null); reload(); }} />
+                  : <AddBlockEntry userId={r.userId} onDone={() => { setActing(null); reload(); }} />
+                : undefined,
+            };
           })}
         />
       )}
@@ -279,6 +249,7 @@ export function AccessControlSection() {
   const [importText, setImportText] = useState('');
   const [newWhitelist, setNewWhitelist] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
+  const [removingEntry, setRemovingEntry] = useState<string | null>(null);
 
   const addUserId = positiveInt(userIdText);
   const importIds = importText
@@ -300,6 +271,7 @@ export function AccessControlSection() {
   return (
     <div className="space-y-6">
       <OperationCard
+        icon={Ban}
         title="Global blocklist"
         description="People blocked from every bot. The bot pushes changes here a few seconds after they happen; removing an entry sends a command back to the bot."
       >
@@ -314,7 +286,7 @@ export function AccessControlSection() {
               {getApiErrorMessage(blocklist.error)}
             </p>
           ) : (
-            <MiniTable
+            <DataTable
               headers={[
                 'User',
                 'Name',
@@ -324,27 +296,37 @@ export function AccessControlSection() {
                 'Action',
               ]}
               empty="Nobody is blocked right now."
-              rows={(blocklist.data?.entries ?? []).map((entry) => [
-                <code key="id">{entry.userId}</code>,
-                entry.firstName || entry.username
-                  ? `${entry.firstName ?? ''} ${entry.username ? `@${entry.username}` : ''}`.trim()
-                  : '-',
-                entry.reason ?? '-',
-                fmtDate(entry.createdAt),
-                fmtUnix(entry.until),
-                removing === entry.userId ? (
-                  <RemoveBlockEntry key="rm" userId={entry.userId} onDone={reload} />
-                ) : (
-                  <button
-                    key="btn"
-                    type="button"
-                    onClick={() => setRemoving(entry.userId)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-500/20 px-2 py-1 text-xs text-red-300 hover:bg-red-500/10 focus:outline-none focus:ring-2 focus:ring-red-400"
-                  >
-                    <Trash2 className="h-3 w-3" /> Unblock
-                  </button>
-                ),
-              ])}
+              rows={(blocklist.data?.entries ?? []).map((entry): DataRow => {
+                const open = removing === entry.userId;
+                return {
+                  cells: [
+                    <code key="id">{entry.userId}</code>,
+                    entry.firstName || entry.username
+                      ? `${entry.firstName ?? ''} ${entry.username ? `@${entry.username}` : ''}`.trim()
+                      : '-',
+                    entry.reason ?? '-',
+                    fmtDate(entry.createdAt),
+                    fmtUnix(entry.until),
+                    <RowAction
+                      key="btn"
+                      label="Unblock"
+                      icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                      danger
+                      active={open}
+                      onClick={() => setRemoving(open ? null : entry.userId)}
+                    />,
+                  ],
+                  detail: open ? (
+                    <RemoveBlockEntry
+                      userId={entry.userId}
+                      onDone={() => {
+                        setRemoving(null);
+                        reload();
+                      }}
+                    />
+                  ) : undefined,
+                };
+              })}
             />
           )}
         </div>
@@ -426,26 +408,44 @@ export function AccessControlSection() {
       <PeopleCard blockedIds={blockedIds} reload={reload} />
 
       <OperationCard
+        icon={ShieldCheck}
         title="Global whitelist"
         description="Entries that skip the blocklist check. Kept in the bot runtime and mirrored here from the platform database."
       >
         <SyncStamp value={state.data?.syncedAt} />
         <div className="mt-3">
-          <MiniTable
+          <DataTable
             headers={['Entry', 'Action']}
             empty="The whitelist is empty."
-            rows={whitelist.map((entry) => [
-              <code key="e">{entry}</code>,
-              <MutationControl
-                key="w"
-                type="WHITELIST_UPDATE"
-                params={{ entries: whitelist.filter((v) => v !== entry) }}
-                label="Remove"
-                confirmLabel="Confirm Remove"
-                description="Removes this entry from the whitelist on the bot."
-                onDone={reload}
-              />,
-            ])}
+            rows={whitelist.map((entry): DataRow => {
+              const open = removingEntry === entry;
+              return {
+                cells: [
+                  <code key="e">{entry}</code>,
+                  <RowAction
+                    key="w"
+                    label="Remove"
+                    icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    danger
+                    active={open}
+                    onClick={() => setRemovingEntry(open ? null : entry)}
+                  />,
+                ],
+                detail: open ? (
+                  <MutationControl
+                    type="WHITELIST_UPDATE"
+                    params={{ entries: whitelist.filter((v) => v !== entry) }}
+                    label={`Remove "${entry}"`}
+                    confirmLabel="Confirm Remove"
+                    description="Removes this entry from the whitelist on the bot."
+                    onDone={() => {
+                      setRemovingEntry(null);
+                      reload();
+                    }}
+                  />
+                ) : undefined,
+              };
+            })}
           />
         </div>
         <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -503,6 +503,7 @@ export function SystemSection() {
 
   return (
     <OperationCard
+      icon={Settings2}
       title="System"
       description="Bot runtime controls. Current values are mirrored in the platform database, so this panel loads instantly."
     >
@@ -519,7 +520,7 @@ export function SystemSection() {
           {reduced ? 'Reduced mode ON' : 'Normal mode'}
         </span>
       </div>
-      <MiniTable
+      <DataTable
         headers={['Setting', 'Value']}
         empty="No state synced yet."
         rows={[

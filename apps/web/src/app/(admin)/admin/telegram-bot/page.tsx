@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AudienceSelectionProvider } from './audience-directory';
 import {
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
+import { DataTable } from './data-table';
 import { AccessControlSection, SystemSection } from './operation-sections';
 import { AnnouncementComposer, AnnouncementInventory } from './announcement-composer';
 
@@ -71,62 +72,6 @@ function StatusBadge({ status }: { status: CommandStatus }) {
     >
       {status}
     </span>
-  );
-}
-
-type TableColumn = string | { label: string; className?: string };
-
-const columnLabel = (col: TableColumn) => (typeof col === 'string' ? col : col.label);
-const columnClass = (col: TableColumn) => (typeof col === 'string' ? '' : (col.className ?? ''));
-
-function SimpleTable({
-  headers,
-  rows,
-  empty,
-}: {
-  headers: TableColumn[];
-  rows: ReactNode[][];
-  empty: string;
-}) {
-  return (
-    <div className="overflow-x-auto rounded-lg border border-surface-border">
-      <table className="w-full divide-y divide-surface-border text-sm">
-        <thead className="bg-surface-hover/50">
-          <tr>
-            {headers.map((h) => (
-              <th
-                key={columnLabel(h)}
-                className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim ${columnClass(h)}`}
-              >
-                {columnLabel(h)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-surface-border">
-          {rows.length ? (
-            rows.map((row, index) => (
-              <tr key={index}>
-                {row.map((cell, cellIndex) => (
-                  <td
-                    key={cellIndex}
-                    className={`break-words px-3 py-2 align-top text-sc-muted ${columnClass(headers[cellIndex] ?? '')}`}
-                  >
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))
-          ) : (
-            <tr>
-              <td colSpan={headers.length} className="px-3 py-6 text-center text-sm text-sc-dim">
-                {empty}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -188,7 +133,7 @@ function CommandLogSection() {
             {getApiErrorMessage(list.error)}
           </div>
         ) : (
-          <SimpleTable
+          <DataTable
             headers={[
               'Type',
               'Status',
