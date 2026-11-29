@@ -298,10 +298,14 @@ def _dispatch_delivery(ctx, job_id: int) -> None:
         finally:
             _RUNNING_JOBS.discard(job_id)
 
-    if getattr(ctx, "application", None) is not None:
-        ctx.application.create_task(runner())
-    else:
-        asyncio.create_task(runner())
+    try:
+        if getattr(ctx, "application", None) is not None:
+            ctx.application.create_task(runner())
+        else:
+            asyncio.create_task(runner())
+    except Exception:
+        _RUNNING_JOBS.discard(job_id)
+        raise
 
 
 async def _run_delivery_job(ctx, job_id: int) -> None:

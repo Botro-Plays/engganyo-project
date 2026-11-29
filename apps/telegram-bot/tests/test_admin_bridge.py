@@ -533,6 +533,51 @@ with tempfile.TemporaryDirectory() as tmp:
           life_sent.count(101) == 1 and life_sent.count(102) == 2 and not any(chat < 0 for chat in life_sent))
     d.x("DELETE FROM announcements WHERE id=?", (rec_aid,))
 
+    async def recovery_retry_flow():
+        """A failed first recovery must not suppress retries; jobs dispatch once each."""
+        live_ctx = FakeCtx()
+        live_ctx.application = FakeApplication()
+        retry_aid = d.x("INSERT INTO announcements(data,bots,groups,channels,grp,active,created,every) VALUES(?,?,?,?,0,1,?,1)",
+                        (json.dumps({"text": "Retry me", "media": None}), "[]", "[]", "[]", int(time.time())))
+        now2 = int(time.time())
+        for cid in ("retry-a", "retry-b"):
+            d.x("INSERT INTO web_delivery_jobs(command_id,announcement_id,status,attempt,report_chat,progress,created_at,updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?)", (cid, retry_aid, "queued", 0, 0, "{}", now2, now2))
+        calls = {"n": 0}
+        real_recover = admin_bridge.recover_delivery_jobs
+
+        def flaky_recover(ctx2):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("transient recovery failure")
+            return real_recover(ctx2)
+
+        admin_bridge.recover_delivery_jobs = flaky_recover
+        try:
+            admin_bridge._DELIVERY_RECOVERY_DONE = False
+            admin_bridge_announcements._RUNNING_JOBS.clear()
+            platform_api.enabled = lambda: True
+            platform_api.recover_admin_commands = AsyncMock(return_value={"recovered": 0})
+            platform_api.claim_admin_commands = AsyncMock(return_value=[])
+            await admin_bridge.poll_job(live_ctx)  # poll 1: recovery raises inside, poll_job swallows
+            flag_after_fail = admin_bridge._DELIVERY_RECOVERY_DONE
+            running_after_fail = set(admin_bridge_announcements._RUNNING_JOBS)
+            await admin_bridge.poll_job(live_ctx)  # poll 2: retry succeeds
+            flag_after_ok = admin_bridge._DELIVERY_RECOVERY_DONE
+            if live_ctx.application.tasks:
+                await asyncio.gather(*live_ctx.application.tasks)
+            jobs = d.q("SELECT command_id, status, attempt FROM web_delivery_jobs WHERE command_id IN ('retry-a','retry-b')")
+            return flag_after_fail, running_after_fail, flag_after_ok, jobs, calls["n"], retry_aid
+        finally:
+            admin_bridge.recover_delivery_jobs = real_recover
+
+    flag_fail, running_fail, flag_ok, retry_jobs, recover_calls, retry_aid = asyncio.run(recovery_retry_flow())
+    check("failed recovery leaves flag unset, no blocked job, and retries on next poll",
+          flag_fail is False and not running_fail and flag_ok is True and recover_calls == 2)
+    check("each unfinished job dispatched exactly once after retry",
+          all(j["status"] == "done" and j["attempt"] == 1 for j in retry_jobs) and len(retry_jobs) == 2)
+    d.x("DELETE FROM announcements WHERE id=?", (retry_aid,))
+
     race_aid = d.x("INSERT INTO announcements(data,bots,groups,grp,active,created,every) VALUES(?,?,?,1,1,?,1)",
                    (json.dumps({"text": "Race safe", "media": None}), "[]", json.dumps([-1001]), now))
     d.x("DELETE FROM kv WHERE key IN (?,?,?)", (f"annuse:{-1001}", f"annlast:{-1001}", f"annmsg:{-1001}"))
