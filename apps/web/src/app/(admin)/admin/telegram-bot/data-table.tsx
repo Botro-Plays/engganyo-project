@@ -105,7 +105,7 @@ export function RowAction({
       onClick={onClick}
       disabled={disabled}
       aria-pressed={active}
-      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 disabled:opacity-40 ${
+      className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 disabled:opacity-40 ${
         danger
           ? 'border-red-500/20 text-red-300 hover:bg-red-500/10 focus:ring-red-400'
           : active
