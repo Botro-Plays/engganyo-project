@@ -68,19 +68,28 @@ prune_release_images() {
 
 # Bounded build-cache maintenance: removes ONLY unused buildkit cache older
 # than CACHE_MAX_AGE. Never touches images, containers, volumes, logs,
-# credentials, uploads, databases, or backups. Serialized with deployments by
-# the .deploy.lock held for the whole run; the docker daemon serializes the
-# prune itself against any concurrent on-host build. Failure only warns; the
-# disk guard below still decides whether the deploy may proceed.
+# credentials, uploads, databases, or backups.
+#
+# Serialization scope: callers run while this script holds .deploy.lock, so
+# platform deployments and manual invocations of THIS script are serialized.
+# The bot deploy (deploy-bot.sh) uses a different lock file, and arbitrary
+# manual `docker build` runs are not covered — operators must coordinate
+# manual builds/maintenance through these scripts or take .deploy.lock
+# themselves before running them.
+#
+# Failure only warns (callers persist it via tee into STORAGE_LOG); the disk
+# guard below still decides whether the deploy may proceed. Net free-space
+# change and Docker's own reclaim report are kept as separate numbers.
 cache_maintenance() {
-  local label="$1" before_kb after_kb
+  local label="$1" before_kb after_kb prune_out
   before_kb=$(docker_fs_free_kb)
-  if ! docker builder prune -f --filter "until=${CACHE_MAX_AGE}" >/dev/null 2>&1; then
-    echo "cache-maintenance(${label}): builder prune failed; continuing at ${before_kb}KB free" >&2
+  if ! prune_out=$(docker builder prune -f --filter "until=${CACHE_MAX_AGE}" 2>&1); then
+    echo "cache-maintenance(${label}): builder prune failed; net free unchanged at ${before_kb}KB"
     return 0
   fi
   after_kb=$(docker_fs_free_kb)
-  echo "cache-maintenance(${label}): free ${before_kb}KB -> ${after_kb}KB, reclaimed ~$((after_kb - before_kb))KB (unused cache >${CACHE_MAX_AGE} only)"
+  echo "cache-maintenance(${label}): net filesystem free ${before_kb}KB -> ${after_kb}KB (delta ~$((after_kb - before_kb))KB)"
+  echo "cache-maintenance(${label}): docker reported: $(printf '%s\n' "$prune_out" | tail -n 1)"
 }
 
 storage_preflight() {
@@ -95,7 +104,7 @@ storage_preflight() {
     echo "storage preflight after prune: ${free_kb}KB free"
     if [ "$free_kb" -lt "$MIN_FREE_KB" ]; then
       echo "ERROR: insufficient disk for release $DEPLOY_SHA (${free_kb}KB < ${MIN_FREE_KB}KB)." >&2
-      echo "capacity report: eligible build cache and unprotected release images are exhausted; remaining usage is protected (running images, rollback set, volumes, databases, uploads, credentials, backups)." >&2
+      echo "capacity report: ${free_kb}KB available, ${MIN_FREE_KB}KB required; permitted cleanup (unused build cache >${CACHE_MAX_AGE}, unprotected release images) was insufficient." >&2
       echo "Deployment aborted BEFORE pulling images; no release metadata written." >&2
       exit 1
     fi

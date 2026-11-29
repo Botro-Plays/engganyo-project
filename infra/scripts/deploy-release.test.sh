@@ -65,9 +65,11 @@ no_call 'image prune';      expect "scope: no dangling prune"       $?
 no_call 'container';        expect "scope: no container ops"        $?
 no_call 'volume';           expect "scope: no volume ops"           $?
 
-# ─── 2. Accounting: reclaimed bytes reported (same call) ─────────
-echo "$out" | grep -q 'reclaimed ~4000000KB'
-expect "accounting: reports reclaimed KB" $?
+# ─── 2. Accounting: net filesystem delta reported (same call) ────
+echo "$out" | grep -q 'net filesystem free 2000000KB -> 6000000KB (delta ~4000000KB)'
+expect "accounting: reports net delta KB" $?
+echo "$out" | grep -q 'docker reported:'
+expect "accounting: docker output reported separately" $?
 
 # ─── 3. Ordering: cache sweep runs before release-image prune ────
 setup_fixture
@@ -100,6 +102,9 @@ out=$(storage_preflight 2>&1); rc=$?
 expect "failure: preflight passes when headroom exists" $?
 echo "$out" | grep -q 'builder prune failed'
 expect "failure: warns instead of aborting" $?
+cache_maintenance persist | tee -a "$STORAGE_LOG" >/dev/null 2>&1
+grep -q 'builder prune failed' "$STORAGE_LOG"
+expect "failure: persisted in storage log" $?
 
 # ─── 6. Post-success pass is optional ────────────────────────────
 setup_fixture
