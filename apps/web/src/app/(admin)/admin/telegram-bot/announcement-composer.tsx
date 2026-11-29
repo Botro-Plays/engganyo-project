@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  Archive,
   ArrowDown,
   ArrowUp,
   Bold,
@@ -12,8 +13,12 @@ import {
   Italic,
   Link2,
   Loader2,
+  Megaphone,
+  Pencil,
   Plus,
   Quote,
+  RotateCcw,
+  Search,
   SendHorizonal,
   Strikethrough,
   Trash2,
@@ -33,6 +38,7 @@ import {
   useAudienceSelection,
 } from './audience-directory';
 import { MutationControl, OperationCard, useCommand } from './operations';
+import { DataTable, RowAction, type DataRow } from './data-table';
 
 function useAnnouncementOptions() {
   const cmd = useCommand();
@@ -782,6 +788,7 @@ export function AnnouncementComposer({
 
   return (
     <OperationCard
+      icon={Megaphone}
       title={editingId !== null ? `Edit announcement #${editingId}` : 'New announcement'}
       description="Write a message, choose who gets it, and send. People get it in private chat from their own bot; groups see it through /mentionall; channels are never messaged."
     >
@@ -1077,6 +1084,8 @@ function SaveEdits({
   );
 }
 
+const ANNOUNCEMENT_PAGE = 25;
+
 export function AnnouncementInventory({
   onEdit,
 }: {
@@ -1110,19 +1119,136 @@ export function AnnouncementInventory({
     if (getCmd.command?.status === 'DONE' && ann) onEdit(ann.id, ann);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getCmd.command?.status]);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [sendId, setSendId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  const rows = list.data?.announcements ?? [];
+  const all = list.data?.announcements ?? [];
+  const needle = search.trim().toLowerCase();
+  const filtered = needle
+    ? all.filter(
+        (ann) =>
+          String(ann.id).includes(needle) ||
+          (ann.snippet ?? '').toLowerCase().includes(needle) ||
+          audienceText(ann.audience).toLowerCase().includes(needle),
+      )
+    : all;
+  const pages = Math.max(1, Math.ceil(filtered.length / ANNOUNCEMENT_PAGE));
+  const visible = filtered.slice((page - 1) * ANNOUNCEMENT_PAGE, page * ANNOUNCEMENT_PAGE);
+
+  useEffect(() => setPage(1), [needle]);
+
+  const rows: DataRow[] = visible.map((ann) => {
+    const flags = [
+      ann.hasMedia ? 'media' : null,
+      ann.hasButtons ? 'buttons' : null,
+      !ann.active ? 'inactive' : null,
+    ].filter(Boolean);
+    const detail = sendId === ann.id ? (
+      <MutationControl
+        type="ANNOUNCEMENT_SEND_NOW"
+        params={{ announcementId: ann.id }}
+        label={`Send announcement #${ann.id} again`}
+        confirmLabel="Confirm Send"
+        description={`Delivers to ${audienceText(ann.audience)} again, each person from their own bot.`}
+        dangerous
+        onDone={() => {
+          setSendId(null);
+          void list.refetch();
+        }}
+      />
+    ) : deleteId === ann.id ? (
+      <MutationControl
+        type="ANNOUNCEMENT_DELETE"
+        params={{ announcementId: ann.id }}
+        label={`Delete announcement #${ann.id}`}
+        confirmLabel="Confirm Delete"
+        description="Deactivates this announcement on the bot. It stays here marked inactive."
+        dangerous
+        onDone={() => {
+          setDeleteId(null);
+          void list.refetch();
+        }}
+      />
+    ) : undefined;
+    return {
+      cells: [
+        <code key="i">#{ann.id}</code>,
+        <span key="m" className="block max-w-xs">
+          <span className="line-clamp-2">{ann.snippet || '(media only)'}</span>
+          {flags.length ? (
+            <span className="mt-0.5 block text-xs text-sc-dim">{flags.join(' · ')}</span>
+          ) : null}
+        </span>,
+        audienceText(ann.audience),
+        <span key="d">
+          <span className="text-green-300">{ann.sent} sent</span>
+          {' · '}
+          <span className={ann.failed > 0 ? 'text-red-300' : 'text-sc-dim'}>
+            {ann.failed} failed
+          </span>
+        </span>,
+        new Date(ann.createdAt).toLocaleString(),
+        <div key="a" className="flex flex-wrap items-center gap-1.5">
+          <RowAction
+            label="Send again"
+            icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+            active={sendId === ann.id}
+            onClick={() => {
+              setDeleteId(null);
+              setSendId(sendId === ann.id ? null : ann.id);
+            }}
+          />
+          <RowAction
+            label="Edit"
+            icon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+            disabled={getCmd.pending}
+            onClick={() => getCmd.run('ANNOUNCEMENT_GET', { announcementId: ann.id })}
+          />
+          <RowAction
+            label="Delete"
+            icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+            danger
+            active={deleteId === ann.id}
+            onClick={() => {
+              setSendId(null);
+              setDeleteId(deleteId === ann.id ? null : ann.id);
+            }}
+          />
+        </div>,
+      ],
+      detail,
+      className: !ann.active ? 'opacity-70' : undefined,
+    };
+  });
 
   return (
     <OperationCard
-      title="Announcements"
-      description="Every announcement saved on the bot, mirrored in the platform database. Resend, edit, or delete from here."
+      icon={Archive}
+      title="Saved announcements"
+      description="Everything saved on the bot, newest first. Search by text or audience, then use a row's buttons. Send again and Delete open a confirmation under the row so nothing is sent or removed by accident."
     >
-      <p className="text-xs text-sc-dim">
-        Read from the platform database. Last bot sync:{' '}
-        {list.data?.syncedAt ? new Date(list.data.syncedAt).toLocaleString() : 'waiting for first sync'}.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sc-dim"
+            aria-hidden="true"
+          />
+          <input
+            aria-label="Search announcements"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search message, audience, or #id"
+            className="min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover py-2 pl-9 pr-3 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+        <p className="text-xs text-sc-dim" aria-live="polite">
+          {filtered.length} {filtered.length === 1 ? 'announcement' : 'announcements'}
+          {needle ? ` matching "${search.trim()}"` : ''}
+          {' · synced '}
+          {list.data?.syncedAt ? new Date(list.data.syncedAt).toLocaleString() : 'pending'}
+        </p>
+      </div>
       {list.isLoading ? (
         <div className="mt-3 flex items-center gap-2 text-sm text-sc-muted">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading announcements.
@@ -1132,118 +1258,48 @@ export function AnnouncementInventory({
           {getApiErrorMessage(list.error)}
         </p>
       ) : (
-        <div className="mt-3 overflow-x-auto rounded-lg border border-surface-border">
-          <table className="w-full divide-y divide-surface-border text-sm">
-            <thead className="bg-surface-hover/50">
-              <tr>
-                {[
-                  { label: '#', className: '' },
-                  { label: 'Message', className: '' },
-                  { label: 'Audience', className: '' },
-                  { label: 'Sent', className: '' },
-                  { label: 'Failed', className: '' },
-                  { label: 'Created', className: 'hidden md:table-cell' },
-                  { label: 'Actions', className: '' },
-                ].map((h) => (
-                  <th
-                    key={h.label}
-                    className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim ${h.className}`}
-                  >
-                    {h.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border">
-              {rows.length ? (
-                rows.map((ann) => (
-                  <tr key={ann.id}>
-                    <td className="px-3 py-2 text-sc-muted">
-                      <code>#{ann.id}</code>
-                    </td>
-                    <td className="max-w-xs px-3 py-2 text-sc-muted">
-                      <span className="line-clamp-2">{ann.snippet || '(media only)'}</span>
-                      <span className="mt-0.5 block text-xs text-sc-dim">
-                        {[ann.hasMedia ? 'media' : null, ann.hasButtons ? 'buttons' : null, !ann.active ? 'inactive' : null]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </td>
-                    <td className="break-words px-3 py-2 text-sc-muted">{audienceText(ann.audience)}</td>
-                    <td className="px-3 py-2 text-sc-muted">{ann.sent}</td>
-                    <td className="px-3 py-2 text-sc-muted">{ann.failed}</td>
-                    <td className="hidden px-3 py-2 text-sc-muted md:table-cell">
-                      {new Date(ann.createdAt).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex flex-wrap gap-1.5">
-                        {sendId === ann.id ? (
-                          <MutationControl
-                            type="ANNOUNCEMENT_SEND_NOW"
-                            params={{ announcementId: ann.id }}
-                            label="Send again"
-                            confirmLabel="Confirm Send"
-                            description="Delivers this announcement to its saved audience again."
-                            dangerous
-                            onDone={() => {
-                              setSendId(null);
-                              void list.refetch();
-                            }}
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setSendId(ann.id)}
-                            className="rounded-lg border border-surface-border px-2 py-1 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-                          >
-                            Send again
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={getCmd.pending}
-                          onClick={() =>
-                            getCmd.run('ANNOUNCEMENT_GET', { announcementId: ann.id })
-                          }
-                          className="rounded-lg border border-surface-border px-2 py-1 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
-                        >
-                          Edit
-                        </button>
-                        {deleteId === ann.id ? (
-                          <MutationControl
-                            type="ANNOUNCEMENT_DELETE"
-                            params={{ announcementId: ann.id }}
-                            label="Delete"
-                            confirmLabel="Confirm Delete"
-                            description="Deactivates this announcement on the bot."
-                            dangerous
-                            onDone={() => {
-                              setDeleteId(null);
-                              void list.refetch();
-                            }}
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteId(ann.id)}
-                            className="rounded-lg border border-red-500/20 px-2 py-1 text-xs text-red-300 hover:bg-red-500/10 focus:outline-none focus:ring-2 focus:ring-red-400"
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={7} className="px-3 py-6 text-center text-sm text-sc-dim">
-                    No announcements yet. Create one above.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div className="mt-3">
+          <DataTable
+            headers={[
+              { label: '#', className: 'w-10' },
+              'Message',
+              'Audience',
+              'Delivery',
+              { label: 'Created', className: 'hidden md:table-cell' },
+              'Actions',
+            ]}
+            rows={rows}
+            empty={
+              needle
+                ? 'No announcements match that search.'
+                : 'No announcements yet. Create one above.'
+            }
+          />
+          {pages > 1 && (
+            <div className="mt-3 flex items-center justify-between text-xs text-sc-muted">
+              <span aria-live="polite">
+                Page {Math.min(page, pages)} of {pages}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage(Math.max(1, page - 1))}
+                  disabled={page <= 1}
+                  className="min-h-10 rounded-lg border border-surface-border px-3 py-2 hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPage(Math.min(pages, page + 1))}
+                  disabled={page >= pages}
+                  className="min-h-10 rounded-lg border border-surface-border px-3 py-2 hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </OperationCard>
