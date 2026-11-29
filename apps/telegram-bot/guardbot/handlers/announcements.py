@@ -103,7 +103,6 @@ def _audience(bot_id: int) -> list[int]:
     c = d.one("SELECT owner_id FROM clones WHERE bot_id=?", (bot_id,))
     if c:
         ids.add(c["owner_id"])
-        ids.update(r["user_id"] for r in d.q("SELECT user_id FROM bot_admins"))
         ids.update(config.OWNER_IDS)
     return sorted(i for i in ids if i)
 
@@ -253,8 +252,6 @@ async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None
         lines.append(f"▫️ {esc(names.get(bid, str(bid)))}: ✅ {b_ok} · ❌ {b_bad}")
     d.x("UPDATE announcements SET sent=sent+?, failed=failed+?, dm=1 WHERE id=?",
         (ok + pre_counted_ok, bad + pre_counted_bad, aid))
-    d.audit(row["by_admin"] or 0, "announcement_sent",
-            f"#{aid} ok={ok + pre_counted_ok} fail={bad + pre_counted_bad}")
     try:
         await ctx.bot.send_message(admin_chat, f"📬 <b>Announcement #{aid} sent</b>\n" + "\n".join(lines))
     except TelegramError:

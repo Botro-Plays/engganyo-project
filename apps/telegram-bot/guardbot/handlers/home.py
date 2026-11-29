@@ -5,7 +5,7 @@ from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeybo
 from telegram.constants import ParseMode
 from telegram.ext import ApplicationHandlerStop, ContextTypes, MessageHandler, filters as F
 
-from .. import database
+from .. import config, database
 from ..core.registry import COMMANDS, command, on_input
 from .menu import clear_pending, prompt
 from .rk import CUR_BOT  # noqa: F401
@@ -39,7 +39,7 @@ def _tx(text: str) -> str:
 def home_keyboard(user_id: int) -> ReplyKeyboardMarkup:
     rows = [[BTN_ADD], [BTN_GROUPS, BTN_GUIDE], [BTN_PROFILE, BTN_LANG], [BTN_SUPPORT, BTN_CLONES]]
     bid = CUR_BOT.get()
-    if bid and database.get().one("SELECT 1 FROM clones WHERE bot_id=? AND (owner_id=? OR ?)", (bid, user_id, 1 if database.get().is_bot_admin(user_id) else 0)):
+    if bid and database.get().one("SELECT 1 FROM clones WHERE bot_id=? AND (owner_id=? OR ?)", (bid, user_id, 1 if user_id in config.OWNER_IDS else 0)):
         rows.append([BTN_STUDIO])  # the owner of a clone bot designs its welcome here
     rows = [[_t(b) for b in r] for r in rows]
     return ReplyKeyboardMarkup(rows, resize_keyboard=True, is_persistent=True, input_field_placeholder=_tx("Pick an option…"))

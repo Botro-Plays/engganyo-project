@@ -32,8 +32,14 @@ def _fingerprint() -> str:
         d.one("SELECT COUNT(*) c, COALESCE(SUM(active),0) a, COALESCE(SUM(banned),0) b, COALESCE(SUM(member_count),0) s FROM chats"),
         d.one("SELECT COUNT(*) c, COALESCE(SUM(active),0) a FROM clones"),
         d.one("SELECT COUNT(*) c FROM users WHERE started=1"),
+        d.one("SELECT COUNT(*) c, COALESCE(MAX(ts),0) m FROM global_blocklist"),
+        d.one("SELECT COUNT(*) c, COALESCE(MAX(id),0) m, COALESCE(SUM(sent),0) s, COALESCE(SUM(failed),0) f FROM announcements"),
     ]
-    return "|".join(":".join(str(v) for v in tuple(r)) for r in parts)
+    extra = "|".join(str(v) for v in (
+        bool(d.kv_get("reduced", False)),
+        hash(str(d.kv_get("global_whitelist", []) or [])),
+    ))
+    return "|".join(":".join(str(v) for v in tuple(r)) for r in parts) + "|" + extra
 
 
 def _main_id(ctx) -> int:
@@ -49,8 +55,15 @@ def _bot_rows(ctx) -> list[dict]:
         username = getattr(getattr(ctx, "bot", None), "username", None) or "main bot"
         rows.append({"botId": main_id, "label": f"@{username} (main)", "isMain": True, "active": True, "ownerId": None})
     for c in d.q("SELECT bot_id,username,owner_id,active FROM clones ORDER BY username"):
+        owner = d.one("SELECT first_name,last_name,username FROM users WHERE user_id=?", (c["owner_id"],)) if c["owner_id"] else None
+        owner_label = None
+        if owner:
+            if owner["username"]:
+                owner_label = "@" + owner["username"]
+            else:
+                owner_label = " ".join(p for p in (owner["first_name"], owner["last_name"]) if p) or None
         rows.append({"botId": c["bot_id"], "label": "@" + (c["username"] or str(c["bot_id"])), "isMain": False,
-                     "active": bool(c["active"]), "ownerId": c["owner_id"]})
+                     "active": bool(c["active"]), "ownerId": c["owner_id"], "ownerLabel": owner_label})
     for r in rows:
         bid = r["botId"]
         r["userCount"] = len(_audience_ids(bid))
@@ -96,6 +109,40 @@ def _chat_rows(bots: list[dict]):
         }
 
 
+def _blocklist_rows():
+    for r in database.get().q(
+            "SELECT b.user_id,b.reason,b.until,b.ts,u.first_name,u.username FROM global_blocklist b "
+            "LEFT JOIN users u ON u.user_id=b.user_id ORDER BY b.ts DESC LIMIT 2000"):
+        yield {"userId": r["user_id"], "reason": r["reason"], "until": r["until"] or 0,
+               "createdAt": r["ts"] or 0, "firstName": r["first_name"], "username": r["username"]}
+
+
+def _state_rows():
+    d = database.get()
+    yield {"reduced": bool(d.kv_get("reduced", False)),
+           "whitelist": [str(v) for v in (d.kv_get("global_whitelist", []) or [])][:500]}
+
+
+def _announcement_rows():
+    from .admin_bridge import _announcement_public
+    for r in database.get().q("SELECT * FROM announcements ORDER BY id DESC LIMIT 200"):
+        pub = _announcement_public(r, include_message=True)
+        msg = pub["message"]
+        bots = pub["bots"]
+        groups = pub["selectedGroups"]
+        audience = {
+            "bots": "all" if "all" in bots else len(bots),
+            "groups": "all" if "all" in groups else len(groups),
+            "users": len(pub["selectedUsers"]),
+            "mention": bool(pub["groupsMode"]),
+            "every": pub["mentionEvery"],
+        }
+        yield {"id": pub["id"], "snippet": (msg.get("text") or "")[:300],
+               "hasMedia": bool(msg.get("media")), "hasButtons": bool(msg.get("hasButtons")),
+               "audience": audience, "sent": pub["sent"], "failed": pub["failed"],
+               "active": pub["active"], "createdAt": pub["createdAt"], "lastAt": pub["lastAt"]}
+
+
 async def _push(kind: str, rows) -> bool:
     sweep = uuid.uuid4().hex
     batch: list[dict] = []
@@ -115,6 +162,9 @@ async def sweep(ctx) -> bool:
     ok = await _push("bots", bots)
     ok = ok and await _push("users", _user_rows(bots))
     ok = ok and await _push("chats", _chat_rows(bots))
+    ok = ok and await _push("blocklist", _blocklist_rows())
+    ok = ok and await _push("state", _state_rows())
+    ok = ok and await _push("announcements", _announcement_rows())
     return ok
 
 

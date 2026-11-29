@@ -823,6 +823,7 @@ model TelegramDirectoryBot {
   isMain       Boolean  @default(false) @map("is_main")
   active       Boolean  @default(true)
   ownerId      String?  @map("owner_id")
+  ownerLabel   String?  @map("owner_label")
   userCount    Int      @default(0) @map("user_count")
   groupCount   Int      @default(0) @map("group_count")
   channelCount Int      @default(0) @map("channel_count")
@@ -870,6 +871,53 @@ model TelegramDirectoryChat {
   @@index([sweep])
   @@index([type])
   @@map("telegram_directory_chats")
+}
+
+// Live mirror of the bot global blocklist so the web access-control table reads
+// straight from the platform database.
+model TelegramDirectoryBlocklist {
+  userId    String   @id @map("user_id")
+  reason    String?
+  until     BigInt   @default(0)
+  firstName String?  @map("first_name")
+  username  String?
+  createdAt DateTime @map("created_at")
+  sweep     String   @default("")
+  syncedAt  DateTime @default(now()) @map("synced_at")
+
+  @@index([sweep])
+  @@map("telegram_directory_blocklist")
+}
+
+// Small singleton mirror of non-sensitive bot runtime state (reduced mode,
+// global whitelist) pushed with each directory sweep.
+model TelegramBotState {
+  id          String   @id @default("main")
+  reduced     Boolean  @default(false)
+  whitelist   Json     @default("[]")
+  syncedAt    DateTime @default(now()) @map("synced_at")
+
+  @@map("telegram_bot_state")
+}
+
+// Live mirror of the bot announcement inventory (public fields only).
+model TelegramDirectoryAnnouncement {
+  id        Int      @id
+  snippet   String   @default("")
+  hasMedia  Boolean  @default(false) @map("has_media")
+  hasButtons Boolean @default(false) @map("has_buttons")
+  audience  Json     @default("{}")
+  sent      Int      @default(0)
+  failed    Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @map("created_at")
+  lastAt    DateTime? @map("last_at")
+  sweep     String   @default("")
+  syncedAt  DateTime @default(now()) @map("synced_at")
+
+  @@index([sweep])
+  @@index([createdAt])
+  @@map("telegram_directory_announcements")
 }
 
 enum TelegramLinkChallengeStatus {

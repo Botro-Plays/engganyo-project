@@ -54,7 +54,6 @@ CREATE TABLE IF NOT EXISTS stats_daily(
   chat_id INTEGER, day TEXT, joins INTEGER DEFAULT 0, leaves INTEGER DEFAULT 0,
   messages INTEGER DEFAULT 0, members INTEGER DEFAULT 0, PRIMARY KEY(chat_id,day));
 CREATE TABLE IF NOT EXISTS global_blocklist(user_id INTEGER PRIMARY KEY, reason TEXT, until INTEGER DEFAULT 0, ts INTEGER);
-CREATE TABLE IF NOT EXISTS bot_admins(user_id INTEGER PRIMARY KEY, added_by INTEGER, ts INTEGER);
 CREATE TABLE IF NOT EXISTS clones(
   id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE, bot_id INTEGER, username TEXT,
   owner_id INTEGER, active INTEGER DEFAULT 1, ts INTEGER);
@@ -90,8 +89,6 @@ CREATE TABLE IF NOT EXISTS bot_chats(bot_id INTEGER, chat_id INTEGER, ts INTEGER
 CREATE TABLE IF NOT EXISTS pending_inputs(
   user_id INTEGER, chat_id INTEGER, target INTEGER, kind TEXT, key TEXT, extra TEXT DEFAULT '{}',
   ts INTEGER, PRIMARY KEY(user_id,chat_id));
-CREATE TABLE IF NOT EXISTS audit(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, admin_id INTEGER, action TEXT, detail TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS web_delivery_jobs(
   id INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT UNIQUE, announcement_id INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'queued', attempt INTEGER NOT NULL DEFAULT 0,
@@ -218,16 +215,6 @@ class DB:
 
     def user(self, user_id: int):
         return self.one("SELECT * FROM users WHERE user_id=?", (user_id,))
-
-    # ---- bot admins
-    def is_bot_admin(self, user_id: int) -> bool:
-        if user_id in config.OWNER_IDS:
-            return True
-        return self.one("SELECT 1 FROM bot_admins WHERE user_id=?", (user_id,)) is not None
-
-    def audit(self, admin_id: int, action: str, detail: str = ""):
-        self.x("INSERT INTO audit(admin_id,action,detail,ts) VALUES(?,?,?,?)",
-               (admin_id, action, detail[:500], int(time.time())))
 
 
 db: DB | None = None

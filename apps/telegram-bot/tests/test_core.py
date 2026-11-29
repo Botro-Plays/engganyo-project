@@ -67,7 +67,6 @@ check("defaults", s["warn"]["max"] == 3 and s["flood"]["msgs"] == 5)
 d.set_path(-100, "spam.links", {"a": "ban", "t": 60, "d": 1})
 d._settings_cache.clear()
 check("persist", d.get_path(-100, "spam.links.a") == "ban" and d.get_path(-100, "spam.photo") is None)
-check("admin", d.is_bot_admin(42) and not d.is_bot_admin(43))
 
 # --- every menu renders & every callback_data fits Telegram's 64-byte limit
 n_btn = 0

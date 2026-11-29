@@ -12,7 +12,6 @@ import {
   Italic,
   Link2,
   Loader2,
-  Play,
   Plus,
   Quote,
   SendHorizonal,
@@ -28,14 +27,12 @@ import {
   wrapSelection,
   type TgNode,
 } from '@/lib/telegram-html';
-import { hasAudience, selectionPayload, useAudienceSelection } from './audience-directory';
 import {
-  MutationControl,
-  OperationCard,
-  TextNumberInput,
-  positiveInt,
-  useCommand,
-} from './operations';
+  AudienceDirectory,
+  selectionPayload,
+  useAudienceSelection,
+} from './audience-directory';
+import { MutationControl, OperationCard, useCommand } from './operations';
 
 function useAnnouncementOptions() {
   const cmd = useCommand();
@@ -655,9 +652,29 @@ function SendMeTest({ payload, mainBotId }: { payload: Record<string, unknown>; 
   );
 }
 
-export function AnnouncementComposer() {
+type AudienceMode = 'everyone' | 'owners' | 'custom';
+
+function audienceText(audience: any): string {
+  if (!audience || typeof audience !== 'object') return '-';
+  const parts: string[] = [];
+  if (audience.bots === 'all') parts.push('everyone on every bot');
+  else if (Number(audience.bots) > 0) parts.push(`everyone on ${audience.bots} bot(s)`);
+  if (Number(audience.users) > 0) parts.push(`${audience.users} picked people`);
+  if (audience.groups === 'all') parts.push('every group via /mentionall');
+  else if (Number(audience.groups) > 0) parts.push(`${audience.groups} group(s) via /mentionall`);
+  return parts.length ? parts.join(' + ') : 'nobody';
+}
+
+export function AnnouncementComposer({
+  editing,
+  onEditDone,
+}: {
+  editing: { id: number; announcement: any } | null;
+  onEditDone: () => void;
+}) {
   const options = useAnnouncementOptions();
-  const { selection } = useAudienceSelection();
+  const { selection, setSelection } = useAudienceSelection();
+  const [mode, setMode] = useState<AudienceMode>('everyone');
   const [text, setText] = useState('');
   const [buttons, setButtons] = useState('');
   const [mediaType, setMediaType] = useState('photo');
@@ -667,12 +684,71 @@ export function AnnouncementComposer() {
   const [every, setEvery] = useState(1);
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [sentId, setSentId] = useState<number | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const loadOptions = options.load;
   useEffect(() => {
     loadOptions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const summary = useQuery({
+    queryKey: ['admin', 'telegram-bot', 'directory-summary'],
+    queryFn: async () =>
+      (
+        await apiClient.get('admin/telegram-bot/directory/summary')
+      ).data.data as {
+        bots: Array<{
+          botId: string;
+          label: string;
+          isMain: boolean;
+          active: boolean;
+          ownerId: string | null;
+          ownerLabel: string | null;
+        }>;
+      },
+    refetchInterval: 10000,
+  });
+  const owners = (summary.data?.bots ?? []).filter((b) => !b.isMain && b.ownerId);
+
+  useEffect(() => {
+    if (!editing) return;
+    const ann = editing.announcement ?? {};
+    const msg = ann.message ?? {};
+    setMode('custom');
+    setText(msg.text ?? '');
+    setButtons(msg.buttons ?? '');
+    setAttachment(null);
+    setMediaUrl('');
+    setMentionEnabled(!!ann.groupsMode);
+    setEvery([1, 2, 3, 5, 10, 20].includes(Number(ann.mentionEvery)) ? Number(ann.mentionEvery) : 1);
+    const bots = Array.isArray(ann.bots) ? ann.bots : [];
+    const groups = Array.isArray(ann.selectedGroups) ? ann.selectedGroups : [];
+    const users = Array.isArray(ann.selectedUsers) ? ann.selectedUsers : [];
+    setSelection({
+      allBots: bots.includes('all'),
+      botIds: bots.filter((b: unknown) => b !== 'all').map(Number).filter(Number.isSafeInteger),
+      allGroups: groups.includes('all'),
+      groupIds: groups
+        .filter((g: unknown) => g !== 'all')
+        .map(Number)
+        .filter((g: number) => Number.isSafeInteger(g) && g !== 0),
+      userKeys: users.filter((u: unknown) => typeof u === 'string'),
+    });
+    setCreatedId(null);
+    setSentId(null);
+  }, [editing, setSelection]);
+
   const problems = useMemo(() => telegramHtmlProblems(text), [text]);
+  const mediaUrlValid = !mediaUrl.trim() || mediaUrl.trim().startsWith('https://');
+  const hasMedia = !!attachment || mediaUrl.trim().length > 0;
+
+  const audiencePayload = useMemo(() => {
+    if (mode === 'everyone') return { bots: ['all'], groups: [], users: [] };
+    if (mode === 'owners')
+      return { bots: [], groups: [], users: owners.map((b) => `${b.botId}:${b.ownerId}`) };
+    return selectionPayload(selection);
+  }, [mode, owners, selection]);
+
   const payload = useMemo(
     () => ({
       text,
@@ -682,14 +758,16 @@ export function AnnouncementComposer() {
       ...(attachment
         ? { attachmentId: attachment.attachmentId, mediaType }
         : { mediaUrl: mediaUrl.trim(), mediaType }),
-      ...selectionPayload(selection),
+      ...audiencePayload,
     }),
-    [text, buttons, mediaUrl, mediaType, attachment, mentionEnabled, every, selection],
+    [text, buttons, mediaUrl, mediaType, attachment, mentionEnabled, every, audiencePayload],
   );
-  const audience = hasAudience(selection);
+
+  const audience =
+    (audiencePayload.bots as unknown[]).length > 0 ||
+    (audiencePayload.groups as unknown[]).length > 0 ||
+    (audiencePayload.users as unknown[]).length > 0;
   const hasExplicitGroups = selection.groupIds.length > 0;
-  const mediaUrlValid = !mediaUrl.trim() || mediaUrl.trim().startsWith('https://');
-  const hasMedia = !!attachment || mediaUrl.trim().length > 0;
   const canCreate =
     (text.trim().length > 0 || hasMedia) &&
     audience &&
@@ -698,13 +776,88 @@ export function AnnouncementComposer() {
     (!mentionEnabled || hasExplicitGroups);
   const everyChoices: number[] = options.command?.result?.everyChoices ?? EVERY_CHOICES;
   const botsList: Array<{ botId: number; label: string }> = options.command?.result?.bots ?? [];
-  const mainBotId = botsList.find((b) => /\(main\)\s*$/.test(b.label))?.botId ?? botsList[0]?.botId ?? null;
+  const mainBotId =
+    botsList.find((b) => /\(main\)\s*$/.test(b.label))?.botId ?? botsList[0]?.botId ?? null;
+  const editingId = editing?.id ?? null;
 
   return (
     <OperationCard
-      title="Announcement composer"
-      description="Write it like a real Telegram message: bold, italic, underline, strikethrough, spoiler, code, quotes, links, emoji, line breaks, buttons, and an attached photo, video, audio, or document."
+      title={editingId !== null ? `Edit announcement #${editingId}` : 'New announcement'}
+      description="Write a message, choose who gets it, and send. People get it in private chat from their own bot; groups see it through /mentionall; channels are never messaged."
     >
+      <div>
+        <span className="block text-xs font-medium text-sc-dim">Who gets it?</span>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Audience">
+          {(
+            [
+              ['everyone', 'Everyone', 'All people who wrote to any bot'],
+              ['owners', 'Bot owners only', 'People who created a clone bot'],
+              ['custom', 'Choose specific', 'Pick people, bots, or groups'],
+            ] as Array<[AudienceMode, string, string]>
+          ).map(([key, label, hint]) => (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={mode === key}
+              onClick={() => setMode(key)}
+              className={`rounded-lg border p-3 text-left focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+                mode === key
+                  ? 'border-brand-500/50 bg-brand-500/10'
+                  : 'border-surface-border hover:bg-surface-hover'
+              }`}
+            >
+              <p className="text-sm font-medium text-sc-text">{label}</p>
+              <p className="mt-0.5 text-xs text-sc-dim">{hint}</p>
+            </button>
+          ))}
+        </div>
+        {mode === 'owners' && (
+          <div className="mt-2 overflow-x-auto rounded-lg border border-surface-border">
+            <table className="min-w-full divide-y divide-surface-border text-sm">
+              <thead className="bg-surface-hover/50">
+                <tr>
+                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim">
+                    Bot
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim">
+                    Owner
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-border">
+                {owners.length ? (
+                  owners.map((b) => (
+                    <tr key={b.botId}>
+                      <td className="px-3 py-2 text-sc-muted">{b.label}</td>
+                      <td className="px-3 py-2 text-sc-muted">
+                        <span className="inline-flex items-center rounded-full border border-brand-500/30 bg-brand-500/10 px-2 py-0.5 text-xs font-medium text-brand-200">
+                          {b.ownerLabel ?? `ID ${b.ownerId}`}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={2} className="px-3 py-4 text-center text-sm text-sc-dim">
+                      {summary.isLoading
+                        ? 'Loading bots.'
+                        : 'No clone bots have an owner yet.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {mode === 'custom' && (
+          <div className="mt-2 space-y-2">
+            <AudienceDirectory />
+            <AudienceSummary />
+          </div>
+        )}
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <div>
           <label htmlFor="ann-text" className="block text-xs font-medium text-sc-dim">
@@ -714,12 +867,16 @@ export function AnnouncementComposer() {
         </div>
         <div className="space-y-3">
           <div>
-            <span id="ann-buttons-label" className="block text-xs font-medium text-sc-dim">
-              Button rows
-            </span>
-            <div aria-labelledby="ann-buttons-label" className="mt-1">
-              <ButtonRowsEditor id="ann-buttons" value={buttons} onChange={setButtons} />
-            </div>
+            <p className="mb-1 text-xs font-medium text-sc-dim">Preview</p>
+            <TelegramPreview
+              text={text}
+              buttons={buttons}
+              media={
+                hasMedia
+                  ? { type: mediaType, label: attachment ? attachment.filename : mediaUrl.trim() }
+                  : null
+              }
+            />
           </div>
           <AttachmentPicker
             idPrefix="ann"
@@ -732,76 +889,102 @@ export function AnnouncementComposer() {
           />
         </div>
       </div>
-      <div>
-        <p className="mb-1 text-xs font-medium text-sc-dim">Preview</p>
-        <TelegramPreview
-          text={text}
-          buttons={buttons}
-          media={
-            hasMedia
-              ? { type: mediaType, label: attachment ? attachment.filename : mediaUrl.trim() }
-              : null
-          }
-        />
-      </div>
-      <AudienceSummary />
-      <div className="flex flex-wrap items-center gap-4 rounded-lg border border-surface-border p-3">
-        <label className="flex items-center gap-2 text-sm text-sc-muted">
-          <input
-            type="checkbox"
-            checked={mentionEnabled}
-            onChange={(e) => setMentionEnabled(e.target.checked)}
-            className="h-4 w-4 rounded border-surface-border"
+
+      <details
+        className="rounded-lg border border-surface-border p-3"
+        open={showAdvanced}
+        onToggle={(e) => setShowAdvanced((e.target as HTMLDetailsElement).open)}
+      >
+        <summary className="cursor-pointer text-sm text-sc-muted">
+          More options (buttons under the message, group mention)
+        </summary>
+        <div className="mt-3 space-y-4">
+          <div>
+            <span id="ann-buttons-label" className="block text-xs font-medium text-sc-dim">
+              Button rows
+            </span>
+            <div aria-labelledby="ann-buttons-label" className="mt-1">
+              <ButtonRowsEditor id="ann-buttons" value={buttons} onChange={setButtons} />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm text-sc-muted">
+              <input
+                type="checkbox"
+                checked={mentionEnabled}
+                onChange={(e) => setMentionEnabled(e.target.checked)}
+                className="h-4 w-4 rounded border-surface-border"
+              />
+              Show in groups with /mentionall
+            </label>
+            <span className="text-xs text-sc-dim">
+              Needs explicitly picked groups in &quot;Choose specific&quot;. It only appears after an
+              admin runs /mentionall in that group.
+            </span>
+            <label className="flex items-center gap-2 text-sm text-sc-muted">
+              Every
+              <select
+                value={every}
+                onChange={(e) => setEvery(Number(e.target.value))}
+                className="rounded-lg border border-surface-border bg-surface-hover px-2 py-1 text-sm text-sc-text"
+              >
+                {everyChoices.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              uses
+            </label>
+          </div>
+        </div>
+      </details>
+
+      {editingId !== null ? (
+        <div className="flex flex-wrap items-start gap-4">
+          <SaveEdits
+            announcementId={editingId}
+            payload={payload}
+            disabled={!canCreate}
+            onDone={onEditDone}
           />
-          Show in groups with /mentionall
-        </label>
-        <span className="text-xs text-sc-dim">
-          Needs explicitly picked groups. It only appears after an admin runs /mentionall in that
-          group.
-        </span>
-        <label className="flex items-center gap-2 text-sm text-sc-muted">
-          Every
-          <select
-            value={every}
-            onChange={(e) => setEvery(Number(e.target.value))}
-            className="rounded-lg border border-surface-border bg-surface-hover px-2 py-1 text-sm text-sc-text"
+          <button
+            type="button"
+            onClick={onEditDone}
+            className="min-h-10 rounded-lg border border-surface-border px-4 py-2 text-sm text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
           >
-            {everyChoices.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-          uses
-        </label>
-      </div>
-      <div className="flex flex-wrap items-start gap-4">
-        {canCreate ? (
-          <MutationControl
-            type="ANNOUNCEMENT_CREATE"
-            params={payload}
-            label="Create Announcement"
-            confirmLabel="Confirm Create"
-            description="Saves the announcement in the bot database. The command ID prevents duplicate creation if the network or worker retries."
-            onDone={(result) => {
-              if (result?.announcementId) setCreatedId(Number(result.announcementId));
-            }}
-          />
-        ) : (
-          <p className="text-xs text-sc-dim">
-            Write a message or attach a file, fix any formatting warnings, and pick at least one
-            audience. Groups through /mentionall need explicitly picked groups.
-          </p>
-        )}
-        {(text.trim().length > 0 || hasMedia) && mediaUrlValid && problems.length === 0 && (
-          <SendMeTest payload={payload} mainBotId={mainBotId} />
-        )}
-      </div>
-      {createdId !== null && (
+            Cancel edit
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-start gap-4">
+          {canCreate ? (
+            <MutationControl
+              type="ANNOUNCEMENT_CREATE"
+              params={payload}
+              label="Create Announcement"
+              confirmLabel="Confirm Create"
+              description="Saves the announcement in the bot database. The command ID prevents duplicate creation if the network or worker retries."
+              onDone={(result) => {
+                if (result?.announcementId) setCreatedId(Number(result.announcementId));
+              }}
+            />
+          ) : (
+            <p className="text-xs text-sc-dim">
+              Write a message or attach a file, and pick who gets it. Groups need &quot;Choose
+              specific&quot; picks.
+            </p>
+          )}
+          {(text.trim().length > 0 || hasMedia) && mediaUrlValid && problems.length === 0 && (
+            <SendMeTest payload={payload} mainBotId={mainBotId} />
+          )}
+        </div>
+      )}
+      {createdId !== null && editingId === null && (
         <div className="space-y-3 rounded-lg border border-green-500/30 bg-green-500/5 p-3">
           <p className="text-sm text-green-200">
-            Announcement <code>#{createdId}</code> is saved. People and bots you picked receive it
-            when you send it now; picked groups show it through /mentionall.
+            Announcement <code>#{createdId}</code> is saved. Send it now, or find it later in the
+            table below.
           </p>
           <MutationControl
             key={createdId}
@@ -820,332 +1003,240 @@ export function AnnouncementComposer() {
   );
 }
 
-export function AnnouncementAdvancedControls() {
-  const [idText, setIdText] = useState('');
-  const [text, setText] = useState('');
-  const [buttons, setButtons] = useState('');
-  const [mediaType, setMediaType] = useState('photo');
-  const [mediaUrl, setMediaUrl] = useState('');
-  const [removeMedia, setRemoveMedia] = useState(false);
-  const [clearButtons, setClearButtons] = useState(false);
-  const [mentionEnabled, setMentionEnabled] = useState(false);
-  const [every, setEvery] = useState(1);
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
-  const { selection, setSelection } = useAudienceSelection();
-  const delivery = useCommand();
-  const existing = useCommand();
-  const audienceRead = useCommand();
-  const [loadedFor, setLoadedFor] = useState<number | null>(null);
-  const announcementId = positiveInt(idText);
+function SaveEdits({
+  announcementId,
+  payload,
+  disabled,
+  onDone,
+}: {
+  announcementId: number;
+  payload: Record<string, unknown>;
+  disabled: boolean;
+  onDone: () => void;
+}) {
+  const content = useCommand();
+  const audience = useCommand();
+  const mention = useCommand();
+  const step = useRef(0);
 
   useEffect(() => {
-    if (existing.command?.status !== 'DONE' || !announcementId) return;
-    const row = existing.command.result?.announcement;
-    if (!row || row.id !== announcementId) return;
-    setText(row.message?.text ?? '');
-    setButtons(row.message?.buttons ?? '');
-    setMentionEnabled(Boolean(row.groupsMode));
-    setEvery(row.mentionEvery || 1);
-    setMediaUrl('');
-    setRemoveMedia(false);
-    setClearButtons(false);
-    setLoadedFor(announcementId);
-  }, [existing.command, announcementId]);
-
+    if (step.current === 1 && content.command?.status === 'DONE') {
+      step.current = 2;
+      audience.run('ANNOUNCEMENT_SET_AUDIENCE', {
+        announcementId,
+        bots: payload.bots,
+        groups: payload.groups,
+        users: payload.users,
+      });
+    }
+  }, [content.command?.status, audience, announcementId, payload]);
   useEffect(() => {
-    if (audienceRead.command?.status !== 'DONE' || !announcementId) return;
-    const audience = audienceRead.command.result?.audience;
-    if (!audience || audience.announcementId !== announcementId) return;
-    const bots = Array.isArray(audience.botsSelected) ? audience.botsSelected : [];
-    const groups = Array.isArray(audience.groupsSelected) ? audience.groupsSelected : [];
-    const users = Array.isArray(audience.usersSelected) ? audience.usersSelected : [];
-    setSelection({
-      allBots: bots.includes('all'),
-      botIds: bots.filter((x: unknown) => Number.isSafeInteger(Number(x))).map(Number),
-      allGroups: groups.includes('all'),
-      groupIds: groups.filter((x: unknown) => Number.isSafeInteger(Number(x))).map(Number),
-      userKeys: users.map(String),
-    });
-    setMentionEnabled(Boolean(audience.groupsMode));
-    setEvery(audience.mentionEvery || 1);
-  }, [audienceRead.command, announcementId, setSelection]);
-
+    if (step.current === 2 && audience.command?.status === 'DONE') {
+      step.current = 3;
+      mention.run('ANNOUNCEMENT_SET_MENTION', {
+        announcementId,
+        enabled: payload.mentionEnabled === true,
+        every: payload.every,
+      });
+    }
+  }, [audience.command?.status, mention, announcementId, payload]);
   useEffect(() => {
-    if (loadedFor !== null && announcementId !== loadedFor) setLoadedFor(null);
-  }, [announcementId, loadedFor]);
+    if (step.current === 3 && mention.command?.status === 'DONE') onDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mention.command?.status]);
 
-  const canEditExisting = announcementId !== null && loadedFor === announcementId;
-  const editMediaUrlValid = !mediaUrl.trim() || mediaUrl.trim().startsWith('https://');
-  const canReplaceContent =
-    canEditExisting && editMediaUrlValid && telegramHtmlProblems(text).length === 0;
+  const busy = content.pending || audience.pending || mention.pending;
+  const err = content.error || audience.error || mention.error;
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        disabled={disabled || busy}
+        onClick={() => {
+          step.current = 1;
+          content.run('ANNOUNCEMENT_UPDATE_CONTENT', {
+            announcementId,
+            text: payload.text,
+            buttons: payload.buttons,
+            ...(payload.attachmentId
+              ? { attachmentId: payload.attachmentId, mediaType: payload.mediaType }
+              : { mediaUrl: payload.mediaUrl, mediaType: payload.mediaType }),
+          });
+        }}
+        className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-400 disabled:opacity-50"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+        Save changes
+      </button>
+      {err && (
+        <p role="alert" className="text-xs text-red-300">
+          {err}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function AnnouncementInventory({
+  onEdit,
+}: {
+  onEdit: (id: number, announcement: any) => void;
+}) {
+  const list = useQuery({
+    queryKey: ['admin', 'telegram-bot', 'announcements'],
+    queryFn: async () =>
+      (
+        await apiClient.get('admin/telegram-bot/announcements')
+      ).data.data as {
+        announcements: Array<{
+          id: number;
+          snippet: string;
+          hasMedia: boolean;
+          hasButtons: boolean;
+          audience: any;
+          sent: number;
+          failed: number;
+          active: boolean;
+          createdAt: string;
+          lastAt: string | null;
+        }>;
+        syncedAt: string | null;
+      },
+    refetchInterval: 5000,
+  });
+  const getCmd = useCommand();
+  useEffect(() => {
+    const ann = getCmd.command?.result?.announcement;
+    if (getCmd.command?.status === 'DONE' && ann) onEdit(ann.id, ann);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getCmd.command?.status]);
+  const [sendId, setSendId] = useState<number | null>(null);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const rows = list.data?.announcements ?? [];
+
   return (
     <OperationCard
-      title="Advanced announcement controls"
-      description="Edit content, configure mention mode, inspect delivery, send now, or delete an existing announcement by ID."
+      title="Announcements"
+      description="Every announcement saved on the bot, mirrored in the platform database. Resend, edit, or delete from here."
     >
-      <TextNumberInput
-        id="advanced-announcement-id"
-        label="Announcement ID"
-        value={idText}
-        onChange={setIdText}
-      />
-      {announcementId ? (
-        <>
-          <div className="rounded-lg border border-surface-border p-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-medium text-sc-text">Current announcement</p>
-                <p className="text-xs text-sc-muted">
-                  {canEditExisting
-                    ? 'Loaded. Existing media is preserved unless replacement or removal is selected.'
-                    : 'Load the existing content before replacing it, so nothing is overwritten blindly.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => existing.run('ANNOUNCEMENT_GET', { announcementId })}
-                disabled={existing.pending}
-                className="inline-flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
-              >
-                {existing.pending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Play className="h-3.5 w-3.5" />
-                )}
-                Load current
-              </button>
-            </div>
-            {existing.error && (
-              <p role="alert" className="mt-2 text-xs text-red-300">
-                {existing.error}
-              </p>
-            )}
-          </div>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <div>
-              <label htmlFor="edit-ann-text" className="block text-xs font-medium text-sc-dim">
-                Replacement text
-              </label>
-              <FormattedTextEditor id="edit-ann-text" value={text} onChange={setText} rows={5} />
-            </div>
-            <div>
-              <span id="edit-ann-buttons-label" className="block text-xs font-medium text-sc-dim">
-                Replacement button rows
-              </span>
-              <div aria-labelledby="edit-ann-buttons-label" className="mt-1">
-                <ButtonRowsEditor id="edit-ann-buttons" value={buttons} onChange={setButtons} />
-              </div>
-            </div>
-          </div>
-          <AttachmentPicker
-            idPrefix="edit-ann"
-            mediaType={mediaType}
-            setMediaType={setMediaType}
-            mediaUrl={mediaUrl}
-            setMediaUrl={setMediaUrl}
-            attachment={attachment}
-            setAttachment={setAttachment}
-          />
-          <div className="flex flex-wrap gap-4 rounded-lg border border-surface-border p-3 text-sm text-sc-muted">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={removeMedia}
-                onChange={(e) => setRemoveMedia(e.target.checked)}
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              Remove existing media
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={clearButtons}
-                onChange={(e) => setClearButtons(e.target.checked)}
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              Clear existing buttons
-            </label>
-          </div>
-          {canReplaceContent ? (
-            <MutationControl
-              type="ANNOUNCEMENT_UPDATE_CONTENT"
-              params={{
-                announcementId,
-                text,
-                buttons,
-                clearButtons,
-                mediaType,
-                ...(attachment
-                  ? { attachmentId: attachment.attachmentId }
-                  : { mediaUrl: mediaUrl.trim() }),
-                removeMedia,
-              }}
-              label="Replace Content"
-              confirmLabel="Confirm Replace"
-              description="Replaces text and button rows. Existing media and buttons are preserved unless replacement or explicit removal is selected; the backend rejects an empty result."
-              dangerous
-            />
-          ) : (
-            <p className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-100">
-              {canEditExisting
-                ? 'Use a public HTTPS media URL or clear the media field before replacing content.'
-                : 'Load the current announcement before replacing its content.'}
-            </p>
-          )}
-          <div className="rounded-lg border border-surface-border p-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-medium text-sc-text">Audience editor</p>
-                <p className="text-xs text-sc-muted">
-                  Load this announcement&apos;s saved audience into the Audience directory above,
-                  adjust the selection there, then save it back.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => audienceRead.run('ANNOUNCEMENT_AUDIENCE_GET', { announcementId })}
-                disabled={audienceRead.pending}
-                className="inline-flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
-              >
-                {audienceRead.pending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Play className="h-3.5 w-3.5" />
-                )}
-                Load saved audience
-              </button>
-            </div>
-            {audienceRead.error && (
-              <p role="alert" className="mt-2 text-xs text-red-300">
-                {audienceRead.error}
-              </p>
-            )}
-            <div className="mt-3 space-y-3">
-              <AudienceSummary />
-              {hasAudience(selection) ? (
-                <MutationControl
-                  type="ANNOUNCEMENT_SET_AUDIENCE"
-                  params={{ announcementId, ...selectionPayload(selection) }}
-                  label="Save Audience"
-                  confirmLabel="Confirm Audience"
-                  description="Replaces the bot private-audience, picked people, and group targeting for this announcement. Channels are never announced to."
-                  dangerous
-                />
-              ) : (
-                <p className="text-xs text-sc-dim">
-                  Select at least one bot, person, or group in the directory.
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-surface-border p-3">
-            <label className="flex items-center gap-2 text-sm text-sc-muted">
-              <input
-                type="checkbox"
-                checked={mentionEnabled}
-                onChange={(e) => setMentionEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              Mention mode enabled
-            </label>
-            <select
-              value={every}
-              onChange={(e) => setEvery(Number(e.target.value))}
-              className="rounded-lg border border-surface-border bg-surface-hover px-2 py-1 text-sm text-sc-text"
-              aria-label="Mention frequency"
-            >
-              {[1, 2, 3, 5, 10, 20].map((n) => (
-                <option key={n} value={n}>
-                  Every {n}
-                </option>
-              ))}
-            </select>
-          </div>
-          <MutationControl
-            type="ANNOUNCEMENT_SET_MENTION"
-            params={{ announcementId, enabled: mentionEnabled, every }}
-            label="Save Mention Mode"
-            confirmLabel="Confirm Mention"
-            description="Sets mention mode and frequency to explicit values. Enabling requires explicit groups so an empty group selection cannot silently mean every group."
-          />
-          <div className="rounded-lg border border-surface-border p-3">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-sc-text">Delivery status</p>
-                <p className="text-xs text-sc-muted">
-                  Read counters and the latest web-initiated send state.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => delivery.run('ANNOUNCEMENT_DELIVERY_GET', { announcementId })}
-                disabled={delivery.pending}
-                className="inline-flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
-              >
-                {delivery.pending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <SendHorizonal className="h-3.5 w-3.5" />
-                )}
-                Load status
-              </button>
-            </div>
-            {delivery.command?.status === 'DONE' &&
-              (() => {
-                const row = delivery.command.result?.delivery;
-                if (!row) return <p className="mt-3 text-xs text-sc-dim">No delivery data.</p>;
-                const items: Array<[string, unknown]> = [
-                  ['Exists', row.exists ? 'Yes' : 'No'],
-                  ['Sent', row.sent ?? 0],
-                  ['Failed', row.failed ?? 0],
-                  ['Shown by mention mode', row.shown ?? 0],
-                  [
-                    'Last delivery',
-                    row.lastAt ? new Date(Number(row.lastAt) * 1000).toLocaleString() : 'Never',
-                  ],
-                  ['Web send state', row.webRun?.status ?? 'Not started'],
-                ];
-                return (
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {items.map(([label, value]) => (
-                      <div
-                        key={label}
-                        className="rounded-lg border border-surface-border bg-surface-hover/30 p-3"
-                      >
-                        <p className="text-xs text-sc-dim">{label}</p>
-                        <p className="mt-1 text-sm font-medium text-sc-text">{String(value)}</p>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
-            {delivery.error && (
-              <p role="alert" className="mt-2 text-xs text-red-300">
-                {delivery.error}
-              </p>
-            )}
-          </div>
-          <MutationControl
-            type="ANNOUNCEMENT_SEND_NOW"
-            params={{ announcementId }}
-            label="Send Now to private chats"
-            confirmLabel="Confirm Send"
-            description="Starts immediate delivery in private chat to the picked people and bots, each from its own bot (main or clone). Groups are reached through /mentionall and channels are never messaged. The command is deduplicated across retries."
-            dangerous
-          />
-          <MutationControl
-            type="ANNOUNCEMENT_DELETE"
-            params={{ announcementId }}
-            label="Delete Announcement"
-            confirmLabel="Confirm Delete"
-            description="Permanently deletes the announcement configuration and prevents future mention-mode posts."
-            dangerous
-          />
-        </>
-      ) : (
-        <p className="text-xs text-sc-dim">
-          Enter a positive announcement ID to enable advanced controls.
+      <p className="text-xs text-sc-dim">
+        Read from the platform database. Last bot sync:{' '}
+        {list.data?.syncedAt ? new Date(list.data.syncedAt).toLocaleString() : 'waiting for first sync'}.
+      </p>
+      {list.isLoading ? (
+        <div className="mt-3 flex items-center gap-2 text-sm text-sc-muted">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading announcements.
+        </div>
+      ) : list.error ? (
+        <p role="alert" className="mt-3 text-sm text-red-300">
+          {getApiErrorMessage(list.error)}
         </p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-lg border border-surface-border">
+          <table className="min-w-full divide-y divide-surface-border text-sm">
+            <thead className="bg-surface-hover/50">
+              <tr>
+                {['#', 'Message', 'Audience', 'Sent', 'Failed', 'Created', 'Actions'].map((h) => (
+                  <th
+                    key={h}
+                    className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim"
+                  >
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-surface-border">
+              {rows.length ? (
+                rows.map((ann) => (
+                  <tr key={ann.id}>
+                    <td className="px-3 py-2 text-sc-muted">
+                      <code>#{ann.id}</code>
+                    </td>
+                    <td className="max-w-xs px-3 py-2 text-sc-muted">
+                      <span className="line-clamp-2">{ann.snippet || '(media only)'}</span>
+                      <span className="mt-0.5 block text-xs text-sc-dim">
+                        {[ann.hasMedia ? 'media' : null, ann.hasButtons ? 'buttons' : null, !ann.active ? 'inactive' : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-sc-muted">{audienceText(ann.audience)}</td>
+                    <td className="px-3 py-2 text-sc-muted">{ann.sent}</td>
+                    <td className="px-3 py-2 text-sc-muted">{ann.failed}</td>
+                    <td className="px-3 py-2 text-sc-muted">
+                      {new Date(ann.createdAt).toLocaleString()}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {sendId === ann.id ? (
+                          <MutationControl
+                            type="ANNOUNCEMENT_SEND_NOW"
+                            params={{ announcementId: ann.id }}
+                            label="Send again"
+                            confirmLabel="Confirm Send"
+                            description="Delivers this announcement to its saved audience again."
+                            dangerous
+                            onDone={() => {
+                              setSendId(null);
+                              void list.refetch();
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setSendId(ann.id)}
+                            className="rounded-lg border border-surface-border px-2 py-1 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                          >
+                            Send again
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={getCmd.pending}
+                          onClick={() =>
+                            getCmd.run('ANNOUNCEMENT_GET', { announcementId: ann.id })
+                          }
+                          className="rounded-lg border border-surface-border px-2 py-1 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
+                        >
+                          Edit
+                        </button>
+                        {deleteId === ann.id ? (
+                          <MutationControl
+                            type="ANNOUNCEMENT_DELETE"
+                            params={{ announcementId: ann.id }}
+                            label="Delete"
+                            confirmLabel="Confirm Delete"
+                            description="Deactivates this announcement on the bot."
+                            dangerous
+                            onDone={() => {
+                              setDeleteId(null);
+                              void list.refetch();
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteId(ann.id)}
+                            className="rounded-lg border border-red-500/20 px-2 py-1 text-xs text-red-300 hover:bg-red-500/10 focus:outline-none focus:ring-2 focus:ring-red-400"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={7} className="px-3 py-6 text-center text-sm text-sc-dim">
+                    No announcements yet. Create one above.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
     </OperationCard>
   );
