@@ -21,10 +21,20 @@ GROUP_COOLDOWN = 3600  # one announcement per group per hour, and only after /me
 FAMILY_OK_TTL = 300  # re-check "am I the bot that keeps this chat" at most every 5 min
 
 
-async def family_yield(ctx, chat_id: int) -> bool:
-    """One family bot per chat - the lowest bot_id stays, the others leave.
+def _main_bot_id() -> int:
+    tid = str(config.BOT_TOKEN or "").split(":", 1)[0]
+    return int(tid) if tid.isdigit() else 0
 
-    Returns True when a lower-id family bot is confirmed present in the chat. Stale
+
+def _family_rank(bot_id: int, main_id: int) -> tuple[int, int]:
+    """The main bot always outranks clones; clones rank among themselves by bot_id."""
+    return (0, bot_id) if bot_id == main_id else (1, bot_id)
+
+
+async def family_yield(ctx, chat_id: int) -> bool:
+    """One family bot per chat - the main bot keeps it, otherwise the lowest bot_id.
+
+    Returns True when a higher-rank family bot is confirmed present in the chat. Stale
     bot_chats rows (peer left without us noticing) are cleaned up along the way.
     Negative results are cached briefly; positive ones are not, so callers that run
     again on the same update still see the conflict.
@@ -34,7 +44,11 @@ async def family_yield(ctx, chat_id: int) -> bool:
     if t - ok.get(chat_id, 0) < FAMILY_OK_TTL:
         return False
     d = database.get()
-    for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? AND active=1 AND bot_id<?", (chat_id, ctx.bot.id)):
+    main_id = _main_bot_id()
+    mine = _family_rank(ctx.bot.id, main_id)
+    for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? AND active=1 AND bot_id<>?", (chat_id, ctx.bot.id)):
+        if _family_rank(r["bot_id"], main_id) >= mine:
+            continue
         try:
             m = await ctx.bot.get_chat_member(chat_id, r["bot_id"])
         except TelegramError:
@@ -105,7 +119,7 @@ def backfill_chats():
     """Groups and channels the bots were added to before per-bot tracking: from the chats table (bot_id), main bot for the rest."""
     d = database.get()
     d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id,ts) SELECT bot_id, chat_id, added_at FROM chats WHERE bot_id IS NOT NULL AND active=1 AND banned=0")
-    main_id = int(str(config.BOT_TOKEN or "").split(":",1)[0]) if str(config.BOT_TOKEN or "").split(":",1)[0].isdigit() else 0
+    main_id = _main_bot_id()
     if main_id:
         d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id,ts) SELECT ?, chat_id, added_at FROM chats WHERE bot_id IS NULL AND active=1 AND banned=0", (main_id,))
 
