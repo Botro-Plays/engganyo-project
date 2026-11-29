@@ -92,6 +92,7 @@ type Column = {
   key: string;
   label: string;
   sort?: string;
+  className?: string;
   render: (row: any) => ReactNode;
 };
 
@@ -109,7 +110,9 @@ function SortHeader({
   const active = column.sort === sort;
   if (!column.sort) {
     return (
-      <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim">
+      <th
+        className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim ${column.className ?? ''}`}
+      >
         {column.label}
       </th>
     );
@@ -117,7 +120,7 @@ function SortHeader({
   return (
     <th
       aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim"
+      className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim ${column.className ?? ''}`}
     >
       <button
         type="button"
@@ -299,7 +302,13 @@ export function AudienceDirectory() {
               </span>
             ),
           },
-          { key: 'id', label: 'User ID', sort: 'userId', render: (r) => <code>{r.userId}</code> },
+          {
+            key: 'id',
+            label: 'User ID',
+            sort: 'userId',
+            className: 'hidden md:table-cell',
+            render: (r) => <code>{r.userId}</code>,
+          },
           {
             key: 'bot',
             label: 'Bot',
@@ -315,7 +324,13 @@ export function AudienceDirectory() {
               </span>
             ),
           },
-          { key: 'lang', label: 'Language', sort: 'lang', render: (r) => r.lang ?? '-' },
+          {
+            key: 'lang',
+            label: 'Language',
+            sort: 'lang',
+            className: 'hidden lg:table-cell',
+            render: (r) => r.lang ?? '-',
+          },
           {
             key: 'started',
             label: 'Can receive',
@@ -333,6 +348,7 @@ export function AudienceDirectory() {
             key: 'seen',
             label: 'Seen',
             sort: 'seen',
+            className: 'hidden xl:table-cell',
             render: (r) => new Date(r.seenAt).toLocaleString(),
           },
         ]
@@ -343,8 +359,20 @@ export function AudienceDirectory() {
             sort: 'title',
             render: (r) => <span className="text-sc-text">{r.title ?? 'Untitled'}</span>,
           },
-          { key: 'type', label: 'Type', sort: 'type', render: (r) => r.type },
-          { key: 'chat', label: 'Chat ID', sort: 'chatId', render: (r) => <code>{r.chatId}</code> },
+          {
+            key: 'type',
+            label: 'Type',
+            sort: 'type',
+            className: 'hidden sm:table-cell',
+            render: (r) => r.type,
+          },
+          {
+            key: 'chat',
+            label: 'Chat ID',
+            sort: 'chatId',
+            className: 'hidden lg:table-cell',
+            render: (r) => <code>{r.chatId}</code>,
+          },
           {
             key: 'bot',
             label: 'Bot',
@@ -364,6 +392,7 @@ export function AudienceDirectory() {
             key: 'members',
             label: 'Members',
             sort: 'members',
+            className: 'hidden md:table-cell',
             render: (r) => r.memberCount ?? 0,
           },
           {
@@ -387,6 +416,7 @@ export function AudienceDirectory() {
             key: 'seen',
             label: 'Seen',
             sort: 'seen',
+            className: 'hidden xl:table-cell',
             render: (r) => new Date(r.seenAt).toLocaleString(),
           },
         ];
@@ -528,7 +558,7 @@ export function AudienceDirectory() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-end gap-3">
-        <div className="min-w-[14rem] flex-1">
+        <div className="min-w-40 flex-1">
           <label htmlFor="dir-search" className="block text-xs font-medium text-sc-dim">
             Search
           </label>
@@ -646,7 +676,10 @@ export function AudienceDirectory() {
                     </td>
                   )}
                   {columns.map((c) => (
-                    <td key={c.key} className="px-3 py-2 align-top text-sc-muted">
+                    <td
+                      key={c.key}
+                      className={`break-words px-3 py-2 align-top text-sc-muted ${c.className ?? ''}`}
+                    >
                       {c.render(row)}
                     </td>
                   ))}

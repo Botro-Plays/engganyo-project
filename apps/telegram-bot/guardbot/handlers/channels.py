@@ -165,6 +165,17 @@ async def on_added_to_channel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     chat, new = cmu.chat, cmu.new_chat_member
     d = database.get()
     if new.status == ChatMemberStatus.ADMINISTRATOR:
+        from .announcements import family_leave, family_yield
+        if await family_yield(ctx, chat.id):
+            try:
+                from ..lang import tr_user
+                await ctx.bot.send_message(cmu.from_user.id, tr_user(cmu.from_user.id, "JOIN_LEAVE_DM",
+                                                                     title=esc(chat.title or "")),
+                                           parse_mode="HTML")
+            except TelegramError:
+                pass
+            await family_leave(ctx, chat.id, quiet=True)
+            return
         d.ensure_chat(chat.id, chat.title or "", "channel", owner_id=cmu.from_user.id)
         d.set_chat(chat.id, active=1, bot_id=ctx.bot.id, title=chat.title or "")
         d.touch_user(cmu.from_user)
@@ -175,7 +186,9 @@ async def on_added_to_channel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except TelegramError:
             pass
     elif new.status in (ChatMemberStatus.LEFT, ChatMemberStatus.BANNED):
-        d.set_chat(chat.id, active=0)
+        d.x("UPDATE bot_chats SET active=0 WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat.id))
+        if not d.one("SELECT 1 FROM bot_chats WHERE chat_id=? AND active=1 LIMIT 1", (chat.id,)):
+            d.set_chat(chat.id, active=0)
 
 
 # ------------------------------------------------------------------ small panel actions

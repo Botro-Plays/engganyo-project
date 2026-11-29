@@ -74,26 +74,31 @@ function StatusBadge({ status }: { status: CommandStatus }) {
   );
 }
 
+type TableColumn = string | { label: string; className?: string };
+
+const columnLabel = (col: TableColumn) => (typeof col === 'string' ? col : col.label);
+const columnClass = (col: TableColumn) => (typeof col === 'string' ? '' : (col.className ?? ''));
+
 function SimpleTable({
   headers,
   rows,
   empty,
 }: {
-  headers: string[];
+  headers: TableColumn[];
   rows: ReactNode[][];
   empty: string;
 }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-surface-border">
-      <table className="min-w-full divide-y divide-surface-border text-sm">
+      <table className="w-full divide-y divide-surface-border text-sm">
         <thead className="bg-surface-hover/50">
           <tr>
             {headers.map((h) => (
               <th
-                key={h}
-                className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim"
+                key={columnLabel(h)}
+                className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim ${columnClass(h)}`}
               >
-                {h}
+                {columnLabel(h)}
               </th>
             ))}
           </tr>
@@ -103,7 +108,10 @@ function SimpleTable({
             rows.map((row, index) => (
               <tr key={index}>
                 {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} className="px-3 py-2 align-top text-sc-muted">
+                  <td
+                    key={cellIndex}
+                    className={`break-words px-3 py-2 align-top text-sc-muted ${columnClass(headers[cellIndex] ?? '')}`}
+                  >
                     {cell}
                   </td>
                 ))}
@@ -181,7 +189,14 @@ function CommandLogSection() {
           </div>
         ) : (
           <SimpleTable
-            headers={['Type', 'Status', 'Attempts', 'Created', 'Completed', 'Error']}
+            headers={[
+              'Type',
+              'Status',
+              'Attempts',
+              'Created',
+              { label: 'Completed', className: 'hidden md:table-cell' },
+              { label: 'Error', className: 'hidden lg:table-cell' },
+            ]}
             empty="No Telegram bot commands have been created yet."
             rows={(list.data?.items ?? []).map((item) => [
               <code key="t">{item.type}</code>,
@@ -228,7 +243,7 @@ export default function TelegramBotAdminPage() {
       </div>
 
       <div
-        className="mb-6 flex gap-2 overflow-x-auto pb-1"
+        className="mb-6 flex flex-wrap gap-2 pb-1"
         role="tablist"
         aria-label="Telegram bot admin sections"
       >

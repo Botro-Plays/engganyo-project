@@ -135,6 +135,24 @@ async def fail_admin_command(command_id: str, claim_token: str, error: str) -> d
     })
 
 
+async def get_public_stats() -> dict | None:
+    """Realtime platform counters for the Join Us promo. The endpoint is
+    public (no service key) - it only exposes totals."""
+    if not API_BASE:
+        return None
+    try:
+        async with httpx.AsyncClient(base_url=API_BASE, timeout=10) as c:
+            r = await c.get("/analytics/public-stats")
+        if r.status_code >= 400:
+            log.warning("platform public-stats -> %s", r.status_code)
+            return None
+        body = r.json()
+        return body.get("data", body)
+    except Exception as e:  # noqa: BLE001 - stats are decorative; never break the promo
+        log.warning("platform public-stats failed: %s", e)
+        return None
+
+
 async def fetch_attachment(attachment_id: str) -> dict | None:
     """Download an admin-uploaded announcement file (base64 JSON) for upload to Telegram."""
     try:

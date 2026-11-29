@@ -15,26 +15,31 @@ function fmtDate(value: string | null | undefined): string {
   return value ? new Date(value).toLocaleString() : 'Not yet';
 }
 
+type TableColumn = string | { label: string; className?: string };
+
+const columnLabel = (col: TableColumn) => (typeof col === 'string' ? col : col.label);
+const columnClass = (col: TableColumn) => (typeof col === 'string' ? '' : (col.className ?? ''));
+
 function MiniTable({
   headers,
   rows,
   empty,
 }: {
-  headers: string[];
+  headers: TableColumn[];
   rows: ReactNode[][];
   empty: string;
 }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-surface-border">
-      <table className="min-w-full divide-y divide-surface-border text-sm">
+      <table className="w-full divide-y divide-surface-border text-sm">
         <thead className="bg-surface-hover/50">
           <tr>
             {headers.map((h) => (
               <th
-                key={h}
-                className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim"
+                key={columnLabel(h)}
+                className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim ${columnClass(h)}`}
               >
-                {h}
+                {columnLabel(h)}
               </th>
             ))}
           </tr>
@@ -44,7 +49,10 @@ function MiniTable({
             rows.map((row, index) => (
               <tr key={index}>
                 {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} className="px-3 py-2 align-top text-sc-muted">
+                  <td
+                    key={cellIndex}
+                    className={`break-words px-3 py-2 align-top text-sc-muted ${columnClass(headers[cellIndex] ?? '')}`}
+                  >
                     {cell}
                   </td>
                 ))}
@@ -165,7 +173,13 @@ function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: (
         </p>
       ) : (
         <MiniTable
-          headers={['User', 'User ID', 'Bot', 'Status', 'Action']}
+          headers={[
+            'User',
+            { label: 'User ID', className: 'hidden md:table-cell' },
+            { label: 'Bot', className: 'hidden lg:table-cell' },
+            'Status',
+            'Action',
+          ]}
           empty="No people match. The bot lists everyone it has seen within a few seconds."
           rows={(people.data?.rows ?? []).map((r) => {
             const blocked = blockedIds.has(r.userId);
@@ -301,7 +315,14 @@ export function AccessControlSection() {
             </p>
           ) : (
             <MiniTable
-              headers={['User', 'Name', 'Reason', 'Blocked on', 'Expires', 'Action']}
+              headers={[
+                'User',
+                'Name',
+                'Reason',
+                { label: 'Blocked on', className: 'hidden lg:table-cell' },
+                { label: 'Expires', className: 'hidden md:table-cell' },
+                'Action',
+              ]}
               empty="Nobody is blocked right now."
               rows={(blocklist.data?.entries ?? []).map((entry) => [
                 <code key="id">{entry.userId}</code>,
@@ -428,7 +449,7 @@ export function AccessControlSection() {
           />
         </div>
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          <div className="min-w-64 flex-1">
+          <div className="min-w-40 flex-1">
             <label htmlFor="whitelist-add" className="block text-xs font-medium text-sc-dim">
               Add an entry
             </label>

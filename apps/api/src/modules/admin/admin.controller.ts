@@ -18,6 +18,7 @@ import { AdjustTrustDto } from './dto/adjust-trust.dto';
 import { ChangeUserRoleDto } from './dto/change-user-role.dto';
 import { CreatePlatformTaskDto } from './dto/create-platform-task.dto';
 import { UpdatePlatformTaskDto } from './dto/update-platform-task.dto';
+import { UpdateUserCampaignDto } from './dto/update-user-campaign.dto';
 import { UpdateUserDetailsDto } from './dto/update-user-details.dto';
 import { SendAnnouncementDto } from './dto/send-announcement.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -387,9 +388,21 @@ export class AdminController {
 
   @Get('campaigns/user')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'List active user campaigns (not platform tasks)' })
+  @ApiOperation({ summary: 'List user campaigns (not platform tasks), all statuses' })
   listUserCampaigns(@Query('page') page = 1, @Query('limit') limit = 20) {
     return this.adminService.listUserCampaigns(Number(page), Number(limit));
+  }
+
+  @Patch('campaigns/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Edit a user campaign (safe fields; financial terms stay locked)' })
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  updateUserCampaign(
+    @CurrentUser() admin: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: UpdateUserCampaignDto,
+  ) {
+    return this.adminService.updateUserCampaign(admin.sub, id, dto);
   }
 
   @Patch('campaigns/:id/review')

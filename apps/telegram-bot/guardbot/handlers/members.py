@@ -533,6 +533,9 @@ async def on_my_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         from .channels import on_added_to_channel
         return await on_added_to_channel(update, ctx)
     if new.status in (ChatMember.MEMBER, ChatMember.ADMINISTRATOR) and old.status in (ChatMember.LEFT, ChatMember.BANNED):
+        from .announcements import family_yield
+        if await family_yield(ctx, chat.id):
+            return  # a lower-id family bot keeps this chat - we already stepped aside
         row = d.ensure_chat(chat.id, chat.title or "", chat.type, owner_id=cmu.from_user.id,
                             lang=(cmu.from_user.language_code or "en")[:2])
         d.set_chat(chat.id, active=1, bot_id=ctx.bot.id)
@@ -544,6 +547,11 @@ async def on_my_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             except TelegramError:
                 pass
             return
+        try:
+            from .home import send_join_promo
+            await send_join_promo(ctx.bot, chat.id)
+        except TelegramError:
+            pass
         try:
             await ctx.bot.send_message(chat.id, tr(chat.id, "ADDED_INTRO", name=esc(ctx.bot.first_name)),
                                        parse_mode=ParseMode.HTML)

@@ -120,6 +120,18 @@ function measureSafeAreaInsetBottom(): number {
 export function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  // Deep link: ?chat=open (or #chat) opens the widget on page load, so the
+  // Telegram bot support button can land users straight into this chat.
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('chat') === 'open' || url.hash === '#chat') {
+        setIsOpen(true);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
   // Computed mobile sheet geometry: px bottom offset, px max height, and
   // whether the sheet rests above the nav (vs covering it when cramped).
   const [sheetGeom, setSheetGeom] = useState<{

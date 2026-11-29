@@ -814,7 +814,7 @@ export function AnnouncementComposer({
         </div>
         {mode === 'owners' && (
           <div className="mt-2 overflow-x-auto rounded-lg border border-surface-border">
-            <table className="min-w-full divide-y divide-surface-border text-sm">
+            <table className="w-full divide-y divide-surface-border text-sm">
               <thead className="bg-surface-hover/50">
                 <tr>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim">
@@ -1133,15 +1133,23 @@ export function AnnouncementInventory({
         </p>
       ) : (
         <div className="mt-3 overflow-x-auto rounded-lg border border-surface-border">
-          <table className="min-w-full divide-y divide-surface-border text-sm">
+          <table className="w-full divide-y divide-surface-border text-sm">
             <thead className="bg-surface-hover/50">
               <tr>
-                {['#', 'Message', 'Audience', 'Sent', 'Failed', 'Created', 'Actions'].map((h) => (
+                {[
+                  { label: '#', className: '' },
+                  { label: 'Message', className: '' },
+                  { label: 'Audience', className: '' },
+                  { label: 'Sent', className: '' },
+                  { label: 'Failed', className: '' },
+                  { label: 'Created', className: 'hidden md:table-cell' },
+                  { label: 'Actions', className: '' },
+                ].map((h) => (
                   <th
-                    key={h}
-                    className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim"
+                    key={h.label}
+                    className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim ${h.className}`}
                   >
-                    {h}
+                    {h.label}
                   </th>
                 ))}
               </tr>
@@ -1161,10 +1169,10 @@ export function AnnouncementInventory({
                           .join(' · ')}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-sc-muted">{audienceText(ann.audience)}</td>
+                    <td className="break-words px-3 py-2 text-sc-muted">{audienceText(ann.audience)}</td>
                     <td className="px-3 py-2 text-sc-muted">{ann.sent}</td>
                     <td className="px-3 py-2 text-sc-muted">{ann.failed}</td>
-                    <td className="px-3 py-2 text-sc-muted">
+                    <td className="hidden px-3 py-2 text-sc-muted md:table-cell">
                       {new Date(ann.createdAt).toLocaleString()}
                     </td>
                     <td className="px-3 py-2">
