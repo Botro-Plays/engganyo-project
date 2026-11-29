@@ -360,6 +360,107 @@ export class TelegramDirectoryService {
     };
   }
 
+  // One sorted feed of every entity the bots know: each bot first, then its
+  // groups, channels and people - so the admin sees the whole audience in a
+  // single table instead of four separate lists.
+  async listAll(query: DirectoryQueryDto) {
+    const limit = query.limit ?? 25;
+    const page = query.page ?? 1;
+    const dir = query.dir === 'desc' ? 'DESC' : 'ASC';
+    const kinds: Record<string, string> = {
+      bots: 'bot',
+      groups: 'group',
+      channels: 'channel',
+      channel: 'channel',
+      people: 'person',
+      users: 'person',
+    };
+    const kind = query.type ? kinds[query.type] : null;
+    if (query.type && !kind) {
+      throw new BadRequestException('type must be bots, groups, channels, or people');
+    }
+    const bf = this.botFilter(query.bot);
+    const raw = query.q?.trim();
+    const like = raw ? `%${raw.replace(/^@/, '')}%` : null;
+
+    const ORDER: Record<string, string> = {
+      type: 'u.kind_order',
+      name: 'u.label',
+      bot: 'u.bot_label',
+      members: 'u.members',
+      seen: 'u.seen_at',
+    };
+    const sortCol = ORDER[query.sort ?? 'type'] ?? 'u.kind_order';
+    const orderBy =
+      query.sort && query.sort !== 'type'
+        ? `${sortCol} ${dir}, u.kind_order ASC, u.is_main DESC, u.label ASC, u.bot_id ASC, u.ref ASC`
+        : `u.kind_order ${dir === 'DESC' ? 'DESC' : 'ASC'}, u.is_main DESC, u.label ASC, u.bot_id ASC, u.ref ASC`;
+
+    const union = Prisma.sql`
+      SELECT 'bot' AS kind, 0 AS kind_order,
+             b.bot_id AS ref, b.bot_id, b.label, COALESCE(b.owner_label, '') AS sub,
+             b.label AS bot_label, b.is_main, 'bot' AS subtype,
+             (b.user_count + b.group_count + b.channel_count) AS members,
+             b.active, false AS banned, true AS started, b.synced_at AS seen_at
+      FROM telegram_directory_bots b
+      UNION ALL
+      SELECT 'group', 1, c.chat_id, c.bot_id, COALESCE(c.title, 'Untitled'), '',
+             c.bot_label, c.is_main, c.type, c.member_count,
+             c.active, c.banned, true, c.seen_at
+      FROM telegram_directory_chats c WHERE c.type <> 'channel'
+      UNION ALL
+      SELECT 'channel', 2, c.chat_id, c.bot_id, COALESCE(c.title, 'Untitled'), '',
+             c.bot_label, c.is_main, c.type, c.member_count,
+             c.active, c.banned, true, c.seen_at
+      FROM telegram_directory_chats c WHERE c.type = 'channel'
+      UNION ALL
+      SELECT 'person', 3, u.user_id, u.bot_id,
+             COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), u.username, u.user_id),
+             COALESCE(u.username, ''), u.bot_label, u.is_main, 'user', 0,
+             u.started, false, u.started, u.seen_at
+      FROM telegram_directory_users u`;
+
+    const rows = await this.prisma.$queryRaw<Array<{
+      kind: string; kind_order: number; ref: string; bot_id: string; label: string;
+      sub: string; bot_label: string; is_main: boolean; subtype: string;
+      members: number; active: boolean; banned: boolean; started: boolean;
+      seen_at: Date; total: bigint;
+    }>>(Prisma.sql`
+      SELECT u.*, COUNT(*) OVER() AS total FROM (${union}) u
+      WHERE (${kind}::text IS NULL OR u.kind = ${kind ?? ''})
+        AND (${bf.botId ?? null}::text IS NULL OR u.bot_id = ${bf.botId ?? ''})
+        AND (${bf.isMain ?? null}::boolean IS NULL OR u.is_main = ${bf.isMain ?? false})
+        AND (${like}::text IS NULL OR u.label ILIKE ${like ?? ''} OR u.sub ILIKE ${like ?? ''}
+             OR u.ref ILIKE ${like ?? ''} OR u.bot_label ILIKE ${like ?? ''})
+      ORDER BY ${Prisma.raw(orderBy)}
+      LIMIT ${limit} OFFSET ${(page - 1) * limit}`);
+
+    const total = rows.length ? Number(rows[0].total) : 0;
+    return {
+      total,
+      page,
+      limit,
+      rows: rows.map((r) => ({
+        kind: r.kind,
+        key: `${r.bot_id}:${r.ref}`,
+        ref: r.ref,
+        botId: r.bot_id,
+        botLabel: r.bot_label,
+        isMain: r.is_main,
+        label: r.label,
+        sub: r.sub,
+        subtype: r.subtype,
+        members: r.members,
+        active: r.active,
+        banned: r.banned,
+        started: r.started,
+        seenAt: r.seen_at.toISOString(),
+        selectable:
+          r.kind === 'channel' ? null : r.kind === 'bot' ? 'bot' : r.kind === 'group' ? 'group' : 'person',
+      })),
+    };
+  }
+
   async userKeys(query: DirectoryQueryDto) {
     const where = this.usersWhere(query);
     const [total, rows] = await Promise.all([

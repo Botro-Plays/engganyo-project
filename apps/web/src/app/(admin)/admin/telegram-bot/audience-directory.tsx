@@ -57,7 +57,7 @@ export function useAudienceSelection(): Ctx {
 const LIVE_MS = 3000;
 const PAGE_SIZES = [10, 25, 50, 100];
 
-type Tab = 'users' | 'groups' | 'channels';
+type Kind = 'all' | 'bots' | 'groups' | 'channels' | 'people';
 
 async function directoryGet<T>(path: string, params: Record<string, unknown>): Promise<T> {
   const res = await apiClient.get(`admin/telegram-bot/directory/${path}`, { params });
@@ -79,13 +79,6 @@ function ago(iso: string | null | undefined, now: number): string {
   if (seconds < 60) return `${seconds}s ago`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   return `${Math.floor(seconds / 3600)}h ago`;
-}
-
-function personName(row: any): string {
-  return (
-    [row.firstName, row.lastName].filter(Boolean).join(' ') ||
-    (row.username ? `@${row.username}` : 'Unknown')
-  );
 }
 
 type Column = {
@@ -142,7 +135,7 @@ function SortHeader({
 
 export function AudienceDirectory() {
   const { selection, setSelection } = useAudienceSelection();
-  const [tab, setTab] = useState<Tab>('users');
+  const [kind, setKind] = useState<Kind>('all');
   const [bot, setBot] = useState('all');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('seen');
@@ -157,7 +150,7 @@ export function AudienceDirectory() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  useEffect(() => setPage(1), [tab, bot, q, sort, dir, limit]);
+  useEffect(() => setPage(1), [kind, bot, q, sort, dir, limit]);
 
   const summary = useQuery({
     queryKey: ['admin', 'telegram-bot', 'directory', 'summary'],
@@ -173,11 +166,11 @@ export function AudienceDirectory() {
     dir,
     page,
     limit,
-    type: tab === 'channels' ? 'channel' : tab === 'groups' ? 'groups' : undefined,
+    type: kind === 'all' ? undefined : kind,
   };
   const list = useQuery({
-    queryKey: ['admin', 'telegram-bot', 'directory', tab, params],
-    queryFn: () => directoryGet<any>(tab === 'users' ? 'users' : 'chats', params),
+    queryKey: ['admin', 'telegram-bot', 'directory', 'all', params],
+    queryFn: () => directoryGet<any>('all', params),
     refetchInterval: LIVE_MS,
     placeholderData: keepPreviousData,
   });
@@ -197,26 +190,44 @@ export function AudienceDirectory() {
 
   const userKeys = new Set(selection.userKeys);
   const groupIds = new Set(selection.groupIds);
-  const selectable = tab !== 'channels';
+  const botIds = new Set(selection.botIds);
   const rowKey = (row: any) => row.key as string;
   const isSelected = (row: any) =>
-    tab === 'users' ? userKeys.has(row.key) : groupIds.has(Number(row.chatId));
+    row.selectable === 'bot'
+      ? selection.allBots || botIds.has(Number(row.botId))
+      : row.selectable === 'group'
+        ? selection.allGroups || groupIds.has(Number(row.ref))
+        : row.selectable === 'person'
+          ? userKeys.has(row.key)
+          : false;
   const eligible = (row: any) =>
-    tab === 'users' ? row.started : row.announceable && row.active && !row.banned;
+    row.selectable === 'bot'
+      ? row.active
+      : row.selectable === 'group'
+        ? row.active && !row.banned
+        : row.selectable === 'person'
+          ? row.started
+          : false;
 
   const toggleRow = (row: any) => {
     setNotice(null);
-    if (tab === 'users') {
-      const next = new Set(userKeys);
-      if (next.has(row.key)) next.delete(row.key);
-      else next.add(row.key);
-      setSelection({ ...selection, userKeys: [...next].sort() });
-    } else {
-      const id = Number(row.chatId);
+    if (row.selectable === 'bot') {
+      const next = new Set(botIds);
+      const id = Number(row.botId);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setSelection({ ...selection, allBots: false, botIds: [...next].sort((a, b) => a - b) });
+    } else if (row.selectable === 'group') {
+      const id = Number(row.ref);
       const next = new Set(groupIds);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       setSelection({ ...selection, allGroups: false, groupIds: [...next].sort((a, b) => a - b) });
+    } else if (row.selectable === 'person') {
+      const next = new Set(userKeys);
+      if (next.has(row.key)) next.delete(row.key);
+      else next.add(row.key);
+      setSelection({ ...selection, userKeys: [...next].sort() });
     }
   };
 
@@ -224,19 +235,31 @@ export function AudienceDirectory() {
   const pageAllSelected = pageRows.length > 0 && pageRows.every(isSelected);
   const togglePage = () => {
     setNotice(null);
-    if (tab === 'users') {
-      const next = new Set(userKeys);
-      pageRows.forEach((r) => (pageAllSelected ? next.delete(r.key) : next.add(r.key)));
-      setSelection({ ...selection, userKeys: [...next].sort() });
-    } else {
-      const next = new Set(groupIds);
-      pageRows.forEach((r) => {
-        const id = Number(r.chatId);
-        if (pageAllSelected) next.delete(id);
-        else next.add(id);
-      });
-      setSelection({ ...selection, allGroups: false, groupIds: [...next].sort((a, b) => a - b) });
-    }
+    const bots = new Set(botIds);
+    const groups = new Set(groupIds);
+    const people = new Set(userKeys);
+    pageRows.forEach((r) => {
+      if (r.selectable === 'bot') {
+        const id = Number(r.botId);
+        if (pageAllSelected) bots.delete(id);
+        else bots.add(id);
+      } else if (r.selectable === 'group') {
+        const id = Number(r.ref);
+        if (pageAllSelected) groups.delete(id);
+        else groups.add(id);
+      } else if (r.selectable === 'person') {
+        if (pageAllSelected) people.delete(r.key);
+        else people.add(r.key);
+      }
+    });
+    setSelection({
+      ...selection,
+      allBots: false,
+      allGroups: false,
+      botIds: [...bots].sort((a, b) => a - b),
+      groupIds: [...groups].sort((a, b) => a - b),
+      userKeys: [...people].sort(),
+    });
   };
 
   const [busy, setBusy] = useState(false);
@@ -244,11 +267,11 @@ export function AudienceDirectory() {
     setBusy(true);
     setNotice(null);
     try {
-      if (tab === 'users') {
+      if (kind === 'people') {
         const res = await directoryGet<any>('users/keys', { bot, q: q || undefined, started: 'true' });
         if (res.total > res.keys.length) {
           setNotice(
-            `${res.total} people match, more than the ${res.limit} that can be picked one by one. Narrow the search, or select the whole bot with its checkbox above.`,
+            `${res.total} people match, more than the ${res.limit} that can be picked one by one. Narrow the search, or select a whole bot from the table.`,
           );
           return;
         }
@@ -257,11 +280,11 @@ export function AudienceDirectory() {
           userKeys: [...new Set([...selection.userKeys, ...res.keys])].sort(),
         });
         setNotice(`Selected all ${res.keys.length} matching people.`);
-      } else {
+      } else if (kind === 'groups') {
         const res = await directoryGet<any>('groups/ids', { bot, q: q || undefined });
         if (res.total > res.chatIds.length) {
           setNotice(
-            `${res.total} groups match, more than the ${res.limit} that can be picked. Narrow the search.`,
+            `${res.total} groups match, more than the ${res.limit} that can be picked. Narrow the search, or tick Every group below.`,
           );
           return;
         }
@@ -271,6 +294,13 @@ export function AudienceDirectory() {
           groupIds: [...new Set([...selection.groupIds, ...res.chatIds])].sort((a, b) => a - b),
         });
         setNotice(`Selected all ${res.chatIds.length} matching groups.`);
+      } else if (kind === 'bots') {
+        const next = new Set(botIds);
+        rows.forEach((r) => {
+          if (r.selectable === 'bot' && r.active) next.add(Number(r.botId));
+        });
+        setSelection({ ...selection, allBots: false, botIds: [...next].sort((a, b) => a - b) });
+        setNotice('Selected every bot on this page.');
       }
     } catch (error) {
       setNotice(getApiErrorMessage(error));
@@ -279,147 +309,121 @@ export function AudienceDirectory() {
     }
   };
 
-  const toggleBot = (botId: number) => {
-    const set = new Set(selection.botIds);
-    if (set.has(botId)) set.delete(botId);
-    else set.add(botId);
-    setSelection({ ...selection, allBots: false, botIds: [...set].sort((a, b) => a - b) });
+  const kindLabel = (r: any): string =>
+    r.kind === 'bot'
+      ? r.isMain
+        ? 'Main bot'
+        : r.active
+          ? 'Clone bot'
+          : 'Clone, stopped'
+      : r.kind === 'group'
+        ? r.subtype === 'supergroup'
+          ? 'Supergroup'
+          : 'Group'
+        : r.kind === 'channel'
+          ? 'Channel'
+          : 'Person';
+
+  const kindBadge = (r: any) => {
+    const cls =
+      r.kind === 'bot'
+        ? r.isMain
+          ? 'bg-brand-500/20 text-brand-200'
+          : 'bg-surface-hover text-sc-dim'
+        : r.kind === 'channel'
+          ? 'bg-surface-hover text-sc-dim'
+          : 'bg-green-500/15 text-green-300';
+    return (
+      <span className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium ${cls}`}>
+        {kindLabel(r)}
+      </span>
+    );
   };
 
-  const columns: Column[] =
-    tab === 'users'
-      ? [
-          {
-            key: 'name',
-            label: 'User',
-            sort: 'name',
-            render: (r) => (
-              <span className="text-sc-text">
-                {personName(r)}
-                {r.username && r.firstName ? (
-                  <span className="ml-1 text-xs text-sc-dim">@{r.username}</span>
-                ) : null}
-              </span>
-            ),
-          },
-          {
-            key: 'id',
-            label: 'User ID',
-            sort: 'userId',
-            className: 'hidden md:table-cell',
-            render: (r) => <code>{r.userId}</code>,
-          },
-          {
-            key: 'bot',
-            label: 'Bot',
-            sort: 'bot',
-            render: (r) => (
-              <span>
-                {r.botLabel}{' '}
-                <span
-                  className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
-                >
-                  {r.isMain ? 'Main' : 'Clone'}
-                </span>
-              </span>
-            ),
-          },
-          {
-            key: 'lang',
-            label: 'Language',
-            sort: 'lang',
-            className: 'hidden lg:table-cell',
-            render: (r) => r.lang ?? '-',
-          },
-          {
-            key: 'started',
-            label: 'Can receive',
-            sort: 'started',
-            render: (r) =>
-              r.started ? (
-                'Yes'
-              ) : (
-                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-                  Unavailable: blocked or deleted the bot
-                </span>
-              ),
-          },
-          {
-            key: 'seen',
-            label: 'Seen',
-            sort: 'seen',
-            className: 'hidden xl:table-cell',
-            render: (r) => new Date(r.seenAt).toLocaleString(),
-          },
-        ]
-      : [
-          {
-            key: 'title',
-            label: tab === 'channels' ? 'Channel' : 'Group',
-            sort: 'title',
-            render: (r) => <span className="text-sc-text">{r.title ?? 'Untitled'}</span>,
-          },
-          {
-            key: 'type',
-            label: 'Type',
-            sort: 'type',
-            className: 'hidden sm:table-cell',
-            render: (r) => r.type,
-          },
-          {
-            key: 'chat',
-            label: 'Chat ID',
-            sort: 'chatId',
-            className: 'hidden lg:table-cell',
-            render: (r) => <code>{r.chatId}</code>,
-          },
-          {
-            key: 'bot',
-            label: 'Bot',
-            sort: 'bot',
-            render: (r) => (
-              <span>
-                {r.botLabel}{' '}
-                <span
-                  className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
-                >
-                  {r.isMain ? 'Main' : 'Clone'}
-                </span>
-              </span>
-            ),
-          },
-          {
-            key: 'members',
-            label: 'Members',
-            sort: 'members',
-            className: 'hidden md:table-cell',
-            render: (r) => r.memberCount ?? 0,
-          },
-          {
-            key: 'state',
-            label: 'State',
-            sort: 'state',
-            render: (r) => (
-              <span>
-                {r.active ? (
-                  'Active'
-                ) : (
-                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-                    Unavailable: bot removed
-                  </span>
-                )}
-                {r.banned ? ', banned' : ''}
-              </span>
-            ),
-          },
-          {
-            key: 'seen',
-            label: 'Seen',
-            sort: 'seen',
-            className: 'hidden xl:table-cell',
-            render: (r) => new Date(r.seenAt).toLocaleString(),
-          },
-        ];
+  const stateLabel = (r: any) =>
+    r.kind === 'bot' ? (
+      r.active ? (
+        'Live'
+      ) : (
+        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+          Stopped
+        </span>
+      )
+    ) : r.kind === 'person' ? (
+      r.started ? (
+        'Can receive'
+      ) : (
+        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+          Unavailable: blocked or deleted the bot
+        </span>
+      )
+    ) : (
+      <span>
+        {r.active ? (
+          r.kind === 'channel' ? 'Listed' : 'Active'
+        ) : (
+          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+            Unavailable: bot removed
+          </span>
+        )}
+        {r.banned ? ', banned' : ''}
+      </span>
+    );
+
+  const columns: Column[] = [
+    { key: 'type', label: 'Type', sort: 'type', render: kindBadge },
+    {
+      key: 'name',
+      label: 'Name',
+      sort: 'name',
+      render: (r) => (
+        <span className="text-sc-text">
+          {r.label}
+          {r.sub ? (
+            <span className="ml-1 text-xs text-sc-dim">
+              {r.kind === 'bot' ? `Owner: ${r.sub}` : r.kind === 'person' ? `@${r.sub}` : r.sub}
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      key: 'bot',
+      label: 'Bot',
+      sort: 'bot',
+      render: (r) => (
+        <span>
+          {r.botLabel}{' '}
+          <span
+            className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
+          >
+            {r.isMain ? 'Main' : 'Clone'}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: 'members',
+      label: 'Members',
+      sort: 'members',
+      className: 'hidden md:table-cell',
+      render: (r) => (r.kind === 'person' ? '—' : r.members ?? 0),
+    },
+    {
+      key: 'id',
+      label: 'ID',
+      className: 'hidden lg:table-cell',
+      render: (r) => <code>{r.ref}</code>,
+    },
+    { key: 'state', label: 'State', render: stateLabel },
+    {
+      key: 'seen',
+      label: 'Seen',
+      sort: 'seen',
+      className: 'hidden xl:table-cell',
+      render: (r) => new Date(r.seenAt).toLocaleString(),
+    },
+  ];
 
   const picked =
     selection.userKeys.length +
@@ -460,54 +464,12 @@ export function AudienceDirectory() {
         </p>
       )}
 
-      <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {bots.map((b) => (
-          <div
-            key={b.botId}
-            className={`rounded-lg border p-3 ${bot === b.botId ? 'border-brand-500/50 bg-brand-500/5' : 'border-surface-border bg-surface-hover/30'}`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setBot(bot === b.botId ? 'all' : b.botId)}
-                className="min-w-0 truncate text-left text-sm font-medium text-sc-text hover:underline focus:outline-none focus:ring-2 focus:ring-brand-500"
-                aria-pressed={bot === b.botId}
-              >
-                {b.label}
-              </button>
-              <span
-                className={`rounded px-1.5 py-0.5 text-[10px] ${b.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
-              >
-                {b.isMain ? 'Main' : b.active ? 'Clone' : 'Clone, stopped'}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-sc-muted">
-              {b.users} users · {b.groups} groups · {b.channels} channels
-            </p>
-            {!b.isMain && b.ownerLabel && (
-              <p className="mt-1 text-xs text-sc-dim">
-                Owner: <span className="text-sc-muted">{b.ownerLabel}</span>
-              </p>
-            )}
-            <label className="mt-2 flex items-center gap-2 text-xs text-sc-muted">
-              <input
-                type="checkbox"
-                checked={selection.allBots || selection.botIds.includes(Number(b.botId))}
-                disabled={selection.allBots}
-                onChange={() => toggleBot(Number(b.botId))}
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              Send to everyone who uses this bot
-            </label>
-          </div>
-        ))}
-        {!bots.length && !summary.isLoading && (
-          <p className="rounded-lg border border-dashed border-surface-border p-4 text-sm text-sc-dim md:col-span-2 xl:col-span-3">
-            No bots have synced yet. The running Telegram bot publishes its audience here within a
-            few seconds of starting.
-          </p>
-        )}
-      </div>
+      {!bots.length && !summary.isLoading && (
+        <p className="mt-4 rounded-lg border border-dashed border-surface-border p-4 text-sm text-sc-dim">
+          No bots have synced yet. The running Telegram bot publishes its audience here within a
+          few seconds of starting.
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap gap-4 text-xs text-sc-muted">
         <label className="flex items-center gap-2">
           <input
@@ -534,23 +496,25 @@ export function AudienceDirectory() {
       <div className="mt-5 flex flex-wrap items-center gap-2" role="tablist" aria-label="Directory">
         {(
           [
-            ['users', `Users (${summary.data?.totals?.users ?? 0})`],
+            ['all', 'Everything'],
+            ['bots', `Bots (${bots.length})`],
             ['groups', `Groups (${summary.data?.totals?.groups ?? 0})`],
             ['channels', `Channels, view only (${summary.data?.totals?.channels ?? 0})`],
-          ] as Array<[Tab, string]>
+            ['people', `People (${summary.data?.totals?.users ?? 0})`],
+          ] as Array<[Kind, string]>
         ).map(([key, label]) => (
           <button
             key={key}
             type="button"
             role="tab"
-            aria-selected={tab === key}
+            aria-selected={kind === key}
             onClick={() => {
-              setTab(key);
-              setSort('seen');
-              setDir('desc');
+              setKind(key);
+              setSort(key === 'all' ? 'type' : 'seen');
+              setDir(key === 'all' ? 'asc' : 'desc');
               setNotice(null);
             }}
-            className={`min-h-10 rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${tab === key ? 'border-brand-500/50 bg-brand-500/10 text-sc-text' : 'border-surface-border text-sc-muted hover:bg-surface-hover'}`}
+            className={`min-h-10 rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${kind === key ? 'border-brand-500/50 bg-brand-500/10 text-sc-text' : 'border-surface-border text-sc-muted hover:bg-surface-hover'}`}
           >
             {label}
           </button>
@@ -571,9 +535,7 @@ export function AudienceDirectory() {
               id="dir-search"
               value={search}
               onChange={(e) => setSearch(e.target.value.slice(0, 120))}
-              placeholder={
-                tab === 'users' ? 'Name, @username, ID, or bot' : 'Title, chat ID, or bot'
-              }
+              placeholder="Name, @username, title, ID, or bot"
               className="min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover py-2 pl-9 pr-3 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
@@ -615,45 +577,42 @@ export function AudienceDirectory() {
             ))}
           </select>
         </div>
-        {selectable && (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={togglePage}
-              disabled={!pageRows.length}
-              className="min-h-10 rounded-lg border border-surface-border px-3 py-2 text-sm text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-40"
-            >
-              {pageAllSelected ? 'Unselect page' : 'Select page'}
-            </button>
-            <button
-              type="button"
-              onClick={selectAllMatching}
-              disabled={busy || !total}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-400 disabled:opacity-40"
-            >
-              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              Select all {total || ''} matching
-            </button>
-          </div>
-        )}
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={togglePage}
+            disabled={!pageRows.length}
+            className="min-h-10 rounded-lg border border-surface-border px-3 py-2 text-sm text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-40"
+          >
+            {pageAllSelected ? 'Unselect page' : 'Select page'}
+          </button>
+          <button
+            type="button"
+            onClick={selectAllMatching}
+            disabled={busy || !total || kind === 'all' || kind === 'channels'}
+            title={kind === 'all' || kind === 'channels' ? 'Pick a kind above to select everything matching it' : undefined}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-400 disabled:opacity-40"
+          >
+            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            Select all {total || ''} matching
+          </button>
+        </div>
       </div>
 
       <div className="mt-3 max-h-[65vh] overflow-auto rounded-lg border border-surface-border">
         <table className="min-w-full divide-y divide-surface-border text-sm">
           <thead className="sticky top-0 z-10 bg-surface-hover">
             <tr>
-              {selectable && (
-                <th className="w-10 px-3 py-2">
-                  <input
-                    type="checkbox"
-                    aria-label="Select this page"
-                    checked={pageAllSelected}
-                    disabled={!pageRows.length}
-                    onChange={togglePage}
-                    className="h-4 w-4 rounded border-surface-border"
-                  />
-                </th>
-              )}
+              <th className="w-10 px-3 py-2">
+                <input
+                  type="checkbox"
+                  aria-label="Select this page"
+                  checked={pageAllSelected}
+                  disabled={!pageRows.length}
+                  onChange={togglePage}
+                  className="h-4 w-4 rounded border-surface-border"
+                />
+              </th>
               {columns.map((c) => (
                 <SortHeader key={c.key} column={c} sort={sort} dir={dir} onSort={onSort} />
               ))}
@@ -666,18 +625,18 @@ export function AudienceDirectory() {
                   key={rowKey(row)}
                   className={`transition-colors hover:bg-surface-hover/40 ${isSelected(row) ? 'bg-brand-500/5' : ''}`}
                 >
-                  {selectable && (
-                    <td className="px-3 py-2">
+                  <td className="px-3 py-2">
+                    {row.selectable ? (
                       <input
                         type="checkbox"
-                        aria-label={`Select ${tab === 'users' ? personName(row) : (row.title ?? row.chatId)}`}
+                        aria-label={`Select ${row.label}`}
                         checked={isSelected(row)}
-                        disabled={!eligible(row)}
+                        disabled={!eligible(row) || (row.selectable === 'bot' && selection.allBots) || (row.selectable === 'group' && selection.allGroups)}
                         onChange={() => toggleRow(row)}
                         className="h-4 w-4 rounded border-surface-border"
                       />
-                    </td>
-                  )}
+                    ) : null}
+                  </td>
                   {columns.map((c) => (
                     <td
                       key={c.key}
@@ -691,7 +650,7 @@ export function AudienceDirectory() {
             ) : (
               <tr>
                 <td
-                  colSpan={columns.length + (selectable ? 1 : 0)}
+                  colSpan={columns.length + 1}
                   className="px-3 py-8 text-center text-sc-dim"
                 >
                   {list.isLoading ? 'Loading the live directory…' : 'Nothing matches yet.'}
@@ -704,7 +663,7 @@ export function AudienceDirectory() {
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-sc-muted">
         <span aria-live="polite">
-          {total} {tab === 'users' ? 'people' : tab} · page {Math.min(page, pages)} of {pages}
+          {total} {kind === 'all' ? 'entries' : kind} · page {Math.min(page, pages)} of {pages}
         </span>
         <div className="flex gap-2">
           <button

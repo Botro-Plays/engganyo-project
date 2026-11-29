@@ -446,6 +446,7 @@ test.describe('admin telegram bot control center', () => {
     await dir.getByLabel('Search').fill('');
     await expect(rowOf('Ada Lovelace').first()).toBeVisible();
 
+    await dir.getByRole('tab', { name: /^People/ }).click();
     await dir.getByRole('button', { name: /Select all .* matching/ }).click();
     await expect(dir.getByText('Selected all 3 matching people.')).toBeVisible();
 

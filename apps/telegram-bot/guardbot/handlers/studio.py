@@ -1,8 +1,8 @@
 """Start Studio: the owner of a clone bot (or a developer, on the main bot) designs the bot's /start welcome here.
 
 One dashboard screen: message (text / photo / video), buttons (the same move-and-edit dashboard as channel posts),
-the “Add me to a group” button, an on/off switch, preview and reset. ``/setstart`` and ``/setb`` open it too
-(``/setstart Hi %mention%!`` still saves the text straight away). Variables: %mention% · %id% · %username% · %name%
+the “Add me to a group” button, an on/off switch, preview and reset. It opens from the 🎨 Start Studio
+button on the main menu. Variables: %mention% · %id% · %username% · %name%
 """
 from __future__ import annotations
 
@@ -164,33 +164,6 @@ async def in_msg(update, ctx, pend, msg):
     clear_pending(pend["user_id"], pend["chat_id"])
     await show(ctx, None, pend["user_id"])
     return True
-
-
-async def _open(update, ctx, args: str = "", buttons: bool = False):
-    user, msg = update.effective_user, update.effective_message
-    if update.effective_chat.type != "private" or not is_owner(ctx, user.id):
-        return
-    cfg = cfg_of(ctx.bot.id)
-    args = args.strip()
-    if args and not buttons:
-        raw = msg.text_html or ""
-        cfg["text"] = raw.split(None, 1)[1] if len(raw.split(None, 1)) > 1 else args
-        cfg["on"] = True
-        save(ctx.bot.id, cfg)
-    elif args and buttons:
-        cfg["buttons"] = args.replace("||", "\n").replace(" || ", "\n")
-        save(ctx.bot.id, cfg)
-    await show(ctx, None, user.id)
-
-
-@command("setstart", "startstudio", "studio", role="👑", desc="Open Start Studio: design this bot's welcome", private=True)
-async def cmd_setstart(update, ctx, args):
-    await _open(update, ctx, args)
-
-
-@command("setb", role="👑", desc="Start Studio: set the start buttons", private=True)
-async def cmd_setb(update, ctx, args):
-    await _open(update, ctx, args, buttons=True)
 
 
 def register(app):

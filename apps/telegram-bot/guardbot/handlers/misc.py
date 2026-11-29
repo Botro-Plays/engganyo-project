@@ -42,6 +42,9 @@ async def cmd_start(update, ctx, args):
     if args == "help":
         from .helpmenu import send_help_home
         return await send_help_home(ctx, chat.id)
+    if args == "menu":
+        from .home import send_home
+        return await send_home(ctx, user.id)
     if args.startswith("lk") and args[2:].isdigit():
         from .chtools import deliver_locked
         if await deliver_locked(ctx, user, args[2:]):
@@ -513,23 +516,8 @@ async def cmd_top10(update, ctx, args):
 
 
 def _bar_chart(names, vals, title):
-    if not vals:
-        return None
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        fig, ax = plt.subplots(figsize=(7, 4))
-        ax.barh(names[::-1], vals[::-1], color="#3b82f6")
-        ax.set_title(title)
-        buf = io.BytesIO()
-        fig.tight_layout()
-        fig.savefig(buf, format="png", dpi=110)
-        plt.close(fig)
-        buf.seek(0)
-        return buf
-    except Exception:
-        return None
+    from .. import charts
+    return charts.barh(names, vals, title)
 
 
 async def _trend_data(ctx, chat_id, days=14):
@@ -548,22 +536,11 @@ async def cmd_graphic(update, ctx, args):
     if not rows:
         return await say(ctx, chat.id, tr(chat.id, "NO_STATS"))
     try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        fig, ax = plt.subplots(figsize=(7, 4))
+        from .. import charts
         days = [r["day"][5:] for r in rows]
-        ax.plot(days, [r["joins"] for r in rows], label="joins", marker="o")
-        ax.plot(days, [r["leaves"] for r in rows], label="leaves", marker="o")
-        ax2 = ax.twinx()
-        ax2.bar(days, [r["messages"] for r in rows], alpha=0.2, color="gray", label="messages")
-        ax.legend(loc="upper left")
-        plt.setp(ax.get_xticklabels(), rotation=45)
-        buf = io.BytesIO()
-        fig.tight_layout()
-        fig.savefig(buf, format="png", dpi=110)
-        plt.close(fig)
-        buf.seek(0)
+        buf = charts.trend(days, [r["joins"] for r in rows], [r["leaves"] for r in rows], [r["messages"] for r in rows])
+        if not buf:
+            raise ValueError("no chart")
         await ctx.bot.send_photo(chat.id, buf)
     except Exception as e:  # noqa
         log.info("graphic: %s", e)

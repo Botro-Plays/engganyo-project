@@ -52,8 +52,7 @@ def load_locales():
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
             _strings[f.stem] = data.get("strings", {})
-            # The menu/label tables were built for the old English wording and would mix old names into the new menus:
-            # they stay off until the locales are rebuilt (set GUARD_LANG_UI=1 to test them).
+            # The locales are rebuilt: menu/label tables load unless GUARD_LANG_UI=0 turns them off.
             _ui[f.stem] = data.get("ui", {}) if os.getenv("GUARD_LANG_UI") != "0" else {}
             LANG_NAMES[f.stem] = data.get("_name", f.stem)
         except Exception as e:  # noqa

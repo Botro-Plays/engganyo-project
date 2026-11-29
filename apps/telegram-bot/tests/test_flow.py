@@ -959,18 +959,20 @@ async def main():
 
     print("- start studio")
     d.x("DELETE FROM kv WHERE key LIKE 'start:%'")
-    reset(); await feed(msg_update(42, "/setstart Hi %name%, welcome!", chat=42, chat_type="private"))
+    reset(); await feed(cb_update(42, "sst|msg", chat=42))
+    await feed(msg_update(42, "Hi %name%, welcome!", chat=42, chat_type="private"))
     from guardbot.handlers import studio as _st
     cfg_ = _st.cfg_of(BOT)
-    check("/setstart saves the text, switches the custom start on and opens the studio", cfg_["on"] and "welcome" in cfg_["text"] and any("Start Studio" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+    check("the studio message prompt saves the text and switches the custom start on", cfg_["on"] and "welcome" in cfg_["text"] and any("Start Studio" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/start", chat=USER, chat_type="private"))
     st_msgs = [m for m in sent("sendMessage") if "welcome" in (m.get("text") or "")]
     check("people get the custom start with the Add-me button", st_msgs and "Hi Usr" in st_msgs[0]["text"] and "startgroup" in str(st_msgs[0].get("reply_markup")), sent("sendMessage"))
-    reset(); await feed(msg_update(USER, "/setstart hacked", chat=USER, chat_type="private"))
+    reset(); await feed(cb_update(USER, "sst|msg", chat=USER))
+    await feed(msg_update(USER, "hacked", chat=USER, chat_type="private"))
     check("only the owner can change it", "hacked" not in _st.cfg_of(BOT)["text"])
     reset(); await feed(cb_update(42, "sst|on", chat=42))
     check("the studio switch turns the custom start off", not _st.cfg_of(BOT)["on"])
-    check("/prostart is gone", "prostart" not in __import__("guardbot.core.registry", fromlist=["COMMANDS"]).COMMANDS)
+    check("/setstart is gone, the studio button covers it", "setstart" not in __import__("guardbot.core.registry", fromlist=["COMMANDS"]).COMMANDS)
     d.x("DELETE FROM kv WHERE key LIKE 'start:%'")
 
     print("- one message at a time")
@@ -1217,6 +1219,7 @@ async def main():
     check("empty My Bots shows the steps and a How To button", mb_ and "/newbot" in mb_[0]["text"] and "How To Create a Bot" in str(mb_[0]["reply_markup"]), mb_)
     # the before-join text never promises a check that does not happen
     from guardbot.handlers import prejoin as _pj
+    d.set_chat(CHAT, lang="en")
     d.set_path(CHAT, "approval", {"on": False, "captcha": False, "welcome_in": "private", "auto": True, "pre_on": True, "pre_title": "", "pre_text": "", "pre_media": None})
     check("before-join text with instant entry does not mention a check", "check" not in _pj._texts(CHAT, "G")[1].lower(), _pj._texts(CHAT, "G"))
     d.set_path(CHAT, "approval.auto", False)
