@@ -210,7 +210,6 @@ def announcement_create(params: dict, ctx, command: dict) -> dict:
         aid = d.x(
             "INSERT INTO announcements(data,bots,groups,channels,users,dm,grp,active,created,by_admin,every) VALUES(?,?,?,'[]',?,0,?,1,?,0,?)",
             (json.dumps(data), json.dumps(bots), json.dumps(groups), json.dumps(users), 1 if mention else 0, int(time.time()), every))
-        d.audit(0, "announcement_new", f"web #{aid}")
         result = {"announcementId": aid, "created": True}
         if command.get("commandId"):
             d.x("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -238,7 +237,6 @@ def announcement_update_content(params: dict, ctx, command: dict) -> dict:
     if "buttons" not in new_data and old.get("buttons"):
         new_data["buttons"] = old["buttons"]
     database.get().x("UPDATE announcements SET data=? WHERE id=?", (json.dumps(new_data), aid))
-    database.get().audit(0, "announcement_edit", f"web #{aid}")
     return {"announcementId": aid, "updated": True}
 
 
@@ -256,7 +254,6 @@ def announcement_set_audience(params: dict) -> dict:
     if row["grp"] and not _has_explicit_groups(groups):
         raise ValueError("select explicit groups or disable mention mode first")
     database.get().x("UPDATE announcements SET bots=?, groups=?, channels='[]', users=? WHERE id=?", (json.dumps(bots), json.dumps(groups), json.dumps(users), aid))
-    database.get().audit(0, "announcement_audience", f"web #{aid}")
     return {"announcementId": aid, "bots": bots, "groups": groups, "users": users, "channels": []}
 
 
@@ -272,14 +269,12 @@ def announcement_set_mention(params: dict) -> dict:
     if every not in EVERY_CHOICES:
         raise ValueError("every must be one of 1, 2, 3, 5, 10, 20")
     database.get().x("UPDATE announcements SET grp=?, every=?, active=1 WHERE id=?", (1 if enabled else 0, every, aid))
-    database.get().audit(0, "announcement_mention", f"web #{aid}")
     return {"announcementId": aid, "enabled": enabled, "every": every}
 
 
 def announcement_delete(params: dict) -> dict:
     aid = _int(params, "announcementId")
     database.get().x("DELETE FROM announcements WHERE id=?", (aid,))
-    database.get().audit(0, "announcement_delete", f"web #{aid}")
     return {"announcementId": aid, "deleted": True}
 
 

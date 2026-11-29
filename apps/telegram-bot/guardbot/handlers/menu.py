@@ -571,7 +571,8 @@ async def edit_menu(q, chat_id: int, menu_id: str):
 
 async def authorize(ctx, user_id: int, chat_id: int, anon: bool = False) -> bool:
     d = database.get()
-    if d.kv_get("reduced", False) and not d.is_bot_admin(user_id):  # maintenance: settings are read-only
+    from .. import config
+    if d.kv_get("reduced", False) and user_id not in config.OWNER_IDS:  # maintenance: settings are read-only
         return False
     _r = d.chat(chat_id)
     if _r and _r["type"] == "channel" and user_id in d.settings(chat_id)["ch"].get("vadmins", []):

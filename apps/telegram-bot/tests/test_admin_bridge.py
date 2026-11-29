@@ -112,71 +112,16 @@ with tempfile.TemporaryDirectory() as tmp:
         (json.dumps({"text": "Hello audience", "media": {"type": "photo", "file_id": "secret-file-id"}}),
          "[202]", 1, 1, 1, now, 7, 2, 3, now, 101, "[-1001]", 2))
 
-    overview = execute("OVERVIEW")
-    check("overview counts tracked rows", overview["counts"]["clones"] == 1 and overview["counts"]["botUsers"] == 1)
-    check("overview includes developer panel parity counters", all(key in overview["counts"] for key in ("startedUsers", "membersTracked", "messagesToday", "activeWarns", "blockedUsers", "recurringMessages")))
-    check("overview has no secret material", not list(scan(overview)))
-
-    clone_listing = execute("CLONES_LIST")
-    check("clone inventory returns username", clone_listing["clones"][0]["username"] == "CloneBot")
-    check("clone inventory summarizes audience", clone_listing["clones"][0]["userCount"] == 1 and clone_listing["clones"][0]["chatCount"] == 2 and clone_listing["clones"][0]["groupCount"] == 1 and clone_listing["clones"][0]["channelCount"] == 1 and clone_listing["clones"][0]["groupTitles"] == ["Main Group"] and clone_listing["clones"][0]["channelTitles"] == ["Main Channel"])
-    check("clone inventory omits token", "token" not in json.dumps(clone_listing).lower())
-
-    users = execute("BOT_USERS_LIST", {"limit": 10})
-    check("bot users joins user details", users["users"][0]["username"] == "ada" and users["users"][0]["botLabel"] == "@CloneBot")
-    all_users = execute("USERS_LIST", {"limit": 10})
-    check("all users list includes audience and group visibility", all_users["users"][0]["userId"] == 101 and all_users["users"][0]["botIds"] == [202] and "activeGroupCount" in all_users["users"][0])
-    chats = execute("BOT_CHATS_LIST", {"limit": 10})
-    check("bot chats joins group details", chats["chats"][0]["title"] == "Main Group" and chats["chats"][0]["memberCount"] == 42)
-    check("bot chats expose channels and bot labels", any(c["type"] == "channel" and c["botLabel"] == "@CloneBot" for c in chats["chats"]))
-
-    starts = execute("START_MESSAGES_LIST")
-    check("start studio row is visible", starts["startMessages"][0]["botId"] == 202 and starts["startMessages"][0]["enabled"] is True)
-    check("start media is type-only", starts["startMessages"][0]["media"] == {"type": "photo", "hasMedia": True})
-    check("start output has no file id", not list(scan(starts)))
-    start_detail = execute("START_MESSAGE_GET", {"botId": 202})
-    check("start detail exposes editable safe content", start_detail["startMessage"]["text"] == "Welcome %name%" and start_detail["startMessage"]["media"] == {"type": "photo", "hasMedia": True})
-
-    announcements = execute("ANNOUNCEMENTS_LIST", {"limit": 10})
-    check("announcement counters are visible", announcements["announcements"][0]["sent"] == 7 and announcements["announcements"][0]["failed"] == 2)
-    detail = execute("ANNOUNCEMENT_GET", {"announcementId": announcements["announcements"][0]["id"]})
+    ann_id = d.one("SELECT id FROM announcements ORDER BY id LIMIT 1")["id"]
+    detail = execute("ANNOUNCEMENT_GET", {"announcementId": ann_id})
     check("announcement detail includes safe text", detail["announcement"]["message"]["text"] == "Hello audience")
     check("announcement detail omits media file id", not list(scan(detail)))
-    audience = execute("ANNOUNCEMENT_AUDIENCE_GET", {"announcementId": announcements["announcements"][0]["id"]})
-    check("audience summarizes clone reach", audience["audience"]["bots"][0]["userCount"] == 1)
-    check("audience summarizes selected group", audience["audience"]["groups"][0]["title"] == "Main Group")
 
-    groups = execute("GROUPS_LIST", {"limit": 10})
-    check("groups list exposes moderation state", any(g["chatId"] == -1001 and g["active"] is True for g in groups["groups"]) and any(g["type"] == "channel" for g in groups["groups"]))
-    group_detail = execute("GROUP_GET", {"chatId": -1001})
-    check("group detail returns stored metadata", group_detail["group"]["title"] == "Main Group" and group_detail["group"]["memberCount"] == 42)
-    exported = execute("GROUPS_EXPORT")
-    check("groups export matches telegram panel csv shape", exported["rowCount"] == 2 and "chat_id,title,type,active" in exported["csv"] and "Main Group" in exported["csv"])
-    check("groups export escapes spreadsheet formulas", admin_bridge_features._csv_cell("=HYPERLINK()").startswith("'") and admin_bridge_features._csv_cell("Main Group") == "Main Group")
-    found_group = execute("GROUP_FIND", {"query": "Main Group"})
-    check("group search finds by title", found_group["total"] == 1)
-    found_user = execute("USER_FIND", {"query": "@ada"})
-    check("user search joins groups and identity", found_user["user"]["username"] == "ada")
-
-    ban = execute("GROUP_BAN", {"chatId": -1001})
-    check("group ban mutation is explicit", ban["banned"] is True and d.chat(-1001)["banned"] == 1)
-    unban = execute("GROUP_UNBAN", {"chatId": -1001})
-    check("group unban mutation is explicit", unban["banned"] is False and d.chat(-1001)["banned"] == 0)
-    reset = execute("GROUP_RESET_SETTINGS", {"chatId": -1001})
-    check("group reset mutation succeeds", reset["settingsReset"] is True)
-    group_ctx = FakeCtx()
-    invite = execute("GROUP_INVITE_LINK", {"chatId": -1001}, ctx=group_ctx)
-    check("group invite uses telegram runtime", invite["inviteLink"].startswith("https://t.me/") and group_ctx.bot.invite_links == [-1001])
-    left = execute("GROUP_LEAVE", {"chatId": -1001}, ctx=group_ctx)
-    check("group leave updates runtime and state", left["leftTelegram"] is True and left["active"] is False and group_ctx.bot.left_chats == [-1001] and d.chat(-1001)["active"] == 0)
-    d.x("UPDATE chats SET active=1 WHERE chat_id=-1001")
 
     added = execute("BLOCKLIST_ADD", {"userId": 101, "reason": "test"}, command_id="block-fixed")
     check("blocklist add persists", added["blocked"] is True and d.one("SELECT 1 x FROM global_blocklist WHERE user_id=101")["x"] == 1)
     added_again = execute("BLOCKLIST_ADD", {"userId": 101, "reason": "test"}, command_id="block-fixed")
     check("mutation replay is deduped by command id", added_again.get("reused") is True)
-    listed = execute("BLOCKLIST_LIST")
-    check("blocklist list shows entry", listed["entries"][0]["userId"] == 101)
     imported = execute("BLOCKLIST_IMPORT", {"userIds": [101, 103]})
     existing = d.one("SELECT reason,until FROM global_blocklist WHERE user_id=101")
     imported_row = d.one("SELECT reason,until FROM global_blocklist WHERE user_id=103")
@@ -186,38 +131,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     wl = execute("WHITELIST_UPDATE", {"entries": ["example.com", "@Trusted", "example.com"]})
     check("whitelist update deduplicates", wl["entries"] == ["example.com", "@Trusted"])
-    wl_read = execute("WHITELIST_GET")
-    check("whitelist readback matches", wl_read["total"] == 2)
+    check("whitelist is stored on the bot", d.kv_get("global_whitelist", []) == ["example.com", "@Trusted"])
     wl_cleared = execute("WHITELIST_CLEAR")
     check("whitelist clear empties entries", wl_cleared["total"] == 0 and d.kv_get("global_whitelist", None) == [])
 
-    class FakeManager:
-        apps = {}
-
-        async def start(self, token):
-            return object()
-        async def stop(self, token):
-            return None
-    clones.manager = FakeManager()
-
-    clone_stopped = execute("CLONE_SET_ACTIVE", {"cloneId": 1, "active": False})
-    check("clone stop updates explicit state", clone_stopped["active"] is False and d.one("SELECT active x FROM clones WHERE id=1")["x"] == 0)
-    clone_started = execute("CLONE_SET_ACTIVE", {"cloneId": 1, "active": True})
-    check("clone start updates explicit state", clone_started["active"] is True and d.one("SELECT active x FROM clones WHERE id=1")["x"] == 1)
-    d.x("INSERT INTO clones(token,bot_id,username,owner_id,active,ts) VALUES(?,?,?,?,?,?)",
-        (":".join(("123457", "abcdefghijklmnopqrstuvwxyz")), 203, "RemoveBot", 101, 1, now))
-    clone_removed = execute("CLONE_REMOVE", {"cloneId": 2})
-    check("clone remove unregisters row", clone_removed["removed"] is True and d.one("SELECT 1 x FROM clones WHERE id=2") is None)
-
-    admin_added = execute("ADMIN_ADD", {"userId": 101})
-    check("admin add persists", admin_added["admin"] is True and d.one("SELECT 1 x FROM bot_admins WHERE user_id=101")["x"] == 1)
-    admins = execute("ADMINS_LIST")
-    check("admins list includes added admin", admins["admins"][0]["userId"] == 101)
-    admin_removed = execute("ADMIN_REMOVE", {"userId": 101})
-    check("admin remove persists", admin_removed["admin"] is False and d.one("SELECT 1 x FROM bot_admins WHERE user_id=101") is None)
-
-    system = execute("SYSTEM_STATUS")
-    check("system status exposes safe runtime state", "reducedMode" in system["system"] and "ownerCount" in system["system"])
     reduced_on = execute("SYSTEM_SET_REDUCED", {"enabled": True})
     check("reduced mode set explicit on", reduced_on["reducedMode"] is True and d.kv_get("reduced", False) is True)
     reduced_off = execute("SYSTEM_SET_REDUCED", {"enabled": False})
@@ -238,26 +155,6 @@ with tempfile.TemporaryDirectory() as tmp:
         config.OWNER_IDS = old_owners
         config.DB_PATH = old_db_path
 
-    audit_rows = execute("AUDIT_LIST", {"limit": 5, "offset": 0})
-    check("mutations write local audit rows", len(audit_rows["entries"]) > 0)
-    check("audit list supports pagination metadata", audit_rows["limit"] == 5 and audit_rows["offset"] == 0 and audit_rows["total"] >= len(audit_rows["entries"]))
-
-    configured_start = execute("START_MESSAGE_CONFIGURE", {
-        "botId": 202, "text": "Configured %name%", "buttons": "Open - https://example.com",
-        "addButton": False, "enabled": True, "mediaUrl": "https://example.com/welcome.jpg", "mediaType": "photo",
-    }, command_id="start-configure-fixed")
-    saved_start = d.kv_get("start:202")
-    check("start configure saves full studio state", configured_start["saved"] is True and saved_start["text"] == "Configured %name%" and saved_start["add"] is False)
-    check("start configure result hides media identifier", configured_start["startMessage"]["media"] == {"type": "photo", "hasMedia": True} and not list(scan(configured_start)))
-    configured_again = execute("START_MESSAGE_CONFIGURE", {
-        "botId": 202, "text": "Configured %name%", "buttons": "Open - https://example.com",
-        "addButton": False, "enabled": True, "mediaUrl": "https://example.com/welcome.jpg", "mediaType": "photo",
-    }, command_id="start-configure-fixed")
-    check("start configure replay is deduped", configured_again.get("reused") is True)
-    start_disabled = execute("START_MESSAGE_SET_ENABLED", {"botId": 202, "enabled": False})
-    check("start disable preserves content", start_disabled["enabled"] is False and d.kv_get("start:202")["text"] == "Configured %name%")
-    start_reset = execute("START_MESSAGE_RESET", {"botId": 202})
-    check("start reset restores defaults", start_reset["reset"] is True and d.kv_get("start:202")["text"] == "")
 
     before_count = d.one("SELECT COUNT(*) c FROM announcements")["c"]
     try:
@@ -296,11 +193,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check("announcement create stores audience", json.loads(new_row["bots"]) == [202] and json.loads(new_row["groups"]) == [-1001] and json.loads(new_row["channels"]) == [] and new_row["grp"] == 1)
     fetched = execute("ANNOUNCEMENT_GET", {"announcementId": new_id})
     check("announcement get exposes editable content safely", fetched["announcement"]["message"]["text"] == "Web hello" and fetched["announcement"]["message"]["buttons"] == "Open|https://example.com")
-    audience_read = execute("ANNOUNCEMENT_AUDIENCE_GET", {"announcementId": new_id})
-    check("announcement audience read exposes raw selection", audience_read["audience"]["botsSelected"] == [202] and audience_read["audience"]["groupsSelected"] == [-1001] and audience_read["audience"]["channelsSelected"] == [] and audience_read["audience"]["usersSelected"] == [] and audience_read["audience"]["mentionEvery"] == 2)
-    inventory_after_create = execute("ANNOUNCEMENTS_LIST", {"limit": 10})
-    created_summary = next(x for x in inventory_after_create["announcements"] if x["id"] == new_id)
-    check("announcement inventory detects stored buttons", created_summary["message"]["hasButtons"] is True)
+    created_row = d.one("SELECT data FROM announcements WHERE id=?", (new_id,))
+    check("announcement inventory detects stored buttons", bool(json.loads(created_row["data"]).get("buttons")))
     updated = execute("ANNOUNCEMENT_UPDATE_CONTENT", {"announcementId": new_id, "text": "Edited web hello"})
     check("announcement content update succeeds", updated["updated"] is True)
     updated_row = d.one("SELECT data FROM announcements WHERE id=?", (new_id,))
@@ -603,11 +497,6 @@ with tempfile.TemporaryDirectory() as tmp:
     check("concurrent mentionall handling announces once per group", len(race_sent) == 1 and int(d.kv_get(f"annuse:{-1001}", 0) or 0) == 1 and d.one("SELECT shown FROM announcements WHERE id=?", (race_aid,))["shown"] == 1)
     d.x("DELETE FROM announcements WHERE id=?", (race_aid,))
 
-    mention = execute("MENTION_STATUS_GET")
-    check("mention mode exposes cooldown", mention["mention"]["groupCooldownSeconds"] == 3600)
-    settings = execute("OWNER_SETTINGS_GET")
-    check("owner settings are non-sensitive", "ownerCount" in settings["settings"] and not list(scan(settings)))
-
     async def unsupported_is_failed_not_completed():
         completed = []
         failed = []
@@ -658,9 +547,16 @@ with tempfile.TemporaryDirectory() as tmp:
     chats_rows = [r for p in sync if p[1]["kind"] == "chats" for r in p[1]["rows"]]
     users_rows = [r for p in sync if p[1]["kind"] == "users" for r in p[1]["rows"]]
     bots_rows = [r for p in sync if p[1]["kind"] == "bots" for r in p[1]["rows"]]
-    check("directory sweep pushes bots users and chats then finishes each", dir_ok and kinds == {"bots", "users", "chats"}
-          and {p[1]["kind"] for p in dir_posts if p[0].endswith("/finish")} == {"bots", "chats", "users"})
+    check("directory sweep pushes every mirror kind then finishes each", dir_ok and kinds == {"bots", "users", "chats", "blocklist", "state", "announcements"}
+          and {p[1]["kind"] for p in dir_posts if p[0].endswith("/finish")} == kinds)
     check("directory marks the main bot and clones", any(b["isMain"] for b in bots_rows) and any(b["botId"] == 202 and not b["isMain"] and b["userCount"] >= 2 for b in bots_rows))
+    check("clone bot rows carry the owner tag", any(b["botId"] == 202 and b["ownerId"] == 101 and b["ownerLabel"] == "@ada" for b in bots_rows))
+    block_rows = [r for p in sync if p[1]["kind"] == "blocklist" for r in p[1]["rows"]]
+    check("blocklist mirror carries the imported entry", any(r["userId"] == 103 and r["reason"] == "web_import" for r in block_rows))
+    state_rows = [r for p in sync if p[1]["kind"] == "state" for r in p[1]["rows"]]
+    check("state mirror carries reduced mode and whitelist", len(state_rows) >= 1 and all(r == {"reduced": False, "whitelist": []} for r in state_rows))
+    ann_rows = [r for p in sync if p[1]["kind"] == "announcements" for r in p[1]["rows"]]
+    check("announcement mirror carries the inventory", len(ann_rows) >= 1 and all("snippet" in r and "audience" in r and "sent" in r for r in ann_rows))
     check("directory includes clone groups and channels with their owning bot", any(c["botId"] == 202 and c["type"] == "channel" for c in chats_rows) and any(c["botId"] == 202 and c["type"] == "supergroup" for c in chats_rows))
     check("directory includes clone users", any(u["botId"] == 202 and u["userId"] == 101 for u in users_rows))
     check("directory payload has no secret material", not list(scan({"rows": users_rows + chats_rows + bots_rows})))

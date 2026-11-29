@@ -68,6 +68,7 @@ export class TelegramDirectoryService {
           isMain: r.isMain === true,
           active: r.active !== false,
           ownerId: r.ownerId ? id(r.ownerId, 'ownerId') : null,
+          ownerLabel: str(r.ownerLabel, 120),
           userCount: int(r.userCount),
           groupCount: int(r.groupCount),
           channelCount: int(r.channelCount),
@@ -104,7 +105,7 @@ export class TelegramDirectoryService {
         });
       });
       await this.prisma.$transaction(ops);
-    } else {
+    } else if (dto.kind === 'chats') {
       const ops = dto.rows.map((r) => {
         const botId = id(r.botId, 'botId');
         const chatId = id(r.chatId, 'chatId');
@@ -130,18 +131,78 @@ export class TelegramDirectoryService {
         });
       });
       await this.prisma.$transaction(ops);
+    } else if (dto.kind === 'blocklist') {
+      const ops = dto.rows.map((r) => {
+        const userId = id(r.userId, 'userId');
+        const data = {
+          reason: str(r.reason, 300),
+          until: BigInt(Math.max(0, Math.min(Math.trunc(Number(r.until) || 0), 9_000_000_000_000))),
+          firstName: str(r.firstName, 128),
+          username: str(r.username, 64),
+          createdAt: date(r.createdAt),
+          sweep,
+          syncedAt: now,
+        };
+        return this.prisma.telegramDirectoryBlocklist.upsert({
+          where: { userId },
+          update: data,
+          create: { userId, ...data },
+        });
+      });
+      await this.prisma.$transaction(ops);
+    } else if (dto.kind === 'state') {
+      const row = dto.rows[0] ?? {};
+      const whitelist = Array.isArray(row.whitelist)
+        ? row.whitelist.slice(0, 500).map((v) => String(v).slice(0, 200))
+        : [];
+      await this.prisma.telegramBotState.upsert({
+        where: { id: 'main' },
+        update: { reduced: row.reduced === true, whitelist, syncedAt: now },
+        create: { id: 'main', reduced: row.reduced === true, whitelist, syncedAt: now },
+      });
+    } else {
+      const ops = dto.rows.map((r) => {
+        const aid = Math.trunc(Number(r.id));
+        if (!Number.isSafeInteger(aid) || aid <= 0)
+          throw new BadRequestException('announcement id must be a positive integer');
+        const aud = typeof r.audience === 'object' && r.audience !== null ? r.audience : {};
+        const data = {
+          snippet: str(r.snippet, 300) ?? '',
+          hasMedia: r.hasMedia === true,
+          hasButtons: r.hasButtons === true,
+          audience: aud as Prisma.InputJsonValue,
+          sent: int(r.sent),
+          failed: int(r.failed),
+          active: r.active !== false,
+          createdAt: date(r.createdAt),
+          lastAt: Number(r.lastAt) > 0 ? date(r.lastAt) : null,
+          sweep,
+          syncedAt: now,
+        };
+        return this.prisma.telegramDirectoryAnnouncement.upsert({
+          where: { id: aid },
+          update: data,
+          create: { id: aid, ...data },
+        });
+      });
+      await this.prisma.$transaction(ops);
     }
     return { kind: dto.kind, accepted: dto.rows.length };
   }
 
   async finish(dto: DirectoryFinishDto) {
     const where = { sweep: { not: dto.sweep } };
+    if (dto.kind === 'state') return { kind: dto.kind, removed: 0 };
     const result =
       dto.kind === 'bots'
         ? await this.prisma.telegramDirectoryBot.deleteMany({ where })
         : dto.kind === 'users'
           ? await this.prisma.telegramDirectoryUser.deleteMany({ where })
-          : await this.prisma.telegramDirectoryChat.deleteMany({ where });
+          : dto.kind === 'blocklist'
+            ? await this.prisma.telegramDirectoryBlocklist.deleteMany({ where })
+            : dto.kind === 'announcements'
+              ? await this.prisma.telegramDirectoryAnnouncement.deleteMany({ where })
+              : await this.prisma.telegramDirectoryChat.deleteMany({ where });
     return { kind: dto.kind, removed: result.count };
   }
 
@@ -205,6 +266,7 @@ export class TelegramDirectoryService {
         isMain: b.isMain,
         active: b.active,
         ownerId: b.ownerId,
+        ownerLabel: b.ownerLabel,
         users: userCount.get(b.botId) ?? 0,
         groups: count((t) => t !== 'channel'),
         channels: count((t) => t === 'channel'),
@@ -325,5 +387,55 @@ export class TelegramDirectoryService {
       }),
     ]);
     return { total, limit: 500, chatIds: rows.map((r) => Number(r.chatId)) };
+  }
+
+  async blocklist() {
+    const rows = await this.prisma.telegramDirectoryBlocklist.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
+    });
+    return {
+      entries: rows.map((r) => ({
+        userId: r.userId,
+        reason: r.reason,
+        until: Number(r.until),
+        createdAt: r.createdAt.toISOString(),
+        firstName: r.firstName,
+        username: r.username,
+      })),
+      total: rows.length,
+      syncedAt: rows[0]?.syncedAt.toISOString() ?? null,
+    };
+  }
+
+  async state() {
+    const row = await this.prisma.telegramBotState.findUnique({ where: { id: 'main' } });
+    return {
+      reduced: row?.reduced ?? false,
+      whitelist: Array.isArray(row?.whitelist) ? row.whitelist : [],
+      syncedAt: row?.syncedAt.toISOString() ?? null,
+    };
+  }
+
+  async announcements() {
+    const rows = await this.prisma.telegramDirectoryAnnouncement.findMany({
+      orderBy: { id: 'desc' },
+      take: 200,
+    });
+    return {
+      announcements: rows.map((r) => ({
+        id: r.id,
+        snippet: r.snippet,
+        hasMedia: r.hasMedia,
+        hasButtons: r.hasButtons,
+        audience: r.audience,
+        sent: r.sent,
+        failed: r.failed,
+        active: r.active,
+        createdAt: r.createdAt.toISOString(),
+        lastAt: r.lastAt?.toISOString() ?? null,
+      })),
+      syncedAt: rows[0]?.syncedAt.toISOString() ?? null,
+    };
   }
 }

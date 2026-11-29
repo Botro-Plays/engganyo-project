@@ -147,13 +147,6 @@ function positiveInt(params: Record<string, unknown>, key: string): number {
   return value;
 }
 
-function nonZeroInt(params: Record<string, unknown>, key: string): number {
-  const value = numericParam(params[key]);
-  if (!Number.isSafeInteger(value) || value === 0)
-    throw new BadRequestException(`${key} must be a non-zero safe integer`);
-  return value;
-}
-
 function boundedString(
   params: Record<string, unknown>,
   key: string,
@@ -202,62 +195,8 @@ function attachmentIdParam(params: Record<string, unknown>) {
 }
 
 function validateCommandParams(type: string, params: Record<string, unknown>) {
-  const pageTypes = new Set([
-    'BOT_USERS_LIST',
-    'USERS_LIST',
-    'BOT_CHATS_LIST',
-    'ANNOUNCEMENTS_LIST',
-    'GROUPS_LIST',
-    'BLOCKLIST_LIST',
-    'AUDIT_LIST',
-  ]);
-  if (pageTypes.has(type)) {
-    const limit = numericParam(params.limit ?? 25);
-    const offset = numericParam(params.offset ?? 0);
-    if (
-      !Number.isInteger(limit) ||
-      limit < 1 ||
-      limit > 100 ||
-      !Number.isInteger(offset) ||
-      offset < 0
-    ) {
-      throw new BadRequestException('limit must be 1-100 and offset must be non-negative');
-    }
-  }
-  if (type === 'BOT_CHATS_LIST' && params.chatType !== undefined) {
-    if (!['group', 'supergroup', 'channel'].includes(String(params.chatType)))
-      throw new BadRequestException('chatType must be group, supergroup, or channel');
-  }
   switch (type) {
-    case 'START_MESSAGE_GET':
-    case 'START_MESSAGE_RESET':
-      positiveInt(params, 'botId');
-      break;
-    case 'START_MESSAGE_SET_ENABLED':
-      positiveInt(params, 'botId');
-      if (typeof params.enabled !== 'boolean')
-        throw new BadRequestException('enabled must be a boolean');
-      break;
-    case 'START_MESSAGE_CONFIGURE':
-      positiveInt(params, 'botId');
-      boundedString(params, 'text', 10000);
-      boundedString(params, 'buttons', 8000);
-      boundedString(params, 'mediaUrl', 1500);
-      if (params.mediaUrl && !String(params.mediaUrl).startsWith('https://')) {
-        throw new BadRequestException('mediaUrl must use https');
-      }
-      booleanParam(params, 'addButton');
-      booleanParam(params, 'enabled');
-      booleanParam(params, 'removeMedia');
-      if (
-        params.mediaType !== undefined &&
-        !['photo', 'video', 'animation', 'document', 'audio'].includes(String(params.mediaType))
-      ) {
-        throw new BadRequestException('unsupported mediaType');
-      }
-      break;
     case 'ANNOUNCEMENT_GET':
-    case 'ANNOUNCEMENT_AUDIENCE_GET':
     case 'ANNOUNCEMENT_DELIVERY_GET':
     case 'ANNOUNCEMENT_UPDATE_CONTENT':
     case 'ANNOUNCEMENT_SET_AUDIENCE':
@@ -272,38 +211,17 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
           throw new BadRequestException('every must be one of 1, 2, 3, 5, 10, 20');
       }
       break;
-    case 'GROUP_GET':
-    case 'GROUP_BAN':
-    case 'GROUP_UNBAN':
-    case 'GROUP_LEAVE':
-    case 'GROUP_RESET_SETTINGS':
-    case 'GROUP_INVITE_LINK':
-      nonZeroInt(params, 'chatId');
-      break;
     case 'BLOCKLIST_ADD':
     case 'BLOCKLIST_REMOVE':
-    case 'ADMIN_ADD':
-    case 'ADMIN_REMOVE':
       positiveInt(params, 'userId');
       if (type === 'BLOCKLIST_ADD') {
         boundedString(params, 'reason', 300);
         nonNegativeIntParam(params, 'durationSeconds', 31_536_000);
       }
       break;
-    case 'CLONE_SET_ACTIVE':
-    case 'CLONE_REMOVE':
-      positiveInt(params, 'cloneId');
-      if (type === 'CLONE_SET_ACTIVE' && typeof params.active !== 'boolean') {
-        throw new BadRequestException('active must be a boolean');
-      }
-      break;
     case 'SYSTEM_SET_REDUCED':
       if (typeof params.enabled !== 'boolean')
         throw new BadRequestException('enabled must be a boolean');
-      break;
-    case 'GROUP_FIND':
-    case 'USER_FIND':
-      boundedString(params, 'query', 120, true);
       break;
     case 'BLOCKLIST_IMPORT':
       for (const userId of idList(params, 'userIds', 1000)) {

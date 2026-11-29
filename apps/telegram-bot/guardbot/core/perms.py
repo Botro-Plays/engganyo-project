@@ -70,7 +70,6 @@ class Perms:
     custom: set = field(default_factory=set)
     anon_perms: dict = field(default_factory=dict)
     exempt_cats: dict = field(default_factory=dict)  # role -> list of categories or None(all)
-    bot_admin: bool = False
     identified_anon: bool = False
 
     @property
@@ -118,7 +117,6 @@ async def get_perms(ctx: ContextTypes.DEFAULT_TYPE, chat: Chat, user_id: int, se
     d = database.get()
     s = d.settings(chat.id)
     p = Perms(uid=user_id)
-    p.bot_admin = d.is_bot_admin(user_id)
     if sender_chat_id is not None and sender_chat_id == chat.id:  # anonymous admin
         if signature:  # an anonymous admin with a unique custom title is recognised: they get their real rights
             admins = await tg_admins(ctx, chat.id)

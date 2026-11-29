@@ -34,18 +34,18 @@ describe('telegram bot admin validation - no database required', () => {
   it('rejects malformed operational ids before persistence', async () => {
     await expect(
       service.createCommand('admin-user', {
-        type: 'START_MESSAGE_GET',
-        params: { botId: true },
-        requestKey: 'boolean-bot-id',
+        type: 'ANNOUNCEMENT_GET',
+        params: { announcementId: true },
+        requestKey: 'boolean-announcement-id',
       }),
-    ).rejects.toThrow('botId must be a positive safe integer');
+    ).rejects.toThrow('announcementId must be a positive safe integer');
     await expect(
       service.createCommand('admin-user', {
-        type: 'GROUP_BAN',
-        params: { chatId: 0 },
-        requestKey: 'zero-chat-id',
+        type: 'BLOCKLIST_REMOVE',
+        params: { userId: 0 },
+        requestKey: 'zero-user-id',
       }),
-    ).rejects.toThrow('chatId must be a non-zero safe integer');
+    ).rejects.toThrow('userId must be a positive safe integer');
     await expect(
       service.createCommand('admin-user', {
         type: 'ANNOUNCEMENT_CREATE',
@@ -101,7 +101,7 @@ describe('telegram bot admin validation - no database required', () => {
   it('rejects token-shaped params and results before any database write', async () => {
     await expect(
       service.createCommand('admin-user', {
-        type: 'OVERVIEW',
+        type: 'ANNOUNCEMENT_OPTIONS_GET',
         params: { botToken: fakeTelegramToken },
         requestKey: 'secret-param',
       }),
@@ -214,19 +214,19 @@ run('telegram bot admin bridge - real PostgreSQL', () => {
   it('creates idempotently by admin-scoped request key and writes an audit row', async () => {
     const user = await mkUser();
     const first = await service.createCommand(user.id, {
-      type: 'OVERVIEW',
+      type: 'ANNOUNCEMENT_OPTIONS_GET',
       params: { zeta: 1, alpha: { z: 2, a: 1 }, limit: 10 },
       requestKey: 'same-key',
     });
     const second = await service.createCommand(user.id, {
-      type: 'OVERVIEW',
+      type: 'ANNOUNCEMENT_OPTIONS_GET',
       params: { limit: 10, alpha: { a: 1, z: 2 }, zeta: 1 },
       requestKey: 'same-key',
     });
     expect(second.reused).toBe(true);
     expect(second.command.id).toBe(first.command.id);
     await expect(
-      service.createCommand(user.id, { type: 'CLONES_LIST', params: {}, requestKey: 'same-key' }),
+      service.createCommand(user.id, { type: 'ANNOUNCEMENT_OPTIONS_GET', params: {}, requestKey: 'same-key' }),
     ).rejects.toBeInstanceOf(ConflictException);
     const audit = await prisma.auditLog.findFirst({
       where: { userId: user.id, entityType: 'TelegramBotAdminCommand', entityId: first.command.id },
@@ -243,11 +243,11 @@ run('telegram bot admin bridge - real PostgreSQL', () => {
     const user = await mkUser();
     await expect(
       service.createCommand(user.id, {
-        type: 'START_MESSAGE_GET',
-        params: { botId: true },
-        requestKey: 'boolean-bot-id',
+        type: 'ANNOUNCEMENT_GET',
+        params: { announcementId: true },
+        requestKey: 'boolean-announcement-id',
       }),
-    ).rejects.toThrow('botId must be a positive safe integer');
+    ).rejects.toThrow('announcementId must be a positive safe integer');
     await expect(
       service.createCommand(user.id, {
         type: 'ANNOUNCEMENT_CREATE',
@@ -269,7 +269,7 @@ run('telegram bot admin bridge - real PostgreSQL', () => {
     const fakeTelegramToken = ['123456', 'abcdefghijklmnopqrstuvwxyz'].join(':');
     await expect(
       service.createCommand(user.id, {
-        type: 'OVERVIEW',
+        type: 'ANNOUNCEMENT_OPTIONS_GET',
         params: { botToken: fakeTelegramToken },
         requestKey: 'secret-param',
       }),
@@ -281,7 +281,7 @@ run('telegram bot admin bridge - real PostgreSQL', () => {
     ).toBe(0);
 
     const created = await service.createCommand(user.id, {
-      type: 'OVERVIEW',
+      type: 'ANNOUNCEMENT_OPTIONS_GET',
       params: {},
       requestKey: 'secret-result',
     });
@@ -303,7 +303,7 @@ run('telegram bot admin bridge - real PostgreSQL', () => {
   it('concurrent workers cannot both claim one command, and stale completion is fenced', async () => {
     const user = await mkUser();
     const created = await service.createCommand(user.id, {
-      type: 'OVERVIEW',
+      type: 'ANNOUNCEMENT_OPTIONS_GET',
       params: {},
       requestKey: 'claim-once',
     });
@@ -338,7 +338,7 @@ run('telegram bot admin bridge - real PostgreSQL', () => {
   it('expired claims recover exactly once and can complete after recovery', async () => {
     const user = await mkUser();
     const created = await service.createCommand(user.id, {
-      type: 'OWNER_SETTINGS_GET',
+      type: 'ANNOUNCEMENT_OPTIONS_GET',
       params: {},
       requestKey: 'recover-me',
     });
@@ -366,7 +366,7 @@ run('telegram bot admin bridge - real PostgreSQL', () => {
   it('crash-abandoned claims dead-letter after the attempt bound', async () => {
     const user = await mkUser();
     const created = await service.createCommand(user.id, {
-      type: 'OVERVIEW',
+      type: 'ANNOUNCEMENT_OPTIONS_GET',
       params: {},
       requestKey: 'crash-dead',
     });
@@ -391,7 +391,7 @@ run('telegram bot admin bridge - real PostgreSQL', () => {
   it('failure requeues bounded attempts and finally dead-letters', async () => {
     const user = await mkUser();
     const created = await service.createCommand(user.id, {
-      type: 'OVERVIEW',
+      type: 'ANNOUNCEMENT_OPTIONS_GET',
       params: {},
       requestKey: 'dead-letter',
     });

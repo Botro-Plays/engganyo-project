@@ -96,10 +96,10 @@ async def on_token(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await msg.reply_text("🤖 <b>That's me!</b>\nSend the token of a <i>different</i> bot made with @BotFather.")
     d = database.get()
     prev = d.one("SELECT owner_id FROM clones WHERE bot_id=?", (info.id,))
-    if prev and prev["owner_id"] != user.id and not d.is_bot_admin(user.id):
+    if prev and prev["owner_id"] != user.id and user.id not in config.OWNER_IDS:
         return await msg.reply_text("⚠️ <b>Already registered</b>\nThat bot belongs to someone else.")
     n = d.one("SELECT COUNT(*) c FROM clones WHERE owner_id=?", (user.id,))["c"]
-    if n >= 5 and not d.is_bot_admin(user.id):
+    if n >= 5 and user.id not in config.OWNER_IDS:
         return await msg.reply_text(tr(None, "CLONE_LIMIT"))
     try:
         await msg.delete()  # do not leave the token lying in the chat
@@ -188,7 +188,7 @@ async def cmd_removeclone(update, ctx, args):
 # ------------------------------------------------------------------ Start Custom / drop-down commands (clone owner)
 def _owner_of_this_bot(ctx, user_id: int) -> bool:
     r = clone_row(ctx.bot.id)
-    return bool(r and r["owner_id"] == user_id) or database.get().is_bot_admin(user_id) or user_id in config.OWNER_IDS
+    return bool(r and r["owner_id"] == user_id) or user_id in config.OWNER_IDS
 
 
 def _start_cfg(bot_id: int) -> dict:

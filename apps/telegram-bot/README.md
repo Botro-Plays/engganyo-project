@@ -22,7 +22,7 @@
    ```
 
    Linux / macOS: `./run.sh`. Manual: `pip install -r requirements.txt && python main.py`.
-5. Add the bot to your group, make it admin, send `/reload`, then `/settings`. Everything platform-admin (stats, groups, blocklist, announcements, clones, audit) lives on the engganyo.com admin panel.
+5. Add the bot to your group, make it admin, send `/reload`, then `/settings`. Everything platform-admin (announcements, blocklist, system controls) lives on the engganyo.com admin panel.
 
 Keep it running 24/7 with `run_forever.ps1` (Windows watchdog, logs to `logs/bot.log`) or see [docs/SETUP.md](docs/SETUP.md) and [docs/RUNNING_24_7.md](docs/RUNNING_24_7.md).
 

@@ -29,7 +29,7 @@ Telegram ──▶ PTB Application (one per bot token; clones run in the same as
 (+timed, plate, extra) · `custom_roles` · `warns` · `personals/replies/aliases/magic/blocked_media` · `recurring` ·
 `scheduled_deletes` · `tracked` (recent message ids for purge/clear) · `captcha_pending` · `stats_daily` ·
 `global_blocklist` · `personal_bl*` · `clones` · `buttons` (callback targets) ·
-`lang_custom` · `pending_inputs` · `kv` · `audit`.
+`lang_custom` · `pending_inputs` · `kv`.
 
 ## Recipes
 **New setting** (for example punish messages containing "crypto" with a new toggle):

@@ -164,6 +164,33 @@ export class AdminController {
     return this.telegramDirectoryService.groupIds(query);
   }
 
+  @Get('telegram-bot/blocklist')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Global blocklist mirror, read from the synced platform table' })
+  telegramBlocklist() {
+    return this.telegramDirectoryService.blocklist();
+  }
+
+  @Get('telegram-bot/state')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Non-sensitive bot runtime state mirror (reduced mode, whitelist)' })
+  telegramBotState() {
+    return this.telegramDirectoryService.state();
+  }
+
+  @Get('telegram-bot/announcements')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Announcement inventory mirror, read from the synced platform table' })
+  telegramAnnouncements() {
+    return this.telegramDirectoryService.announcements();
+  }
+
   // ─── Users ────────────────────────────────────────────────
 
   @Get('users')

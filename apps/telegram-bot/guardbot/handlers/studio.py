@@ -34,7 +34,7 @@ def save(bot_id: int, cfg: dict):
 def is_owner(ctx, uid: int) -> bool:
     from .clones import clone_row
     r = clone_row(ctx.bot.id)
-    return bool(r and r["owner_id"] == uid) or database.get().is_bot_admin(uid) or uid in config.OWNER_IDS
+    return bool(r and r["owner_id"] == uid) or uid in config.OWNER_IDS
 
 
 def _fill(text: str, user) -> str:

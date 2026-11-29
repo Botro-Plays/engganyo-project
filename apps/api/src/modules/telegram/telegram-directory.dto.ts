@@ -12,7 +12,14 @@ import {
   Min,
 } from 'class-validator';
 
-export const DIRECTORY_KINDS = ['bots', 'users', 'chats'] as const;
+export const DIRECTORY_KINDS = [
+  'bots',
+  'users',
+  'chats',
+  'blocklist',
+  'state',
+  'announcements',
+] as const;
 export type DirectoryKind = (typeof DIRECTORY_KINDS)[number];
 
 export class DirectorySyncDto {
