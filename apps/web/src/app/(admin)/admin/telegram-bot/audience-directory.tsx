@@ -379,6 +379,7 @@ export function AudienceDirectory() {
       render: (r) => (
         <span className="text-sc-text">
           {r.label}
+          {r.kind === 'bot' && r.isMain ? ' (main)' : ''}
           {r.sub ? (
             <span className="ml-1 text-xs text-sc-dim">
               {r.kind === 'bot' ? `Owner: ${r.sub}` : r.kind === 'person' ? `@${r.sub}` : r.sub}

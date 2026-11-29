@@ -112,8 +112,8 @@ test.describe('My Campaigns page', () => {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect.poll(() => patched).not.toBeNull();
     expect(patched!['title']).toBe('Alpha TikTok push v2');
-    expect(patched).not.toHaveProperty('creditPerTask');
-    expect(patched).not.toHaveProperty('totalSlots');
+    expect(patched!['creditPerTask']).toBe(c.creditPerTask);
+    expect(patched!['totalSlots']).toBe(c.totalSlots);
     expect(patched).not.toHaveProperty('targetUrl');
   });
 
