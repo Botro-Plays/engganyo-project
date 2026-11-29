@@ -5,6 +5,7 @@ import * as os from 'os';
 import { CampaignStatus, ChallengeStatus, CompletionStatus, DepositMethod, DepositStatus, NotificationType, Prisma, ReportStatus, SocialPlatform, TransactionType, UserRole, UserStatus, InventoryProvenance } from '@prisma/client';
 import type { CreatePlatformTaskDto } from './dto/create-platform-task.dto';
 import type { UpdatePlatformTaskDto } from './dto/update-platform-task.dto';
+import type { UpdateUserCampaignDto } from './dto/update-user-campaign.dto';
 
 import { PrismaService } from '../../database/prisma.service';
 import { RedisService } from '../../database/redis.service';
@@ -233,17 +234,17 @@ export class AdminService {
 
   async listUserCampaigns(page = 1, limit = 20) {
     const skip = (page - 1) * limit;
-    const where = {
-      isPlatformTask: false,
-      status: { in: [CampaignStatus.ACTIVE, CampaignStatus.PAUSED] },
-    };
+    // Show every status so an added campaign never silently disappears from
+    // the admin list when it is paused, completed, or cancelled.
+    const where = { isPlatformTask: false };
     const [items, total] = await Promise.all([
       this.prisma.campaign.findMany({
         where,
         select: {
-          id: true, title: true, taskType: true, targetUrl: true,
+          id: true, title: true, description: true, taskType: true, targetUrl: true,
           totalSlots: true, completedSlots: true, pendingSlots: true,
           creditPerTask: true, totalCost: true, status: true, createdAt: true,
+          requiresProof: true, autoVerify: true, proofInstructions: true,
           user: { select: { username: true, role: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -253,6 +254,54 @@ export class AdminService {
       this.prisma.campaign.count({ where }),
     ]);
     return { items, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+  }
+
+  // Safe-field moderation edit on a user-created campaign. Financial fields
+  // stay locked because the campaign pool is already funded from the
+  // creator's wallet; only content/proof terms may change.
+  async updateUserCampaign(adminId: string, campaignId: string, dto: UpdateUserCampaignDto) {
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { id: campaignId },
+      select: { id: true, title: true, status: true, isPlatformTask: true },
+    });
+    if (!campaign) throw new NotFoundException('Campaign not found');
+    if (campaign.isPlatformTask) {
+      throw new BadRequestException('Use the platform task editor for platform tasks');
+    }
+    const editableStatuses: CampaignStatus[] = [
+      CampaignStatus.ACTIVE,
+      CampaignStatus.PAUSED,
+      CampaignStatus.DRAFT,
+      CampaignStatus.PENDING_REVIEW,
+    ];
+    if (!editableStatuses.includes(campaign.status)) {
+      throw new BadRequestException(`Cannot edit a campaign with status ${campaign.status}`);
+    }
+
+    const updated = await this.prisma.campaign.update({
+      where: { id: campaignId },
+      data: {
+        ...(dto.title && { title: dto.title }),
+        ...(dto.description !== undefined && { description: dto.description }),
+        ...(dto.targetUrl && { targetUrl: dto.targetUrl }),
+        ...(dto.proofInstructions !== undefined && { proofInstructions: dto.proofInstructions }),
+        ...(dto.requiresProof !== undefined && { requiresProof: dto.requiresProof }),
+        ...(dto.autoVerify !== undefined && { autoVerify: dto.autoVerify }),
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action: 'user_campaign.updated',
+        entityType: 'Campaign',
+        entityId: campaignId,
+        oldValue: { title: campaign.title },
+        newValue: { ...dto },
+      },
+    });
+
+    return updated;
   }
 
   async updatePlatformTask(adminId: string, taskId: string, dto: UpdatePlatformTaskDto) {

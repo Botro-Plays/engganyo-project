@@ -126,6 +126,10 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     msg, chat, user = update.effective_message, update.effective_chat, update.effective_user
     if not msg or not user:
         return
+    if chat is not None and chat.type != "private":
+        from .announcements import family_yield
+        if await family_yield(ctx, chat.id):
+            return  # a lower-id family bot owns this chat - stay silent so replies don't double
     text = msg.text or msg.caption or ""
     m = CMD_RE.match(text.strip()) if text else None
     if m:

@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 BATCH = 200
 CHECK_INTERVAL_S = 5
-HEARTBEAT_S = 600
+HEARTBEAT_S = 120
 
 _last_fingerprint: str | None = None
 _last_sweep = 0.0
@@ -28,7 +28,7 @@ def _fingerprint() -> str:
     d = database.get()
     parts = [
         d.one("SELECT COUNT(*) c, COALESCE(MAX(ts),0) m FROM bot_users"),
-        d.one("SELECT COUNT(*) c, COALESCE(MAX(ts),0) m FROM bot_chats"),
+        d.one("SELECT COUNT(*) c, COALESCE(MAX(ts),0) m, COALESCE(SUM(active),0) a FROM bot_chats"),
         d.one("SELECT COUNT(*) c, COALESCE(SUM(active),0) a, COALESCE(SUM(banned),0) b, COALESCE(SUM(member_count),0) s FROM chats"),
         d.one("SELECT COUNT(*) c, COALESCE(SUM(active),0) a FROM clones"),
         d.one("SELECT COUNT(*) c FROM users WHERE started=1"),
@@ -158,13 +158,20 @@ async def _push(kind: str, rows) -> bool:
 
 
 async def sweep(ctx) -> bool:
+    """Push every mirrored kind independently: one bad kind must never starve the rest,
+    and each failure is logged on its own so the job log shows which kind is stuck."""
     bots = _bot_rows(ctx)
-    ok = await _push("bots", bots)
-    ok = ok and await _push("users", _user_rows(bots))
-    ok = ok and await _push("chats", _chat_rows(bots))
-    ok = ok and await _push("blocklist", _blocklist_rows())
-    ok = ok and await _push("state", _state_rows())
-    ok = ok and await _push("announcements", _announcement_rows())
+    ok = True
+    for kind, rows in (("bots", bots), ("users", _user_rows(bots)), ("chats", _chat_rows(bots)),
+                       ("blocklist", _blocklist_rows()), ("state", _state_rows()),
+                       ("announcements", _announcement_rows())):
+        try:
+            if not await _push(kind, rows):
+                log.warning("directory sync: %s push rejected", kind)
+                ok = False
+        except Exception as e:  # noqa: BLE001 - keep pushing the remaining kinds
+            log.warning("directory sync: %s failed: %s", kind, e)
+            ok = False
     return ok
 
 

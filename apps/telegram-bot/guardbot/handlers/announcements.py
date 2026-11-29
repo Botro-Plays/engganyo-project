@@ -18,6 +18,49 @@ from ..core.utils import esc, now, send_msgdata
 
 log = logging.getLogger(__name__)
 GROUP_COOLDOWN = 3600  # one announcement per group per hour, and only after /mentionall
+FAMILY_OK_TTL = 300  # re-check "am I the bot that keeps this chat" at most every 5 min
+
+
+async def family_yield(ctx, chat_id: int) -> bool:
+    """One family bot per chat - the lowest bot_id stays, the others leave.
+
+    Returns True when a lower-id family bot is confirmed present in the chat. Stale
+    bot_chats rows (peer left without us noticing) are cleaned up along the way.
+    Negative results are cached briefly; positive ones are not, so callers that run
+    again on the same update still see the conflict.
+    """
+    ok = ctx.bot_data.setdefault("fam_ok", {})
+    t = now()
+    if t - ok.get(chat_id, 0) < FAMILY_OK_TTL:
+        return False
+    d = database.get()
+    for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? AND active=1 AND bot_id<?", (chat_id, ctx.bot.id)):
+        try:
+            m = await ctx.bot.get_chat_member(chat_id, r["bot_id"])
+        except TelegramError:
+            m = None
+        if m is not None and m.status in ("member", "administrator", "creator"):
+            return True
+        d.x("UPDATE bot_chats SET active=0 WHERE bot_id=? AND chat_id=?", (r["bot_id"], chat_id))
+    ok[chat_id] = t
+    return False
+
+
+async def family_leave(ctx, chat_id: int, quiet: bool = False):
+    """Step aside: mark our membership inactive, say why, leave the chat."""
+    d = database.get()
+    d.x("UPDATE bot_chats SET active=0 WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat_id))
+    ctx.bot_data.setdefault("bot_chats_seen", set()).discard(chat_id)
+    if not quiet:
+        try:
+            from ..lang import tr
+            await ctx.bot.send_message(chat_id, tr(chat_id, "JOIN_LEAVE"), parse_mode="HTML")
+        except TelegramError:
+            pass
+    try:
+        await ctx.bot.leave_chat(chat_id)
+    except TelegramError:
+        pass
 
 
 # ------------------------------------------------------------------ audience tracking
@@ -33,6 +76,9 @@ async def track_private(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 if not d.one("SELECT 1 FROM bot_chats WHERE chat_id=? AND active=1 LIMIT 1", (chat.id,)):
                     d.set_chat(chat.id, active=0)
                 ctx.bot_data.setdefault("bot_chats_seen", set()).discard(chat.id)
+                return
+            if await family_yield(ctx, chat.id):
+                await family_leave(ctx, chat.id, quiet=chat.type == "channel")
                 return
             seen = ctx.bot_data.setdefault("bot_chats_seen", set())
             if chat.id not in seen:

@@ -218,7 +218,12 @@
   "SETSTART_USAGE": "✏️ <b>Як встановити повідомлення про початок</b>\n<code>/setstart Привіт %mention%Привітання!</code>\n\nВаріанти: %mention% · %id% · %username% · %name%",
   "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
   "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
-  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now.",
+  "JOIN_PROMO": "🤩 <b>Join Engganyo!</b>\n<blockquote>A Social Media Exchange platform where you engage with other creators posts to earn credits. Use your credits to exchange for likes, follows, shares, and comments on your own posts.</blockquote>",
+  "JOIN_STATS": "📈 <b>Live right now:</b>\n👥 <b>{users}</b> creators\n✅ <b>{tasks}</b> tasks done\n🌍 <b>{countries}</b> countries",
+  "JOIN_BTN": "🌐 Join Engganyo",
+  "JOIN_LEAVE": "👋 Another Engganyo bot already looks after this chat - I'll head out so you never get double replies. 🤝",
+  "JOIN_LEAVE_DM": "ℹ️ <b>{title}</b> already has another Engganyo bot - I left it so you never get double replies."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Поточний час:</b> <code>{}</code>",

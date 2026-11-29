@@ -163,4 +163,10 @@ STRINGS = {
     "CLONE_OK": "✅ <b>Your bot @{bot} is live</b>\nAdd it to your groups and channels as admin - settings are shared and saved.\n\n🎨 Make it yours: open <b>Start Studio</b> in this bot (or send /setstart) to design its welcome message and buttons.",
     "CLONE_OWNER_NOTICE": "ℹ️ You see this because you own @{bot}.\nCustom start message is on.",
     "SETSTART_USAGE": "✏️ <b>How to set the start message</b>\n<code>/setstart Hi %mention%, welcome!</code>\n\nVariables: %mention% · %id% · %username% · %name%",
+    # ---- engganyo promo (shown when the bot joins a group, and on the Join Us button)
+    "JOIN_PROMO": "🤩 <b>Join Engganyo!</b>\n<blockquote>A Social Media Exchange platform where you engage with other creators posts to earn credits. Use your credits to exchange for likes, follows, shares, and comments on your own posts.</blockquote>",
+    "JOIN_STATS": "📈 <b>Live right now:</b>\n👥 <b>{users}</b> creators\n✅ <b>{tasks}</b> tasks done\n🌍 <b>{countries}</b> countries",
+    "JOIN_BTN": "🌐 Join Engganyo",
+    "JOIN_LEAVE": "👋 Another Engganyo bot already looks after this chat - I'll head out so you never get double replies. 🤝",
+    "JOIN_LEAVE_DM": "ℹ️ <b>{title}</b> already has another Engganyo bot - I left it so you never get double replies.",
 }

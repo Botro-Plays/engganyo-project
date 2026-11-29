@@ -63,9 +63,10 @@ interface PlatformTask {
 }
 
 interface UserCampaign {
-  id: string; title: string; taskType: string; targetUrl: string;
+  id: string; title: string; description: string | null; taskType: string; targetUrl: string;
   totalSlots: number; completedSlots: number; pendingSlots: number;
   creditPerTask: number; totalCost: number; status: string; createdAt: string;
+  requiresProof: boolean; autoVerify: boolean; proofInstructions: string | null;
   user: { username: string; role: string };
 }
 
@@ -81,6 +82,20 @@ const editTaskSchema = z.object({
 });
 type EditTaskForm = z.infer<typeof editTaskSchema>;
 
+// Safe-field edit for user campaigns: funded terms (slots, credits) stay
+// locked because the pool was already debited from the creator's wallet.
+const editUserCampaignSchema = z.object({
+  title: z.string().min(5).max(120),
+  description: z.string().max(1000).optional(),
+  targetUrl: z.string().url('Must be a valid URL'),
+  proofInstructions: z.string().max(500).optional(),
+  requiresProof: z.boolean(),
+  autoVerify: z.boolean(),
+});
+type EditUserCampaignForm = z.infer<typeof editUserCampaignSchema>;
+
+const USER_CAMPAIGN_EDITABLE = new Set(['ACTIVE', 'PAUSED', 'DRAFT', 'PENDING_REVIEW']);
+
 export default function AdminCampaignsPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'platform' | 'user' | 'submissions'>('submissions');
@@ -91,6 +106,7 @@ export default function AdminCampaignsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<PlatformTask | null>(null);
+  const [editingUserCampaign, setEditingUserCampaign] = useState<UserCampaign | null>(null);
   const [viewingProof, setViewingProof] = useState<Submission | null>(null);
   const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
@@ -125,6 +141,11 @@ export default function AdminCampaignsPage() {
     resolver: zodResolver(editTaskSchema),
   });
 
+  // ─── User campaign edit form ──────────────────────────────
+  const { register: regUserEdit, handleSubmit: handleUserEdit, reset: resetUserEdit, formState: { errors: userEditErrors } } = useForm<EditUserCampaignForm>({
+    resolver: zodResolver(editUserCampaignSchema),
+  });
+
   const openEdit = (task: PlatformTask) => {
     setEditing(task);
     resetEdit({
@@ -136,6 +157,18 @@ export default function AdminCampaignsPage() {
       proofInstructions: task.proofInstructions ?? '',
       requiresProof: task.requiresProof,
       autoVerify: task.autoVerify,
+    });
+  };
+
+  const openUserCampaignEdit = (c: UserCampaign) => {
+    setEditingUserCampaign(c);
+    resetUserEdit({
+      title: c.title,
+      description: c.description ?? '',
+      targetUrl: c.targetUrl,
+      proofInstructions: c.proofInstructions ?? '',
+      requiresProof: c.requiresProof,
+      autoVerify: c.autoVerify,
     });
   };
 
@@ -274,6 +307,18 @@ export default function AdminCampaignsPage() {
     onError: (err) => setActionError(getApiErrorMessage(err)),
   });
 
+  const editUserCampaignMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: EditUserCampaignForm }) =>
+      apiClient.patch(`admin/campaigns/${id}`, data),
+    onSuccess: () => {
+      setEditingUserCampaign(null);
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'campaigns', 'user'] });
+      void queryClient.invalidateQueries({ queryKey: ['discover'] });
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    },
+    onError: (err) => setActionError(getApiErrorMessage(err)),
+  });
+
   const cancelUserCampaignMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`admin/campaigns/${id}`),
     onSuccess: () => {
@@ -382,7 +427,7 @@ export default function AdminCampaignsPage() {
           ) : !ucData?.items.length ? (
             <div className="card-glass rounded-2xl p-12 text-center">
               <p className="text-sc-text font-medium mb-1">No user campaigns yet.</p>
-              <p className="text-sc-dim text-sm">Active user campaigns will appear here.</p>
+              <p className="text-sc-dim text-sm">Campaigns created by users will appear here.</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -404,11 +449,21 @@ export default function AdminCampaignsPage() {
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
                     </div>
-                    <button onClick={() => cancelUserCampaignMutation.mutate(c.id)}
-                      disabled={cancelUserCampaignMutation.isPending}
-                      className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-medium transition-all disabled:opacity-50">
-                      <Loader2 className="w-3 h-3 animate-spin hidden" /> Cancel
-                    </button>
+                    <div className="flex gap-2">
+                      {USER_CAMPAIGN_EDITABLE.has(c.status) && (
+                        <button onClick={() => openUserCampaignEdit(c)}
+                          className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 text-xs font-medium transition-all">
+                          Edit
+                        </button>
+                      )}
+                      {USER_CAMPAIGN_EDITABLE.has(c.status) && (
+                        <button onClick={() => cancelUserCampaignMutation.mutate(c.id)}
+                          disabled={cancelUserCampaignMutation.isPending}
+                          className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-medium transition-all disabled:opacity-50">
+                          <Loader2 className="w-3 h-3 animate-spin hidden" /> Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -656,6 +711,58 @@ export default function AdminCampaignsPage() {
                 <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-lg bg-surface-hover text-sc-text hover:text-sc-text text-sm transition-colors">Cancel</button>
                 <button type="submit" disabled={editMutation.isPending} className="flex items-center gap-2 px-5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-sc-text text-sm font-medium transition-colors disabled:opacity-50">
                   {editMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />} Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── User Campaign Edit Modal ──────────────────────── */}
+      {editingUserCampaign && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="bg-surface-card border border-surface-border rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-lg font-semibold text-sc-text">Edit User Campaign</h2>
+              <button onClick={() => setEditingUserCampaign(null)} className="text-sc-dim hover:text-sc-text"><X className="w-5 h-5" /></button>
+            </div>
+            <p className="text-xs text-sc-dim mb-4 px-3 py-2 rounded-lg bg-surface-hover border border-surface-border">
+              {editingUserCampaign.taskType.replace(/_/g, ' ')} · by @{editingUserCampaign.user.username} - slots, credits, and budget are locked because the campaign is already funded.
+            </p>
+            <form onSubmit={handleUserEdit((d) => editUserCampaignMutation.mutate({ id: editingUserCampaign.id, data: d }))} className="space-y-4">
+              <div>
+                <label className={labelCls}>Title *</label>
+                <input {...regUserEdit('title')} placeholder="Campaign title" className={inputCls} />
+                {userEditErrors.title && <p className={errorCls}>{userEditErrors.title.message}</p>}
+              </div>
+              <div>
+                <label className={labelCls}>Description</label>
+                <textarea {...regUserEdit('description')} rows={2} placeholder="Optional description..." className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Target URL *</label>
+                <input {...regUserEdit('targetUrl')} placeholder="https://example.com/page" className={inputCls} />
+                {userEditErrors.targetUrl && <p className={errorCls}>{userEditErrors.targetUrl.message}</p>}
+              </div>
+              <div>
+                <label className={labelCls}>Proof Instructions</label>
+                <textarea {...regUserEdit('proofInstructions')} rows={2} placeholder="e.g. Screenshot showing you completed the task." className={inputCls} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input {...regUserEdit('requiresProof')} type="checkbox" className="rounded" />
+                  <span className="text-sm text-sc-text">Requires screenshot proof</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input {...regUserEdit('autoVerify')} type="checkbox" className="rounded" />
+                  <span className="text-sm text-sc-text">Auto-verify <span className="text-sc-dim">(uncheck = proof reviewed before credits are paid)</span></span>
+                </label>
+              </div>
+              {editUserCampaignMutation.isError && <p className="text-xs text-red-400">{getApiErrorMessage(editUserCampaignMutation.error)}</p>}
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={() => setEditingUserCampaign(null)} className="px-4 py-2 rounded-lg bg-surface-hover text-sc-text hover:text-sc-text text-sm transition-colors">Cancel</button>
+                <button type="submit" disabled={editUserCampaignMutation.isPending} className="flex items-center gap-2 px-5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-sc-text text-sm font-medium transition-colors disabled:opacity-50">
+                  {editUserCampaignMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />} Save Changes
                 </button>
               </div>
             </form>
