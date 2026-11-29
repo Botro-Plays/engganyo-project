@@ -46,6 +46,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run deploy-bot.sh mocked regressions
         run: bash infra/scripts/deploy-bot.test.sh
+      - name: Run deploy-release.sh mocked regressions
+        run: bash infra/scripts/deploy-release.test.sh
 
   # ─── Release scope detection ─────────────────────────────────────────────
   # Every main merge evaluates whether the bot needs a release: its source,
