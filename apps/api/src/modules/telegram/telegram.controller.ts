@@ -1,11 +1,15 @@
 import {
-  Controller, Get, Post, Delete, Body, UseGuards, HttpCode, HttpStatus,
+  Controller, Get, Post, Delete, Body, Param, UseGuards, HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 
 import { TelegramService } from './telegram.service';
 import { TelegramBotService } from './telegram-bot.service';
 import { TelegramAdminService } from './telegram-admin.service';
+import { TelegramDirectoryService } from './telegram-directory.service';
+import { TelegramAttachmentService } from './telegram-attachment.service';
+import { DirectoryFinishDto, DirectorySyncDto } from './telegram-directory.dto';
 import {
   BotIngestDto, BotApplyDto, BotAckDto, BotFailDto, BotRecoverDto, TelegramClaimIdDto,
 } from './telegram.dto';
@@ -69,6 +73,9 @@ export class TelegramController {
   }
 }
 
+// The bot channel is authenticated by a service key and polls continuously (admin commands every few
+// seconds, directory sweeps, update inbox), so it must not share the per-IP request budget.
+@SkipThrottle()
 @ApiTags('Telegram Bot Channel')
 @Controller('telegram/bot')
 @UseGuards(TelegramFeatureGuard, TelegramBotKeyGuard)
@@ -76,6 +83,8 @@ export class TelegramBotController {
   constructor(
     private readonly botService: TelegramBotService,
     private readonly adminService: TelegramAdminService,
+    private readonly directoryService: TelegramDirectoryService,
+    private readonly attachmentService: TelegramAttachmentService,
   ) {}
 
   @Post('updates')
@@ -146,5 +155,26 @@ export class TelegramBotController {
   @ApiOperation({ summary: 'Fail a claimed Telegram bot admin command for retry or dead-lettering' })
   failAdminCommand(@Body() body: TelegramAdminFailDto) {
     return this.adminService.failCommand(body.commandId, body.claimToken, body.error);
+  }
+
+  @Post('directory/sync')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Upsert one batch of the live bot audience directory' })
+  syncDirectory(@Body() body: DirectorySyncDto) {
+    return this.directoryService.sync(body);
+  }
+
+  @Post('directory/finish')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Finish a directory sweep and drop rows the bot no longer has' })
+  finishDirectory(@Body() body: DirectoryFinishDto) {
+    return this.directoryService.finish(body);
+  }
+
+  @Get('attachments/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Download an admin-uploaded announcement attachment for upload to Telegram' })
+  getAttachment(@Param('id') id: string) {
+    return this.attachmentService.getForBot(id);
   }
 }

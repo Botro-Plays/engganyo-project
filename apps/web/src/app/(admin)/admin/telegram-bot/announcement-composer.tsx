@@ -1,7 +1,33 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Loader2, Play, Plus, SendHorizonal, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Bold,
+  Code2,
+  Eye,
+  FileUp,
+  Italic,
+  Link2,
+  Loader2,
+  Play,
+  Plus,
+  Quote,
+  SendHorizonal,
+  Strikethrough,
+  Trash2,
+  Underline,
+  X,
+} from 'lucide-react';
+import { apiClient, getApiErrorMessage } from '@/lib/api';
+import {
+  parseTelegramHtml,
+  telegramHtmlProblems,
+  wrapSelection,
+  type TgNode,
+} from '@/lib/telegram-html';
+import { hasAudience, selectionPayload, useAudienceSelection } from './audience-directory';
 import {
   MutationControl,
   OperationCard,
@@ -9,27 +35,6 @@ import {
   positiveInt,
   useCommand,
 } from './operations';
-
-type SelectionState = {
-  allBots: boolean;
-  botIds: number[];
-  allGroups: boolean;
-  groupIds: number[];
-  allChannels: boolean;
-  channelIds: number[];
-};
-
-function toggle(list: number[], value: number): number[] {
-  return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
-}
-
-function selectionPayload(selection: SelectionState) {
-  return {
-    bots: selection.allBots ? ['all'] : selection.botIds,
-    groups: selection.allGroups ? ['all'] : selection.groupIds,
-    channels: selection.allChannels ? ['all'] : selection.channelIds,
-  };
-}
 
 function useAnnouncementOptions() {
   const cmd = useCommand();
@@ -145,328 +150,596 @@ function ButtonRowsEditor({
   );
 }
 
-function AudiencePicker({
-  selection,
-  setSelection,
-  options,
+const MEDIA_TYPES = ['photo', 'video', 'animation', 'document', 'audio'];
+const EVERY_CHOICES = [1, 2, 3, 5, 10, 20];
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+type Attachment = { attachmentId: string; filename: string; mimeType: string; size: number };
+
+function mediaTypeFor(mime: string): string {
+  if (mime === 'image/gif') return 'animation';
+  if (mime.startsWith('image/')) return 'photo';
+  if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('audio/')) return 'audio';
+  return 'document';
+}
+
+function sizeText(bytes: number): string {
+  return bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function renderNodes(nodes: TgNode[], prefix = 'n'): ReactNode[] {
+  return nodes.map((node, index) => {
+    const key = `${prefix}-${index}`;
+    if (node.kind === 'text') return node.text;
+    const kids = renderNodes(node.children, key);
+    switch (node.tag) {
+      case 'b':
+        return <strong key={key}>{kids}</strong>;
+      case 'i':
+        return <em key={key}>{kids}</em>;
+      case 'u':
+        return <u key={key}>{kids}</u>;
+      case 's':
+        return <s key={key}>{kids}</s>;
+      case 'code':
+        return (
+          <code key={key} className="rounded bg-surface-hover px-1 text-brand-200">
+            {kids}
+          </code>
+        );
+      case 'pre':
+        return (
+          <pre key={key} className="my-1 overflow-auto rounded bg-surface-hover p-2 text-xs">
+            {kids}
+          </pre>
+        );
+      case 'blockquote':
+        return (
+          <blockquote key={key} className="my-1 border-l-2 border-brand-500/60 pl-2 text-sc-muted">
+            {kids}
+          </blockquote>
+        );
+      case 'spoiler':
+        return (
+          <span
+            key={key}
+            title="Spoiler: hidden until tapped in Telegram"
+            className="rounded bg-sc-dim/60 px-0.5 text-transparent hover:text-sc-text"
+          >
+            {kids}
+          </span>
+        );
+      case 'a':
+        return node.href ? (
+          <a
+            key={key}
+            href={node.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-brand-300 underline"
+          >
+            {kids}
+          </a>
+        ) : (
+          <span key={key}>{kids}</span>
+        );
+      default:
+        return <span key={key}>{kids}</span>;
+    }
+  });
+}
+
+function TelegramPreview({
+  text,
+  buttons,
+  media,
 }: {
-  selection: SelectionState;
-  setSelection: (value: SelectionState) => void;
-  options: any;
+  text: string;
+  buttons: string;
+  media: { type: string; label: string } | null;
 }) {
-  const bots = options?.bots ?? [];
-  const groups = options?.groups ?? [];
-  const channels = options?.channels ?? [];
+  const nodes = useMemo(() => parseTelegramHtml(text), [text]);
   return (
-    <div className="grid gap-4 xl:grid-cols-3 lg:grid-cols-2">
-      <fieldset className="rounded-lg border border-surface-border p-3">
-        <legend className="px-1 text-xs font-semibold text-sc-dim">Bot private audiences</legend>
-        <label className="flex items-center gap-2 text-sm text-sc-muted">
-          <input
-            type="checkbox"
-            checked={selection.allBots}
-            onChange={(e) => setSelection({ ...selection, allBots: e.target.checked, botIds: [] })}
-            className="h-4 w-4 rounded border-surface-border"
-          />
-          All bots
-        </label>
-        <div className="mt-2 max-h-40 space-y-1 overflow-auto">
-          {bots.map((bot: any) => (
-            <label key={bot.botId} className="flex items-center gap-2 text-sm text-sc-muted">
-              <input
-                type="checkbox"
-                disabled={selection.allBots}
-                checked={selection.botIds.includes(bot.botId)}
-                onChange={() =>
-                  setSelection({ ...selection, botIds: toggle(selection.botIds, bot.botId) })
-                }
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              {bot.label} <code className="text-xs">{bot.botId}</code>
-            </label>
-          ))}
+    <div
+      aria-label="Message preview"
+      className="max-w-md rounded-2xl rounded-tl-sm border border-surface-border bg-surface-hover/40 p-3"
+    >
+      {media && (
+        <div className="mb-2 flex items-center gap-2 rounded-lg border border-surface-border bg-surface-hover/60 px-3 py-2 text-xs text-sc-muted">
+          <FileUp className="h-4 w-4" aria-hidden="true" />
+          <span className="uppercase">{media.type}</span>
+          <span className="truncate">{media.label}</span>
         </div>
-      </fieldset>
-      <fieldset className="rounded-lg border border-surface-border p-3">
-        <legend className="px-1 text-xs font-semibold text-sc-dim">
-          Groups for Send Now and mention mode
-        </legend>
-        <label className="flex items-center gap-2 text-sm text-sc-muted">
-          <input
-            type="checkbox"
-            checked={selection.allGroups}
-            onChange={(e) =>
-              setSelection({ ...selection, allGroups: e.target.checked, groupIds: [] })
-            }
-            className="h-4 w-4 rounded border-surface-border"
-          />
-          All eligible groups
-        </label>
-        <div className="mt-2 max-h-40 space-y-1 overflow-auto">
-          {groups.map((group: any) => (
-            <label key={group.chatId} className="flex items-center gap-2 text-sm text-sc-muted">
-              <input
-                type="checkbox"
-                disabled={selection.allGroups}
-                checked={selection.groupIds.includes(group.chatId)}
-                onChange={() =>
-                  setSelection({ ...selection, groupIds: toggle(selection.groupIds, group.chatId) })
-                }
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              <span className="truncate">{group.title ?? group.chatId}</span>{' '}
-              <span className="text-xs text-sc-dim">{group.memberCount ?? 0} members</span>
-            </label>
+      )}
+      <div className="whitespace-pre-wrap break-words text-sm text-sc-text">
+        {text.trim() ? renderNodes(nodes) : <span className="text-sc-dim">No text yet</span>}
+      </div>
+      {buttons
+        .split('\n')
+        .filter(Boolean)
+        .map((line, rowIndex) => (
+          <div key={`${rowIndex}-${line}`} className="mt-2 flex gap-2">
+            {line.split('&&').map((cell, cellIndex) => (
+              <span
+                key={cellIndex}
+                className="flex-1 rounded-lg border border-brand-500/30 bg-brand-500/10 px-2 py-1.5 text-center text-xs text-brand-200"
+              >
+                {cell
+                  .split(' - ')[0]
+                  .replace(/^#[grp]\s+/, '')
+                  .trim()}
+              </span>
+            ))}
+          </div>
+        ))}
+    </div>
+  );
+}
+
+function FormattedTextEditor({
+  id,
+  value,
+  onChange,
+  rows = 7,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  rows?: number;
+}) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  const problems = useMemo(() => telegramHtmlProblems(value), [value]);
+  const apply = (tag: string, attrs = '', placeholder?: string) => {
+    const el = ref.current;
+    if (!el) return;
+    const result = wrapSelection(
+      value,
+      el.selectionStart,
+      el.selectionEnd,
+      tag,
+      attrs,
+      placeholder,
+    );
+    onChange(result.value.slice(0, 10000));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(result.start, result.end);
+    });
+  };
+  const link = () => {
+    const url = window.prompt('Link address (https://...)', 'https://');
+    if (!url) return;
+    if (!/^(https?:\/\/|tg:\/\/)[^\s"'<>]+$/i.test(url.trim())) {
+      window.alert('The link must start with https:// or tg://');
+      return;
+    }
+    apply('a', `href="${url.trim()}"`, 'link text');
+  };
+  const tools: Array<[string, ReactNode, () => void]> = [
+    ['Bold', <Bold key="b" className="h-4 w-4" />, () => apply('b')],
+    ['Italic', <Italic key="i" className="h-4 w-4" />, () => apply('i')],
+    ['Underline', <Underline key="u" className="h-4 w-4" />, () => apply('u')],
+    ['Strikethrough', <Strikethrough key="s" className="h-4 w-4" />, () => apply('s')],
+    ['Spoiler', <Eye key="sp" className="h-4 w-4" />, () => apply('tg-spoiler')],
+    ['Code', <Code2 key="c" className="h-4 w-4" />, () => apply('code')],
+    ['Quote', <Quote key="q" className="h-4 w-4" />, () => apply('blockquote')],
+    ['Link', <Link2 key="l" className="h-4 w-4" />, link],
+  ];
+  return (
+    <div>
+      <div role="toolbar" aria-label="Text formatting" className="flex flex-wrap gap-1">
+        {tools.map(([label, icon, run]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={run}
+            aria-label={label}
+            title={label}
+            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-surface-border text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+          >
+            {icon}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => apply('pre')}
+          aria-label="Code block"
+          title="Code block"
+          className="inline-flex min-h-10 items-center justify-center rounded-lg border border-surface-border px-2 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+        >
+          Block
+        </button>
+      </div>
+      <textarea
+        id={id}
+        ref={ref}
+        value={value}
+        onChange={(e) => onChange(e.target.value.slice(0, 10000))}
+        rows={rows}
+        className="mt-2 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+        placeholder="Write the announcement. Select text, then use the formatting buttons. Emoji and line breaks work like a normal Telegram message."
+        aria-invalid={problems.length > 0}
+      />
+      <div className="mt-1 flex justify-between text-xs text-sc-dim">
+        <span>{value.length}/10000</span>
+        <span>Variables such as %name% work like in the bot</span>
+      </div>
+      {problems.length > 0 && (
+        <ul role="alert" className="mt-1 space-y-0.5 text-xs text-amber-200">
+          {problems.map((problem) => (
+            <li key={problem}>{problem}</li>
           ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function AttachmentPicker({
+  mediaType,
+  setMediaType,
+  mediaUrl,
+  setMediaUrl,
+  attachment,
+  setAttachment,
+  idPrefix,
+}: {
+  mediaType: string;
+  setMediaType: (value: string) => void;
+  mediaUrl: string;
+  setMediaUrl: (value: string) => void;
+  attachment: Attachment | null;
+  setAttachment: (value: Attachment | null) => void;
+  idPrefix: string;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const urlValid = !mediaUrl.trim() || mediaUrl.trim().startsWith('https://');
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError('That file is larger than 20 MB.');
+      return;
+    }
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await apiClient.post('admin/telegram-bot/attachments', form, {
+        skipRetry: true,
+        timeout: 120000,
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const data = res.data.data as Attachment;
+      setAttachment(data);
+      setMediaType(mediaTypeFor(data.mimeType));
+      setMediaUrl('');
+    } catch (e) {
+      setError(getApiErrorMessage(e));
+    } finally {
+      setUploading(false);
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-3 gap-2">
+        <div>
+          <label
+            htmlFor={`${idPrefix}-media-type`}
+            className="block text-xs font-medium text-sc-dim"
+          >
+            Attachment type
+          </label>
+          <select
+            id={`${idPrefix}-media-type`}
+            value={mediaType}
+            onChange={(e) => setMediaType(e.target.value)}
+            className="mt-1 min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text"
+          >
+            {MEDIA_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
         </div>
-      </fieldset>
-      <fieldset className="rounded-lg border border-surface-border p-3">
-        <legend className="px-1 text-xs font-semibold text-sc-dim">Channels, Send Now only</legend>
-        <label className="flex items-center gap-2 text-sm text-sc-muted">
+        <div className="col-span-2">
+          <label
+            htmlFor={`${idPrefix}-media-url`}
+            className="block text-xs font-medium text-sc-dim"
+          >
+            Or a public HTTPS link
+          </label>
           <input
-            type="checkbox"
-            checked={selection.allChannels}
-            onChange={(e) =>
-              setSelection({ ...selection, allChannels: e.target.checked, channelIds: [] })
-            }
-            className="h-4 w-4 rounded border-surface-border"
+            id={`${idPrefix}-media-url`}
+            value={mediaUrl}
+            disabled={!!attachment}
+            onChange={(e) => setMediaUrl(e.target.value.slice(0, 1500))}
+            className="mt-1 min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
+            placeholder="https://example.com/file.pdf"
+            aria-invalid={!urlValid}
           />
-          All eligible channels
-        </label>
-        <div className="mt-2 max-h-40 space-y-1 overflow-auto">
-          {channels.map((channel: any) => (
-            <label key={channel.chatId} className="flex items-center gap-2 text-sm text-sc-muted">
-              <input
-                type="checkbox"
-                disabled={selection.allChannels}
-                checked={selection.channelIds.includes(channel.chatId)}
-                onChange={() =>
-                  setSelection({
-                    ...selection,
-                    channelIds: toggle(selection.channelIds, channel.chatId),
-                  })
-                }
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              <span className="truncate">{channel.title ?? channel.chatId}</span>{' '}
-              <span className="text-xs text-sc-dim">{channel.memberCount ?? 0} members</span>
-            </label>
-          ))}
         </div>
-        <p className="mt-2 text-xs text-sc-dim">
-          Mention mode uses groups only; channels receive Send Now posts.
+      </div>
+      {!urlValid && <p className="text-xs text-amber-200">The link must start with https://.</p>}
+      {attachment ? (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2 text-xs text-green-200">
+          <span className="truncate">
+            Attached: {attachment.filename} ({sizeText(attachment.size)})
+          </span>
+          <button
+            type="button"
+            onClick={() => setAttachment(null)}
+            aria-label="Remove attachment"
+            className="rounded p-1 hover:bg-green-500/20 focus:outline-none focus:ring-2 focus:ring-green-400"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ) : (
+        <label
+          htmlFor={`${idPrefix}-file`}
+          className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-surface-border px-3 py-2 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus-within:ring-2 focus-within:ring-brand-500"
+        >
+          {uploading ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <FileUp className="h-4 w-4" aria-hidden="true" />
+          )}
+          {uploading ? 'Uploading…' : 'Attach a file (photo, video, audio, document, up to 20 MB)'}
+          <input
+            id={`${idPrefix}-file`}
+            type="file"
+            className="sr-only"
+            disabled={uploading}
+            onChange={(e) => {
+              void upload(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </label>
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-red-300">
+          {error}
         </p>
-      </fieldset>
+      )}
+    </div>
+  );
+}
+
+function AudienceSummary() {
+  const { selection } = useAudienceSelection();
+  const parts = [
+    selection.allBots
+      ? 'everyone on every bot'
+      : selection.botIds.length
+        ? `everyone on ${selection.botIds.length} bot(s)`
+        : null,
+    selection.userKeys.length ? `${selection.userKeys.length} picked people` : null,
+    selection.allGroups
+      ? 'every group via /mentionall'
+      : selection.groupIds.length
+        ? `${selection.groupIds.length} group(s) via /mentionall`
+        : null,
+  ].filter(Boolean);
+  return (
+    <div className="rounded-lg border border-surface-border p-3 text-sm" aria-live="polite">
+      <p className="text-xs font-medium text-sc-dim">
+        Audience (chosen in the Audience directory above)
+      </p>
+      <p className="mt-1 text-sc-text">
+        {parts.length
+          ? parts.join(' · ')
+          : 'Nobody selected yet. Pick people, bots, or groups above.'}
+      </p>
+      <p className="mt-1 text-xs text-sc-dim">
+        People receive it in private chat from their own bot. Groups only show it after an admin
+        uses /mentionall. Channels are never announced to.
+      </p>
+    </div>
+  );
+}
+
+function DeliveryProgress({ announcementId }: { announcementId: number }) {
+  const cmd = useCommand();
+  const [stopped, setStopped] = useState(false);
+  const status = cmd.command?.status;
+  const delivery = cmd.command?.result?.delivery;
+  const job = delivery?.jobs?.[0];
+  const finished = job && (job.status === 'done' || job.status === 'failed');
+  useEffect(() => {
+    if (stopped || cmd.pending) return;
+    if (status === 'DONE' && finished) {
+      setStopped(true);
+      return;
+    }
+    const t = setTimeout(
+      () => cmd.run('ANNOUNCEMENT_DELIVERY_GET', { announcementId }),
+      status ? 2500 : 0,
+    );
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, cmd.pending, stopped, finished, announcementId]);
+  return (
+    <div className="rounded-lg border border-surface-border p-3 text-sm" aria-live="polite">
+      <p className="font-medium text-sc-text">
+        Delivery progress {finished ? '(finished)' : '(updating live)'}
+      </p>
+      {job ? (
+        <p className="mt-1 text-sc-muted">
+          Job {job.status}: {job.targetsOk} delivered, {job.targetsBad} failed
+          {job.resumed ? ', resumed after a restart' : ''}
+        </p>
+      ) : (
+        <p className="mt-1 text-sc-dim">Waiting for the bot to start the job…</p>
+      )}
+      {cmd.error && (
+        <p role="alert" className="mt-1 text-xs text-red-300">
+          {cmd.error}
+        </p>
+      )}
     </div>
   );
 }
 
 export function AnnouncementComposer() {
   const options = useAnnouncementOptions();
+  const { selection } = useAudienceSelection();
   const [text, setText] = useState('');
   const [buttons, setButtons] = useState('');
   const [mediaType, setMediaType] = useState('photo');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [mentionEnabled, setMentionEnabled] = useState(false);
   const [every, setEvery] = useState(1);
-  const [selection, setSelection] = useState<SelectionState>({
-    allBots: false,
-    botIds: [],
-    allGroups: false,
-    groupIds: [],
-    allChannels: false,
-    channelIds: [],
-  });
+  const [createdId, setCreatedId] = useState<number | null>(null);
+  const [sentId, setSentId] = useState<number | null>(null);
+  const loadOptions = options.load;
+  useEffect(() => {
+    loadOptions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const problems = useMemo(() => telegramHtmlProblems(text), [text]);
   const payload = useMemo(
     () => ({
       text,
       buttons,
-      mediaUrl: mediaUrl.trim(),
-      mediaType,
       mentionEnabled,
       every,
+      ...(attachment
+        ? { attachmentId: attachment.attachmentId, mediaType }
+        : { mediaUrl: mediaUrl.trim(), mediaType }),
       ...selectionPayload(selection),
     }),
-    [text, buttons, mediaUrl, mediaType, mentionEnabled, every, selection],
+    [text, buttons, mediaUrl, mediaType, attachment, mentionEnabled, every, selection],
   );
-  const hasAudience =
-    selection.allBots ||
-    selection.allGroups ||
-    selection.botIds.length > 0 ||
-    selection.groupIds.length > 0 ||
-    selection.allChannels ||
-    selection.channelIds.length > 0;
+  const audience = hasAudience(selection);
   const hasExplicitGroups = selection.groupIds.length > 0;
   const mediaUrlValid = !mediaUrl.trim() || mediaUrl.trim().startsWith('https://');
+  const hasMedia = !!attachment || mediaUrl.trim().length > 0;
   const canCreate =
-    (text.trim().length > 0 || mediaUrl.trim().length > 0) &&
-    hasAudience &&
+    (text.trim().length > 0 || hasMedia) &&
+    audience &&
     mediaUrlValid &&
+    problems.length === 0 &&
     (!mentionEnabled || hasExplicitGroups);
+  const everyChoices: number[] = options.command?.result?.everyChoices ?? EVERY_CHOICES;
 
   return (
     <OperationCard
       title="Announcement composer"
-      description="Create a text or public-media announcement with explicit bot, group, and channel targeting. Channels are available for Send Now; mention mode uses groups only."
+      description="Write it like a real Telegram message: bold, italic, underline, strikethrough, spoiler, code, quotes, links, emoji, line breaks, buttons, and an attached photo, video, audio, or document."
     >
-      <div className="flex items-center justify-between rounded-lg border border-surface-border p-3">
+      <div className="grid gap-4 lg:grid-cols-2">
         <div>
-          <p className="text-sm font-medium text-sc-text">Audience options</p>
-          <p className="text-xs text-sc-muted">
-            Load the live bot catalog and eligible groups before composing.
-          </p>
+          <label htmlFor="ann-text" className="block text-xs font-medium text-sc-dim">
+            Message
+          </label>
+          <FormattedTextEditor id="ann-text" value={text} onChange={setText} />
         </div>
-        <button
-          type="button"
-          onClick={options.load}
-          disabled={options.pending}
-          className="inline-flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
-        >
-          {options.pending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Play className="h-3.5 w-3.5" />
-          )}
-          {options.command ? 'Refresh options' : 'Load options'}
-        </button>
+        <div className="space-y-3">
+          <div>
+            <span id="ann-buttons-label" className="block text-xs font-medium text-sc-dim">
+              Button rows
+            </span>
+            <div aria-labelledby="ann-buttons-label" className="mt-1">
+              <ButtonRowsEditor id="ann-buttons" value={buttons} onChange={setButtons} />
+            </div>
+          </div>
+          <AttachmentPicker
+            idPrefix="ann"
+            mediaType={mediaType}
+            setMediaType={setMediaType}
+            mediaUrl={mediaUrl}
+            setMediaUrl={setMediaUrl}
+            attachment={attachment}
+            setAttachment={setAttachment}
+          />
+        </div>
       </div>
-      {options.error && (
-        <p role="alert" className="text-xs text-red-300">
-          {options.error}
+      <div>
+        <p className="mb-1 text-xs font-medium text-sc-dim">Preview</p>
+        <TelegramPreview
+          text={text}
+          buttons={buttons}
+          media={
+            hasMedia
+              ? { type: mediaType, label: attachment ? attachment.filename : mediaUrl.trim() }
+              : null
+          }
+        />
+      </div>
+      <AudienceSummary />
+      <div className="flex flex-wrap items-center gap-4 rounded-lg border border-surface-border p-3">
+        <label className="flex items-center gap-2 text-sm text-sc-muted">
+          <input
+            type="checkbox"
+            checked={mentionEnabled}
+            onChange={(e) => setMentionEnabled(e.target.checked)}
+            className="h-4 w-4 rounded border-surface-border"
+          />
+          Show in groups with /mentionall
+        </label>
+        <span className="text-xs text-sc-dim">
+          Needs explicitly picked groups. It only appears after an admin runs /mentionall in that
+          group.
+        </span>
+        <label className="flex items-center gap-2 text-sm text-sc-muted">
+          Every
+          <select
+            value={every}
+            onChange={(e) => setEvery(Number(e.target.value))}
+            className="rounded-lg border border-surface-border bg-surface-hover px-2 py-1 text-sm text-sc-text"
+          >
+            {everyChoices.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          uses
+        </label>
+      </div>
+      {canCreate ? (
+        <MutationControl
+          type="ANNOUNCEMENT_CREATE"
+          params={payload}
+          label="Create Announcement"
+          confirmLabel="Confirm Create"
+          description="Saves the announcement in the bot database. The command ID prevents duplicate creation if the network or worker retries."
+          onDone={(result) => {
+            if (result?.announcementId) setCreatedId(Number(result.announcementId));
+          }}
+        />
+      ) : (
+        <p className="text-xs text-sc-dim">
+          Write a message or attach a file, fix any formatting warnings, and pick at least one
+          audience. Groups through /mentionall need explicitly picked groups.
         </p>
       )}
-      {options.command?.status === 'DONE' ? (
-        <>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <div>
-              <label htmlFor="ann-text" className="block text-xs font-medium text-sc-dim">
-                Message text
-              </label>
-              <textarea
-                id="ann-text"
-                value={text}
-                onChange={(e) => setText(e.target.value.slice(0, 10000))}
-                rows={7}
-                className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-                placeholder="Announcement text. Telegram HTML supported by the existing bot renderer."
-              />
-            </div>
-            <div className="space-y-3">
-              <div>
-                <span id="ann-buttons-label" className="block text-xs font-medium text-sc-dim">
-                  Button rows
-                </span>
-                <div aria-labelledby="ann-buttons-label" className="mt-1">
-                  <ButtonRowsEditor id="ann-buttons" value={buttons} onChange={setButtons} />
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label htmlFor="ann-media-type" className="block text-xs font-medium text-sc-dim">
-                    Media type
-                  </label>
-                  <select
-                    id="ann-media-type"
-                    value={mediaType}
-                    onChange={(e) => setMediaType(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text"
-                  >
-                    {(options.command.result.mediaTypes ?? ['photo']).map((type: string) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="col-span-2">
-                  <label htmlFor="ann-media-url" className="block text-xs font-medium text-sc-dim">
-                    Public HTTPS media URL, optional
-                  </label>
-                  <input
-                    id="ann-media-url"
-                    value={mediaUrl}
-                    onChange={(e) => setMediaUrl(e.target.value.slice(0, 1500))}
-                    className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-                    placeholder="https://example.com/image.jpg"
-                    aria-invalid={!mediaUrlValid}
-                  />
-                  {!mediaUrlValid && (
-                    <p className="mt-1 text-xs text-amber-200">
-                      Media URL must start with https://.
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="rounded-lg border border-surface-border bg-surface-hover/30 p-3">
-                <p className="text-xs font-medium text-sc-dim">Preview</p>
-                <p className="mt-2 whitespace-pre-wrap text-sm text-sc-text">
-                  {text || (mediaUrl ? `${mediaType} media` : 'No content yet')}
-                </p>
-                {buttons
-                  .split('\n')
-                  .filter(Boolean)
-                  .map((line) => (
-                    <span
-                      key={line}
-                      className="mr-2 mt-2 inline-block rounded border border-brand-500/30 px-2 py-1 text-xs text-brand-200"
-                    >
-                      {line.split(' - ')[0]}
-                    </span>
-                  ))}
-              </div>
-            </div>
-          </div>
-          <AudiencePicker
-            selection={selection}
-            setSelection={setSelection}
-            options={options.command.result}
+      {createdId !== null && (
+        <div className="space-y-3 rounded-lg border border-green-500/30 bg-green-500/5 p-3">
+          <p className="text-sm text-green-200">
+            Announcement <code>#{createdId}</code> is saved. People and bots you picked receive it
+            when you send it now; picked groups show it through /mentionall.
+          </p>
+          <MutationControl
+            key={createdId}
+            type="ANNOUNCEMENT_SEND_NOW"
+            params={{ announcementId: createdId }}
+            label="Send Now to private chats"
+            confirmLabel="Confirm Send"
+            description="Delivers to the picked people and bots right away, each from its own bot (main or clone). Groups and channels are not messaged."
+            dangerous
+            onDone={() => setSentId(createdId)}
           />
-          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-surface-border p-3">
-            <label className="flex items-center gap-2 text-sm text-sc-muted">
-              <input
-                type="checkbox"
-                checked={mentionEnabled}
-                onChange={(e) => setMentionEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              Enable with /mentionall
-            </label>
-            <span className="text-xs text-sc-dim">
-              Mention mode requires an explicit group selection in this web panel.
-            </span>
-            <label className="flex items-center gap-2 text-sm text-sc-muted">
-              Every
-              <select
-                value={every}
-                onChange={(e) => setEvery(Number(e.target.value))}
-                className="rounded-lg border border-surface-border bg-surface-hover px-2 py-1 text-sm text-sc-text"
-              >
-                {(options.command.result.everyChoices ?? [1, 2, 3, 5, 10, 20]).map((n: number) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-              uses
-            </label>
-          </div>
-          {canCreate ? (
-            <MutationControl
-              type="ANNOUNCEMENT_CREATE"
-              params={payload}
-              label="Create Announcement"
-              confirmLabel="Confirm Create"
-              description="Creates the announcement in the bot database. The command ID prevents duplicate creation if the network or worker retries."
-            />
-          ) : (
-            <p className="text-xs text-sc-dim">
-              Enter text or media and select at least one audience before creating. Mention mode
-              also requires explicit groups.
-            </p>
-          )}
-        </>
-      ) : (
-        <p className="text-xs text-sc-dim">Load audience options to start composing.</p>
+          {sentId === createdId && <DeliveryProgress announcementId={createdId} />}
+        </div>
       )}
     </OperationCard>
   );
@@ -482,16 +755,9 @@ export function AnnouncementAdvancedControls() {
   const [clearButtons, setClearButtons] = useState(false);
   const [mentionEnabled, setMentionEnabled] = useState(false);
   const [every, setEvery] = useState(1);
-  const [selection, setSelection] = useState<SelectionState>({
-    allBots: false,
-    botIds: [],
-    allGroups: false,
-    groupIds: [],
-    allChannels: false,
-    channelIds: [],
-  });
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const { selection, setSelection } = useAudienceSelection();
   const delivery = useCommand();
-  const options = useAnnouncementOptions();
   const existing = useCommand();
   const audienceRead = useCommand();
   const [loadedFor, setLoadedFor] = useState<number | null>(null);
@@ -517,18 +783,17 @@ export function AnnouncementAdvancedControls() {
     if (!audience || audience.announcementId !== announcementId) return;
     const bots = Array.isArray(audience.botsSelected) ? audience.botsSelected : [];
     const groups = Array.isArray(audience.groupsSelected) ? audience.groupsSelected : [];
-    const channels = Array.isArray(audience.channelsSelected) ? audience.channelsSelected : [];
+    const users = Array.isArray(audience.usersSelected) ? audience.usersSelected : [];
     setSelection({
       allBots: bots.includes('all'),
       botIds: bots.filter((x: unknown) => Number.isSafeInteger(Number(x))).map(Number),
       allGroups: groups.includes('all'),
       groupIds: groups.filter((x: unknown) => Number.isSafeInteger(Number(x))).map(Number),
-      allChannels: channels.includes('all'),
-      channelIds: channels.filter((x: unknown) => Number.isSafeInteger(Number(x))).map(Number),
+      userKeys: users.map(String),
     });
     setMentionEnabled(Boolean(audience.groupsMode));
     setEvery(audience.mentionEvery || 1);
-  }, [audienceRead.command, announcementId]);
+  }, [audienceRead.command, announcementId, setSelection]);
 
   useEffect(() => {
     if (loadedFor !== null && announcementId !== loadedFor) setLoadedFor(null);
@@ -536,7 +801,8 @@ export function AnnouncementAdvancedControls() {
 
   const canEditExisting = announcementId !== null && loadedFor === announcementId;
   const editMediaUrlValid = !mediaUrl.trim() || mediaUrl.trim().startsWith('https://');
-  const canReplaceContent = canEditExisting && editMediaUrlValid;
+  const canReplaceContent =
+    canEditExisting && editMediaUrlValid && telegramHtmlProblems(text).length === 0;
   return (
     <OperationCard
       title="Advanced announcement controls"
@@ -585,13 +851,7 @@ export function AnnouncementAdvancedControls() {
               <label htmlFor="edit-ann-text" className="block text-xs font-medium text-sc-dim">
                 Replacement text
               </label>
-              <textarea
-                id="edit-ann-text"
-                value={text}
-                onChange={(e) => setText(e.target.value.slice(0, 10000))}
-                rows={4}
-                className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
+              <FormattedTextEditor id="edit-ann-text" value={text} onChange={setText} rows={5} />
             </div>
             <div>
               <span id="edit-ann-buttons-label" className="block text-xs font-medium text-sc-dim">
@@ -602,43 +862,15 @@ export function AnnouncementAdvancedControls() {
               </div>
             </div>
           </div>
-          <div className="grid gap-3 md:grid-cols-3">
-            <div>
-              <label
-                htmlFor="edit-ann-media-type"
-                className="block text-xs font-medium text-sc-dim"
-              >
-                Media type
-              </label>
-              <select
-                id="edit-ann-media-type"
-                value={mediaType}
-                onChange={(e) => setMediaType(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text"
-              >
-                {['photo', 'video', 'animation', 'document', 'audio'].map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="md:col-span-2">
-              <label htmlFor="edit-ann-media-url" className="block text-xs font-medium text-sc-dim">
-                Replacement public HTTPS media URL, optional
-              </label>
-              <input
-                id="edit-ann-media-url"
-                value={mediaUrl}
-                onChange={(e) => setMediaUrl(e.target.value.slice(0, 1500))}
-                className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-                aria-invalid={!editMediaUrlValid}
-              />
-              {!editMediaUrlValid && (
-                <p className="mt-1 text-xs text-amber-200">Media URL must start with https://.</p>
-              )}
-            </div>
-          </div>
+          <AttachmentPicker
+            idPrefix="edit-ann"
+            mediaType={mediaType}
+            setMediaType={setMediaType}
+            mediaUrl={mediaUrl}
+            setMediaUrl={setMediaUrl}
+            attachment={attachment}
+            setAttachment={setAttachment}
+          />
           <div className="flex flex-wrap gap-4 rounded-lg border border-surface-border p-3 text-sm text-sc-muted">
             <label className="flex items-center gap-2">
               <input
@@ -668,7 +900,9 @@ export function AnnouncementAdvancedControls() {
                 buttons,
                 clearButtons,
                 mediaType,
-                mediaUrl: mediaUrl.trim(),
+                ...(attachment
+                  ? { attachmentId: attachment.attachmentId }
+                  : { mediaUrl: mediaUrl.trim() }),
                 removeMedia,
               }}
               label="Replace Content"
@@ -688,66 +922,46 @@ export function AnnouncementAdvancedControls() {
               <div>
                 <p className="text-sm font-medium text-sc-text">Audience editor</p>
                 <p className="text-xs text-sc-muted">
-                  Load live bots and groups, choose the replacement audience, then confirm.
+                  Load this announcement&apos;s saved audience into the Audience directory above,
+                  adjust the selection there, then save it back.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  options.load();
-                  audienceRead.run('ANNOUNCEMENT_AUDIENCE_GET', { announcementId });
-                }}
-                disabled={options.pending || audienceRead.pending}
+                onClick={() => audienceRead.run('ANNOUNCEMENT_AUDIENCE_GET', { announcementId })}
+                disabled={audienceRead.pending}
                 className="inline-flex items-center gap-2 rounded-lg border border-surface-border px-3 py-2 text-xs text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
               >
-                {options.pending ? (
+                {audienceRead.pending ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Play className="h-3.5 w-3.5" />
                 )}
-                {options.command ? 'Refresh audience options' : 'Load audience options'}
+                Load saved audience
               </button>
             </div>
-            {options.error && (
-              <p role="alert" className="mt-2 text-xs text-red-300">
-                {options.error}
-              </p>
-            )}
             {audienceRead.error && (
               <p role="alert" className="mt-2 text-xs text-red-300">
                 {audienceRead.error}
               </p>
             )}
-            {options.command?.status === 'DONE' ? (
-              <div className="mt-4 space-y-3">
-                <AudiencePicker
-                  selection={selection}
-                  setSelection={setSelection}
-                  options={options.command.result}
+            <div className="mt-3 space-y-3">
+              <AudienceSummary />
+              {hasAudience(selection) ? (
+                <MutationControl
+                  type="ANNOUNCEMENT_SET_AUDIENCE"
+                  params={{ announcementId, ...selectionPayload(selection) }}
+                  label="Save Audience"
+                  confirmLabel="Confirm Audience"
+                  description="Replaces the bot private-audience, picked people, and group targeting for this announcement. Channels are never announced to."
+                  dangerous
                 />
-                {selection.allBots ||
-                selection.allGroups ||
-                selection.botIds.length > 0 ||
-                selection.groupIds.length > 0 ||
-                selection.allChannels ||
-                selection.channelIds.length > 0 ? (
-                  <MutationControl
-                    type="ANNOUNCEMENT_SET_AUDIENCE"
-                    params={{ announcementId, ...selectionPayload(selection) }}
-                    label="Save Audience"
-                    confirmLabel="Confirm Audience"
-                    description="Replaces the bot private-audience, group, and channel targeting for this announcement. Channels are included for Send Now only."
-                    dangerous
-                  />
-                ) : (
-                  <p className="text-xs text-sc-dim">
-                    Select at least one bot audience, group, or channel.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="mt-3 text-xs text-sc-dim">Audience options are not loaded yet.</p>
-            )}
+              ) : (
+                <p className="text-xs text-sc-dim">
+                  Select at least one bot, person, or group in the directory.
+                </p>
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-4 rounded-lg border border-surface-border p-3">
             <label className="flex items-center gap-2 text-sm text-sc-muted">
@@ -839,9 +1053,9 @@ export function AnnouncementAdvancedControls() {
           <MutationControl
             type="ANNOUNCEMENT_SEND_NOW"
             params={{ announcementId }}
-            label="Send Now"
+            label="Send Now to private chats"
             confirmLabel="Confirm Send"
-            description="Starts immediate delivery to the configured private bot audiences, groups, and channels. The command is deduplicated across retries."
+            description="Starts immediate delivery in private chat to the picked people and bots, each from its own bot (main or clone). Groups are reached through /mentionall and channels are never messaged. The command is deduplicated across retries."
             dangerous
           />
           <MutationControl

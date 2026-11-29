@@ -936,16 +936,20 @@ async def main():
     check("a group-limited announcement skips other groups", not [m for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")])
     reset(); await feed(cb_update(42, f"anc|ga|{aid2}|0", chat=42))
     check("All groups can be selected", json.loads(d.one("SELECT groups FROM announcements WHERE id=?", (aid2,))["groups"]) == ["all"])
-    reset(); await feed(cb_update(42, f"anc|s|{aid2}|go", chat=42)); await asyncio.sleep(0.8)
-    gm = [m for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")]
-    check("send now posts to the chosen groups with its buttons", gm and "example.com" in str(gm[0].get("reply_markup")), sent("sendMessage")[-3:])
+    reset(); await feed(cb_update(42, f"anc|s|{aid2}|go", chat=42))
+    check("send now with only groups picked refuses (groups get announcements through /mentionall)", not [m for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")])
     d.x("INSERT OR IGNORE INTO chats(chat_id,title,type,lang,tz,settings,owner_id,added_at,active,banned,member_count) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         (-1008888, "Promo Channel", "channel", "en", "UTC", "{}", 42, int(time.time()), 1, 0, 500))
     d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id,ts) VALUES(?,?,?)", (BOT, -1008888, int(time.time())))
-    d.x("UPDATE announcements SET groups=?, channels=? WHERE id=?", ("[]", json.dumps([-1008888]), aid2))
+    d.x("UPDATE announcements SET groups=?, channels=?, bots=? WHERE id=?", ("[-1009999]", json.dumps([-1008888]), json.dumps([BOT]), aid2))
     reset(); await feed(cb_update(42, f"anc|s|{aid2}|go", chat=42)); await asyncio.sleep(0.8)
-    cm = [m for m in sent("sendMessage") if m.get("chat_id") in (-1008888, "-1008888") and "Group promo" in (m.get("text") or "")]
-    check("send now posts to explicitly chosen channels", cm, sent("sendMessage")[-4:])
+    check("send now never posts to channels or groups", not [m for m in sent("sendMessage") if m.get("chat_id") in (-1008888, "-1008888", -1009999, "-1009999") and "Group promo" in (m.get("text") or "")], sent("sendMessage")[-4:])
+    check("send now still reaches the private audience of the picked bot", any(m.get("chat_id") in (77001, "77001") and "Group promo" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage")[-4:])
+    d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,0)", (BOT, 77002))
+    d.x("UPDATE announcements SET users=?, groups='[]', channels='[]' WHERE id=?", (json.dumps([f"{BOT}:77002", f"{BOT}:99999999"]), aid2))
+    reset(); await feed(cb_update(42, f"anc|s|{aid2}|go", chat=42)); await asyncio.sleep(0.8)
+    got = {m.get("chat_id") for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")}
+    check("picked people receive it and nobody else (unknown ids are ignored)", got & {77002, "77002"} and not got & {77001, "77001", 99999999, "99999999"}, got)
     d.x("DELETE FROM announcements")
 
     print("- invite contest")

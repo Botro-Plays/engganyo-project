@@ -49,10 +49,17 @@ describe('telegram bot admin validation - no database required', () => {
     await expect(
       service.createCommand('admin-user', {
         type: 'ANNOUNCEMENT_CREATE',
-        params: { text: 'hello', bots: [], groups: [], channels: [0] },
-        requestKey: 'zero-channel-id',
+        params: { text: 'hello', bots: [202], groups: [], channels: [-2002] },
+        requestKey: 'channel-target',
       }),
-    ).rejects.toThrow('channels must contain non-zero chat IDs or all');
+    ).rejects.toThrow('channels are never announced to');
+    await expect(
+      service.createCommand('admin-user', {
+        type: 'ANNOUNCEMENT_CREATE',
+        params: { text: 'hello', bots: [], groups: [], users: ['202:abc'] },
+        requestKey: 'bad-user-pick',
+      }),
+    ).rejects.toThrow('users must be "botId:userId" strings');
     await expect(
       service.createCommand('admin-user', {
         type: 'MUSIC_SET',

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from typing import Any
 
@@ -42,6 +43,14 @@ def _json(raw, default):
 
 
 def _media(params: dict) -> dict | None:
+    attachment = str(params.get("attachmentId") or "").strip()
+    if attachment:
+        if not re.fullmatch(r"[a-z0-9]{20,40}", attachment):
+            raise ValueError("attachmentId must be an uploaded attachment id")
+        media_type = str(params.get("mediaType") or "document")
+        if media_type not in MEDIA_TYPES:
+            raise ValueError(f"mediaType must be one of {sorted(MEDIA_TYPES)}")
+        return {"type": media_type, "id": "webfile:" + attachment}
     url = str(params.get("mediaUrl") or "").strip()
     if not url:
         return None
@@ -69,6 +78,29 @@ def _selection(params: dict, key: str) -> list:
     if "all" in out:
         return ["all"]
     return sorted(set(out))
+
+
+def _user_selection(params: dict, key: str = "users") -> list:
+    """Picked people as "botId:userId" strings. Missing means no narrowing; "all" is not valid here."""
+    raw = params.get(key)
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError(f"{key} must be a list")
+    out = set()
+    for item in raw[:3000]:
+        try:
+            bot_id, user_id = (int(x) for x in str(item).split(":", 1))
+        except ValueError:
+            continue
+        if bot_id > 0 and user_id > 0:
+            out.add(f"{bot_id}:{user_id}")
+    return sorted(out)
+
+
+def _reject_channels(params: dict) -> None:
+    if params.get("channels"):
+        raise ValueError("channels are never announced to; only groups (via /mentionall) and private chats are targets")
 
 
 def _has_explicit_groups(groups: list) -> bool:
@@ -113,7 +145,7 @@ def announcement_options(params: dict, ctx) -> dict:
         raise ValueError("Telegram runtime is unavailable")
     bots = [{"botId": bot_id, "label": label} for bot_id, label in _catalog(ctx)]
     groups = [{"chatId": g["chat_id"], "title": g["title"], "memberCount": g["member_count"], "botId": g["bot_id"]} for g in _all_groups()]
-    channels = [{"chatId": c["chat_id"], "title": c["title"], "memberCount": c["member_count"], "botId": c["bot_id"]} for c in _all_channels()]
+    channels = [{"chatId": c["chat_id"], "title": c["title"], "memberCount": c["member_count"], "botId": c["bot_id"], "announceable": False} for c in _all_channels()]
     return {"bots": bots, "groups": groups, "channels": channels, "everyChoices": sorted(EVERY_CHOICES), "mediaTypes": sorted(MEDIA_TYPES)}
 
 
@@ -162,9 +194,10 @@ def announcement_create(params: dict, ctx, command: dict) -> dict:
     data = _validate_content(params)
     bots = _selection(params, "bots")
     groups = _selection(params, "groups")
-    channels = _selection(params, "channels") if "channels" in params else []
-    if not bots and not groups and not channels:
-        raise ValueError("select at least one bot audience, group target, or channel target")
+    users = _user_selection(params)
+    _reject_channels(params)
+    if not bots and not groups and not users:
+        raise ValueError("select at least one bot audience, person, or group target")
     mention = bool(params.get("mentionEnabled"))
     if mention and not _has_explicit_groups(groups):
         raise ValueError("select explicit groups before enabling mention mode")
@@ -175,8 +208,8 @@ def announcement_create(params: dict, ctx, command: dict) -> dict:
     d.con.execute("BEGIN IMMEDIATE")
     try:
         aid = d.x(
-            "INSERT INTO announcements(data,bots,groups,channels,dm,grp,active,created,by_admin,every) VALUES(?,?,?,?,0,?,1,?,0,?)",
-            (json.dumps(data), json.dumps(bots), json.dumps(groups), json.dumps(channels), 1 if mention else 0, int(time.time()), every))
+            "INSERT INTO announcements(data,bots,groups,channels,users,dm,grp,active,created,by_admin,every) VALUES(?,?,?,'[]',?,0,?,1,?,0,?)",
+            (json.dumps(data), json.dumps(bots), json.dumps(groups), json.dumps(users), 1 if mention else 0, int(time.time()), every))
         d.audit(0, "announcement_new", f"web #{aid}")
         result = {"announcementId": aid, "created": True}
         if command.get("commandId"):
@@ -196,7 +229,7 @@ def announcement_update_content(params: dict, ctx, command: dict) -> dict:
         raise ValueError("announcement not found")
     new_data = _validate_content(params, allow_empty=True)
     old = _json(row["data"], {})
-    if not params.get("mediaUrl") and not params.get("removeMedia") and old.get("media"):
+    if not params.get("mediaUrl") and not params.get("attachmentId") and not params.get("removeMedia") and old.get("media"):
         new_data["media"] = old["media"]
     if params.get("removeMedia"):
         new_data["media"] = None
@@ -216,14 +249,15 @@ def announcement_set_audience(params: dict) -> dict:
         raise ValueError("announcement not found")
     bots = _selection(params, "bots")
     groups = _selection(params, "groups")
-    channels = _selection(params, "channels") if "channels" in params else _json(row["channels"], [])
-    if not bots and not groups and not channels:
-        raise ValueError("select at least one bot audience, group target, or channel target")
+    users = _user_selection(params) if "users" in params else _json(row["users"], []) if "users" in row.keys() else []
+    _reject_channels(params)
+    if not bots and not groups and not users:
+        raise ValueError("select at least one bot audience, person, or group target")
     if row["grp"] and not _has_explicit_groups(groups):
         raise ValueError("select explicit groups or disable mention mode first")
-    database.get().x("UPDATE announcements SET bots=?, groups=?, channels=? WHERE id=?", (json.dumps(bots), json.dumps(groups), json.dumps(channels), aid))
+    database.get().x("UPDATE announcements SET bots=?, groups=?, channels='[]', users=? WHERE id=?", (json.dumps(bots), json.dumps(groups), json.dumps(users), aid))
     database.get().audit(0, "announcement_audience", f"web #{aid}")
-    return {"announcementId": aid, "bots": bots, "groups": groups, "channels": channels}
+    return {"announcementId": aid, "bots": bots, "groups": groups, "users": users, "channels": []}
 
 
 def announcement_set_mention(params: dict) -> dict:
@@ -327,13 +361,12 @@ async def announcement_send_now(params: dict, ctx, command: dict) -> dict:
     prior = _prior_effect(command)
     if prior:
         return {**prior, "reused": True}
-    from .handlers.announcements import _audience, _bots_of, _channel_targets, _group_targets
-    bots = _bots_of(row, ctx)
+    from .handlers.announcements import _dm_targets, _group_targets
+    targets = _dm_targets(row, ctx)
     groups = _group_targets(row)
-    channels = _channel_targets(row)
-    people = sum(len(_audience(bot_id)) for bot_id in bots)
-    if not bots and not groups and not channels:
-        raise ValueError("pick bots, groups, or channels first")
+    people = sum(len(v) for v in targets.values())
+    if not people:
+        raise ValueError("pick bots or people first; groups receive announcements through /mentionall and channels are never posted to")
     report_chat = int(config.OWNER_IDS[0]) if config.OWNER_IDS else 0
     now = int(time.time())
     d = database.get()
@@ -344,7 +377,8 @@ async def announcement_send_now(params: dict, ctx, command: dict) -> dict:
             " VALUES(?,?,'queued',?,'{}',?,?)",
             (command.get("commandId"), aid, report_chat, now, now))
         started = {"announcementId": aid, "started": True, "jobId": job_id,
-                   "people": people, "groups": len(groups), "channels": len(channels)}
+                   "people": people, "groups": 0, "channels": 0,
+                   "groupsViaMention": len(groups) if row["grp"] else 0}
         if command.get("commandId"):
             d.x("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (_effect_key(command), json.dumps(started)))

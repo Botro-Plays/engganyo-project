@@ -1,0 +1,135 @@
+"""Live mirror of the bot audience (main bot + clones) for the web admin directory.
+
+The bot pushes sweeps of bots, private users and groups/channels to the platform in small batches, so the website
+reads straight from its own database (search, sort, paginate) with no command round trip. A sweep only runs when a
+cheap fingerprint of the local tables changed (or as a periodic heartbeat), and rows missing from a finished sweep
+are removed on the platform side. Only public Telegram profile fields leave the bot: never tokens or file ids.
+"""
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+
+from . import database, platform_api
+
+log = logging.getLogger(__name__)
+
+BATCH = 200
+CHECK_INTERVAL_S = 5
+HEARTBEAT_S = 600
+
+_last_fingerprint: str | None = None
+_last_sweep = 0.0
+_running = False
+
+
+def _fingerprint() -> str:
+    d = database.get()
+    parts = [
+        d.one("SELECT COUNT(*) c, COALESCE(MAX(ts),0) m FROM bot_users"),
+        d.one("SELECT COUNT(*) c, COALESCE(MAX(ts),0) m FROM bot_chats"),
+        d.one("SELECT COUNT(*) c, COALESCE(SUM(active),0) a, COALESCE(SUM(banned),0) b, COALESCE(SUM(member_count),0) s FROM chats"),
+        d.one("SELECT COUNT(*) c, COALESCE(SUM(active),0) a FROM clones"),
+        d.one("SELECT COUNT(*) c FROM users WHERE started=1"),
+    ]
+    return "|".join(":".join(str(v) for v in tuple(r)) for r in parts)
+
+
+def _main_id(ctx) -> int:
+    from .admin_bridge import _main_bot_id
+    return _main_bot_id(ctx)
+
+
+def _bot_rows(ctx) -> list[dict]:
+    d = database.get()
+    main_id = _main_id(ctx)
+    rows = []
+    if main_id:
+        username = getattr(getattr(ctx, "bot", None), "username", None) or "main bot"
+        rows.append({"botId": main_id, "label": f"@{username} (main)", "isMain": True, "active": True, "ownerId": None})
+    for c in d.q("SELECT bot_id,username,owner_id,active FROM clones ORDER BY username"):
+        rows.append({"botId": c["bot_id"], "label": "@" + (c["username"] or str(c["bot_id"])), "isMain": False,
+                     "active": bool(c["active"]), "ownerId": c["owner_id"]})
+    for r in rows:
+        bid = r["botId"]
+        r["userCount"] = len(_audience_ids(bid))
+        r["groupCount"] = d.one("SELECT COUNT(*) c FROM bot_chats b JOIN chats c ON c.chat_id=b.chat_id WHERE b.bot_id=? AND c.type IN ('group','supergroup')", (bid,))["c"]
+        r["channelCount"] = d.one("SELECT COUNT(*) c FROM bot_chats b JOIN chats c ON c.chat_id=b.chat_id WHERE b.bot_id=? AND c.type='channel'", (bid,))["c"]
+    return rows
+
+
+def _audience_ids(bot_id: int) -> list[int]:
+    from .handlers.announcements import _audience
+    return _audience(bot_id)
+
+
+def _user_rows(bots: list[dict]):
+    d = database.get()
+    now = int(time.time())
+    for b in bots:
+        bid = b["botId"]
+        seen = {r["user_id"]: r["ts"] for r in d.q("SELECT user_id,ts FROM bot_users WHERE bot_id=?", (bid,))}
+        for uid in _audience_ids(bid):
+            u = d.one("SELECT first_name,last_name,username,lang,started FROM users WHERE user_id=?", (uid,))
+            yield {
+                "botId": bid, "botLabel": b["label"], "isMain": b["isMain"], "userId": uid,
+                "firstName": u["first_name"] if u else None, "lastName": u["last_name"] if u else None,
+                "username": u["username"] if u else None, "lang": u["lang"] if u else None,
+                "started": bool(u["started"]) if u else True, "seenAt": seen.get(uid, now),
+            }
+
+
+def _chat_rows(bots: list[dict]):
+    d = database.get()
+    labels = {b["botId"]: b for b in bots}
+    for r in d.q(
+            "SELECT b.bot_id,b.chat_id,b.ts,c.title,c.type,c.active,c.banned,c.member_count FROM bot_chats b "
+            "JOIN chats c ON c.chat_id=b.chat_id WHERE c.type IN ('group','supergroup','channel')"):
+        b = labels.get(r["bot_id"])
+        if b is None:
+            continue
+        yield {
+            "botId": r["bot_id"], "botLabel": b["label"], "isMain": b["isMain"], "chatId": r["chat_id"],
+            "title": r["title"], "type": r["type"], "memberCount": r["member_count"] or 0,
+            "active": bool(r["active"]), "banned": bool(r["banned"]), "seenAt": r["ts"] or 0,
+        }
+
+
+async def _push(kind: str, rows) -> bool:
+    sweep = uuid.uuid4().hex
+    batch: list[dict] = []
+    for row in rows:
+        batch.append(row)
+        if len(batch) >= BATCH:
+            if await platform_api._post("/telegram/bot/directory/sync", {"kind": kind, "sweep": sweep, "rows": batch}) is None:
+                return False
+            batch = []
+    if batch and await platform_api._post("/telegram/bot/directory/sync", {"kind": kind, "sweep": sweep, "rows": batch}) is None:
+        return False
+    return await platform_api._post("/telegram/bot/directory/finish", {"kind": kind, "sweep": sweep}) is not None
+
+
+async def sweep(ctx) -> bool:
+    bots = _bot_rows(ctx)
+    ok = await _push("bots", bots)
+    ok = ok and await _push("users", _user_rows(bots))
+    ok = ok and await _push("chats", _chat_rows(bots))
+    return ok
+
+
+async def directory_job(ctx) -> None:
+    global _last_fingerprint, _last_sweep, _running
+    if _running or not platform_api.enabled():
+        return
+    _running = True
+    try:
+        fp = _fingerprint()
+        if fp == _last_fingerprint and time.time() - _last_sweep < HEARTBEAT_S:
+            return
+        if await sweep(ctx):
+            _last_fingerprint, _last_sweep = fp, time.time()
+    except Exception as e:  # noqa: BLE001 - the recurring job must survive network failures
+        log.warning("directory sync failed: %s", e)
+    finally:
+        _running = False

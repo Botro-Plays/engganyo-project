@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { AudienceDirectory, AudienceSelectionProvider } from './audience-directory';
 import {
   AlertCircle,
   Bot,
@@ -560,37 +561,40 @@ function StartStudioSection() {
 
 function AnnouncementsSection() {
   return (
-    <div className="space-y-5">
-      <CommandCard
-        title="Announcements"
-        description="Delivery inventory, counters, audience flags, and safe content previews. Channels are included in Send Now delivery; mention mode uses groups only."
-        type="ANNOUNCEMENTS_LIST"
-        params={{ limit: 50 }}
-      >
-        {(result) => (
-          <div className="space-y-3">
-            <p className="text-sm text-sc-muted">
-              Showing {(result.announcements ?? []).length} of {result.total ?? 0} announcements.
-            </p>
-            <SimpleTable
-              headers={['ID', 'State', 'Audience', 'Delivery', 'Mention mode', 'Created']}
-              empty="No announcements exist yet."
-              rows={(result.announcements ?? []).map((item: any) => [
-                <code key="i">#{item.id}</code>,
-                item.active ? 'Active' : 'Inactive',
-                `${item.bots?.includes('all') ? 'All bots' : `${(item.bots ?? []).length} bots`}; ${item.selectedGroups?.includes('all') ? 'all groups' : `${(item.selectedGroups ?? []).length} groups`}`,
-                `${item.sent ?? 0} sent, ${item.failed ?? 0} failed`,
-                `${item.shown ?? 0} shown, every ${item.mentionEvery ?? 1}`,
-                fmtUnix(item.createdAt),
-              ])}
-            />
-          </div>
-        )}
-      </CommandCard>
-      <AnnouncementComposer />
-      <AnnouncementAdvancedControls />
-      <AnnouncementInspector />
-    </div>
+    <AudienceSelectionProvider>
+      <div className="space-y-5">
+        <AudienceDirectory />
+        <CommandCard
+          title="Announcements"
+          description="Delivery inventory, counters, audience flags, and safe content previews. Send Now reaches private chats; groups see an announcement through /mentionall; channels are never announced to."
+          type="ANNOUNCEMENTS_LIST"
+          params={{ limit: 50 }}
+        >
+          {(result) => (
+            <div className="space-y-3">
+              <p className="text-sm text-sc-muted">
+                Showing {(result.announcements ?? []).length} of {result.total ?? 0} announcements.
+              </p>
+              <SimpleTable
+                headers={['ID', 'State', 'Audience', 'Delivery', 'Mention mode', 'Created']}
+                empty="No announcements exist yet."
+                rows={(result.announcements ?? []).map((item: any) => [
+                  <code key="i">#{item.id}</code>,
+                  item.active ? 'Active' : 'Inactive',
+                  `${item.bots?.includes('all') ? 'All bots' : `${(item.bots ?? []).length} bots`}; ${item.selectedGroups?.includes('all') ? 'all groups' : `${(item.selectedGroups ?? []).length} groups`}`,
+                  `${item.sent ?? 0} sent, ${item.failed ?? 0} failed`,
+                  `${item.shown ?? 0} shown, every ${item.mentionEvery ?? 1}`,
+                  fmtUnix(item.createdAt),
+                ])}
+              />
+            </div>
+          )}
+        </CommandCard>
+        <AnnouncementComposer />
+        <AnnouncementAdvancedControls />
+        <AnnouncementInspector />
+      </div>
+    </AudienceSelectionProvider>
   );
 }
 

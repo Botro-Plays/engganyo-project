@@ -1,0 +1,329 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+
+import { PrismaService } from '../../database/prisma.service';
+import type {
+  DirectoryFinishDto,
+  DirectoryQueryDto,
+  DirectorySyncDto,
+} from './telegram-directory.dto';
+
+const ID_RE = /^-?\d{1,20}$/;
+const CHAT_TYPES = new Set(['group', 'supergroup', 'channel']);
+const MAX_KEYS = 3000;
+
+const str = (value: unknown, max: number): string | null => {
+  if (value === null || value === undefined) return null;
+  const out = String(value)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, max);
+  return out || null;
+};
+const id = (value: unknown, field: string): string => {
+  const out = String(value ?? '');
+  if (!ID_RE.test(out)) throw new BadRequestException(`${field} must be a numeric id`);
+  return out;
+};
+const int = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(Math.trunc(n), 2_000_000_000)) : 0;
+};
+const date = (value: unknown): Date => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? new Date(Math.min(n, 4_000_000_000) * 1000) : new Date(0);
+};
+
+const USER_SORT: Record<string, string> = {
+  name: 'firstName',
+  username: 'username',
+  userId: 'userId',
+  bot: 'botLabel',
+  lang: 'lang',
+  started: 'started',
+  seen: 'seenAt',
+};
+const CHAT_SORT: Record<string, string> = {
+  title: 'title',
+  type: 'type',
+  bot: 'botLabel',
+  members: 'memberCount',
+  state: 'active',
+  seen: 'seenAt',
+  chatId: 'chatId',
+};
+
+@Injectable()
+export class TelegramDirectoryService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async sync(dto: DirectorySyncDto) {
+    const sweep = dto.sweep;
+    const now = new Date();
+    if (dto.kind === 'bots') {
+      const ops = dto.rows.map((r) => {
+        const botId = id(r.botId, 'botId');
+        const data = {
+          label: str(r.label, 120) ?? 'bot',
+          isMain: r.isMain === true,
+          active: r.active !== false,
+          ownerId: r.ownerId ? id(r.ownerId, 'ownerId') : null,
+          userCount: int(r.userCount),
+          groupCount: int(r.groupCount),
+          channelCount: int(r.channelCount),
+          sweep,
+          syncedAt: now,
+        };
+        return this.prisma.telegramDirectoryBot.upsert({
+          where: { botId },
+          update: data,
+          create: { botId, ...data },
+        });
+      });
+      await this.prisma.$transaction(ops);
+    } else if (dto.kind === 'users') {
+      const ops = dto.rows.map((r) => {
+        const botId = id(r.botId, 'botId');
+        const userId = id(r.userId, 'userId');
+        const data = {
+          botLabel: str(r.botLabel, 120) ?? botId,
+          isMain: r.isMain === true,
+          firstName: str(r.firstName, 128),
+          lastName: str(r.lastName, 128),
+          username: str(r.username, 64),
+          lang: str(r.lang, 16),
+          started: r.started === true,
+          seenAt: date(r.seenAt),
+          sweep,
+          syncedAt: now,
+        };
+        return this.prisma.telegramDirectoryUser.upsert({
+          where: { botId_userId: { botId, userId } },
+          update: data,
+          create: { botId, userId, ...data },
+        });
+      });
+      await this.prisma.$transaction(ops);
+    } else {
+      const ops = dto.rows.map((r) => {
+        const botId = id(r.botId, 'botId');
+        const chatId = id(r.chatId, 'chatId');
+        const type = String(r.type ?? '');
+        if (!CHAT_TYPES.has(type))
+          throw new BadRequestException('type must be group, supergroup, or channel');
+        const data = {
+          botLabel: str(r.botLabel, 120) ?? botId,
+          isMain: r.isMain === true,
+          title: str(r.title, 256),
+          type,
+          memberCount: int(r.memberCount),
+          active: r.active !== false,
+          banned: r.banned === true,
+          seenAt: date(r.seenAt),
+          sweep,
+          syncedAt: now,
+        };
+        return this.prisma.telegramDirectoryChat.upsert({
+          where: { botId_chatId: { botId, chatId } },
+          update: data,
+          create: { botId, chatId, ...data },
+        });
+      });
+      await this.prisma.$transaction(ops);
+    }
+    return { kind: dto.kind, accepted: dto.rows.length };
+  }
+
+  async finish(dto: DirectoryFinishDto) {
+    const where = { sweep: { not: dto.sweep } };
+    const result =
+      dto.kind === 'bots'
+        ? await this.prisma.telegramDirectoryBot.deleteMany({ where })
+        : dto.kind === 'users'
+          ? await this.prisma.telegramDirectoryUser.deleteMany({ where })
+          : await this.prisma.telegramDirectoryChat.deleteMany({ where });
+    return { kind: dto.kind, removed: result.count };
+  }
+
+  private botFilter(bot?: string): { botId?: string; isMain?: boolean } {
+    if (!bot || bot === 'all') return {};
+    if (bot === 'main') return { isMain: true };
+    if (bot === 'clones') return { isMain: false };
+    if (!ID_RE.test(bot))
+      throw new BadRequestException('bot must be all, main, clones, or a bot id');
+    return { botId: bot };
+  }
+
+  private usersWhere(query: DirectoryQueryDto): Prisma.TelegramDirectoryUserWhereInput {
+    const where: Prisma.TelegramDirectoryUserWhereInput = { ...this.botFilter(query.bot) };
+    if (query.started) where.started = query.started === 'true';
+    const q = query.q?.trim();
+    if (q) {
+      const like = { contains: q.replace(/^@/, ''), mode: 'insensitive' as const };
+      where.OR = [
+        { firstName: like },
+        { lastName: like },
+        { username: like },
+        { userId: { contains: q } },
+        { botLabel: like },
+      ];
+    }
+    return where;
+  }
+
+  private chatsWhere(query: DirectoryQueryDto): Prisma.TelegramDirectoryChatWhereInput {
+    const where: Prisma.TelegramDirectoryChatWhereInput = { ...this.botFilter(query.bot) };
+    if (query.type === 'groups') where.type = { in: ['group', 'supergroup'] };
+    else if (query.type === 'channel') where.type = 'channel';
+    else if (query.type) throw new BadRequestException('type must be groups or channel');
+    const q = query.q?.trim();
+    if (q) {
+      const like = { contains: q, mode: 'insensitive' as const };
+      where.OR = [{ title: like }, { chatId: { contains: q } }, { botLabel: like }];
+    }
+    return where;
+  }
+
+  async summary() {
+    const [bots, users, chats, lastUser, lastChat] = await Promise.all([
+      this.prisma.telegramDirectoryBot.findMany({
+        orderBy: [{ isMain: 'desc' }, { label: 'asc' }],
+      }),
+      this.prisma.telegramDirectoryUser.groupBy({ by: ['botId'], _count: { _all: true } }),
+      this.prisma.telegramDirectoryChat.groupBy({ by: ['botId', 'type'], _count: { _all: true } }),
+      this.prisma.telegramDirectoryUser.aggregate({ _max: { syncedAt: true } }),
+      this.prisma.telegramDirectoryChat.aggregate({ _max: { syncedAt: true } }),
+    ]);
+    const userCount = new Map(users.map((u) => [u.botId, u._count._all]));
+    const rows = bots.map((b) => {
+      const mine = chats.filter((c) => c.botId === b.botId);
+      const count = (pred: (type: string) => boolean) =>
+        mine.filter((c) => pred(c.type)).reduce((n, c) => n + c._count._all, 0);
+      return {
+        botId: b.botId,
+        label: b.label,
+        isMain: b.isMain,
+        active: b.active,
+        ownerId: b.ownerId,
+        users: userCount.get(b.botId) ?? 0,
+        groups: count((t) => t !== 'channel'),
+        channels: count((t) => t === 'channel'),
+      };
+    });
+    const stamps = [
+      ...bots.map((b) => b.syncedAt.getTime()),
+      lastUser._max.syncedAt?.getTime() ?? 0,
+      lastChat._max.syncedAt?.getTime() ?? 0,
+    ];
+    const latest = Math.max(0, ...stamps);
+    return {
+      bots: rows,
+      totals: {
+        users: rows.reduce((n, b) => n + b.users, 0),
+        groups: rows.reduce((n, b) => n + b.groups, 0),
+        channels: rows.reduce((n, b) => n + b.channels, 0),
+      },
+      lastSyncAt: latest ? new Date(latest).toISOString() : null,
+    };
+  }
+
+  async listUsers(query: DirectoryQueryDto) {
+    const where = this.usersWhere(query);
+    const limit = query.limit ?? 25;
+    const page = query.page ?? 1;
+    const field = USER_SORT[query.sort ?? 'seen'] ?? 'seenAt';
+    const dir = query.dir ?? 'desc';
+    const [total, rows] = await Promise.all([
+      this.prisma.telegramDirectoryUser.count({ where }),
+      this.prisma.telegramDirectoryUser.findMany({
+        where,
+        orderBy: [{ [field]: dir }, { userId: 'asc' }, { botId: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+    return {
+      total,
+      page,
+      limit,
+      rows: rows.map((r) => ({
+        key: `${r.botId}:${r.userId}`,
+        botId: r.botId,
+        botLabel: r.botLabel,
+        isMain: r.isMain,
+        userId: r.userId,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        username: r.username,
+        lang: r.lang,
+        started: r.started,
+        seenAt: r.seenAt.toISOString(),
+      })),
+    };
+  }
+
+  async listChats(query: DirectoryQueryDto) {
+    const where = this.chatsWhere(query);
+    const limit = query.limit ?? 25;
+    const page = query.page ?? 1;
+    const field = CHAT_SORT[query.sort ?? 'seen'] ?? 'seenAt';
+    const dir = query.dir ?? 'desc';
+    const [total, rows] = await Promise.all([
+      this.prisma.telegramDirectoryChat.count({ where }),
+      this.prisma.telegramDirectoryChat.findMany({
+        where,
+        orderBy: [{ [field]: dir }, { chatId: 'asc' }, { botId: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+    return {
+      total,
+      page,
+      limit,
+      rows: rows.map((r) => ({
+        key: `${r.botId}:${r.chatId}`,
+        botId: r.botId,
+        botLabel: r.botLabel,
+        isMain: r.isMain,
+        chatId: r.chatId,
+        title: r.title,
+        type: r.type,
+        memberCount: r.memberCount,
+        active: r.active,
+        banned: r.banned,
+        seenAt: r.seenAt.toISOString(),
+        announceable: r.type !== 'channel',
+      })),
+    };
+  }
+
+  async userKeys(query: DirectoryQueryDto) {
+    const where = this.usersWhere(query);
+    const [total, rows] = await Promise.all([
+      this.prisma.telegramDirectoryUser.count({ where }),
+      this.prisma.telegramDirectoryUser.findMany({
+        where,
+        select: { botId: true, userId: true },
+        orderBy: [{ botId: 'asc' }, { userId: 'asc' }],
+        take: MAX_KEYS,
+      }),
+    ]);
+    return { total, limit: MAX_KEYS, keys: rows.map((r) => `${r.botId}:${r.userId}`) };
+  }
+
+  async groupIds(query: DirectoryQueryDto) {
+    const where = { ...this.chatsWhere({ ...query, type: 'groups' }), active: true, banned: false };
+    const [total, rows] = await Promise.all([
+      this.prisma.telegramDirectoryChat.count({ where }),
+      this.prisma.telegramDirectoryChat.findMany({
+        where,
+        select: { chatId: true },
+        distinct: ['chatId'],
+        orderBy: { chatId: 'asc' },
+        take: 500,
+      }),
+    ]);
+    return { total, limit: 500, chatIds: rows.map((r) => Number(r.chatId)) };
+  }
+}

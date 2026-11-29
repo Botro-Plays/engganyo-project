@@ -121,7 +121,7 @@ class DB:
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.execute("PRAGMA synchronous=NORMAL")
         self.con.executescript(SCHEMA)
-        for ddl in ("ALTER TABLE members ADD COLUMN joins INTEGER DEFAULT 0", "ALTER TABLE announcements ADD COLUMN groups TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN every INTEGER DEFAULT 1", "ALTER TABLE announcements ADD COLUMN channels TEXT DEFAULT '[]'"):  # lightweight migrations
+        for ddl in ("ALTER TABLE members ADD COLUMN joins INTEGER DEFAULT 0", "ALTER TABLE announcements ADD COLUMN groups TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN every INTEGER DEFAULT 1", "ALTER TABLE announcements ADD COLUMN channels TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN users TEXT DEFAULT '[]'"):  # lightweight migrations
             try:
                 self.con.execute(ddl)
             except sqlite3.OperationalError:

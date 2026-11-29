@@ -800,6 +800,78 @@ model TelegramBotAdminCommand {
   @@map("telegram_bot_admin_commands")
 }
 
+// Files an admin attaches to a web announcement. Bytes stay in the database and
+// are handed only to the authenticated bot, which uploads them to Telegram.
+model TelegramAnnouncementFile {
+  id          String   @id @default(cuid())
+  filename    String
+  mimeType    String   @map("mime_type")
+  size        Int
+  data        Bytes
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("telegram_announcement_files")
+}
+
+// Live mirror of the Telegram bot audience. The bot pushes sweeps in small
+// batches; rows from an older sweep are deleted when the sweep finishes.
+model TelegramDirectoryBot {
+  botId        String   @id @map("bot_id")
+  label        String
+  isMain       Boolean  @default(false) @map("is_main")
+  active       Boolean  @default(true)
+  ownerId      String?  @map("owner_id")
+  userCount    Int      @default(0) @map("user_count")
+  groupCount   Int      @default(0) @map("group_count")
+  channelCount Int      @default(0) @map("channel_count")
+  sweep        String   @default("")
+  syncedAt     DateTime @default(now()) @map("synced_at")
+
+  @@map("telegram_directory_bots")
+}
+
+model TelegramDirectoryUser {
+  botId     String   @map("bot_id")
+  userId    String   @map("user_id")
+  botLabel  String   @map("bot_label")
+  isMain    Boolean  @default(false) @map("is_main")
+  firstName String?  @map("first_name")
+  lastName  String?  @map("last_name")
+  username  String?
+  lang      String?
+  started   Boolean  @default(false)
+  seenAt    DateTime @map("seen_at")
+  sweep     String   @default("")
+  syncedAt  DateTime @default(now()) @map("synced_at")
+
+  @@id([botId, userId])
+  @@index([sweep])
+  @@index([seenAt])
+  @@map("telegram_directory_users")
+}
+
+model TelegramDirectoryChat {
+  botId       String   @map("bot_id")
+  chatId      String   @map("chat_id")
+  botLabel    String   @map("bot_label")
+  isMain      Boolean  @default(false) @map("is_main")
+  title       String?
+  type        String
+  memberCount Int      @default(0) @map("member_count")
+  active      Boolean  @default(true)
+  banned      Boolean  @default(false)
+  seenAt      DateTime @map("seen_at")
+  sweep       String   @default("")
+  syncedAt    DateTime @default(now()) @map("synced_at")
+
+  @@id([botId, chatId])
+  @@index([sweep])
+  @@index([type])
+  @@map("telegram_directory_chats")
+}
+
 enum TelegramLinkChallengeStatus {
   PENDING
   CLAIMED

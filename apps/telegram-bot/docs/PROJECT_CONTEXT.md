@@ -32,7 +32,9 @@ Always run the four test files after a change. Restart the bot after every code 
 - **One message at a time**, no leftovers; the bottom buttons must never be gone; every screen has a way back.
 - No support tickets: **💬 Support** only links to engganyo.com, email and t.me/Engganyo (`SUPPORT_URL`, `SUPPORT_EMAIL`, `SUPPORT_TELEGRAM`).
 - Confirmations before creating/removing a bot, deleting an announcement, resetting Start Studio or the Invite Contest.
-- Announcements go to private chats, groups, and explicitly selected channels for immediate Send Now delivery. The /mentionall announcement uses groups only and shows on every N-th use (set per announcement in the panel).
+- Announcements reach private chats (Send Now, from the main bot or from each clone, to everyone on a bot or to individually picked people) and groups (only when an admin uses /mentionall, on every N-th use set per announcement). Channels are never announced to: they stay visible in the admin directory for oversight but cannot be selected, and the bot and API refuse channel targets.
+- The web admin Announcements section has a live audience directory (users, groups, channels per main bot and clone with search, sort, select, select all). The bot pushes its audience to the platform database in small sweeps (guardbot/directory_sync.py, every 5 seconds when something changed) so the table needs no refresh; the site polls every 3 seconds.
+- Web announcements support Telegram HTML formatting and an attached file (uploaded to the platform, up to 20 MB, downloaded by the bot and uploaded to Telegram, so it works for clones too).
 - Portal = Safeguard-like: `/setup` (pick group, pick channel, customise, Create Portal) → "Tap to verify" post in the channel → check in private chat → single-use expiring link; 30-day fast-pass.
 - Channel mode copies the *features* of a paid channel bot, free, with its own look.
 

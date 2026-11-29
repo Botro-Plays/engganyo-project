@@ -299,6 +299,121 @@ async function completeBotCommands(request: APIRequestContext, expectedType?: st
   throw new Error(`No bot command was claimable${expectedType ? ` for ${expectedType}` : ''}`);
 }
 
+async function seedDirectory(request: APIRequestContext) {
+  const headers = { 'x-telegram-bot-key': BOT_KEY };
+  const sweep = `e2e-${Date.now()}`;
+  const post = async (path: string, data: unknown) => {
+    const res = await request.post(`${API}/telegram/bot/${path}`, { headers, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const main = { botLabel: '@E2eMainBot (main)', isMain: true };
+  const clone = { botLabel: '@E2eCloneBot', isMain: false };
+  await post('directory/sync', {
+    kind: 'bots',
+    sweep,
+    rows: [
+      {
+        botId: 999,
+        label: '@E2eMainBot (main)',
+        isMain: true,
+        active: true,
+        userCount: 2,
+        groupCount: 1,
+        channelCount: 0,
+      },
+      {
+        botId: 202,
+        label: '@E2eCloneBot',
+        isMain: false,
+        active: true,
+        ownerId: 101,
+        userCount: 1,
+        groupCount: 1,
+        channelCount: 1,
+      },
+    ],
+  });
+  await post('directory/sync', {
+    kind: 'users',
+    sweep,
+    rows: [
+      {
+        botId: 999,
+        userId: 101,
+        ...main,
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        username: 'ada',
+        lang: 'en',
+        started: true,
+        seenAt: 1770000300,
+      },
+      {
+        botId: 999,
+        userId: 102,
+        ...main,
+        firstName: 'Bob',
+        lastName: 'Builder',
+        username: 'bob',
+        lang: 'tl',
+        started: true,
+        seenAt: 1770000200,
+      },
+      {
+        botId: 202,
+        userId: 101,
+        ...clone,
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        username: 'ada',
+        lang: 'en',
+        started: true,
+        seenAt: 1770000100,
+      },
+    ],
+  });
+  await post('directory/sync', {
+    kind: 'chats',
+    sweep,
+    rows: [
+      {
+        botId: 999,
+        chatId: -1001,
+        ...main,
+        title: 'E2E Main Group',
+        type: 'supergroup',
+        memberCount: 42,
+        active: true,
+        banned: false,
+        seenAt: 1770000000,
+      },
+      {
+        botId: 202,
+        chatId: -1002,
+        ...clone,
+        title: 'E2E Clone Group',
+        type: 'group',
+        memberCount: 7,
+        active: true,
+        banned: false,
+        seenAt: 1770000000,
+      },
+      {
+        botId: 202,
+        chatId: -2002,
+        ...clone,
+        title: 'E2E Clone Channel',
+        type: 'channel',
+        memberCount: 500,
+        active: true,
+        banned: false,
+        seenAt: 1770000000,
+      },
+    ],
+  });
+  for (const kind of ['bots', 'users', 'chats']) await post('directory/finish', { kind, sweep });
+}
+
 async function clickAllVisibleLoads(page: Page, request: APIRequestContext) {
   const count = await page.getByRole('button', { name: /^Load$/ }).count();
   expect(count).toBeGreaterThan(0);
@@ -423,26 +538,82 @@ test.describe('admin telegram bot control center', () => {
     await expect(page.getByText('OVERVIEW').first()).toBeVisible();
   });
 
-  test('composer and destructive controls require confirmation and finish through the bridge', async ({
+  test('audience directory picks people and groups, composer formats and attaches, channels stay off limits', async ({
     page,
     request,
   }) => {
+    test.setTimeout(120_000);
+    await seedDirectory(request);
     await page.goto('/admin/telegram-bot');
     await page.getByRole('tab', { name: 'Announcements' }).click();
-    await page.getByRole('button', { name: 'Load options' }).click();
-    await completeBotCommands(request, 'ANNOUNCEMENT_OPTIONS_GET');
-    await expect(page.getByText('@CloneOneBot')).toBeVisible();
 
-    await page.locator('#ann-text').fill('E2E announcement');
-    await page.getByLabel('All bots').check();
-    await page.getByLabel(/Main Group/).check();
-    await page.getByLabel('All eligible channels').check();
-    await page.getByLabel('Enable with /mentionall').check();
+    const dir = page.getByRole('region', { name: 'Bot audience directory' });
+    await expect(dir.getByText(/Live/).first()).toBeVisible();
+    await expect(dir.getByText('@E2eMainBot (main)').first()).toBeVisible();
+    await expect(dir.getByText('@E2eCloneBot').first()).toBeVisible();
+    await expect(dir.getByText(/2 users . 1 groups . 0 channels/).first()).toBeVisible();
+
+    const rowOf = (text: string) => dir.getByRole('row').filter({ hasText: text });
+    await expect(rowOf('Ada Lovelace').first()).toBeVisible();
+    await expect(rowOf('Bob Builder')).toBeVisible();
+
+    await dir.getByLabel('Search').fill('bob');
+    await expect(rowOf('Bob Builder')).toBeVisible();
+    await expect(rowOf('Ada Lovelace')).toHaveCount(0);
+    await dir.getByLabel('Search').fill('');
+    await expect(rowOf('Ada Lovelace').first()).toBeVisible();
+
+    await dir.getByLabel('Bot', { exact: true }).selectOption('clones');
+    await expect(rowOf('Ada Lovelace')).toHaveCount(1);
+    await expect(rowOf('Bob Builder')).toHaveCount(0);
+    await dir.getByLabel('Bot', { exact: true }).selectOption('all');
+
+    await dir.getByRole('button', { name: 'User', exact: true }).click();
+    await expect(dir.getByRole('columnheader', { name: 'User', exact: true })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+
+    await dir.getByRole('button', { name: /Select all .* matching/ }).click();
+    await expect(dir.getByText('Selected all 3 matching people.')).toBeVisible();
+
+    await dir.getByRole('tab', { name: /Channels, view only/ }).click();
+    await expect(dir.getByText('E2E Clone Channel')).toBeVisible();
+    await expect(dir.getByRole('checkbox', { name: /Select E2E Clone Channel/ })).toHaveCount(0);
+    await expect(dir.getByRole('button', { name: /Select all/ })).toHaveCount(0);
+
+    await dir.getByRole('tab', { name: /^Groups/ }).click();
+    await dir.getByLabel('Select E2E Main Group').check();
+
+    await page.locator('#ann-text').fill('Hello team');
+    await page.locator('#ann-text').selectText();
+    await page.getByRole('button', { name: 'Bold', exact: true }).click();
+    await expect(page.locator('#ann-text')).toHaveValue('<b>Hello team</b>');
+    await expect(page.getByLabel('Message preview').locator('strong')).toHaveText('Hello team');
+    await page.locator('#ann-text').fill('<b>open');
+    await expect(page.getByRole('alert').filter({ hasText: 'never closed' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Create Announcement' })).toHaveCount(0);
+    await page.locator('#ann-text').fill('<b>Hello team</b>');
+
+    await page.locator('#ann-file').setInputFiles({
+      name: 'promo.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4 e2e'),
+    });
+    await expect(page.getByText(/Attached: promo\.pdf/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#ann-media-type')).toHaveValue('document');
+
+    await page.getByLabel('Show in groups with /mentionall').check();
     await page.getByRole('button', { name: 'Create Announcement' }).click();
     await expect(page.getByRole('button', { name: 'Confirm Create' })).toBeVisible();
     await page.getByRole('button', { name: 'Confirm Create' }).click();
     await completeBotCommands(request, 'ANNOUNCEMENT_CREATE');
     await expect(page.getByText('"announcementId": 9')).toBeVisible({ timeout: 10000 });
+
+    await page.getByRole('button', { name: 'Send Now to private chats' }).first().click();
+    await page.getByRole('button', { name: 'Confirm Send' }).first().click();
+    await completeBotCommands(request, 'ANNOUNCEMENT_SEND_NOW');
+    await expect(page.getByText(/Delivery progress/)).toBeVisible({ timeout: 10000 });
 
     await page.getByRole('tab', { name: 'Clone Bots' }).click();
     await page.locator('#clone-id').fill('1');
@@ -455,23 +626,50 @@ test.describe('admin telegram bot control center', () => {
     await completeBotCommands(request, 'CLONE_SET_ACTIVE');
     await expect(page.getByText('Completed. Attempts:').first()).toBeVisible({ timeout: 10000 });
 
-    const list = await request.get(`${API}/admin/telegram-bot/commands?limit=20`, {
+    const list = await request.get(`${API}/admin/telegram-bot/commands?limit=50`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(list.ok()).toBeTruthy();
     const items = unwrap(await list.json()).items ?? [];
+    const created = items.find(
+      (item: any) => item.type === 'ANNOUNCEMENT_CREATE' && item.status === 'DONE',
+    );
+    expect(created?.params?.mentionEnabled).toBe(true);
+    expect(created?.params?.text).toBe('<b>Hello team</b>');
+    expect(created?.params?.mediaType).toBe('document');
+    expect(String(created?.params?.attachmentId)).toMatch(/^[a-z0-9]{20,40}$/);
+    expect(created?.params?.groups).toEqual([-1001]);
+    expect(created?.params?.users).toEqual(['202:101', '999:101', '999:102']);
+    expect(created?.params?.bots).toEqual([]);
+    expect(created?.params).not.toHaveProperty('channels');
     expect(
-      items.some(
-        (item: any) =>
-          item.type === 'ANNOUNCEMENT_CREATE' &&
-          item.status === 'DONE' &&
-          item.params?.mentionEnabled === true &&
-          JSON.stringify(item.params?.groups ?? []).includes('-1001') &&
-          JSON.stringify(item.params?.channels ?? []).includes('all'),
-      ),
+      items.some((item: any) => item.type === 'ANNOUNCEMENT_SEND_NOW' && item.status === 'DONE'),
     ).toBeTruthy();
     expect(
       items.some((item: any) => item.type === 'CLONE_SET_ACTIVE' && item.status === 'DONE'),
     ).toBeTruthy();
+  });
+
+  test('the platform refuses channel announcements and a malformed pick', async ({ request }) => {
+    const headers = { Authorization: `Bearer ${adminToken}` };
+    const channel = await request.post(`${API}/admin/telegram-bot/commands`, {
+      headers,
+      data: {
+        type: 'ANNOUNCEMENT_CREATE',
+        params: { text: 'x', bots: [202], groups: [], channels: [-2002] },
+        requestKey: `e2e-channel-${Date.now()}`,
+      },
+    });
+    expect(channel.status()).toBe(400);
+    expect(await channel.text()).toContain('channels are never announced to');
+    const badPick = await request.post(`${API}/admin/telegram-bot/commands`, {
+      headers,
+      data: {
+        type: 'ANNOUNCEMENT_CREATE',
+        params: { text: 'x', bots: [], groups: [], users: ['not-a-pick'] },
+        requestKey: `e2e-pick-${Date.now()}`,
+      },
+    });
+    expect(badPick.status()).toBe(400);
   });
 });

@@ -20,7 +20,7 @@ from .admin_bridge_announcements import MUTATION_HANDLERS as ANNOUNCEMENT_MUTATI
 from .admin_bridge_features import MUTATION_HANDLERS, READ_HANDLERS
 
 log = logging.getLogger(__name__)
-POLL_INTERVAL_S = 10
+POLL_INTERVAL_S = 3
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 25
 
@@ -273,7 +273,8 @@ def _announcement_public(row, include_message: bool = False) -> dict:
         "byAdmin": row["by_admin"], "dm": bool(row["dm"]), "groupsMode": bool(row["grp"]),
         "mentionEvery": row["every"], "bots": _json(row["bots"], []),
         "selectedGroups": _json(row["groups"], []),
-        "selectedChannels": _json(row["channels"], []) if "channels" in row.keys() else [],
+        "selectedChannels": [],
+        "selectedUsers": _json(row["users"], []) if "users" in row.keys() else [],
         "message": _message_summary(row["data"], include_message),
     }
 
@@ -330,7 +331,8 @@ def announcement_audience_get(params: dict) -> dict:
     return {"audience": {"announcementId": announcement_id, "dm": bool(row["dm"]),
                          "groupsMode": bool(row["grp"]), "botsSelected": _json(row["bots"], []),
                          "groupsSelected": _json(row["groups"], []),
-                         "channelsSelected": _json(row["channels"], []) if "channels" in row.keys() else [],
+                         "channelsSelected": [],
+                         "usersSelected": _json(row["users"], []) if "users" in row.keys() else [],
                          "mentionEvery": row["every"], "active": bool(row["active"]),
                          "bots": bot_info, "groups": group_info, "channels": channel_info}}
 

@@ -17,7 +17,7 @@ import {
 
 const LEASE_MS_DEFAULT = 60_000;
 const MAX_ATTEMPTS = 3;
-const MAX_PARAMS_BYTES = 32 * 1024;
+const MAX_PARAMS_BYTES = 96 * 1024;
 const MAX_RESULT_BYTES = 256 * 1024;
 const SECRET_KEY_PARTS = ['token', 'secret', 'password', 'apikey', 'api_key', 'cookie', 'session'];
 const SECRET_VALUE_PATTERNS = [
@@ -191,6 +191,16 @@ function nonNegativeIntParam(params: Record<string, unknown>, key: string, max: 
   }
 }
 
+function attachmentIdParam(params: Record<string, unknown>) {
+  if (params.attachmentId === undefined || params.attachmentId === '') return;
+  if (typeof params.attachmentId !== 'string' || !/^[a-z0-9]{20,40}$/.test(params.attachmentId)) {
+    throw new BadRequestException('attachmentId must be an uploaded attachment id');
+  }
+  if (params.mediaUrl) {
+    throw new BadRequestException('use either mediaUrl or attachmentId, not both');
+  }
+}
+
 function validateCommandParams(type: string, params: Record<string, unknown>) {
   const pageTypes = new Set([
     'BOT_USERS_LIST',
@@ -358,6 +368,7 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
       boundedString(params, 'text', 10000);
       boundedString(params, 'buttons', 8000);
       boundedString(params, 'mediaUrl', 1500);
+      attachmentIdParam(params);
       if (params.mediaUrl && !String(params.mediaUrl).startsWith('https://'))
         throw new BadRequestException('mediaUrl must use https');
       booleanParam(params, 'mentionEnabled');
@@ -379,6 +390,7 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
     boundedString(params, 'text', 10000);
     boundedString(params, 'buttons', 8000);
     boundedString(params, 'mediaUrl', 1500);
+    attachmentIdParam(params);
     if (params.mediaUrl && !String(params.mediaUrl).startsWith('https://'))
       throw new BadRequestException('mediaUrl must use https');
     booleanParam(params, 'removeMedia');
@@ -392,9 +404,19 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
   if (type === 'ANNOUNCEMENT_SET_AUDIENCE' || type === 'ANNOUNCEMENT_CREATE') {
     const bots = idList(params, 'bots', 500);
     const groups = idList(params, 'groups', 500);
-    const channels = params.channels === undefined ? [] : idList(params, 'channels', 500);
-    if (bots.length === 0 && groups.length === 0 && channels.length === 0) {
-      throw new BadRequestException('select at least one bot audience, group, or channel');
+    if (params.channels !== undefined && (!Array.isArray(params.channels) || params.channels.length > 0)) {
+      throw new BadRequestException(
+        'channels are never announced to; only groups (via /mentionall) and private chats are targets',
+      );
+    }
+    const users = params.users === undefined ? [] : idList(params, 'users', 3000);
+    if (bots.length === 0 && groups.length === 0 && users.length === 0) {
+      throw new BadRequestException('select at least one bot audience, person, or group');
+    }
+    for (const user of users) {
+      if (typeof user !== 'string' || !/^[1-9]\d{0,18}:[1-9]\d{0,18}$/.test(user)) {
+        throw new BadRequestException('users must be "botId:userId" strings');
+      }
     }
     for (const botId of bots) {
       if (
@@ -410,14 +432,6 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
         (!Number.isSafeInteger(numericParam(groupId)) || numericParam(groupId) === 0)
       ) {
         throw new BadRequestException('groups must contain non-zero chat IDs or all');
-      }
-    }
-    for (const channelId of channels) {
-      if (
-        channelId !== 'all' &&
-        (!Number.isSafeInteger(numericParam(channelId)) || numericParam(channelId) === 0)
-      ) {
-        throw new BadRequestException('channels must contain non-zero chat IDs or all');
       }
     }
     if (
