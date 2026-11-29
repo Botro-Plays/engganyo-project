@@ -327,4 +327,4 @@ async def act_reset(update, ctx, cid, q):
 
 def register(app):
     app.add_handler(ChatMemberHandler(on_member, ChatMemberHandler.CHAT_MEMBER), group=-8)
-    app.add_handler(CallbackQueryHandler(cb, pattern=r"^(ivt|ivl|ivr)\|"))
+    app.add_handler(CallbackQueryHandler(cb, pattern=r"^(ivt|ivl|ivr|ivc)\|"))
