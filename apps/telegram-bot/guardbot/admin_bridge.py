@@ -421,8 +421,8 @@ async def poll_once(ctx=None) -> int:
     if not platform_api.enabled():
         return 0
     if not _DELIVERY_RECOVERY_DONE and ctx is not None:
-        _DELIVERY_RECOVERY_DONE = True
         recover_delivery_jobs(ctx)
+        _DELIVERY_RECOVERY_DONE = True
     await platform_api.recover_admin_commands()
     commands = await platform_api.claim_admin_commands(3)
     if not commands:
