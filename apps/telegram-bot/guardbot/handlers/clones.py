@@ -222,7 +222,7 @@ def _gate(fn):
     return h
 
 
-# /setstart and /setb (and the “Start Studio” button) open the Start Studio dashboard: see studio.py
+# The “Start Studio” button opens the Start Studio dashboard: see studio.py
 
 
 DROPDOWN = [

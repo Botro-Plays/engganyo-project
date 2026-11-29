@@ -119,8 +119,12 @@ async def send_join_promo(bot, chat_id: int):
         text += "\n\n" + tr(chat_id, "JOIN_STATS", users=_num(stats.get("totalUsers")) or "0",
                             tasks=_num(stats.get("totalTaskCompletions")) or "0",
                             countries=_num(stats.get("totalCountries")) or "0")
+    me = bot.username or ""
+    kb = [[B(tr(chat_id, "JOIN_MENU"), url=f"https://t.me/{me}?start=menu"),
+           B(tr(chat_id, "JOIN_SETTINGS"), url=f"https://t.me/{me}?start=cfg{abs(chat_id)}")],
+          [B(tr(chat_id, "JOIN_BTN"), url=site_url())]]
     await bot.send_message(chat_id, text, parse_mode="HTML", disable_web_page_preview=True,
-                           reply_markup=InlineKeyboardMarkup([[B(tr(chat_id, "JOIN_BTN"), url=site_url())]]))
+                           reply_markup=InlineKeyboardMarkup(kb))
 
 
 async def send_join_us(ctx, chat_id: int):

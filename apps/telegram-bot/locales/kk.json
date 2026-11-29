@@ -215,7 +215,6 @@
   "CLONE_LIMIT": "⚠️ <b>Шектеуге жетті</b>\n<i>Басқа боттарды қосу мүмкін емес.</i>",
   "CLONE_OK": "✅ <b>Сіздің роботыңыз @{bot} тікелей эфирде</b>\nОны топтарыңызға және арналарыңызға әкімші ретінде қосыңыз - параметрлер ортақ пайдаланылады және сақталады.\n\n🎨 Оны өзіңіздікі жасаңыз: ашық <b>Studio іске қосыңыз</b> осы ботта (немесе жіберіңіз /setstart) оның сәлемдесу хабары мен түймелерін құрастыру.",
   "CLONE_OWNER_NOTICE": "ℹ️ Сіз мұны көріп тұрсыз, себебі сізде @{bot}.\nАрнаулы бастау хабары қосулы.",
-  "SETSTART_USAGE": "✏️ <b>Бастапқы хабарды қалай орнатуға болады</b>\n<code>/setstart Сәлем %mention%, қош келдіңіз!</code>\n\nАйнымалылар: %mention% · %id% · %username% · %name%",
   "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
   "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
   "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now.",
@@ -223,7 +222,15 @@
   "JOIN_STATS": "📈 <b>Live right now:</b>\n👥 <b>{users}</b> creators\n✅ <b>{tasks}</b> tasks done\n🌍 <b>{countries}</b> countries",
   "JOIN_BTN": "🌐 Join Engganyo",
   "JOIN_LEAVE": "👋 Another Engganyo bot already looks after this chat - I'll head out so you never get double replies. 🤝",
-  "JOIN_LEAVE_DM": "ℹ️ <b>{title}</b> already has another Engganyo bot - I left it so you never get double replies."
+  "JOIN_LEAVE_DM": "ℹ️ <b>{title}</b> already has another Engganyo bot - I left it so you never get double replies.",
+  "VERIFY_TITLE": "Verify you're human",
+  "VERIFY_DESC": "{title} is protected by Engganyo",
+  "JOIN_MENU": "🤖 Main Menu",
+  "PJ_TITLE": "Welcome",
+  "PJ_AUTO": "Almost in! You are being let in to {title} right now.",
+  "PJ_CAPTCHA": "Almost in! Complete the quick check to join {title}.",
+  "PJ_MANUAL": "Your request to join {title} was sent. An admin will let you in soon.",
+  "JOIN_SETTINGS": "⚙️ Параметрлер"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Ағымдағы:</b> <code>{}</code>",

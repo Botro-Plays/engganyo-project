@@ -156,6 +156,15 @@ export class AdminController {
     return this.telegramDirectoryService.listChats(query);
   }
 
+  @Get('telegram-bot/directory/all')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Unified directory table: bots, groups, channels and people in one sorted feed' })
+  telegramDirectoryAll(@Query() query: DirectoryQueryDto) {
+    return this.telegramDirectoryService.listAll(query);
+  }
+
   @Get('telegram-bot/directory/groups/ids')
   @SkipThrottle()
   @HttpCode(HttpStatus.OK)

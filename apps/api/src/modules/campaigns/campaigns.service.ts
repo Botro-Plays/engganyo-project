@@ -529,7 +529,12 @@ export class CampaignsService {
       // concurrent request is about to change.
       const [row] = await tx.$queryRaw<Array<{
         status: string; user_id: string; proof_instructions: string | null;
-      }>>`SELECT status::text AS status, user_id, proof_instructions
+        total_slots: number; completed_slots: number; pending_slots: number;
+        credit_per_task: number; total_cost: number; fee_amount: number;
+        fee_rate_at_create: number | null;
+      }>>`SELECT status::text AS status, user_id, proof_instructions,
+                 total_slots, completed_slots, pending_slots, credit_per_task,
+                 total_cost, fee_amount, fee_rate_at_create
           FROM campaigns WHERE id = ${campaignId} FOR UPDATE`;
       if (!row) throw new NotFoundException('Campaign not found');
       if (row.user_id !== userId) throw new ForbiddenException('Not your campaign');
@@ -538,6 +543,7 @@ export class CampaignsService {
       if (!modifiableStatuses.includes(row.status as CampaignStatus)) {
         throw new ConflictException(`Cannot modify a campaign with status ${row.status}`);
       }
+      assertValidCampaignCounters(row);
 
       // Accepted-terms freeze: once a worker holds (or held) a live
       // reservation the proof requirements they accepted cannot change
@@ -569,6 +575,50 @@ export class CampaignsService {
         }
       }
 
+      // Financial edits settle here, under the row lock: the pool is
+      // wallet-funded, so changing slots or points debits or refunds the
+      // difference. Slots can never drop below completed + pending claims.
+      const newSlots = dto.totalSlots ?? row.total_slots;
+      const newCpt = dto.creditPerTask ?? row.credit_per_task;
+      const claimed = row.completed_slots + row.pending_slots;
+      if (newSlots < claimed) {
+        throw new BadRequestException(
+          `Slots cannot go below ${claimed} - that many are already completed or reserved.`,
+        );
+      }
+      const newTotalCost = newSlots * newCpt;
+      const delta = newTotalCost - row.total_cost;
+      let feeDelta = 0;
+      if (delta > 0) {
+        const rate = row.fee_rate_at_create ?? (await this.getFeeConfig(userId)).rate;
+        feeDelta = this.calculateFee(delta, rate);
+        await this.walletService.debit(userId, delta + feeDelta, {
+          type: TransactionType.SPEND_CAMPAIGN_CREATE,
+          description: `Top-up for edited campaign: ${campaignId} (includes ${feeDelta} platform fee)`,
+          referenceId: campaignId,
+          referenceType: 'campaign',
+        }, tx);
+        if (feeDelta > 0) {
+          await tx.platformRevenue.create({
+            data: { date: new Date(), source: 'CAMPAIGN_FEE', amount: feeDelta, campaignId },
+          });
+        }
+      } else if (delta < 0) {
+        const refund = await resolveFundedRefund(
+          tx,
+          { id: campaignId, userId, feeAmount: row.fee_amount },
+          -delta,
+        );
+        if (refund > 0) {
+          await this.walletService.credit(userId, refund, {
+            type: TransactionType.REFUND_CAMPAIGN_CANCEL,
+            description: 'Refund for reduced campaign budget',
+            referenceId: campaignId,
+            referenceType: 'campaign',
+          }, tx);
+        }
+      }
+
       return tx.campaign.update({
         where: { id: campaignId },
         select: CAMPAIGN_SELECT,
@@ -577,6 +627,14 @@ export class CampaignsService {
           ...(dto.description !== undefined && { description: dto.description }),
           ...(dto.proofInstructions !== undefined && { proofInstructions: dto.proofInstructions }),
           ...(dto.status !== undefined && { status: dto.status }),
+          ...(dto.requiresProof !== undefined && { requiresProof: dto.requiresProof }),
+          ...(dto.autoVerify !== undefined && { autoVerify: dto.autoVerify }),
+          ...((dto.totalSlots !== undefined || dto.creditPerTask !== undefined) && {
+            totalSlots: newSlots,
+            creditPerTask: newCpt,
+            totalCost: newTotalCost,
+            ...(feeDelta !== 0 && { feeAmount: { increment: feeDelta } }),
+          }),
         },
       });
     });

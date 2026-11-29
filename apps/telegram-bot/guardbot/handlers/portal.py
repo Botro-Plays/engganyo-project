@@ -149,8 +149,9 @@ async def post_gate(ctx, cid: int, target):
     if not data.get("media"):  # no picture of their own: the Engganyo card with the logo, centred title and description
         import io
         from .. import cards
+        from ..lang import tr
         title = (ch["title"] if ch and ch["title"] else "this group")
-        photo = io.BytesIO(cards.card_for("Verify you're human", f"{title} is protected by Engganyo"))
+        photo = io.BytesIO(cards.card_for(tr(cid, "VERIFY_TITLE"), tr(cid, "VERIFY_DESC", title=title)))
         return await ctx.bot.send_photo(target, photo, caption=data.get("text") or None, parse_mode="HTML", reply_markup=gate_markup(ctx, cid, rows))
     return await send_msgdata(ctx.bot, target, {"text": data.get("text") or "", "media": data.get("media")},
                               group_title=(ch["title"] if ch else "") or "", store_chat=cid, extra_markup=gate_markup(ctx, cid, rows))

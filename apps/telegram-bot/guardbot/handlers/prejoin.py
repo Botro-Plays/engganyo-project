@@ -24,15 +24,16 @@ def _cfg(cid: int) -> dict:
 
 
 def _texts(cid: int, title_chat: str) -> tuple[str, str]:
+    from ..lang import tr
     a = _cfg(cid)
-    title = (a.get("pre_title") or "").strip() or "Welcome"
+    title = (a.get("pre_title") or "").strip() or tr(cid, "PJ_TITLE")
     name = title_chat or "the group"
     if a.get("auto") and not a.get("captcha"):
-        default = f"Almost in! You are being let in to {name} right now."
+        default = tr(cid, "PJ_AUTO", title=name)
     elif a.get("captcha"):
-        default = f"Almost in! Complete the quick check to join {name}."
+        default = tr(cid, "PJ_CAPTCHA", title=name)
     else:
-        default = f"Your request to join {name} was sent. An admin will let you in soon."
+        default = tr(cid, "PJ_MANUAL", title=name)
     desc = (a.get("pre_text") or "").strip() or default  # the default text never promises a check that does not happen
     return title, desc
 

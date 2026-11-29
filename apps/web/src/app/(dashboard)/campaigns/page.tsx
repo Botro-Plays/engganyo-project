@@ -159,12 +159,16 @@ const createSchema = z.object({
   proofInstructions: z.string().max(500).optional().or(z.literal('')),
 });
 
-// Safe-field edit only: reward amounts, slots, destinations, and proof
-// requirements are not editable once a campaign is funded.
+// Funded edits: slots can never drop below completed + pending claims, and
+// pool changes are settled against the wallet by the server.
 const editSchema = z.object({
   title: z.string().min(5).max(100),
   description: z.string().max(500).optional().or(z.literal('')),
   proofInstructions: z.string().max(500).optional().or(z.literal('')),
+  totalSlots: z.coerce.number().int().min(1).max(10000),
+  creditPerTask: z.coerce.number().int().min(10).max(10000),
+  requiresProof: z.boolean().default(true),
+  autoVerify: z.boolean().default(true),
 });
 
 type CreateFormData = z.infer<typeof createSchema>;
@@ -1070,6 +1074,10 @@ function EditCampaignModal({
       title: campaign.title,
       description: campaign.description ?? '',
       proofInstructions: campaign.proofInstructions ?? '',
+      totalSlots: campaign.totalSlots,
+      creditPerTask: campaign.creditPerTask,
+      requiresProof: campaign.requiresProof,
+      autoVerify: campaign.autoVerify,
     },
   });
 
@@ -1205,8 +1213,47 @@ function EditCampaignModal({
               <p className="text-xs text-red-400 mt-1">{editForm.formState.errors.proofInstructions.message}</p>
             )}
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="edit-campaign-field-slots" className="block text-xs font-medium text-sc-muted mb-1.5">Completions needed</label>
+              <input
+                id="edit-campaign-field-slots"
+                type="number"
+                min={campaign.completedSlots + campaign.pendingSlots || 1}
+                {...editForm.register('totalSlots')}
+                className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {editForm.formState.errors.totalSlots && (
+                <p className="text-xs text-red-400 mt-1">{editForm.formState.errors.totalSlots.message}</p>
+              )}
+            </div>
+            <div>
+              <label htmlFor="edit-campaign-field-credits" className="block text-xs font-medium text-sc-muted mb-1.5">Credits per task</label>
+              <input
+                id="edit-campaign-field-credits"
+                type="number"
+                min={10}
+                {...editForm.register('creditPerTask')}
+                className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {editForm.formState.errors.creditPerTask && (
+                <p className="text-xs text-red-400 mt-1">{editForm.formState.errors.creditPerTask.message}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-6">
+            <label className="flex items-center gap-2 text-xs text-sc-muted cursor-pointer">
+              <input type="checkbox" {...editForm.register('requiresProof')} className="accent-brand-500" />
+              Requires proof
+            </label>
+            <label className="flex items-center gap-2 text-xs text-sc-muted cursor-pointer">
+              <input type="checkbox" {...editForm.register('autoVerify')} className="accent-brand-500" />
+              Instant payout
+            </label>
+          </div>
           <p className="text-xs text-sc-dim">
-            Reward, slots, destination, and proof requirements cannot be changed after funding.
+            Raising slots or reward charges the difference to your wallet; lowering them refunds it.
+            Slots cannot drop below work already done or reserved.
           </p>
           <div className="flex justify-end gap-2 pt-2">
             <button

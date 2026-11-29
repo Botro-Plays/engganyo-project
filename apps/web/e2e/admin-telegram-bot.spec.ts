@@ -432,9 +432,10 @@ test.describe('admin telegram bot control center', () => {
     await page.getByRole('radio', { name: /Choose specific/ }).click();
     const dir = page.getByRole('region', { name: 'Bot audience directory' });
     await expect(dir.getByText(/Live/).first()).toBeVisible();
-    await expect(dir.getByText('@E2eMainBot (main)').first()).toBeVisible();
-    await expect(dir.getByText('@E2eCloneBot').first()).toBeVisible();
-    await expect(dir.getByText(/Owner: @ada/).first()).toBeVisible();
+    const tbody = dir.locator('tbody');
+    await expect(tbody.getByText('@E2eMainBot (main)').first()).toBeVisible();
+    await expect(tbody.getByText('@E2eCloneBot').first()).toBeVisible();
+    await expect(tbody.getByText(/Owner: @ada/).first()).toBeVisible();
 
     const rowOf = (text: string) => dir.getByRole('row').filter({ hasText: text });
     await expect(rowOf('Ada Lovelace').first()).toBeVisible();
@@ -446,6 +447,7 @@ test.describe('admin telegram bot control center', () => {
     await dir.getByLabel('Search').fill('');
     await expect(rowOf('Ada Lovelace').first()).toBeVisible();
 
+    await dir.getByRole('tab', { name: /^People/ }).click();
     await dir.getByRole('button', { name: /Select all .* matching/ }).click();
     await expect(dir.getByText('Selected all 3 matching people.')).toBeVisible();
 
