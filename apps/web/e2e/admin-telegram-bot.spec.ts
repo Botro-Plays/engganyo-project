@@ -538,11 +538,14 @@ test.describe('admin telegram bot control center', () => {
     await page.goto('/admin/telegram-bot');
     await page.getByRole('tab', { name: 'Access Control' }).click();
 
-    // The mirrored blocklist row offers an Unblock action; the row swaps in a
-    // confirm control that needs one more click before the final confirm.
+    // The mirrored blocklist row's Unblock opens a confirm row underneath;
+    // the action inside arms first, then needs the final confirm.
     const blockedRow = page.getByRole('row').filter({ hasText: '103' }).filter({ hasText: 'spam' });
     await blockedRow.getByRole('button', { name: 'Unblock' }).click();
-    await blockedRow.getByRole('button', { name: 'Unblock' }).click();
+    const unblockRow = page
+      .getByRole('row')
+      .filter({ hasText: 'Removes this person from the global blocklist' });
+    await unblockRow.getByRole('button', { name: 'Unblock' }).click();
     await page.getByRole('button', { name: 'Confirm Unblock' }).click();
     await completeBotCommands(request, 'BLOCKLIST_REMOVE');
 
