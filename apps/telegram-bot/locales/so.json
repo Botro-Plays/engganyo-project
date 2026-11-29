@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Xadkii la gaaray</b>\n<i>Ma ku dari kartid bots dheeraad ah</i>",
   "CLONE_OK": "✅ <b>Botkaaga @{bot} waa nool</b>\nKu dar kooxahaaga iyo kanaalada maamul ahaan - dejinta waa la wadaagaa oo waa la kaydiyay.\n\n🎨 Ka dhig adiga: fur <b>Bilow Studio</b> bot-kan (ama dir /setstart) si loo naqshadeeyo fariinteeda soo dhawaynta ah iyo badhamada.",
   "CLONE_OWNER_NOTICE": "ℹ️ Tan waxaad u aragtaa sababtoo ah waxaad leedahay @{bot}.\nFariinta bilowga caadadu waa daaran tahay.",
-  "SETSTART_USAGE": "✏️ <b>Sida loo dejiyo fariinta bilowga</b>\n<code>/setstart Hi %mention%, soo dhawoow!</code>\n\nKala duwanaansho: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Sida loo dejiyo fariinta bilowga</b>\n<code>/setstart Hi %mention%, soo dhawoow!</code>\n\nKala duwanaansho: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Hadda:</b> <code>{}</code>",

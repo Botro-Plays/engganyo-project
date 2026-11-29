@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Limite atingido</b>\n<i>Você não pode adicionar mais bots.</i>",
   "CLONE_OK": "✅ <b>Seu bot @{bot} está ao vivo</b>\nAdicione-o aos seus grupos e canais como administrador - as configurações são compartilhadas e salvas.\n\n🎨 Faça o seu: abra <b>Iniciar estúdio</b> neste bot (ou envie /setstart) para projetar sua mensagem e botões de boas-vindas.",
   "CLONE_OWNER_NOTICE": "ℹ️ Você vê isso porque você possui @{bot}.\nA mensagem de início personalizada está ativada.",
-  "SETSTART_USAGE": "✏️ <b>Como definir a mensagem inicial</b>\n<code>/setstart Olá %mention%, bem-vindo!</code>\n\nVariáveis: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Como definir a mensagem inicial</b>\n<code>/setstart Olá %mention%, bem-vindo!</code>\n\nVariáveis: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Atual:</b> <code>{}</code>",

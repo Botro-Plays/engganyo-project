@@ -164,7 +164,7 @@ MENUS = {
             [("sub", "welcome", "Welcome"), ("sub", "flood", "Anti-Flood")],
             [("sub", "goodbye", "Goodbye"), ("sub", "alpha_arabic", "Alphabets")],
             [("sub", "captcha", "Captcha"), ("sub", "checks", "Checks")],
-            [("sub", "admin", "@Admin"), ("sub", "blocks", "Blocks")],
+            [("sub", "admin", "Manager"), ("sub", "blocks", "Blocks")],
             [("sub", "media1", "Media"), ("sub", "porn", "Porn")],
             [("sub", "warns", "Warns"), ("sub", "night", "Night")],
             [("sub", "tag", "Tag"), ("sub", "link", "Link")],

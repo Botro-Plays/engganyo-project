@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Limit reached</b>\n<i>لا يمكنك إضافة المزيد من الأحذية</i>",
   "CLONE_OK": "✅ <b>@{bot} يعيش</b>\nأضفه إلى مجموعاتك وقنواتك كمسؤول - تتم مشاركة الإعدادات وحفظها.\n\n🎨 إجعله ملكك <b>ابدأوا</b> في هذا الحشد (أو أرسل) /setstartلتصميم رسالة الترحيب والأزرار",
   "CLONE_OWNER_NOTICE": "I️ ترى هذا لأنك تملك @{bot}.\nرسالة البداية العرفية على.",
-  "SETSTART_USAGE": "✏️ <b>كيف وضع رسالة البداية</b>\n<code>/setstart مرحباً %mention%مرحباً</code>\n\nالمتغيرات: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>كيف وضع رسالة البداية</b>\n<code>/setstart مرحباً %mention%مرحباً</code>\n\nالمتغيرات: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>الحالي:</b> <code>{}</code>",

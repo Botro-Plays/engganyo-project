@@ -155,13 +155,20 @@ async def handle_leave(ctx, chat, user):
         (chat.id, day))
     m = d.one("SELECT joined_at FROM members WHERE chat_id=? AND user_id=?", (chat.id, user.id))
     d.x("UPDATE members SET left=1 WHERE chat_id=? AND user_id=?", (chat.id, user.id))
-    pend_c = d.one("SELECT msg_id FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat.id, user.id))
+    pend_c = d.one("SELECT msg_id,extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat.id, user.id))
     d.x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat.id, user.id))
-    if pend_c and pend_c["msg_id"]:  # the unanswered check disappears with the person who left
-        try:
-            await ctx.bot.delete_message(chat.id, pend_c["msg_id"])
-        except TelegramError:
-            pass
+    if pend_c:  # the unanswered check disappears with the person who left
+        extra = json.loads(pend_c["extra"] or "{}")
+        if pend_c["msg_id"]:
+            try:
+                await ctx.bot.delete_message(extra.get("dm") or chat.id, pend_c["msg_id"])
+            except TelegramError:
+                pass
+        if extra.get("gmsg"):
+            try:
+                await ctx.bot.delete_message(chat.id, extra["gmsg"])
+            except TelegramError:
+                pass
     await log_event(ctx, chat.id, f"➖ {mention(user.id, fullname(user))} (<code>{user.id}</code>)", "leave")
     perms = await P.get_perms(ctx, chat, user.id)
     if perms.level < 3 and not user.is_bot:
@@ -254,9 +261,9 @@ def _build_challenge(chat_id: int, kind: str, s: dict):
     return tr(chat_id, "CAPTCHA_BUTTON"), [("🤖 " + tr(chat_id, "IM_HUMAN"), "ok")], "ok"
 
 
-async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
+async def _send_challenge(ctx, chat_id: int, user, where: int, s: dict, dm: bool = False):
+    """Build the quick check and post it to `where`. Returns (kind, answer, message_id)."""
     d = database.get()
-    s = d.settings(chat_id)
     cap = s["captcha"]
     kind = cap["kind"]
     if kind == "recaptcha":  # needs a hosted web page; use the math challenge instead
@@ -266,9 +273,6 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
         kind = "button"
         ch = _build_challenge(chat_id, "button", s)
     text, opts, answer = ch
-    if cap["mute_until_solved"] and kind != "presentation" and not join_request:
-        await mute(ctx, chat_id, user.id, 0)
-    where = dm_chat or chat_id
     rows = []
     if kind == "rules":
         rows = [[B(l, callback_data=f"cp|{chat_id}|{user.id}|{tok}") for l, tok in opts]]
@@ -288,18 +292,64 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
     markup = InlineKeyboardMarkup(rows) if rows else None
     if custom and custom.get("text") and kind == "button":
         m = await send_msgdata(ctx.bot, where, {"text": custom["text"]}, user=user, group_title=d.chat(chat_id)["title"] or "",
-                               store_chat=chat_id, extra_markup=markup, thread=thread if not dm_chat else None)
+                               store_chat=chat_id, extra_markup=markup, thread=thread if not dm else None)
     else:
         try:
             m = await ctx.bot.send_message(where, f"{header}\n\n{text}", parse_mode=ParseMode.HTML, reply_markup=markup,
-                                           **({"message_thread_id": thread} if thread and not dm_chat else {}))
+                                           **({"message_thread_id": thread} if thread and not dm else {}))
         except TelegramError:
             m = None
+    return kind, answer, m.message_id if m else 0
+
+
+async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
+    d = database.get()
+    s = d.settings(chat_id)
+    cap = s["captcha"]
+    kind = cap["kind"]
+    if cap["mute_until_solved"] and kind != "presentation" and not join_request:
+        await mute(ctx, chat_id, user.id, 0)
+    if dm_chat is None and not join_request and kind not in ("presentation",):
+        # the check itself happens in private chat: the group only gets a small note that points
+        # that one person at the bot's DM, and it is removed as soon as they are done
+        link = f"https://t.me/{ctx.bot.username}?start=vfy{abs(chat_id)}"
+        thread = cap.get("topic") or None
+        try:
+            note = await ctx.bot.send_message(
+                chat_id,
+                tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=fmt_dur(cap["timeout"])),
+                parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_DM_BTN"), url=link)]]),
+                **({"message_thread_id": thread} if thread else {}))
+        except TelegramError:
+            note = None
+        d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
+            "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, 0, now() + cap["timeout"], kind, "",
+                                        0, json.dumps({"gmsg": note.message_id if note else 0, "tries": 0})))
+        await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
+        return
+    where = dm_chat or chat_id
+    kind, answer, mid = await _send_challenge(ctx, chat_id, user, where, s, dm=bool(dm_chat))
     d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
-        "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, m.message_id if m else 0, now() + cap["timeout"], kind,
+        "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, now() + cap["timeout"], kind,
                                     answer or "", 1 if join_request else 0,
                                     json.dumps({"dm": dm_chat or 0, "tries": 0})))
     await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
+
+
+async def deliver_dm_captcha(ctx, chat_id: int, user) -> bool:
+    """The person tapped the group's verify button and started the bot: post their pending check in this DM."""
+    d = database.get()
+    pend = d.one("SELECT * FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user.id))
+    if not pend or pend["msg_id"] or pend["join_request"]:
+        return False
+    s = d.settings(chat_id)
+    kind, answer, mid = await _send_challenge(ctx, chat_id, user, user.id, s, dm=True)
+    extra = json.loads(pend["extra"] or "{}")
+    extra["dm"] = user.id
+    d.x("UPDATE captcha_pending SET msg_id=?, kind=?, answer=?, extra=? WHERE chat_id=? AND user_id=?",
+        (mid, kind, answer, json.dumps(extra), chat_id, user.id))
+    return True
 
 
 async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
@@ -310,6 +360,11 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
     if pend["msg_id"] and (s["captcha"]["del_msg"] or pend["join_request"]):
         try:
             await ctx.bot.delete_message(extra.get("dm") or chat_id, pend["msg_id"])
+        except TelegramError:
+            pass
+    if extra.get("gmsg"):
+        try:
+            await ctx.bot.delete_message(chat_id, extra["gmsg"])
         except TelegramError:
             pass
     await log_event(ctx, chat_id, f"✅ Captcha solved: {mention(user.id, fullname(user))}", "captcha")
@@ -372,6 +427,11 @@ async def fail_captcha(ctx, pend):
     if pend["msg_id"]:
         try:
             await ctx.bot.delete_message(extra.get("dm") or cid, pend["msg_id"])
+        except TelegramError:
+            pass
+    if extra.get("gmsg"):
+        try:
+            await ctx.bot.delete_message(cid, extra["gmsg"])
         except TelegramError:
             pass
     u = d.user(uid)
@@ -496,7 +556,9 @@ async def on_my_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             except TelegramError:
                 pass
     elif new.status in (ChatMember.LEFT, ChatMember.BANNED):
-        d.set_chat(chat.id, active=0)
+        d.x("UPDATE bot_chats SET active=0 WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat.id))
+        if not d.one("SELECT 1 FROM bot_chats WHERE chat_id=? AND active=1 LIMIT 1", (chat.id,)):
+            d.set_chat(chat.id, active=0)
     elif new.status == ChatMember.ADMINISTRATOR and old.status != ChatMember.ADMINISTRATOR:
         P.invalidate_admins(ctx, chat.id)
         try:

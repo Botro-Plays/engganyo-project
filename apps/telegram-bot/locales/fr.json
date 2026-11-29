@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Limite atteinte</b>\n<i>Vous ne pouvez pas ajouter d'autres robots.</i>",
   "CLONE_OK": "✅ <b>Votre robot @{bot} est en direct</b>\nAjoutez-le à vos groupes et chaînes en tant qu'administrateur - les paramètres sont partagés et enregistrés.\n\n🎨 Personnalisez-le : ouvrez <b>Démarrer Studio</b> dans ce bot (ou envoyez /setstart) pour concevoir son message de bienvenue et ses boutons.",
   "CLONE_OWNER_NOTICE": "ℹ️ Vous voyez cela parce que vous possédez @{bot}.\nLe message de démarrage personnalisé est activé.",
-  "SETSTART_USAGE": "✏️ <b>Comment définir le message de démarrage</b>\n<code>/setstart Salut %mention%, bienvenue !</code>\n\nVariables : %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Comment définir le message de démarrage</b>\n<code>/setstart Salut %mention%, bienvenue !</code>\n\nVariables : %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Actuel :</b> <code>{}</code>",

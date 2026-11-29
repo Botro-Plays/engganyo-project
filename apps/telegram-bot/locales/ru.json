@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Предел достигнут</b>\n<i>Больше ботов добавить нельзя.</i>",
   "CLONE_OK": "✅ <b>Ваш бот @{bot} жить</b>\nДобавьте его в свои группы и каналы от имени администратора - настройки будут доступны и сохранены.\n\n🎨 Сделай это своим: открой <b>Стартовая студия</b> В этом боте (или отправьте) /setstart) для разработки приветственного сообщения и кнопок.",
   "CLONE_OWNER_NOTICE": "я️ Вы видите это, потому что у вас есть{bot}.\nПользовательское начальное сообщение включено.",
-  "SETSTART_USAGE": "✏️ <b>Как настроить стартовое сообщение</b>\n<code>/setstart Привет. %mention%Добро пожаловать!</code>\n\nПеременные: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Как настроить стартовое сообщение</b>\n<code>/setstart Привет. %mention%Добро пожаловать!</code>\n\nПеременные: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Текущее:</b> <code>{}</code>",

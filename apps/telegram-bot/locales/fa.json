@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>محدودیت رسیدن</b>\n<i>شما نمی توانید ربات های بیشتری اضافه کنید.</i>",
   "CLONE_OK": "✅ <b>ربات شما @{bot} زندگی است</b>\nآن را به عنوان سرپرست به گروه ها و کانال های خود اضافه کنید - تنظیمات به اشتراک گذاشته شده و ذخیره می شوند.\n\n🎨 آن را به خود تبدیل کنید: باز <b>استودیو Start Studio</b> در این ربات (یا ارسال) /setstartبرای طراحی پیام و دکمه های خوش آمدید.",
   "CLONE_OWNER_NOTICE": "من️ شما این را می بینید چون خودتان دارید @{bot}.\nپیام شروع سفارشی در دسترس است.",
-  "SETSTART_USAGE": "✏️ <b>چگونه پیام شروع را تنظیم کنیم</b>\n<code>/setstart سلام %mention%خوش آمدید!</code>\n\nمتغیرهای: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>چگونه پیام شروع را تنظیم کنیم</b>\n<code>/setstart سلام %mention%خوش آمدید!</code>\n\nمتغیرهای: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>جریان:</b> <code>{}</code>",

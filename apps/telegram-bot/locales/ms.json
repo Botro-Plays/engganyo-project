@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Batas tercapai</b>\n<i>Kau tidak bisa menambahkan lebih banyak robot.</i>",
   "CLONE_OK": "✅ <b>Anda bot @{bot} Ini langsung</b>\nTambahkannya pada kumpulan dan saluran anda sebagai pentadbir - tetapan dikongsi dan disimpan.\n\n🎨 Bukalah. <b>Studio Start</b> Di bot ini (atau mengirim /setstart) untuk merancang pesan dan tombol penyambutannya.",
   "CLONE_OWNER_NOTICE": "ika️ Anda melihat ini karena Anda sendiri @{bot}.\nPesan awal langganan menyala.",
-  "SETSTART_USAGE": "✏️ <b>Bagaimana menetapkan pesan awal</b>\n<code>/setstart Woi Hi %mention%Selamat datang!</code>\n\nVariabel: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Bagaimana menetapkan pesan awal</b>\n<code>/setstart Woi Hi %mention%Selamat datang!</code>\n\nVariabel: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Saat ini:</b> <code>{}</code>",

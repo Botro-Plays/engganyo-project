@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Naabot na ang limitasyon</b>\n<i>Hindi ka na makakapagdagdag ng mga bot.</i>",
   "CLONE_OK": "✅ <b>Ang iyong bot @{bot} ay live</b>\nIdagdag ito sa iyong mga grupo at channel bilang admin - ibinabahagi at sine-save ang mga setting.\n\n🎨 Gawin itong sa iyo: bukas <b>Simulan ang Studio</b> sa bot na ito (o ipadala /setstart) upang idisenyo ang welcome message at mga button nito.",
   "CLONE_OWNER_NOTICE": "ℹ️ Nakikita mo ito dahil pagmamay-ari mo ang @{bot}.\nNaka-on ang custom na panimulang mensahe.",
-  "SETSTART_USAGE": "✏️ <b>Paano itakda ang panimulang mensahe</b>\n<code>/setstart Hi %mention%, maligayang pagdating!</code>\n\nMga variable: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Paano itakda ang panimulang mensahe</b>\n<code>/setstart Hi %mention%, maligayang pagdating!</code>\n\nMga variable: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Kasalukuyan:</b> <code>{}</code>",

@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>达到的限制</b>\n<i>不能再多加点</i>",
   "CLONE_OK": "✅ <b>你的机器人 @{bot} 现场直播</b>\n以管理员身份将其添加到您的群组和频道 - 设置被共享和保存。\n\n🎨 打开它吧 <b>启动工作室</b> 在此bot中( 或发送) /setstart设计其欢迎信和按钮。",
   "CLONE_OWNER_NOTICE": "(单位:千美元)️ 你看见这个是因为你拥有#{bot}.\n自定义启动消息已打开 。",
-  "SETSTART_USAGE": "✏️ <b>如何设置起始消息</b>\n<code>/setstart 顿 %mention%欢迎!</code>\n\n变量 : %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>如何设置起始消息</b>\n<code>/setstart 顿 %mention%欢迎!</code>\n\n变量 : %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>当前 :</b> <code>{}</code>",

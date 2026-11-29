@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Është arritur limiti</b>\n<i>Nuk mund të shtosh më shumë robotë.</i>",
   "CLONE_OK": "✅ <b>Roboti juaj @{bot} është i gjallë</b>\nShtoje në grupet dhe kanalet e tua si administrator - cilësimet ndahen dhe ruhen.\n\n🎨 Bëje tënden: hape. <b>Fillo Studio</b> në këtë robot (ose dërgo /setstart) për të projektuar mesazhin dhe butonat e saj të mirëpritur.",
   "CLONE_OWNER_NOTICE": "i️ E shihni këtë sepse zotëroni @{bot}.\nE personalizuar mesazh.",
-  "SETSTART_USAGE": "✏️ <b>Si ta vendosësh mesazhin e fillimit</b>\n<code>/setstart Përshëndetje. %mention%, mirësevini!</code>\n\nE ndryshueshme: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Si ta vendosësh mesazhin e fillimit</b>\n<code>/setstart Përshëndetje. %mention%, mirësevini!</code>\n\nE ndryshueshme: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Aktual</b> <code>{}</code>",

@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Qeydiyyat</b>\n<i>Daha çox bot əlavə edə bilərsiniz.</i>",
   "CLONE_OK": "✅ <b>Avtomobiliniz @{bot} yaşayış</b>\nOnu qruplarınıza və kanallarınıza admin kimi əlavə edin - parametrlər paylaşılır və yadda saxlanılır.\n\n🎨 :: açıq <b>Proqram</b> bu botda (yaxın) /setstartƏtraflı mesaj və düymələri dizayn etmək üçün.",
   "CLONE_OWNER_NOTICE": "Qeyd️ Bunu baxmaq, çünki öz @{bot}.\nXüsusi start mesajı haqqında.",
-  "SETSTART_USAGE": "✏️ <b>Baş mesaj necə</b>\n<code>/setstart Elan %mention%,!</code>\n\nVariable: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Baş mesaj necə</b>\n<code>/setstart Elan %mention%,!</code>\n\nVariable: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Ümumi:</b> <code>{}</code>",

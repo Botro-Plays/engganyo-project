@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Limit ulaştı</b>\n<i>Daha fazla bot ekleyebilirsin.</i>",
   "CLONE_OK": "✅ <b>Bot @{bot} Canlı</b>\nGruplarınıza ve kanallarınıza yönetici olarak ekleyin; ayarlar paylaşılır ve kaydedilir.\n\n🎨 Onu yap: açık <b>Başlangıç Studio</b> Bu botta (veya gönder /setstartOnun hoş mesajı ve düğmelerini tasarlamak.",
   "CLONE_OWNER_NOTICE": "I i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i i️ Bunu görüyorsunuz çünkü @'a sahipsin{bot}.\nÖzel başlangıç mesajı devam ediyor.",
-  "SETSTART_USAGE": "✏️ <b>Başlangıç mesajı nasıl ayarlanır</b>\n<code>/setstart Merhaba %mention%hoş geldiniz!</code>\n\nDeğişkenler: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Başlangıç mesajı nasıl ayarlanır</b>\n<code>/setstart Merhaba %mention%hoş geldiniz!</code>\n\nDeğişkenler: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Şu anki:</b> <code>{}</code>",

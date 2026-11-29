@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>Limita atinsa</b>\n<i>Nu puteți adăuga mai mulți roboți.</i>",
   "CLONE_OK": "✅ <b>botul tău @{bot} este live</b>\nAdăugați-l la grupurile și canalele dvs. ca administrator - setările sunt partajate și salvate.\n\n🎨 Fă-l al tău: deschis <b>Porniți Studio</b> în acest bot (sau trimite /setstart) pentru a-și proiecta mesajul și butoanele de bun venit.",
   "CLONE_OWNER_NOTICE": "ℹ️ Vedeți asta pentru că dețineți @{bot}.\nMesajul de pornire personalizat este activat.",
-  "SETSTART_USAGE": "✏️ <b>Cum să setați mesajul de pornire</b>\n<code>/setstart Bună %mention%, bine ai venit!</code>\n\nVariabile: %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>Cum să setați mesajul de pornire</b>\n<code>/setstart Bună %mention%, bine ai venit!</code>\n\nVariabile: %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>curent:</b> <code>{}</code>",

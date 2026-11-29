@@ -215,7 +215,10 @@
   "CLONE_LIMIT": "⚠️ <b>সীমা পূর্ণ</b>\n<i>তুমি আর রোবট যোগ করতে পারো না।</i>",
   "CLONE_OK": "✅ <b>আপনার বোট @{bot} বেঁচে আছে</b>\nঅ্যাডমিন হিসাবে আপনার গ্রুপ এবং চ্যানেলে এটি যোগ করুন - সেটিংস ভাগ করা এবং সংরক্ষিত হয়৷\n\n🎨 তোমারটা খোলো: <b>স্টুডিও শুরু করো</b> এই বোটের মধ্যে (অথবা প্রেরণের সময়) /setstart...তার বার্তা এবং বাটন সাজানো।",
   "CLONE_OWNER_NOTICE": "আই️ আপনি এটা দেখুন কারণ আপনি নিজের@{bot}.\nস্বনির্ধারিত বার্তা মুছে ফেলুন",
-  "SETSTART_USAGE": "✏️ <b>যে ভাবে বার্তা আরম্ভ করা হবে</b>\n<code>/setstart হাই %mention%- স্বাগতম!</code>\n\nভ্যারিয়েবল %mention% · %id% · %username% · %name%"
+  "SETSTART_USAGE": "✏️ <b>যে ভাবে বার্তা আরম্ভ করা হবে</b>\n<code>/setstart হাই %mention%- স্বাগতম!</code>\n\nভ্যারিয়েবল %mention% · %id% · %username% · %name%",
+  "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+  "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+  "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>বর্তমান:</b> <code>{}</code>",
