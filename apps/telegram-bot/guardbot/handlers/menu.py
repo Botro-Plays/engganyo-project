@@ -374,7 +374,7 @@ def _expand(cid: int, rows, mid: str, back_cb: str | None):
                 lbl = it[2]
                 out.append([_btn(f"{lbl}", f"inf|{cid}|svc|{it[1].split('.')[-1]}")])
                 out.append([_btn("➥ on" if v < 0 else "➥ off", f"sd|{cid}|{it[1]}|t"), _btn("-1", f"sd|{cid}|{it[1]}|-1"),
-                            _btn(f"({max(v, 0)})" if v >= 0 else "(off)", f"inf|{cid}|svc|{it[1].split('.')[-1]}"), _btn("+1", f"sd|{cid}|{it[1]}|1")])
+                            _btn(f"({max(v, 0)})" if v >= 0 else "❌ off", f"inf|{cid}|svc|{it[1].split('.')[-1]}"), _btn("+1", f"sd|{cid}|{it[1]}|1")])
             elif k == "cmdperm":
                 cur = (_val(cid, f"cmdperm.{it[1]}") or "all")
                 out.append([_btn("/" + it[1], f"inf|{cid}|cmd|{it[1]}")] +

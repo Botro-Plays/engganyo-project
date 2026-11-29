@@ -58,9 +58,6 @@ CREATE TABLE IF NOT EXISTS bot_admins(user_id INTEGER PRIMARY KEY, added_by INTE
 CREATE TABLE IF NOT EXISTS clones(
   id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE, bot_id INTEGER, username TEXT,
   owner_id INTEGER, active INTEGER DEFAULT 1, ts INTEGER);
-CREATE TABLE IF NOT EXISTS tickets(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, chat_id INTEGER, kind TEXT, text TEXT,
-  status TEXT DEFAULT 'open', reply TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS personal_bl(code TEXT PRIMARY KEY, owner_id INTEGER, name TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS personal_bl_users(code TEXT, user_id INTEGER, PRIMARY KEY(code,user_id));
 CREATE TABLE IF NOT EXISTS personal_bl_admins(code TEXT, user_id INTEGER, PRIMARY KEY(code,user_id));

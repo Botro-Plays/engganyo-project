@@ -144,29 +144,6 @@ def whitelist_get() -> dict:
     return {"entries": entries[:500], "total": len(entries)}
 
 
-def tickets_list(params: dict) -> dict:
-    d = database.get()
-    limit, offset = _limit(params), _offset(params)
-    status = str(params.get("status") or "open")
-    where = "WHERE status=?" if status in ("open", "answered", "closed") else ""
-    args = [status] if where else []
-    total = d.one(f"SELECT COUNT(*) c FROM tickets {where}", args)["c"]
-    rows = d.q(f"SELECT * FROM tickets {where} ORDER BY id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
-    return _page([_ticket_public(r) for r in rows], total, limit, offset, "tickets")
-
-
-def _ticket_public(r) -> dict:
-    return {
-        "id": r["id"], "userId": r["user_id"], "chatId": r["chat_id"], "kind": r["kind"],
-        "text": (r["text"] or "")[:4000], "status": r["status"], "reply": r["reply"], "createdAt": r["ts"],
-    }
-
-
-def ticket_get(params: dict) -> dict:
-    row = database.get().one("SELECT * FROM tickets WHERE id=?", (_int(params, "ticketId"),))
-    return {"ticket": _ticket_public(row) if row else None}
-
-
 def admins_list() -> dict:
     d = database.get()
     rows = d.q("SELECT b.user_id,b.added_by,b.ts,u.first_name,u.username FROM bot_admins b LEFT JOIN users u ON u.user_id=b.user_id ORDER BY b.ts DESC")
@@ -251,58 +228,6 @@ async def group_invite_link(params: dict, ctx) -> dict:
     return {"chatId": chat_id, "inviteLink": link}
 
 
-def _music_public(chat_id: int) -> dict:
-    m = database.get().settings(chat_id)["music"]
-    from .music import engine
-    cur, queue, paused = engine.status(chat_id)
-    return {"chatId": chat_id, "enabled": bool(m.get("on")), "who": m.get("who", "admins"),
-            "limit": int(m.get("limit") or 20), "maxDuration": int(m.get("max_duration") or 1200),
-            "volume": int(m.get("volume") or 100), "configured": engine.configured(),
-            "assistantError": engine.start_error or None,
-            "nowPlaying": cur.title if cur else None, "queued": len(queue), "paused": paused}
-
-
-def music_status(params: dict) -> dict:
-    return {"music": _music_public(_int(params, "chatId"))}
-
-
-def music_set(params: dict) -> dict:
-    chat_id = _int(params, "chatId")
-    d = database.get()
-    if "enabled" in params:
-        d.set_path(chat_id, "music.on", bool(params["enabled"]))
-    if "who" in params:
-        who = str(params["who"])
-        if who not in ("admins", "all"):
-            raise ValueError("who must be admins or all")
-        d.set_path(chat_id, "music.who", who)
-    for key, path, lo, hi in (("limit", "music.limit", 1, 100), ("maxDuration", "music.max_duration", 60, 14400),
-                              ("volume", "music.volume", 1, 200)):
-        if key in params:
-            value = int(params[key])
-            if not lo <= value <= hi:
-                raise ValueError(f"{key} must be between {lo} and {hi}")
-            d.set_path(chat_id, path, value)
-    audit(0, "music_set", f"{chat_id}:{sorted(params)}")
-    return {"music": _music_public(chat_id)}
-
-
-async def music_control(params: dict) -> dict:
-    chat_id = _int(params, "chatId")
-    action = str(params.get("action") or "")
-    from .music import MusicError, engine
-    controls = {"pause": engine.pause, "resume": engine.resume, "skip": engine.skip, "stop": engine.leave}
-    fn = controls.get(action)
-    if fn is None:
-        raise ValueError("action must be pause, resume, skip, or stop")
-    try:
-        changed = bool(await fn(chat_id))
-    except MusicError as e:
-        raise ValueError(e.key) from e
-    audit(0, "music_" + action, str(chat_id))
-    return {"chatId": chat_id, "action": action, "changed": changed, "music": _music_public(chat_id)}
-
-
 def _blocklist_add_one(user_id: int, reason="", until=0):
     database.get().x("INSERT OR REPLACE INTO global_blocklist(user_id,reason,until,ts) VALUES(?,?,?,?)",
                      (user_id, reason or "", until, int(time.time())))
@@ -357,32 +282,6 @@ def whitelist_clear() -> dict:
     database.get().kv_set("global_whitelist", [])
     audit(0, "global_whitelist_clear")
     return {"entries": [], "total": 0}
-
-
-async def ticket_reply(params: dict, ctx) -> dict:
-    if ctx is None:
-        raise ValueError("Telegram runtime is unavailable")
-    ticket_id = _int(params, "ticketId")
-    text = str(params.get("text") or "").strip()[:3500]
-    if not text:
-        raise ValueError("text is required")
-    d = database.get()
-    row = d.one("SELECT * FROM tickets WHERE id=?", (ticket_id,))
-    if not row:
-        raise ValueError("ticket not found")
-    if row["status"] == "answered" and row["reply"] == text:
-        return {"ticketId": ticket_id, "status": "answered", "reused": True}
-    await ctx.bot.send_message(row["user_id"], f"💬 <b>Support reply (#{ticket_id})</b>\n{esc(text)}", parse_mode="HTML")
-    d.x("UPDATE tickets SET reply=?, status='answered' WHERE id=?", (text, ticket_id))
-    audit(0, "ticket_reply", str(ticket_id))
-    return {"ticketId": ticket_id, "status": "answered", "reused": False}
-
-
-def ticket_close(params: dict) -> dict:
-    ticket_id = _int(params, "ticketId")
-    database.get().x("UPDATE tickets SET status='closed' WHERE id=?", (ticket_id,))
-    audit(0, "ticket_close", str(ticket_id))
-    return {"ticketId": ticket_id, "status": "closed"}
 
 
 async def clone_set_active(params: dict, ctx) -> dict:
@@ -538,12 +437,9 @@ READ_HANDLERS = {
     "GROUPS_EXPORT": groups_export,
     "GROUP_GET": group_get,
     "GROUP_FIND": group_find,
-    "MUSIC_STATUS_GET": music_status,
     "USER_FIND": user_find,
     "BLOCKLIST_LIST": blocklist_list,
     "WHITELIST_GET": lambda p: whitelist_get(),
-    "TICKETS_LIST": tickets_list,
-    "TICKET_GET": ticket_get,
     "ADMINS_LIST": lambda p: admins_list(),
     "AUDIT_LIST": audit_list,
     "SYSTEM_STATUS": lambda p: system_status(),
@@ -555,15 +451,11 @@ MUTATION_HANDLERS = {
     "GROUP_LEAVE": group_leave,
     "GROUP_RESET_SETTINGS": group_reset_settings,
     "GROUP_INVITE_LINK": group_invite_link,
-    "MUSIC_SET": music_set,
-    "MUSIC_CONTROL": music_control,
     "BLOCKLIST_ADD": blocklist_add,
     "BLOCKLIST_REMOVE": blocklist_remove,
     "BLOCKLIST_IMPORT": blocklist_import,
     "WHITELIST_UPDATE": whitelist_update,
     "WHITELIST_CLEAR": lambda p: whitelist_clear(),
-    "TICKET_REPLY": ticket_reply,
-    "TICKET_CLOSE": ticket_close,
     "CLONE_SET_ACTIVE": clone_set_active,
     "CLONE_REMOVE": clone_remove,
     "SYSTEM_SET_REDUCED": system_set_reduced,

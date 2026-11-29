@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDown,
   ArrowUp,
@@ -587,6 +588,73 @@ function DeliveryProgress({ announcementId }: { announcementId: number }) {
   );
 }
 
+function SendMeTest({ payload, mainBotId }: { payload: Record<string, unknown>; mainBotId: number | null }) {
+  const create = useCommand();
+  const send = useCommand();
+  const sendFired = useRef(false);
+  const link = useQuery({
+    queryKey: ['telegram', 'link-status'],
+    queryFn: async () => (await apiClient.get('telegram/linking/status')).data.data,
+    staleTime: 60_000,
+  });
+  const telegramUserId = link.data?.linked?.telegramUserId ?? null;
+  const createdId = create.command?.result?.announcementId ?? null;
+
+  useEffect(() => {
+    if (sendFired.current || !createdId) return;
+    sendFired.current = true;
+    send.run('ANNOUNCEMENT_SEND_NOW', { announcementId: createdId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createdId]);
+
+  if (link.isLoading) return null;
+  if (!telegramUserId) {
+    return (
+      <p className="text-xs text-sc-dim">
+        To receive a test message in Telegram, link your Telegram account first in Settings &gt;
+        Connected Accounts, then start the bot once so it can message you.
+      </p>
+    );
+  }
+  const busy = create.pending || send.pending;
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        disabled={busy || mainBotId === null}
+        onClick={() => {
+          sendFired.current = false;
+          create.reset();
+          send.reset();
+          create.run('ANNOUNCEMENT_CREATE', {
+            ...payload,
+            bots: [],
+            groups: [],
+            users: [`${mainBotId}:${telegramUserId}`],
+            mentionEnabled: false,
+          });
+        }}
+        className="inline-flex items-center gap-2 rounded-lg border border-surface-border px-4 py-2 text-sm text-sc-muted hover:bg-surface-hover hover:text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <SendHorizonal className="h-4 w-4" />}
+        Send me a test
+      </button>
+      <p className="text-xs text-sc-dim">
+        Sends this message to your linked Telegram ({telegramUserId}) from the main bot only. The
+        test announcement stays in the delivery inventory.
+      </p>
+      {(create.error || send.error) && (
+        <p role="alert" className="text-xs text-red-300">
+          {create.error || send.error}
+        </p>
+      )}
+      {send.command?.status === 'DONE' && (
+        <p className="text-xs text-green-300">Test sent - check your Telegram messages.</p>
+      )}
+    </div>
+  );
+}
+
 export function AnnouncementComposer() {
   const options = useAnnouncementOptions();
   const { selection } = useAudienceSelection();
@@ -629,6 +697,8 @@ export function AnnouncementComposer() {
     problems.length === 0 &&
     (!mentionEnabled || hasExplicitGroups);
   const everyChoices: number[] = options.command?.result?.everyChoices ?? EVERY_CHOICES;
+  const botsList: Array<{ botId: number; label: string }> = options.command?.result?.bots ?? [];
+  const mainBotId = botsList.find((b) => /\(main\)\s*$/.test(b.label))?.botId ?? botsList[0]?.botId ?? null;
 
   return (
     <OperationCard
@@ -705,23 +775,28 @@ export function AnnouncementComposer() {
           uses
         </label>
       </div>
-      {canCreate ? (
-        <MutationControl
-          type="ANNOUNCEMENT_CREATE"
-          params={payload}
-          label="Create Announcement"
-          confirmLabel="Confirm Create"
-          description="Saves the announcement in the bot database. The command ID prevents duplicate creation if the network or worker retries."
-          onDone={(result) => {
-            if (result?.announcementId) setCreatedId(Number(result.announcementId));
-          }}
-        />
-      ) : (
-        <p className="text-xs text-sc-dim">
-          Write a message or attach a file, fix any formatting warnings, and pick at least one
-          audience. Groups through /mentionall need explicitly picked groups.
-        </p>
-      )}
+      <div className="flex flex-wrap items-start gap-4">
+        {canCreate ? (
+          <MutationControl
+            type="ANNOUNCEMENT_CREATE"
+            params={payload}
+            label="Create Announcement"
+            confirmLabel="Confirm Create"
+            description="Saves the announcement in the bot database. The command ID prevents duplicate creation if the network or worker retries."
+            onDone={(result) => {
+              if (result?.announcementId) setCreatedId(Number(result.announcementId));
+            }}
+          />
+        ) : (
+          <p className="text-xs text-sc-dim">
+            Write a message or attach a file, fix any formatting warnings, and pick at least one
+            audience. Groups through /mentionall need explicitly picked groups.
+          </p>
+        )}
+        {(text.trim().length > 0 || hasMedia) && mediaUrlValid && problems.length === 0 && (
+          <SendMeTest payload={payload} mainBotId={mainBotId} />
+        )}
+      </div>
       {createdId !== null && (
         <div className="space-y-3 rounded-lg border border-green-500/30 bg-green-500/5 p-3">
           <p className="text-sm text-green-200">

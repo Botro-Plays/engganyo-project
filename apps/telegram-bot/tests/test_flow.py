@@ -378,25 +378,6 @@ async def main():
     reset(); await feed(member_update(666, "left", "member"))
     check("global blocklist bans on join", sent("banChatMember") and sent("banChatMember")[0]["user_id"] == 666)
 
-    print("- developer admin panel")
-    reset(); await feed(msg_update(42, "/admin", chat=42, chat_type="private"))
-    pm = sent("sendMessage")
-    check("owner gets panel", pm and "Developer panel" in pm[0]["text"] and "reply_markup" in pm[0], pm)
-    reset(); await feed(msg_update(USER, "/admin", chat=USER, chat_type="private"))
-    check("non-admin is told it is not allowed and gets no panel (QA F26)", sent("sendMessage") and "Not allowed" in sent("sendMessage")[0]["text"] and "Developer panel" not in sent("sendMessage")[0]["text"], sent("sendMessage"))
-    reset(); await feed(cb_update(42, "ad|stats", chat=42))
-    check("stats screen", sent("sendMessage") and "Statistics" in sent("sendMessage")[0]["text"], sent("sendMessage"))
-    reset(); await feed(cb_update(USER, "ad|stats", chat=USER))
-    check("panel callbacks locked for non-admins", not sent("editMessageText"))
-    reset(); await feed(msg_update(42, f"/gban {CAROL} raider", chat=42, chat_type="private"))
-    check("/gban adds to global blocklist", d.one("SELECT 1 FROM global_blocklist WHERE user_id=?", (CAROL,)))
-    reset(); await feed(cb_update(42, f"ad|g|{CHAT}", chat=42))
-    check("group detail view", sent("sendMessage"))
-    reset(); await feed(cb_update(42, f"ad|gban|{CHAT}", chat=42))
-    check("admin can ban a chat (leaves)", sent("leaveChat") and d.chat(CHAT)["banned"] == 1)
-    d.set_chat(CHAT, banned=0, active=1)
-
-
     print("- media / forwards / service / self-destruct")
     def raw(user, extra, chat=CHAT):
         _uid[0] += 1; _mid[0] += 1
@@ -544,7 +525,7 @@ async def main():
 
     print("- support / pro / staff group")
     reset(); await feed(msg_update(USER, "/support help me please", chat=USER, chat_type="private"))
-    check("/support shows the contact links, no ticket is created", any("engganyo.com" in str(m.get("reply_markup")).lower() for m in sent("sendMessage")) and not d.one("SELECT 1 FROM tickets"), sent("sendMessage"))
+    check("/support shows the contact links, no ticket is created", any("engganyo.com" in str(m.get("reply_markup")).lower() for m in sent("sendMessage")) and not d.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tickets'"), sent("sendMessage"))
     check("the Support screen has a Main Menu button (no dead end)", any("hm|menu" in str(m.get("reply_markup")) for m in sent("sendMessage")), sent("sendMessage"))
     from guardbot import cards as _cards
     check("pictures are drawn in the person's language", _cards.section_card("support", "it") != _cards.section_card("support", "en") and _cards.TR["es"]["guide"][0] == "Guía")
@@ -729,135 +710,6 @@ async def main():
     check("when the owner switches the anonymous-admin right off it is respected", not sent("banChatMember"))
     d.set_path(CHAT, "other.anon_perms.ban", True); d.set_path(CHAT, "other.anon_set", False)
 
-    print("- voice-chat music")
-    from guardbot.handlers import music as _mh
-    from guardbot import music as _mc
-    class _FakeEngine:
-        def __init__(self):
-            self.cur = None
-            self.q = []
-            self.paused = False
-            self.start_error = ""
-        def configured(self): return True
-        async def find_track(self, query, requester_name, requester_id):
-            return _mc.Track(query.title(), "https://youtube.example/audio", "https://youtu.be/fake", 180, None, requester_name, requester_id)
-        async def play(self, chat_id, track, limit):
-            if self.cur or self.q:
-                self.q.append(track); return "queued", len(self.q)
-            self.cur = track; return "playing", 0
-        async def skip(self, chat_id):
-            self.cur = self.q.pop(0) if self.q else None; return True
-        async def leave(self, chat_id):
-            self.cur = None; self.q.clear(); return True
-        async def pause(self, chat_id):
-            self.paused = bool(self.cur); return self.paused
-        async def resume(self, chat_id):
-            was = self.paused; self.paused = False; return was
-        async def volume(self, chat_id, volume):
-            self.volume_ = volume; return bool(self.cur)
-        def status(self, chat_id): return self.cur, list(self.q), self.paused
-    fake_engine = _FakeEngine()
-    old_engine = _mh.engine
-    _mh.engine = fake_engine
-    try:
-        reset(); await feed(msg_update(USER, "/play fake song"))
-        check("music starts disabled until an admin enables it", any("Music is off" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(USER, "/music on"))
-        check("a member cannot enable music", d.get_path(CHAT, "music.on") is False)
-        reset(); await feed(msg_update(CREATOR, "/music on"))
-        check("an admin can enable music", d.get_path(CHAT, "music.on") is True and any("Music settings updated" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(USER, "/play fake song"))
-        check("admins-only mode refuses a member", any("Admins only" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        d.set_path(CHAT, "music.who", "all")
-        reset(); await feed(msg_update(USER, "/play fake song"))
-        check("members can play when the group allows everyone", any("Now playing" in (m.get("text") or "") and "Fake Song" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(USER, "/play second song"))
-        check("a second song joins the queue", any("Added to the queue" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(USER, "/queue"))
-        check("the queue shows current and waiting songs", any("Fake Song" in (m.get("text") or "") and "Second Song" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(USER, "/skip"))
-        check("members cannot control playback", any("not allowed" in (m.get("text") or "").lower() for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/skip"))
-        check("an admin can skip", any("Skipped" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/pause"))
-        check("an admin can pause", any("Paused" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/resume"))
-        check("an admin can resume", any("Resumed" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/volume 80"))
-        check("an admin can set volume", fake_engine.volume_ == 80 and any("Volume" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/stop"))
-        check("an admin can stop and clear the queue", fake_engine.cur is None and not fake_engine.q and any("Music stopped" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/cmusic -1005550001 on", chat=CREATOR, chat_type="private"))
-        check("a channel admin can enable channel music from private", d.get_path(CH, "music.on") is True and any("Music settings updated" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/cplay -1005550001 channel song", chat=CREATOR, chat_type="private"))
-        check("channel playback is controlled through /cplay", fake_engine.cur is not None and fake_engine.cur.title == "Channel Song" and any("Now playing" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/cqueue -1005550001", chat=CREATOR, chat_type="private"))
-        check("channel queue can be inspected from private", any("Channel Song" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        reset(); await feed(msg_update(CREATOR, "/cstop -1005550001", chat=CREATOR, chat_type="private"))
-        check("channel music can be stopped from private", fake_engine.cur is None and any("Music stopped" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        d.set_path(CHAT, "music.on", False); d.set_path(CHAT, "music.who", "admins")
-        d.set_path(CH, "music.on", False); d.set_path(CH, "music.who", "admins")
-    finally:
-        _mh.engine = old_engine
-
-    print("- music without an assistant account (audio messages)")
-    import tempfile as _tf, shutil as _sh, os as _os
-    _folder = _tf.mkdtemp(prefix="guardmusic_test_")
-    with open(_os.path.join(_folder, "song.mp3"), "wb") as _f:
-        _f.write(b"ID3fake-mp3")
-    _calls_audio = []
-    async def _fake_fetch(chat_id, query, max_seconds, limit):
-        _calls_audio.append((chat_id, query, max_seconds, limit))
-        if "toolong" in query:
-            raise _mc.MusicError("MUSIC_TOO_LONG", limit="10m")
-        return _mc.AudioFile(path=_os.path.join(_folder, "song.mp3"), title=query.title(), performer="Artist", duration=200,
-                             webpage_url="https://youtu.be/fake", folder=_os.path.join(_folder, "unused"))
-    _old_fetch = _mc.fetch_audio
-    _mc.fetch_audio = _fake_fetch
-    try:
-        check("the assistant is not configured in the test environment", not _mh.engine.configured())
-        d.set_path(CHAT, "music.on", True); d.set_path(CHAT, "music.who", "admins"); d.set_path(CHAT, "music.max_duration", 600)
-        reset(); await feed(msg_update(USER, "/play night changes"))
-        check("without an assistant, members still obey admins-only", not sent("sendAudio") and any("Admins only" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        d.set_path(CHAT, "music.who", "all")
-        reset(); await feed(msg_update(USER, "/play night changes"))
-        sa = sent("sendAudio")
-        check("without an assistant, /play posts the song as an audio message in the group", sa and sa[0].get("chat_id") in (CHAT, str(CHAT)) and "Night Changes" in str(sa[0].get("caption")) and sa[0].get("performer") == "Artist", sa or sent("sendMessage"))
-        check("the group's length limit is passed to the downloader", _calls_audio and _calls_audio[-1][2] == 600)
-        reset(); await feed(msg_update(USER, "/play toolong song"))
-        check("a song over the limit is refused with the group limit", not sent("sendAudio") and any("Too long" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
-        d.set_path(CHAT, "music.on", False)
-        reset(); await feed(msg_update(USER, "/play night changes"))
-        check("disabled music sends nothing even without an assistant", not sent("sendAudio") and any("Music is off" in (m.get("text") or "") for m in sent("sendMessage")))
-        d.set_path(CH, "music.on", True)
-        reset(); await feed(msg_update(CREATOR, "/cplay -1005550001 channel tune", chat=CREATOR, chat_type="private"))
-        sa = sent("sendAudio")
-        check("/cplay posts the audio to the channel and confirms privately", sa and sa[0].get("chat_id") in (CH, str(CH)) and any("Channel Tune" in (m.get("text") or "") and m.get("chat_id") in (CREATOR, str(CREATOR)) for m in sent("sendMessage")), sa or sent("sendMessage"))
-        d.set_path(CH, "music.on", False); d.set_path(CHAT, "music.who", "admins")
-    finally:
-        _mc.fetch_audio = _old_fetch
-        _sh.rmtree(_folder, ignore_errors=True)
-
-    from guardbot.music import _fetch_audio_sync as _fas
-    import asyncio as _aio
-    async def _limits():
-        _mc._audio_pending[777] = 3
-        try:
-            await _mc.fetch_audio(777, "x", 600, 3)
-            full = False
-        except _mc.MusicError as e:
-            full = e.key == "MUSIC_QUEUE_FULL"
-        _mc._audio_pending.pop(777, None)
-        try:
-            await _mc.fetch_audio(778, "https://example.com/not-youtube", 600, 3)
-            other = False
-        except _mc.MusicError as e:
-            other = e.key == "MUSIC_ONLY_YOUTUBE"
-        return full, other
-    _full, _other = await _limits()
-    check("too many songs waiting in one chat is refused", _full)
-    check("only YouTube links are accepted", _other)
-
     print("- tag everyone: recognising people")
     from guardbot.handlers import tagall as _tg
     for uid_ in (92001, 92002, 92003):
@@ -945,10 +797,11 @@ async def main():
 
     print("- announcements")
     d.x("DELETE FROM announcements")
-    reset(); await feed(cb_update(42, "anc|home", chat=42))
-    check("admin panel announcements screen opens", any("Announcements" in (m.get("text") or "") for m in sent("sendMessage") + sent("editMessageText")), calls[-2:])
-    reset(); await feed(cb_update(USER, "anc|home", chat=USER))
-    check("announcements refused for non-admins", not any("Announcements" in (m.get("text") or "") for m in sent("sendMessage") + sent("editMessageText")))
+    import types as _types
+    from guardbot.handlers import announcements as _ann
+    _actx = _types.SimpleNamespace(bot=app.bot, application=app, bot_data=app.bot_data)
+    reset(); await feed(msg_update(USER, "/announcements", chat=USER, chat_type="private"))
+    check("the bot no longer has an announcements menu (it lives on the website admin)", not any("Announcements" in (m.get("text") or "") for m in sent("sendMessage") + sent("editMessageText")))
     aid = d.x("INSERT INTO announcements(data,bots,grp,active,created) VALUES(?,?,1,1,?)",
               (json.dumps({"text": "Visit Engganyo.com", "media": None}), json.dumps(["all"]), int(time.time())))
     d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
@@ -980,10 +833,9 @@ async def main():
     reset(); await feed(msg_update(CREATOR, "/mentionall"))
     check("mention announcements respect the one-hour group cooldown", not [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
     check("mention attempts still count toward the frequency during cooldown", int(d.kv_get(f"annuse:{CHAT}", 0) or 0) == uses_before_cooldown + 1)
-    reset(); await feed(cb_update(42, f"anc|bt|{aid}|all", chat=42))
-    check("choosing all bots saved", json.loads(d.one("SELECT bots FROM announcements WHERE id=?", (aid,))["bots"]) == ["all"])
+    d.x("UPDATE announcements SET bots=? WHERE id=?", (json.dumps(["all"]), aid))
     d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,0)", (BOT, 77001))
-    reset(); await feed(cb_update(42, f"anc|s|{aid}|go", chat=42)); await asyncio.sleep(0.6)
+    reset(); await _ann._deliver(_actx, aid, 42)
     check("private delivery reaches the bot's audience", any(m.get("chat_id") in (77001, "77001") and "Engganyo.com" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage")[-3:])
     check("delivery counted", d.one("SELECT sent FROM announcements WHERE id=?", (aid,))["sent"] >= 1)
     check("the bot remembers the groups it works in", d.one("SELECT 1 FROM bot_chats WHERE bot_id=? AND chat_id=?", (BOT, CHAT)), [dict(r) for r in d.q("SELECT * FROM bot_chats")])
@@ -992,20 +844,19 @@ async def main():
     d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
     reset(); await feed(msg_update(CREATOR, "/mentionall"))
     check("a group-limited announcement skips other groups", not [m for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")])
-    reset(); await feed(cb_update(42, f"anc|ga|{aid2}|0", chat=42))
-    check("All groups can be selected", json.loads(d.one("SELECT groups FROM announcements WHERE id=?", (aid2,))["groups"]) == ["all"])
-    reset(); await feed(cb_update(42, f"anc|s|{aid2}|go", chat=42))
+    d.x("UPDATE announcements SET groups=? WHERE id=?", (json.dumps(["all"]), aid2))
+    reset(); await _ann._deliver(_actx, aid2, 42)
     check("send now with only groups picked refuses (groups get announcements through /mentionall)", not [m for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")])
     d.x("INSERT OR IGNORE INTO chats(chat_id,title,type,lang,tz,settings,owner_id,added_at,active,banned,member_count) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         (-1008888, "Promo Channel", "channel", "en", "UTC", "{}", 42, int(time.time()), 1, 0, 500))
     d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id,ts) VALUES(?,?,?)", (BOT, -1008888, int(time.time())))
     d.x("UPDATE announcements SET groups=?, channels=?, bots=? WHERE id=?", ("[-1009999]", json.dumps([-1008888]), json.dumps([BOT]), aid2))
-    reset(); await feed(cb_update(42, f"anc|s|{aid2}|go", chat=42)); await asyncio.sleep(0.8)
+    reset(); await _ann._deliver(_actx, aid2, 42)
     check("send now never posts to channels or groups", not [m for m in sent("sendMessage") if m.get("chat_id") in (-1008888, "-1008888", -1009999, "-1009999") and "Group promo" in (m.get("text") or "")], sent("sendMessage")[-4:])
     check("send now still reaches the private audience of the picked bot", any(m.get("chat_id") in (77001, "77001") and "Group promo" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage")[-4:])
     d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,0)", (BOT, 77002))
     d.x("UPDATE announcements SET users=?, groups='[]', channels='[]' WHERE id=?", (json.dumps([f"{BOT}:77002", f"{BOT}:99999999"]), aid2))
-    reset(); await feed(cb_update(42, f"anc|s|{aid2}|go", chat=42)); await asyncio.sleep(0.8)
+    reset(); await _ann._deliver(_actx, aid2, 42)
     got = {m.get("chat_id") for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")}
     check("picked people receive it and nobody else (unknown ids are ignored)", got & {77002, "77002"} and not got & {77001, "77001", 99999999, "99999999"}, got)
     d.x("DELETE FROM announcements")
@@ -1171,7 +1022,7 @@ async def main():
     reset(); await feed(msg_update(USER, "my token 5550007777:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", chat=USER, chat_type="private"))
     check("a token message is deleted even when the token is not valid", sent("deleteMessage"), calls[-3:])
     reset(); await feed(cb_update(USER, "anc|home", chat=USER)); await feed(cb_update(USER, "ad|stats", chat=USER)); await feed(cb_update(USER, "sst|rsgo", chat=USER))
-    check("developer / studio buttons refuse ordinary users", not any("Announcements" in (m.get("text") or "") or "Statistics" in (m.get("text") or "") for m in sent("sendMessage") + sent("editMessageText")))
+    check("buttons left over from the removed developer panel do nothing", not sent("sendMessage") + sent("editMessageText"), sent("sendMessage") + sent("editMessageText"))
 
     print("- stale bottom buttons")
     d.x("DELETE FROM kv WHERE key LIKE 'rk:%'")
@@ -1261,7 +1112,7 @@ async def main():
     check(f"{pressed} buttons pressed without a single error", not errs, errs[:3])
     check(f"no dead ends after any of those buttons ({len(dead)} found)", not dead, dead[:12])
 
-    print("- developer panel + guide screens")
+    print("- guide screens")
     errs2 = []
 
     class _H2(_lg.Handler):
@@ -1270,12 +1121,13 @@ async def main():
                 errs2.append(rec.getMessage())
     _h2 = _H2()
     _lg.getLogger("guardbot").addHandler(_h2)
-    for data in ("ad|stats", "ad|groups|0", "ad|bl|0", "ad|tk|0", "ad|gw", "ad|clones|0", "ad|sys", "ad|admins", "ad|audit",
-                 "hp|home", "hp|start", "hp|staff", "hp|roles", "hp|r_founder", "hp|r_cofounder", "hp|r_admin", "hp|r_mod", "hp|r_cleaner",
+    for data in ("hp|home", "hp|start", "hp|staff", "hp|roles", "hp|r_founder", "hp|r_cofounder", "hp|r_admin", "hp|r_mod", "hp|r_cleaner",
                  "hp|r_muter", "hp|r_helper", "hp|r_free", "hp|clone"):
-        reset(); await feed(cb_update(42 if data.startswith("ad|") else USER, data, chat=42 if data.startswith("ad|") else USER))
+        reset(); await feed(cb_update(USER, data, chat=USER))
         check(f"screen {data} opens", (sent("sendMessage") or sent("editMessageText")) and not errs2, errs2[:2])
         errs2.clear()
+    reset(); await feed(cb_update(42, "ad|stats", chat=42))
+    check("developer panel callbacks no longer exist for anyone", not sent("sendMessage") + sent("editMessageText"))
     _lg.getLogger("guardbot").removeHandler(_h2)
 
     print("- many people at once")
@@ -1317,7 +1169,7 @@ async def main():
     reset(); await feed(msg_update(USER, "💬 Support", chat=USER, chat_type="private"))
     check("menu button 💬 Support shows the Engganyo.com contact links", sent("sendMessage") and "engganyo.com" in str(sent("sendMessage")[0]["reply_markup"]).lower(), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/support I need help with captcha", chat=USER, chat_type="private"))
-    check("/support never opens a ticket, it points to the website / Telegram", "t.me/Engganyo" in str(sent("sendMessage")) and not d.one("SELECT 1 FROM tickets"), sent("sendMessage"))
+    check("/support never opens a ticket, it points to the website / Telegram", "t.me/Engganyo" in str(sent("sendMessage")) and not d.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tickets'"), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "🏘 My Communities", chat=USER, chat_type="private"))
     check("menu button 🏘 My Communities lists groups or guides", sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/menu", chat=USER, chat_type="private"))
@@ -1395,7 +1247,7 @@ async def main():
             rec = d.kv_get(_rk2.key(w, w), None) or {}
             for lab, cbd in (rec.get("map") or {}).items():
                 if re.search(r"[A-Za-z]{3}", lab) and not _EMO.search(lab) and not lab.startswith("/"):
-                    noemoji.add(lab)
+                    noemoji.add((lab, _cur3[0]))
                 if cbd not in seen and not any(x in cbd for x in skip3):
                     seen.add(cbd); queue.append(cbd)
         if who3 == CREATOR:  # the settings trees of a group and a channel too

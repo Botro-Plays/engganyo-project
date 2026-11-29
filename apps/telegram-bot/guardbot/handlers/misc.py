@@ -433,7 +433,7 @@ async def lang_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     name = dict(available()).get(code, code)
     await q.answer("✅")
     await q.edit_message_text(tr(cid, "LANG_OK", lang=esc(name)), parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(
-        [[B("Settings", callback_data=f"m|{cid}|main"), B("Time Zone", callback_data=f"m|{cid}|tzmenu")]]))
+        [[B("⚙️ Settings", callback_data=f"m|{cid}|main"), B("🌎 Time Zone", callback_data=f"m|{cid}|tzmenu")]]))
 
 
 @command("lang", role="👮🏻", desc="Language and time-zone")
@@ -781,7 +781,7 @@ async def act_reset(update, ctx, cid, q):
         return await q.answer(tr(cid, "FOUNDER_ONLY"), show_alert=True)
     await q.answer()
     await q.edit_message_text(tr(cid, "RESET_CONFIRM"), reply_markup=InlineKeyboardMarkup(
-        [[B("⚠️ Yes, reset", callback_data=f"rs|{cid}|yes"), B("Cancel", callback_data=f"m|{cid}|backup")]]))
+        [[B("⚠️ Yes, reset", callback_data=f"rs|{cid}|yes"), B("❌ Cancel", callback_data=f"m|{cid}|backup")]]))
 
 
 async def backup_doc(update: Update, ctx: ContextTypes.DEFAULT_TYPE):

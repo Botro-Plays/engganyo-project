@@ -79,6 +79,7 @@ ICONS = {
     "Punishments": "🔨 Punishments", "Manual punishments": "✋ Manual punishments", "Del": "🗑 Del", "Delall": "💥 Delall",
     "Multidel": "🗑 Multidel", "Show": "👀 Show", "All Admins": "👮🏻 All Admins", "Only Change Group info": "ℹ️ Only Change Group info",
     "Admin": "👮🏻 Admin", "No": "🚫 No", "OBLIGATIONS": "⚠️ OBLIGATIONS", "NAME BLOCKS": "🚫 NAME BLOCKS",
+    "Mode": "🎛 Mode", "Penalty": "⚖️ Penalty", "Set time slot": "🕐 Set time slot",
 }
 # per-screen exceptions (the same word has another icon there)
 SCREEN_ICONS = {

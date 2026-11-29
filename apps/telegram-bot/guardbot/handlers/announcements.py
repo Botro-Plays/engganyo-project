@@ -1,12 +1,7 @@
-"""Announcements - the one place to reach people (developer panel, bot admins only; replaces the old Broadcast).
+"""Announcement runtime. Announcements are created and managed on the website admin.
 
-An announcement is a message (text / media / buttons) with its own destinations:
-
-* 🤖 **Bots** – people who use a bot in private: all bots, only the main Engganyo bot, or any mix of clone bots.
-* 🏘 **Groups** – every group, or hand-picked ones (used by *Send now* and by the /mentionall mode).
-* 📢 **With /mentionall** – the announcement is posted in a group only right after a group admin tagged everyone,
-  at most once per group per hour, so groups are never spammed.
-* 🔘 **Buttons** – edited in the same button dashboard as channel posts (move, edit, delete).
+The bot only delivers them: Send Now reaches private chats (main bot or clone), and a group sees one right after an
+admin used /mentionall (at most once per group per hour). Channels are never announced to.
 """
 from __future__ import annotations
 
@@ -14,20 +9,15 @@ import asyncio
 import json
 import logging
 
-from telegram import InlineKeyboardMarkup, Update
+from telegram import Update
 from telegram.error import Forbidden, RetryAfter, TelegramError
-from telegram.ext import CallbackQueryHandler, ContextTypes, TypeHandler
+from telegram.ext import ContextTypes, TypeHandler
 
 from .. import config, database
-from ..core.registry import on_input
-from ..core.utils import esc, msg_to_data, now, send_msgdata
-from .chui import put, rows_of
-from .menu import clear_pending, prompt
+from ..core.utils import esc, now, send_msgdata
 
 log = logging.getLogger(__name__)
-P = "anc"
 GROUP_COOLDOWN = 3600  # one announcement per group per hour, and only after /mentionall
-PER_PAGE = 8
 
 
 # ------------------------------------------------------------------ audience tracking
@@ -209,239 +199,6 @@ def _payload(data: dict) -> dict:
     return out
 
 
-def _is_admin(uid: int) -> bool:
-    return database.get().is_bot_admin(uid)
-
-
-def _snippet(data: dict) -> str:
-    return esc((data.get("text") or "(media)").replace("\n", " ")[:300])
-
-
-# ------------------------------------------------------------------ screens
-async def show_home(ctx, q, uid: int):
-    rows_db = database.get().q("SELECT * FROM announcements ORDER BY id DESC LIMIT 12")
-    lines = ["📣 <b>Announcements</b>", "<blockquote>One place for every announcement: private chats of any bot, groups, or next to /mentionall.</blockquote>"]
-    kb = [[("➕ New announcement", "new")]]
-    for r in rows_db:
-        data = json.loads(r["data"] or "{}")
-        title = (data.get("text") or "media").replace("\n", " ")
-        title = esc(title[:18] + ("…" if len(title) > 18 else ""))
-        kb.append([(f"#{r['id']} {title}" + (" 📢" if r["grp"] and r["active"] else ""), f"v|{r['id']}")])
-    if not rows_db:
-        lines.append("<i>Nothing yet - tap New announcement.</i>")
-    kb.append([("⬅️ Back", "back")])
-    await put(ctx, q, uid, "\n".join(lines), rows_of(P, kb))
-
-
-async def show_view(ctx, q, uid: int, aid: int):
-    r = database.get().one("SELECT * FROM announcements WHERE id=?", (aid,))
-    if not r:
-        return await show_home(ctx, q, uid)
-    data = json.loads(r["data"] or "{}")
-    dm = sum(len(_audience(b)) for b in _bots_of(r, ctx))
-    gt = len(_group_targets(r))
-    on = bool(r["grp"] and r["active"])
-    text = (f"📣 <b>Announcement #{aid}</b>\n<blockquote>{_snippet(data)}</blockquote>\n"
-            f"🤖 Bots: <b>{esc(_label(r, ctx))}</b> · 👤 {dm} people\n"
-            f"🏘 Groups: <b>{_glabel(r)}</b> · {gt} group(s)\n"
-            f"🔘 Buttons: <b>{len((data.get('buttons') or '').splitlines())}</b> row(s)\n"
-            f"📢 With /mentionall: <b>{'on' if on else 'off'}</b> · shown {r['shown']}×\n"
-            f"📬 Last send: ✅ {r['sent']} · ❌ {r['failed']}")
-    kb = [[("🤖 Bots", f"b|{aid}"), ("🏘 Groups", f"g|{aid}|0")],
-          [("🔘 Buttons", f"bn|{aid}"), ("👁 Preview", f"p|{aid}")],
-          [("📢 /mentionall " + ("🟢" if on else "🔴"), f"mm|{aid}"), (f"🔁 Every {r['every'] or 1}", f"ev|{aid}")],
-          [("✏️ Content", f"e|{aid}")],
-          [("🚀 Send now", f"s|{aid}"), ("🗑 Delete", f"x|{aid}")],
-          [("⬅️ Back", "home")]]
-    await put(ctx, q, uid, text, rows_of(P, kb))
-
-
-async def show_bots(ctx, q, uid: int, aid: int):
-    r = database.get().one("SELECT * FROM announcements WHERE id=?", (aid,))
-    bots = json.loads(r["bots"] or "[]")
-    kb = [[(("✅ " if "all" in bots else "▫️ ") + "All bots", f"bt|{aid}|all")]]
-    for b, lbl in _catalog(ctx):
-        n = len(_audience(b))
-        ng = database.get().one("SELECT COUNT(*) c FROM bot_chats WHERE bot_id=?", (b,))["c"]
-        kb.append([(("✅ " if (b in bots and "all" not in bots) else "▫️ ") + f"{lbl} · {n}👤 {ng}🏘", f"bt|{aid}|{b}")])
-    kb.append([("⬅️ Back", f"v|{aid}")])
-    await put(ctx, q, uid, "🤖 <b>Bots</b>\n<blockquote>Whose private chats get it. The number is how many people use that bot.</blockquote>", rows_of(P, kb))
-
-
-async def show_groups(ctx, q, uid: int, aid: int, page: int):
-    r = database.get().one("SELECT * FROM announcements WHERE id=?", (aid,))
-    gs = _groups_of(r)
-    allg = _all_groups()
-    pages = max(1, (len(allg) + PER_PAGE - 1) // PER_PAGE)
-    page = max(0, min(page, pages - 1))
-    kb = [[(("✅ " if "all" in gs else "▫️ ") + f"All groups · {len(allg)}", f"ga|{aid}|{page}")]]
-    for g in allg[page * PER_PAGE:(page + 1) * PER_PAGE]:
-        on = "all" in gs or g["chat_id"] in gs
-        title = (g["title"] or str(g["chat_id"]))[:18]
-        tag = "" if g["bot_id"] == ctx.bot.id else " 🤖"
-        kb.append([(("✅ " if on else "▫️ ") + esc(title) + tag + (f" · {g['member_count']}" if g["member_count"] else ""), f"gt|{aid}|{g['chat_id']}|{page}")])
-    nav = []
-    if page > 0:
-        nav.append(("◀️ Prev", f"g|{aid}|{page - 1}"))
-    if page < pages - 1:
-        nav.append(("Next ▶️", f"g|{aid}|{page + 1}"))
-    if nav:
-        kb.append(nav)
-    kb.append([("⬅️ Back", f"v|{aid}")])
-    await put(ctx, q, uid, f"🏘 <b>Groups</b> · page {page + 1}/{pages}\n<blockquote>Where <b>Send now</b> posts, and the only groups the /mentionall mode uses (none picked = every group).</blockquote>",
-              rows_of(P, kb))
-
-
-async def anc_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    uid = q.from_user.id
-    if not _is_admin(uid) or ctx.bot_data.get("is_clone"):
-        return await q.answer("⛔ Developers only", show_alert=True)
-    parts = q.data.split("|")
-    op = parts[1]
-    d = database.get()
-    await q.answer()
-    chat_id = q.message.chat.id
-    if op == "home":
-        return await show_home(ctx, q, uid)
-    if op == "back":
-        from .admin_panel import MAIN_TEXT, main_rows
-        return await put(ctx, q, uid, MAIN_TEXT.format(bot=esc(ctx.bot.first_name)), InlineKeyboardMarkup(main_rows(uid)))
-    if op == "new":
-        return await prompt(ctx, q, chat_id, uid, 0, "anc_new", "",
-                            "📣 <b>New announcement</b>\nSend the message: text, photo, video… (buttons can be added next).")
-    aid = int(parts[2]) if len(parts) > 2 and parts[2].lstrip("-").isdigit() else 0
-    row = d.one("SELECT * FROM announcements WHERE id=?", (aid,)) if aid else None
-    if op == "v":
-        return await show_view(ctx, q, uid, aid)
-    if not row:
-        return await show_home(ctx, q, uid)
-    data = json.loads(row["data"] or "{}")
-    if op == "b":
-        return await show_bots(ctx, q, uid, aid)
-    if op == "bt":
-        bots = json.loads(row["bots"] or "[]")
-        pick = parts[3]
-        if pick == "all":
-            bots = [] if "all" in bots else ["all"]
-        else:
-            bid = int(pick)
-            bots = [x for x in bots if x != "all"]
-            bots = [x for x in bots if x != bid] if bid in bots else bots + [bid]
-        d.x("UPDATE announcements SET bots=? WHERE id=?", (json.dumps(bots), aid))
-        d.audit(uid, "announcement_bots", f"#{aid} {bots}")
-        return await show_bots(ctx, q, uid, aid)
-    if op == "g":
-        return await show_groups(ctx, q, uid, aid, int(parts[3]) if len(parts) > 3 else 0)
-    if op == "ga":
-        gs = [] if "all" in _groups_of(row) else ["all"]
-        d.x("UPDATE announcements SET groups=? WHERE id=?", (json.dumps(gs), aid))
-        return await show_groups(ctx, q, uid, aid, int(parts[3]))
-    if op == "gt":
-        gid, page = int(parts[3]), int(parts[4])
-        gs = _groups_of(row)
-        if "all" in gs:
-            gs = [g["chat_id"] for g in _all_groups()]
-        gs = [x for x in gs if x != gid] if gid in gs else gs + [gid]
-        d.x("UPDATE announcements SET groups=? WHERE id=?", (json.dumps(gs), aid))
-        return await show_groups(ctx, q, uid, aid, page)
-    if op == "ev":
-        steps = [1, 2, 3, 5, 10, 20]
-        cur = row["every"] or 1
-        nxt = steps[(steps.index(cur) + 1) % len(steps)] if cur in steps else 1
-        d.x("UPDATE announcements SET every=? WHERE id=?", (nxt, aid))
-        return await show_view(ctx, q, uid, aid)
-    if op == "mm":
-        d.x("UPDATE announcements SET grp=?, active=1 WHERE id=?", (0 if (row["grp"] and row["active"]) else 1, aid))
-        return await show_view(ctx, q, uid, aid)
-    if op == "p":
-        await send_msgdata(ctx.bot, chat_id, _payload(data), user=q.from_user, group_title="(preview)", store_chat=0)
-        return await show_view(ctx, None, uid, aid)
-    if op == "e":
-        return await prompt(ctx, q, chat_id, uid, aid, "anc_edit", "", "✏️ <b>Replace the announcement</b>\nSend the new message.")
-    if op == "bn":
-        from . import chposts as C
-        st = C._state(uid)
-        st["post"] = C.new_post()
-        st["post"]["buttons"] = data.get("buttons") or ""
-        st["ret"], st["origin"] = f"anc:{aid}", 0
-        return await C.dash_open(ctx, q, uid, st)
-    if op == "x" and not (len(parts) > 3 and parts[3] == "go"):
-        return await put(ctx, q, uid, f"🗑 <b>Delete announcement #{aid}?</b>", rows_of(P, [[("✅ Delete", f"x|{aid}|go"), ("❌ Cancel", f"v|{aid}")]]))
-    if op == "x":
-        d.x("DELETE FROM announcements WHERE id=?", (aid,))
-        d.audit(uid, "announcement_delete", f"#{aid}")
-        return await show_home(ctx, q, uid)
-    if op == "s":
-        targets = _dm_targets(row, ctx)
-        n = sum(len(v) for v in targets.values())
-        if not n:
-            return await q.answer("Pick bots or people first", show_alert=True)
-        if len(parts) > 3 and parts[3] == "go":
-            ctx.application.create_task(_deliver(ctx, aid, chat_id))
-            return await put(ctx, q, uid, f"🚀 <b>Sending…</b>\n{n} people in private chat. I'll report here when it's done.",
-                             rows_of(P, [[("⬅️ Back", f"v|{aid}")]]))
-        who = f"{len(_users_of(row))} picked" if _users_of(row) else _label(row, ctx)
-        text = (f"🚀 <b>Send now?</b>\n🤖 Bots: <b>{esc(who)}</b> · {n} people\n"
-                "<i>Private chats only. Groups get it when an admin uses /mentionall; channels are never posted to.</i>")
-        return await put(ctx, q, uid, text, rows_of(P, [[("✅ Send", f"s|{aid}|go"), ("⬅️ Back", f"v|{aid}")]]))
-
-
-async def dash_done(ctx, uid: int, aid: int, raw, st=None):
-    """The button dashboard finished (raw=None means discarded)."""
-    if raw is not None:
-        d = database.get()
-        row = d.one("SELECT data FROM announcements WHERE id=?", (aid,))
-        if row:
-            data = json.loads(row["data"] or "{}")
-            data["buttons"] = raw
-            d.x("UPDATE announcements SET data=? WHERE id=?", (json.dumps(data), aid))
-    await show_view(ctx, None, uid, aid)
-
-
-@on_input("anc_new")
-async def in_new(update, ctx, pend, msg):
-    data = msg_to_data(msg)
-    if not data["text"] and not data["media"]:
-        await msg.reply_text("⚠️ Please send text or a media file.")
-        return True
-    d = database.get()
-    aid = d.x("INSERT INTO announcements(data,bots,groups,dm,grp,active,created,by_admin) VALUES(?,?,?,0,1,1,?,?)",
-              (json.dumps(data), json.dumps([ctx.bot.id]), "[]", now(), pend["user_id"]))
-    d.audit(pend["user_id"], "announcement_new", f"#{aid}")
-    clear_pending(pend["user_id"], pend["chat_id"])
-    await show_view(ctx, None, pend["user_id"], aid)
-    return True
-
-
-@on_input("anc_edit")
-async def in_edit(update, ctx, pend, msg):
-    data = msg_to_data(msg)
-    if not data["text"] and not data["media"]:
-        await msg.reply_text("⚠️ Please send text or a media file.")
-        return True
-    aid = pend["target"]
-    row = database.get().one("SELECT data FROM announcements WHERE id=?", (aid,))
-    if row:
-        data["buttons"] = json.loads(row["data"] or "{}").get("buttons", "")
-        database.get().x("UPDATE announcements SET data=? WHERE id=?", (json.dumps(data), aid))
-    clear_pending(pend["user_id"], pend["chat_id"])
-    await show_view(ctx, None, pend["user_id"], aid)
-    return True
-
-
-async def make_from_message(ctx, uid: int, msg, audience: str = ""):
-    """/broadcast (reply to a message) → a ready announcement."""
-    data = msg_to_data(msg)
-    if not data["text"] and not data["media"]:
-        return None
-    d = database.get()
-    bots = [ctx.bot.id] if audience in ("users", "both", "") else []
-    groups = ["all"] if audience in ("groups", "both") else []
-    return d.x("INSERT INTO announcements(data,bots,groups,dm,grp,active,created,by_admin) VALUES(?,?,?,0,?,1,?,?)",
-               (json.dumps(data), json.dumps(bots), json.dumps(groups), 1 if groups else 0, now(), uid))
-
-
 # ------------------------------------------------------------------ delivery
 async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None, pre_counted_ok: int = 0,
                    pre_counted_bad: int = 0):
@@ -499,8 +256,7 @@ async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None
     d.audit(row["by_admin"] or 0, "announcement_sent",
             f"#{aid} ok={ok + pre_counted_ok} fail={bad + pre_counted_bad}")
     try:
-        await ctx.bot.send_message(admin_chat, f"📬 <b>Announcement #{aid} sent</b>\n" + "\n".join(lines),
-                                   reply_markup=rows_of(P, [[("📣 Announcements", "home")]]))
+        await ctx.bot.send_message(admin_chat, f"📬 <b>Announcement #{aid} sent</b>\n" + "\n".join(lines))
     except TelegramError:
         pass
 
@@ -549,5 +305,4 @@ async def after_mentionall(ctx, chat, reply_to: int | None, thread: int | None =
 
 
 def register(app):
-    app.add_handler(CallbackQueryHandler(anc_cb, pattern=r"^anc\|"))
     app.add_handler(TypeHandler(Update, track_private), group=-7)

@@ -146,8 +146,6 @@ with tempfile.TemporaryDirectory() as tmp:
     check("audience summarizes clone reach", audience["audience"]["bots"][0]["userCount"] == 1)
     check("audience summarizes selected group", audience["audience"]["groups"][0]["title"] == "Main Group")
 
-    d.x("INSERT INTO tickets(user_id,chat_id,kind,text,status,ts) VALUES(?,?,?,?,?,?)", (101, 101, "support", "help", "open", now))
-
     groups = execute("GROUPS_LIST", {"limit": 10})
     check("groups list exposes moderation state", any(g["chatId"] == -1001 and g["active"] is True for g in groups["groups"]) and any(g["type"] == "channel" for g in groups["groups"]))
     group_detail = execute("GROUP_GET", {"chatId": -1001})
@@ -193,20 +191,6 @@ with tempfile.TemporaryDirectory() as tmp:
     wl_cleared = execute("WHITELIST_CLEAR")
     check("whitelist clear empties entries", wl_cleared["total"] == 0 and d.kv_get("global_whitelist", None) == [])
 
-    fake_ctx = FakeCtx()
-    replied = execute("TICKET_REPLY", {"ticketId": 1, "text": "Use <b>care</b>"}, command_id="ticket-reply-fixed", ctx=fake_ctx)
-    check("ticket reply sends through runtime", replied["status"] == "answered" and len(fake_ctx.bot.sent) == 1)
-    check("ticket reply escapes html by default", "&lt;b&gt;care&lt;/b&gt;" in fake_ctx.bot.sent[0][1])
-    replied_again = execute("TICKET_REPLY", {"ticketId": 1, "text": "Use <b>care</b>"}, command_id="ticket-reply-fixed", ctx=fake_ctx)
-    check("ticket reply replay does not send twice", replied_again.get("reused") is True and len(fake_ctx.bot.sent) == 1)
-    ticket_detail = execute("TICKET_GET", {"ticketId": 1})
-    check("ticket detail exposes stored reply", ticket_detail["ticket"]["reply"] == "Use <b>care</b>" and ticket_detail["ticket"]["status"] == "answered")
-
-    ticket_closed = execute("TICKET_CLOSE", {"ticketId": 1})
-    check("ticket close is idempotent shape", ticket_closed["status"] == "closed")
-    tickets = execute("TICKETS_LIST", {"status": "closed"})
-    check("closed ticket appears in filtered list", tickets["total"] == 1)
-
     class FakeManager:
         apps = {}
 
@@ -239,6 +223,7 @@ with tempfile.TemporaryDirectory() as tmp:
     reduced_off = execute("SYSTEM_SET_REDUCED", {"enabled": False})
     check("reduced mode set explicit off", reduced_off["reducedMode"] is False and d.kv_get("reduced", False) is False)
     d._settings_cache[-1001] = {"x": 1}
+    fake_ctx = FakeCtx()
     fake_ctx.bot_data["admin_cache"] = {"x": 1}
     caches = execute("SYSTEM_CLEAR_CACHES", {}, ctx=fake_ctx)
     check("cache clear empties runtime caches", caches["cachesCleared"] is True and not d._settings_cache and "admin_cache" not in fake_ctx.bot_data)
@@ -572,34 +557,6 @@ with tempfile.TemporaryDirectory() as tmp:
     race_sent = asyncio.run(mention_race())
     check("concurrent mentionall handling announces once per group", len(race_sent) == 1 and int(d.kv_get(f"annuse:{-1001}", 0) or 0) == 1 and d.one("SELECT shown FROM announcements WHERE id=?", (race_aid,))["shown"] == 1)
     d.x("DELETE FROM announcements WHERE id=?", (race_aid,))
-
-    music_status = execute("MUSIC_STATUS_GET", {"chatId": -1001})
-    check("music status exposes settings and assistant state", music_status["music"]["enabled"] is False and music_status["music"]["who"] == "admins" and "configured" in music_status["music"])
-    music_set = execute("MUSIC_SET", {"chatId": -1001, "enabled": True, "who": "all", "limit": 12, "maxDuration": 900, "volume": 80})
-    check("music bridge updates all settings", music_set["music"]["enabled"] is True and music_set["music"]["who"] == "all" and music_set["music"]["limit"] == 12 and music_set["music"]["maxDuration"] == 900 and music_set["music"]["volume"] == 80)
-    try:
-        execute("MUSIC_SET", {"chatId": -1001, "limit": 0})
-        music_bad_rejected = False
-    except ValueError:
-        music_bad_rejected = True
-    check("music bridge rejects out-of-range settings", music_bad_rejected and d.settings(-1001)["music"]["limit"] == 12)
-
-    from guardbot import music as music_runtime
-    old_leave = music_runtime.engine.leave
-    async def fake_leave(chat_id):
-        return chat_id == -1001
-    music_runtime.engine.leave = fake_leave
-    try:
-        music_stop = execute("MUSIC_CONTROL", {"chatId": -1001, "action": "stop"})
-    finally:
-        music_runtime.engine.leave = old_leave
-    check("music bridge controls playback", music_stop["changed"] is True and music_stop["music"]["chatId"] == -1001)
-    try:
-        execute("MUSIC_CONTROL", {"chatId": -1001, "action": "explode"})
-        music_control_rejected = False
-    except ValueError:
-        music_control_rejected = True
-    check("music bridge rejects invalid playback action", music_control_rejected)
 
     mention = execute("MENTION_STATUS_GET")
     check("mention mode exposes cooldown", mention["mention"]["groupCooldownSeconds"] == 3600)

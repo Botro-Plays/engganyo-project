@@ -197,6 +197,18 @@ def ui(chat_id: int | None, text: str) -> str:
 
 _TRAIL = re.compile(r"((?:\s*(?:✔️|✖️|✅|❌|🆕|🔐|⤵️))+)$")
 _LEAD = re.compile(r"^((?:\d\ufe0f?\u20e3)|[^\w@/!]+)\s*")
+_EMO_ANY = re.compile(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF®©]")
+
+
+def _keep_lead_icon(src: str, out: str) -> str:
+    """The translation tables sometimes drop a label's leading emoji: put it back so buttons always have one."""
+    if _EMO_ANY.search(out):
+        return out
+    m = _LEAD.match(src)
+    lead = m.group(0) if m else ""
+    if lead and _EMO_ANY.search(lead):
+        return lead.rstrip() + " " + out
+    return out
 
 
 def ui_label(chat_id: int | None, label: str) -> str:
@@ -208,19 +220,19 @@ def ui_label(chat_id: int | None, label: str) -> str:
     if not table:
         return label
     if label in table:
-        return table[label]
+        return _keep_lead_icon(label, table[label])
     m = _PREFIX.match(label)
     pre, core, post = (m.group(1) or ""), m.group(2), m.group(3)
     if core in table:
-        return pre + table[core] + post
+        return pre + _keep_lead_icon(core, table[core]) + post
     tm = _TRAIL.search(core)
     trail = tm.group(1) if tm else ""
     body = core[:tm.start()] if tm else core
     if body in table:
-        return pre + table[body] + trail + post
+        return pre + _keep_lead_icon(body, table[body]) + trail + post
     lm = _LEAD.match(body)
     if lm and body[lm.end():] in table:
         sep = body[lm.start():lm.end()]
         return pre + sep + table[body[lm.end():]] + trail + post
     translated = _pattern_ui(lang, table, label)
-    return translated if translated is not None else label
+    return _keep_lead_icon(label, translated) if translated is not None else label

@@ -26,8 +26,7 @@ function resultFor(type: string): Record<string, unknown> {
         activeClones: 1,
         announcements: 1,
         activeAnnouncements: 1,
-        openTickets: 1,
-        channelPosts: 0,
+          channelPosts: 0,
       },
     };
   }
@@ -211,24 +210,6 @@ function resultFor(type: string): Record<string, unknown> {
     };
   if (type === 'BLOCKLIST_LIST') return { entries: [], total: 0, limit: 20, offset: 0 };
   if (type === 'WHITELIST_GET') return { entries: ['example.com'], total: 1 };
-  if (type === 'TICKETS_LIST')
-    return {
-      tickets: [
-        {
-          id: 1,
-          userId: 101,
-          chatId: 101,
-          kind: 'support',
-          text: 'Need help',
-          status: 'open',
-          reply: null,
-          createdAt: 1770000000,
-        },
-      ],
-      total: 1,
-      limit: 50,
-      offset: 0,
-    };
   if (type === 'SYSTEM_STATUS')
     return {
       system: { reducedMode: false, ownerCount: 1, webhookConfigured: false, logLevel: 'INFO' },
@@ -490,7 +471,6 @@ test.describe('admin telegram bot control center', () => {
       ['Announcements', 'Delivery inventory', /#1/],
       ['Mention Mode', 'Mention mode', /Group cooldown/],
       ['Access Control', 'Current blocklist', /blocklist is empty|User/],
-      ['Tickets', 'Open tickets', /Need help/],
       ['System', 'Runtime status', /reducedMode|Reduced mode|ownerCount/],
       ['Owner Settings', 'Owner settings', /Default language/],
     ];
@@ -521,7 +501,6 @@ test.describe('admin telegram bot control center', () => {
       'MENTION_STATUS_GET',
       'BLOCKLIST_LIST',
       'WHITELIST_GET',
-      'TICKETS_LIST',
       'SYSTEM_STATUS',
       'ADMINS_LIST',
       'AUDIT_LIST',

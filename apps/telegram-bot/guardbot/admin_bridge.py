@@ -121,7 +121,6 @@ def overview() -> dict:
             "activeClones": count("SELECT COUNT(*) c FROM clones WHERE active=1"),
             "announcements": count("SELECT COUNT(*) c FROM announcements"),
             "activeAnnouncements": count("SELECT COUNT(*) c FROM announcements WHERE active=1"),
-            "openTickets": count("SELECT COUNT(*) c FROM tickets WHERE status='open'"),
             "channelPosts": count("SELECT COUNT(*) c FROM cposts"),
             "membersTracked": count("SELECT COUNT(*) c FROM members"),
             "activeWarns": count("SELECT COUNT(*) c FROM warns WHERE until=0 OR until>?", (now_ts,)),

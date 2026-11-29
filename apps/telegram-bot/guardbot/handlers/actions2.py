@@ -37,7 +37,7 @@ async def act_warned_list(update, ctx, cid, q):
     text = tr(cid, "WARNED_HEAD", max=mx) + "\n" + ("\n".join(lines) or tr(cid, "WARNED_NONE"))
     await q.answer()
     await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(
-        [[B("Free all", callback_data=f"wf|{cid}|ask")], [B("Back", callback_data=f"m|{cid}|warns")]]))
+        [[B("🔓 Free all", callback_data=f"wf|{cid}|ask")], [B("🔙 Back", callback_data=f"m|{cid}|warns")]]))
 
 
 async def warnfree_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -49,7 +49,7 @@ async def warnfree_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     if step == "ask":
         return await q.edit_message_text(tr(cid, "WARN_RESET_ASK"), reply_markup=InlineKeyboardMarkup(
-            [[B("Confirm", callback_data=f"wf|{cid}|go"), B("Cancel", callback_data=f"wf|{cid}|no")]]))
+            [[B("✅ Confirm", callback_data=f"wf|{cid}|go"), B("❌ Cancel", callback_data=f"wf|{cid}|no")]]))
     if step == "go":
         database.get().x("DELETE FROM warns WHERE chat_id=?", (cid,))
         await PU.log_event(ctx, cid, "❗ All warns reset", "manual")
@@ -72,7 +72,7 @@ async def act_delete_all(update, ctx, cid, q):
         return await q.answer(tr(cid, "NO_PERMISSION"), show_alert=True)
     await q.answer()
     await q.edit_message_text(tr(cid, "DELETE_ALL_ASK"), reply_markup=InlineKeyboardMarkup(
-        [[B("Confirm", callback_data=f"da|{cid}|go"), B("Cancel", callback_data=f"da|{cid}|no")]]))
+        [[B("✅ Confirm", callback_data=f"da|{cid}|go"), B("❌ Cancel", callback_data=f"da|{cid}|no")]]))
 
 
 async def deleteall_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):

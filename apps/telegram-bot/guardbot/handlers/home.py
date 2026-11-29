@@ -17,10 +17,9 @@ BTN_PROFILE = "👤 My Profile"
 BTN_LANG = "🌐 Language"
 BTN_SUPPORT = "💬 Support"
 BTN_CLONES = "🤖 My Bots"
-BTN_ADMIN = "🛠 Admin"
 BTN_STUDIO = "🎨 Start Studio"
 MENU_TITLE = "👇 Main menu"
-ALL_BUTTONS = {BTN_STUDIO, BTN_ADD, BTN_GROUPS, BTN_GUIDE, BTN_PROFILE, BTN_LANG, BTN_SUPPORT, BTN_CLONES, BTN_ADMIN}
+ALL_BUTTONS = {BTN_STUDIO, BTN_ADD, BTN_GROUPS, BTN_GUIDE, BTN_PROFILE, BTN_LANG, BTN_SUPPORT, BTN_CLONES}
 
 ADD_URL = ("https://t.me/{bot}?startgroup=true&admin=delete_messages+restrict_members+pin_messages+invite_users+manage_chat")
 
@@ -39,8 +38,6 @@ def _tx(text: str) -> str:
 
 def home_keyboard(user_id: int) -> ReplyKeyboardMarkup:
     rows = [[BTN_ADD], [BTN_GROUPS, BTN_GUIDE], [BTN_PROFILE, BTN_LANG], [BTN_SUPPORT, BTN_CLONES]]
-    if database.get().is_bot_admin(user_id):
-        rows.append([BTN_ADMIN])
     bid = CUR_BOT.get()
     if bid and database.get().one("SELECT 1 FROM clones WHERE bot_id=? AND (owner_id=? OR ?)", (bid, user_id, 1 if database.get().is_bot_admin(user_id) else 0)):
         rows.append([BTN_STUDIO])  # the owner of a clone bot designs its welcome here
@@ -147,9 +144,6 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             from . import rk
             await rk._forget_previous(ctx.bot, chat.id, user.id)
             await show(ctx, None, user.id)
-    elif label == BTN_ADMIN:
-        if database.get().is_bot_admin(user.id):
-            await COMMANDS["panel"](update, ctx, "")
     raise ApplicationHandlerStop
 
 
