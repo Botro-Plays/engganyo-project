@@ -323,11 +323,13 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
                 **({"message_thread_id": thread} if thread else {}))
         except TelegramError:
             note = None
-        d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
-            "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, 0, now() + cap["timeout"], kind, "",
-                                        0, json.dumps({"gmsg": note.message_id if note else 0, "tries": 0})))
-        await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
-        return
+        if note is not None:
+            d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
+                "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, 0, now() + cap["timeout"], kind, "",
+                                            0, json.dumps({"gmsg": note.message_id, "tries": 0})))
+            await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
+            return
+        # the note could not be posted: run the check in the group instead of leaving them muted with no link
     where = dm_chat or chat_id
     kind, answer, mid = await _send_challenge(ctx, chat_id, user, where, s, dm=bool(dm_chat))
     d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
@@ -425,7 +427,7 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
             await ctx.bot.approve_chat_join_request(chat_id, user.id)
         except TelegramError as e:
             log.info("approve failed: %s", e)
-        where = s["approval"]["welcome_in"]
+        where = s["welcome"].get("where", "group")
         if s["welcome"]["on"] and where != "none":
             await send_welcome(ctx, chat_id, user, force_where=where)
         if extra.get("dm"):
@@ -566,8 +568,9 @@ async def on_join_request(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.approve_chat_join_request(chat.id, user.id)
         except TelegramError:
             return
-        if s["welcome"]["on"] and ap["welcome_in"] != "none":
-            await send_welcome(ctx, chat.id, user, force_where=ap["welcome_in"])
+        where = s["welcome"].get("where", "group")
+        if s["welcome"]["on"] and where != "none":
+            await send_welcome(ctx, chat.id, user, force_where=where)
         return
     await start_captcha(ctx, chat.id, user, dm_chat=req.user_chat_id, join_request=True)
 
@@ -647,7 +650,7 @@ async def in_quiz(update, ctx, pend, msg):
     d = database.get()
     d.set_path(pend["target"], "captcha.quiz", {"q": q, "answers": answers, "correct": correct})
     clear_pending(pend["user_id"], pend["chat_id"])
-    await send_menu(ctx, msg.chat.id, pend["target"], "captcha")
+    await send_menu(ctx, msg.chat.id, pend["target"], "capmode")
     return True
 
 

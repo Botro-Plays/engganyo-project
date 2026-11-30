@@ -209,7 +209,8 @@ SHORT3 = {  # three-in-a-row slots are tight: the shortest names
     "Spam Shield": "Spam", "Flood Guard": "Flood", "Verification": "Verify", "Approval": "Approval", "Join & Leave": "Entries",
     "Requirements": "Require", "Media Filter": "Media", "Alphabets": "Alphabet", "Adult Filter": "Adult", "Quiet Hours": "Quiet",
     "Tag Everyone": "Tag All", "Invite Link": "Link", "Invite Contest": "Contest", "Group Rules": "Rules", "Auto Clean": "Clean",
-    "Join Check": "Check", "Word Filter": "Words", "Anonymous": "Anon", "Timed posts": "Timed", "Welcome Flow": "Welcome",
+    "Join Check": "Check", "Join & Verify": "Verify", "Let Everyone In": "Everyone In", "Verify First": "Verify",
+    "Word Filter": "Words", "Anonymous": "Anon", "Timed posts": "Timed", "Welcome Flow": "Welcome",
     "Cmd Access": "Access", "Cmd Clean": "Cmd", "Timed Clean": "Timed", "Clean Rules": "Rules", "Self-destruct": "Destruct",
 }
 _FILLER = re.compile(r"\b(?:the|of|to|your|a|an|for|and|my)\b\s*", re.I)
