@@ -80,6 +80,9 @@ ICONS = {
     "Multidel": "🗑 Multidel", "Show": "👀 Show", "All Admins": "👮🏻 All Admins", "Only Change Group info": "ℹ️ Only Change Group info",
     "Admin": "👮🏻 Admin", "No": "🚫 No", "OBLIGATIONS": "⚠️ OBLIGATIONS", "NAME BLOCKS": "🚫 NAME BLOCKS",
     "Mode": "🎛 Mode", "Penalty": "⚖️ Penalty", "Set time slot": "🕐 Set time slot",
+    "Check Message": "✍🏻 Check Message", "Delete Service Message": "🗑 Delete Service Message",
+    "Before Join Card": "📣 Before Join Card", "By Hand": "✋ By Hand",
+    "Verify First": "🧠 Verify First", "Let Everyone In": "🚪 Let Everyone In",
 }
 # per-screen exceptions (the same word has another icon there)
 SCREEN_ICONS = {

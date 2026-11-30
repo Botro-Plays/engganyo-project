@@ -265,7 +265,7 @@ async def main():
     pm = sent("sendMessage")
     check("private /start cfg_ opens the main menu (own style)", pm and pm[0]["text"].startswith("<b>Control Panel</b>") and "Group: <code>G</code>" in pm[0]["text"], pm)
     rows = [[(b.text if hasattr(b, "text") else b) for b in r] for r in pm[0]["reply_markup"].keyboard]
-    check("main menu layout", rows[0] == ["🐕 Check", "🧩 Verify", "📥 Approval"] and "⏭ More" in rows[-1] and "❌ Close" in rows[-1] and len(rows) <= 10, rows)
+    check("main menu layout", rows[0] == ["🐕 Verify", "🚪 Portal", "🪪 Require"] and "⏭ More" in rows[-1] and "❌ Close" in rows[-1] and len(rows) <= 10, rows)
     check("private settings use bottom (reply) buttons", "ReplyKeyboardMarkup" in type(pm[0]["reply_markup"]).__name__)
     reset(); await feed(msg_update(CREATOR, "🛡 Spam", chat=CREATOR, chat_type="private"))
     ps = sent("sendMessage")
@@ -279,7 +279,7 @@ async def main():
     reset(); await feed(msg_update(CREATOR, "❌ Close", chat=CREATOR, chat_type="private"))
     check("Close returns to the Main menu buttons", any("Main menu" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(msg_update(CREATOR, f"/start cfg_{CHAT}", chat=CREATOR, chat_type="private"))
-    reset(); await feed(msg_update(CREATOR, "🧩 Verify", chat=CREATOR, chat_type="private"))
+    reset(); await feed(msg_update(CREATOR, "🐕 Verify", chat=CREATOR, chat_type="private"))
     reset(); await feed(msg_update(CREATOR, "🔴 Off", chat=CREATOR, chat_type="private"))
     check("a toggle through bottom buttons changes the setting", d.get_path(CHAT, "captcha.on") is True and sent("sendMessage"), sent("sendMessage"))
     reset(); await feed(msg_update(CREATOR, "hello there", chat=CREATOR, chat_type="private"))
@@ -1190,10 +1190,10 @@ async def main():
     from guardbot import style as _sty, cards as _cards
     from guardbot.handlers.menu import build as _build
     # colours: every on/off word and both Turn buttons show the state
-    d.set_path(CHAT, "approval.on", False); d.set_path(CHAT, "approval.auto", False)
-    t_, kb_ = _build(CHAT, "approval"); t2_, kb2_ = _sty.restyle("approval", t_, kb_)
-    check("Join approval status lines have a colour dot", "Join approval: Off 🔴" in t2_ and "Instant approval: Off 🔴" in t2_, t2_[-160:])
-    check("Instant Approval button shows its state", any("Instant Approval" in b.text and ("🟢" in b.text or "🔴" in b.text or "✔" in b.text or "✖" in b.text) for r in kb2_.inline_keyboard for b in r), [[b.text for b in r] for r in kb2_.inline_keyboard])
+    d.set_path(CHAT, "approval", {"on": False, "captcha": False, "auto": False, "pre_on": True, "pre_title": "", "pre_text": "", "pre_media": None})
+    t_, kb_ = _build(CHAT, "guardian"); t2_, kb2_ = _sty.restyle("guardian", t_, kb_)
+    check("Join & Verify entry line shows the mode", "Entry: ✋ by hand" in t2_, t2_[-160:])
+    check("entry buttons show the selected state", any("By Hand" in b.text and "▸" in b.text for r in kb2_.inline_keyboard for b in r), [[b.text for b in r] for r in kb2_.inline_keyboard])
     d.set_path(CHAT, "tag.on", False)
     _, kb_ = _build(CHAT, "tag"); labs_ = [b.text for r in kb_.inline_keyboard for b in r]
     check("single on/off button shows the state (off = red)", "🔴 Off" in labs_ and "🟢 On" not in labs_, labs_)

@@ -16,7 +16,7 @@ NAMES = {
     "Warns": "Warnings", "User warnings": "Warnings", "Night": "Quiet Hours", "Night mode": "Quiet Hours",
     "Tag": "Mention Alerts", "Tag alert": "Mention alerts", "Porn": "Adult Filter", "Media": "Media Filter",
     "Media Block": "Media Filter", "Approval mode": "Join Approval", "Deleting Messages": "Auto Clean",
-    "Guardian Bot": "Join Check App", "Welcome": "Greeting", "Welcome Message": "Greeting message",
+    "Guardian Bot": "Join & Verify", "Welcome": "Greeting", "Welcome Message": "Greeting message",
     "Link": "Invite Link", "Group link": "Invite link", "Group's regulations": "Group rules",
     "Banned Words": "Word Filter", "Banned Words 2": "Word Filter 2", "Recurring messages": "Timed posts",
     "Members Management": "Member Tools", "Masked users": "Anonymous Senders", "Personal Commands": "Custom Commands",
@@ -42,7 +42,7 @@ NAMES = {
     "Global Silence": "Group Silence", "Delete medias": "Media Lock", "OBLIGATIONS": "REQUIRED", "NAME BLOCKS": "BLOCKED NAMES", "Full preview": "Preview All",
     "SETTINGS": "🎛 Control Panel", "/me": "/myinfo", "/link": "/invitelink", "Set mute duration": "Mute Length", "Warned List": "Warning List",
 }
-WORDS = {"Guardian Bot": "Join Check App", "Telegram's links": "Telegram links"}
+WORDS = {"Guardian Bot": "Join & Verify", "Telegram's links": "Telegram links"}
 
 # ---------------------------------------------------------------- emoji (old -> new), applied to labels and texts
 EMOJI = {
@@ -174,7 +174,7 @@ def style_text(text: str) -> str:
 # ---------------------------------------------------------------- layout
 # Rows by importance (most important first). Names are the menu ids the buttons open; a 1-tuple is a full-width button.
 ORDERS = {
-    "main": [("guardian", "captcha"), ("approval", "portal"), ("checks", "blocks"), ("welcome", "goodbye"),
+    "main": [("guardian", "portal"), ("checks", "blocks"), ("welcome", "goodbye"),
              ("tagall", "tag"), ("invite", "link"), ("antispam", "flood"), ("media1", "alpha_arabic"),
              ("porn", "warns"), ("night", "delete"), ("regulation", "admin")],
     "other": [("words",), ("members", "perms"), ("logch", "maxlen"), ("masked", "rec_menu"), ("personal", "magic"),

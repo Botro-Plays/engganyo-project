@@ -53,11 +53,9 @@ TEXTS = {
     "flood": "🌊 <b>Flood Guard</b>\nStop people who send too many messages too quickly.\n\n"
              "Right now it reacts to {{flood.msgs}} messages within {{flood.secs}} seconds.\n\n"
              "<b>Action:</b> {{flood.p:pend}}",
-    "captcha": "🧩 <b>Verification</b>\nNew members can't write until they prove they are human.\n\n"
-               "⏱ You can also choose what happens to anyone who <b>doesn't solve it in time</b>, and whether the join notice is removed if they fail.\n\n{{@captcha}}",
-    "capmode": "🧩 <b>Verification</b>\nChoose the kind of test new members get.\n\n{{@captcha}}",
-    "captime": "🧩 <b>Verification</b>\nHow long do members have to answer?\n\n{{@captcha}}",
-    "cappen": "🧩 <b>Verification</b>\nWhat happens to members who don't answer?\n\n{{@captcha}}",
+    "capmode": "🧩 <b>Check mode</b>\nChoose the kind of test new members get.\n\n{{@captcha}}",
+    "captime": "⏱ <b>Check time</b>\nHow long do members have to answer?\n\n{{@captcha}}",
+    "cappen": "⚖️ <b>Check penalty</b>\nWhat happens to members who don't answer?\n\n{{@captcha}}",
     "checks": _CHECKS_HEAD + "\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n"
               "<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n"
               "<b>Now:</b> {{checks.del:chk}}",
@@ -92,14 +90,11 @@ TEXTS = {
     "tag": "🏷 <b>Mention alerts</b>\nWhen someone is @mentioned they get a private alert.\n\n<i>The alert comes from me, so it only reaches people who started me.</i>\n\n"
            "<b>Now:</b> {{tag.on:activeoff}}",
     "link": "⛓ <b>Invite link</b>\nSet the link people get from /invitelink.\n\n<b>Now:</b> {{link.url:linkst}}",
-    "guardian": "🐕 <b>Join Check</b>\nA friendly welcome for new people. Every part works on its own, with or without verification.\n\n"
-                "<b>1 · Before they join</b>\nWhen someone asks to join through a link with <i>request admin approval</i>, they get your picture message (logo, title, short text) in private.\nNow: {{approval.pre_on:st}}\n\n"
-                "<b>2 · Letting them in</b>\n<u>Let Everyone In</u> accepts people right after the message. <u>Verify First</u> asks for a quick check in private chat. Switch both off to accept people by hand.\nLet Everyone In: {{approval.auto:activeoff}} · Verify First: {{approval.captcha:activeoff}}\n{{@guardian}}\n\n"
-                "<b>3 · After they join</b>\nYour welcome message. Edit it with the button below.\nNow: {{welcome.on:st}} · Welcome goes: {{approval.welcome_in:win}}\n\n<i>Title:</i> {{approval.pre_title}}",
-    "approval": "📥 <b>Join approval</b>\nLet me handle people who ask to join through an approval link.\n\n"
-                "🧩 When Verification is off, <u>Instant approval</u> lets people in the moment they ask (unless another rule stops them).\n\n"
-                "👥 People who join through a link <u>without approval</u> are handled in the group as usual.\n\n<b>Now:</b>\n"
-                "• Join approval: {{approval.on:activeoff}}\n• Instant approval: {{approval.auto:activeoff}}",
+    "guardian": "🐕 <b>Join & Verify</b>\nHow new people get in, and the check that keeps bots out.\n\n"
+                "<b>1 · Straight in</b>\nPeople who join through a normal link, or get added by an admin, take the check before they can write.\n"
+                "{{@capline}}\n\n"
+                "<b>2 · Ask to join</b>\nWith a <i>request approval</i> link, people first get your picture card in private, then you pick how they enter.\n"
+                "Entry: {{approval.mode:amode}} · Card: {{approval.pre_on:st}}\n{{@guardian}}",
     "delete": "🧹 <b>Auto clean</b>\nWhich messages should I remove for you?",
     "delcmd": "🤖 <b>Remove commands</b>\nDelete messages that are commands, depending on the symbol they start with.\n"
               "Example: <code>/rules</code>, <code>!rules</code>\n\n<b>From admins:</b> {{delete.commands.admin:cmdsym}}\n<b>From members:</b> {{delete.commands.user:cmdsym}}",

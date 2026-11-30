@@ -121,6 +121,13 @@ async def prompt(ctx, q_or_update, where: int, user_id: int, target: int, kind: 
 
 # ------------------------------------------------------------------ values & templates
 def _val(cid: int, path: str):
+    if path == "approval.mode":
+        ap = database.get().get_path(cid, "approval") or {}
+        if ap.get("auto") or (ap.get("on") and not ap.get("captcha")):
+            return "auto"
+        if ap.get("captcha"):
+            return "verify"
+        return "manual"
     return database.get().get_path(cid, path)
 
 
@@ -226,6 +233,8 @@ def _fmt(cid: int, v, f: str) -> str:
         return _WIN.get(v, str(v))
     if f == "twho":
         return "👑 admins only" if v == "admins" else "👥 everyone"
+    if f == "amode":
+        return {"manual": "✋ by hand", "verify": "🧩 private check", "auto": "🚀 instant entry"}.get(v, str(v))
     return str(v)
 
 
@@ -256,7 +265,13 @@ def _special(cid: int, name: str, arg: str | None) -> str:
     if name == "guardian":
         if not s["approval"]["captcha"]:
             return ""
-        return "📍 <b>Check happens</b>: 🔒 in private chat"
+        return "📍 Ask-to-join checks always happen in private chat"
+    if name == "capline":
+        c = s["captcha"]
+        if not c["on"]:
+            return "Now: Off 🔴"
+        place = "👥 in the group" if c["kind"] == "presentation" or c.get("where", "dm") == "group" else "🔒 in private chat"
+        return f"Now: On 🟢 · {_CAPMODE.get(c['kind'], c['kind'])} · {fmt_dur(c['timeout'])}\n📍 Happens: {place}"
     if name == "night":
         n = s["night"]
         if not n["on"]:
@@ -649,9 +664,15 @@ async def private_settings(update, ctx, target: int | None = None):
 
 # ------------------------------------------------------------------ callbacks
 def _set(cid: int, path: str, value):
-    database.get().set_path(cid, path, value)
+    d = database.get()
+    if path == "approval.mode":
+        d.set_path(cid, "approval.auto", value == "auto")
+        d.set_path(cid, "approval.captcha", value == "verify")
+        d.set_path(cid, "approval.on", value != "manual")
+        return
+    d.set_path(cid, path, value)
     if path.startswith("other.anon_perms"):  # the owner customised the anonymous-admin rights
-        database.get().set_path(cid, "other.anon_set", True)
+        d.set_path(cid, "other.anon_set", True)
 
 
 def _num(v: str):

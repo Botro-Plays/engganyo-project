@@ -67,7 +67,7 @@ DEFAULT_SETTINGS = {
     "captcha": {"on": False, "kind": "button", "where": "dm", "timeout": 180, "p": P("mute"), "msg": None,
                 "quiz": {"q": "", "answers": [], "correct": 0}, "topic": 0, "del_msg": True,
                 "mute_until_solved": True, "skip_added": True, "min_chars": 5},
-    "approval": {"on": False, "captcha": True, "welcome_in": "private", "auto": False, "pre_on": True, "pre_title": "", "pre_text": "", "pre_media": None},
+    "approval": {"on": False, "captcha": True, "auto": False, "pre_on": True, "pre_title": "", "pre_text": "", "pre_media": None},
     "words": {"list1": [], "p1": P("del", 0, 1), "list2": [], "p2": P("del", 0, 1), "name2": False,
               "profile1": False},
     "night": {"on": False, "start": "23:00", "end": "09:00", "mode": "delete", "notify": True,
@@ -163,7 +163,7 @@ MENUS = {
             [("sub", "regulation", "Regulation"), ("sub", "antispam", "Anti-Spam")],
             [("sub", "welcome", "Welcome"), ("sub", "flood", "Anti-Flood")],
             [("sub", "goodbye", "Goodbye"), ("sub", "alpha_arabic", "Alphabets")],
-            [("sub", "captcha", "Captcha"), ("sub", "checks", "Checks")],
+            [("sub", "checks", "Checks")],
             [("sub", "admin", "Manager"), ("sub", "blocks", "Blocks")],
             [("sub", "media1", "Media"), ("sub", "porn", "Porn")],
             [("sub", "warns", "Warns"), ("sub", "night", "Night")],
@@ -171,7 +171,6 @@ MENUS = {
             [("sub", "tagall", "🔔 Tag Everyone"), ("sub", "invite", "🏆 Invite Contest")],
             [("sub", "portal", "🚪 Portal")],
             [("sub", "guardian", "Guardian Bot")],
-            [("sub", "approval", "Approval mode")],
             [("sub", "delete", "Deleting Messages")],
             [("sub", "lang", "Lang"), ("act", "close", "Close"), ("sub", "other", "Other")],
         ],
@@ -265,45 +264,29 @@ MENUS = {
                  [("punrows", "flood.p", "p2")]],
     },
     # ------------------------------------------------------------------------------ Captcha
-    "captcha": {
-        "t": "<b>Captcha</b>\nBy activating the captcha, when a user enters the group he will not be able to send messages until he has "
-             "confirmed that he is not a robot.\n\nYou can also decide to set a PUNISHMENT down below for those who will not resolve the "
-             "captcha within the desired time and whether or not to clear the service message in case of failure.\n\n{{@captcha}}",
-        "parent": "main",
-        "rows": [[("if", "captcha.on",
-                   [[("onoff1", "captcha.on", "Turn off")],
-                    [("ifeq", "captcha.kind", "presentation", [],
-                      [[("opt", "captcha.where", "dm", "In Private"), ("opt", "captcha.where", "group", "In Group")]])],
-                    [("sub", "capmode", "Mode"), ("sub", "captime", "Time")],
-                    [("sub", "cappen", "Penalty"), ("sub", "captopic", "Select a Topic")],
-                    [("msgedit", "captcha.msg", "Customize message", ["text", "button"])],
-                    [("tog", "captcha.del_msg", "Delete service message")]],
-                   [[("on1", "captcha.on", "Activate")]])]],
-    },
     "capmode": {
-        "t": "<b>Captcha mode</b>\nChoose how new users must prove they are human.\n\n{{@captcha}}",
-        "parent": "captcha",
-        "rows": [[("onoff1", "captcha.on", "Turn off")],
-                 [("opt", "captcha.kind", "button", "Button"), ("opt", "captcha.kind", "recaptcha", "Recaptcha")],
+        "t": "<b>Check mode</b>\nChoose how new people must prove they are human.\n\n{{@captcha}}",
+        "parent": "guardian",
+        "rows": [[("opt", "captcha.kind", "button", "Button"), ("opt", "captcha.kind", "recaptcha", "Recaptcha")],
                  [("opt", "captcha.kind", "presentation", "Presentation"), ("opt", "captcha.kind", "rules", "Regulation")],
                  [("opt", "captcha.kind", "math", "Math"), ("opt", "captcha.kind", "quiz", "Quiz")],
                  [("act", "quiz_set", "❓ Set quiz")]],
     },
     "captime": {
-        "t": "<b>Captcha time</b>\n{{@captcha}}",
-        "parent": "captcha",
-        "rows": [[("onoff1", "captcha.on", "Turn off")], [("padrows", "captcha.timeout", "captime")]],
+        "t": "<b>Check time</b>\n{{@captcha}}",
+        "parent": "guardian",
+        "rows": [[("padrows", "captcha.timeout", "captime")]],
     },
     "cappen": {
-        "t": "<b>Captcha penalty</b>\n{{@captcha}}",
-        "parent": "captcha",
-        "rows": [[("onoff1", "captcha.on", "Turn off")], [("opt", "captcha.p.a", "ban", "Ban")],
+        "t": "<b>Check penalty</b>\nWhat happens to people who do not finish the check in time.\n\n{{@captcha}}",
+        "parent": "guardian",
+        "rows": [[("opt", "captcha.p.a", "ban", "Ban")],
                  [("opt", "captcha.p.a", "mute", "Mute"), ("opt", "captcha.p.a", "kick", "Kick")]],
     },
     "captopic": {
         "t": "<b>Select a Topic</b>\nIf you use the \"Topic\" function in your group, you can decide in which topic the captcha messages are sent.\n"
              "To do so, go to the chosen Topic and send this command:\n/topic_captcha\n\nIf you don't use \"Topics\", ignore this setting.",
-        "parent": "captcha", "rows": [],
+        "parent": "guardian", "rows": [],
     },
     # ------------------------------------------------------------------------------ Alphabets (tabs)
     **_tabs(_ABC, _ABCL, "main",
@@ -488,29 +471,26 @@ MENUS = {
         "parent": "main", "rows": [[("txt", "link.url", "✏️ Set link")]],
     },
     "guardian": {
-        "t": "<b>Join Check</b>\nA friendly welcome for new people. Every part works on its own, with or without verification.\n\n"
-             "<b>1 · Before they join</b>\nWhen someone asks to join through a link with <i>request admin approval</i>, they get your picture message "
-             "(title + short text) in private.\nStatus: {{approval.pre_on:onoff}}\n\n"
-             "<b>2 · Letting them in</b>\nLet Everyone In = people are accepted right after the message. Verify First = they must pass a quick check "
-             "in private chat. Switch both off and you accept people by hand.\n"
-             "Let Everyone In: {{approval.auto:activeoff}} · Verify First: {{approval.captcha:activeoff}}\n{{@guardian}}\n\n"
-             "<b>3 · After they join</b>\nYour welcome message (edit it with the button below).\n"
-             "Status: {{welcome.on:onoff}} · Welcome goes: {{approval.welcome_in:win}}",
-        "parent": "main", "rows": [[("tog", "approval.pre_on", "📣 Before Join Message")],
-                                   [("act", "pj_title", "🏷 Title"), ("act", "pj_text", "📝 Description")],
-                                   [("act", "pj_media", "🖼 Picture"), ("act", "pj_preview", "👁 Preview")],
-                                   [("tog", "approval.auto", "🚪 Let Everyone In")],
-                                   [("tog", "approval.captcha", "🧠 Verify First")],
-                                   [("tog", "welcome.on", "👋 After Join Message"), ("sub", "welcome", "✏️ Edit Welcome")],
-                                   [("opt", "approval.welcome_in", "private", "In Private"), ("opt", "approval.welcome_in", "group", "In Group")]],
-    },
-    "approval": {
-        "t": "<b>Approval mode</b>\nThrough this menu you can decide to delegate the management of group approvals to the bot, for users who ask to enter "
-             "via link with approval.\n\nSince the Captcha is not active, if you enable Auto-approval, users will be automatically accepted into the group as "
-             "soon as they make a request (unless another check is triggered).\n\nIf a user joins with a link that doesn't require approval, the procedures "
-             "will be carried out regularly in the group.\n\nStatus:\n• Auto-approval: {{approval.auto:activeoff}}\n• Approval mode: {{approval.on:onoff}}",
+        "t": "<b>Join & Verify</b>\nHow new people get in, and the check that keeps bots out.\n\n"
+             "<b>1 · Straight in</b>\nPeople who join through a normal link, or get added by an admin, take the check before they can write.\n"
+             "{{@capline}}\n\n"
+             "<b>2 · Ask to join</b>\nWith a <i>request approval</i> link, people first get your picture card in private, then you pick how they enter.\n"
+             "Entry: {{approval.mode:amode}} · Card: {{approval.pre_on:st}}\n{{@guardian}}",
         "parent": "main",
-        "rows": [[("tog", "approval.auto", "Auto-approval")], [("onoff", "approval.on")]],
+        "rows": [[("if", "captcha.on",
+                   [[("onoff1", "captcha.on", "Turn off")],
+                    [("ifeq", "captcha.kind", "presentation", [],
+                      [[("opt", "captcha.where", "dm", "In Private"), ("opt", "captcha.where", "group", "In Group")]])],
+                    [("sub", "capmode", "Mode"), ("sub", "captime", "Time")],
+                    [("sub", "cappen", "Penalty"), ("sub", "captopic", "Select a Topic")],
+                    [("msgedit", "captcha.msg", "Check Message", ["text", "button"])],
+                    [("tog", "captcha.del_msg", "Delete Service Message")]],
+                   [[("on1", "captcha.on", "Activate")]])],
+                 [("tog", "approval.pre_on", "🖼 Before Join Card")],
+                 [("act", "pj_title", "🏷 Title"), ("act", "pj_text", "📝 Description")],
+                 [("act", "pj_media", "🖼 Picture"), ("act", "pj_preview", "👁 Preview")],
+                 [("opt", "approval.mode", "manual", "By Hand"), ("opt", "approval.mode", "verify", "Verify First"),
+                  ("opt", "approval.mode", "auto", "Let Everyone In")]],
     },
     # ------------------------------------------------------------------------------ Deleting messages
     "delete": {
