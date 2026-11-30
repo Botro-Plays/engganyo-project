@@ -64,7 +64,7 @@ DEFAULT_SETTINGS = {
                "leave": P(), "joinleave": {**P(), "secs": 10}, "ban_on_leave": False,
                "multijoin": {**P("off", 3600), "n": 4, "secs": 2}, "masked": {**P(), "block": False, "exceptions": []},
                "bots_added": P(), "bots_on": True},
-    "captcha": {"on": False, "kind": "button", "timeout": 180, "p": P("mute"), "msg": None,
+    "captcha": {"on": False, "kind": "button", "where": "dm", "timeout": 180, "p": P("mute"), "msg": None,
                 "quiz": {"q": "", "answers": [], "correct": 0}, "topic": 0, "del_msg": True,
                 "mute_until_solved": True, "skip_added": True, "min_chars": 5},
     "approval": {"on": False, "captcha": True, "welcome_in": "private", "auto": False, "pre_on": True, "pre_title": "", "pre_text": "", "pre_media": None},
@@ -242,6 +242,7 @@ MENUS = {
         "parent": "main",
         "rows": [[("onoff", "welcome.on")],
                  [("msgedit", "welcome.msg", "Customize message", ["text", "media", "buttons"], "welcome.topic")],
+                 [("opt", "welcome.where", "private", "In Private"), ("opt", "welcome.where", "group", "In Group")],
                  [("opt", "welcome.mode", "always", "Always send"), ("opt", "welcome.mode", "first", "Send 1st join")],
                  [("tog", "welcome.del_prev", "Delete last message")]],
     },
@@ -251,7 +252,7 @@ MENUS = {
         "parent": "main",
         "rows": [[("onoff", "goodbye.on")],
                  [("msgedit", "goodbye.msg", "Customize message", ["text", "media", "buttons"], "goodbye.topic")],
-                 [("togv", "goodbye.where", "Send in private chat", "private", "group")],
+                 [("opt", "goodbye.where", "private", "In Private"), ("opt", "goodbye.where", "group", "In Group")],
                  [("tog", "goodbye.del_prev", "Delete last message")]],
     },
     # ------------------------------------------------------------------------------ Anti-Flood
@@ -271,9 +272,11 @@ MENUS = {
         "parent": "main",
         "rows": [[("if", "captcha.on",
                    [[("onoff1", "captcha.on", "Turn off")],
-                    [("sub", "capmode", "Mode")], [("sub", "captime", "Time")], [("sub", "cappen", "Penalty")],
+                    [("ifeq", "captcha.kind", "presentation", [],
+                      [[("opt", "captcha.where", "dm", "In Private"), ("opt", "captcha.where", "group", "In Group")]])],
+                    [("sub", "capmode", "Mode"), ("sub", "captime", "Time")],
+                    [("sub", "cappen", "Penalty"), ("sub", "captopic", "Select a Topic")],
                     [("msgedit", "captcha.msg", "Customize message", ["text", "button"])],
-                    [("sub", "captopic", "Select a Topic")],
                     [("tog", "captcha.del_msg", "Delete service message")]],
                    [[("on1", "captcha.on", "Activate")]])]],
     },
@@ -488,10 +491,11 @@ MENUS = {
         "t": "<b>Join Check</b>\nA friendly welcome for new people. Every part works on its own, with or without verification.\n\n"
              "<b>1 · Before they join</b>\nWhen someone asks to join through a link with <i>request admin approval</i>, they get your picture message "
              "(title + short text) in private.\nStatus: {{approval.pre_on:onoff}}\n\n"
-             "<b>2 · Letting them in</b>\nLet Everyone In = people are accepted right after the message. Verify First = they must pass a quick check. "
-             "Switch both off and you accept people by hand.\n"
-             "Let Everyone In: {{approval.auto:activeoff}} · Verify First: {{approval.captcha:activeoff}}\n\n"
-             "<b>3 · After they join</b>\nYour welcome message (edit it with the button below).\nStatus: {{welcome.on:onoff}}",
+             "<b>2 · Letting them in</b>\nLet Everyone In = people are accepted right after the message. Verify First = they must pass a quick check "
+             "in private chat. Switch both off and you accept people by hand.\n"
+             "Let Everyone In: {{approval.auto:activeoff}} · Verify First: {{approval.captcha:activeoff}}\n{{@guardian}}\n\n"
+             "<b>3 · After they join</b>\nYour welcome message (edit it with the button below).\n"
+             "Status: {{welcome.on:onoff}} · Welcome goes: {{approval.welcome_in:win}}",
         "parent": "main", "rows": [[("tog", "approval.pre_on", "📣 Before Join Message")],
                                    [("act", "pj_title", "🏷 Title"), ("act", "pj_text", "📝 Description")],
                                    [("act", "pj_media", "🖼 Picture"), ("act", "pj_preview", "👁 Preview")],
@@ -753,7 +757,7 @@ for _p, _t, _d in (("fwd", "Forwarding", "Select punishment for users who forwar
 DEFAULT_SETTINGS["portal"] = {"on": False, "verify": "button", "ttl": 10, "msg": None, "host": 0}
 MENUS["portal"] = {"t": "", "parent": "main", "rows": [
     [("onoff", "portal.on")],
-    [("togv", "portal.verify", "🧮 Math Check", "math", "button")],
+    [("opt", "portal.verify", "button", "Button"), ("opt", "portal.verify", "math", "Math")],
     [("num", "portal.ttl", "⏳ Link Minutes", (1, 60))],
     [("act", "pt_msg", "🖋 Message"), ("act", "pt_link", "🔗 Portal URL")],
     [("act", "pt_post", "📮 Post Portal"), ("act", "pt_setup", "📡 Portal Channel")]]}
@@ -766,7 +770,7 @@ MENUS["invite"] = {"t": "", "parent": "main", "rows": [
 DEFAULT_SETTINGS["tagall"] = {"on": True, "who": "admins", "hide": False, "emoji": "🔔", "size": 10}
 MENUS["tagall"] = {"t": "", "parent": "main", "rows": [
     [("onoff", "tagall.on")],
-    [("togv", "tagall.who", "👑 Admins only", "admins", "all")],
+    [("opt", "tagall.who", "all", "👥 Everyone"), ("opt", "tagall.who", "admins", "👑 Admins Only")],
     [("tog", "tagall.hide", "🙈 Hide users")],
     [("act", "tagall_emoji", "😀 Hide emoji")],
     [("num", "tagall.size", "👥 Per Message", (1, 12))]]}
@@ -781,7 +785,7 @@ DEFAULT_SETTINGS["ch"] = {
 MENUS.update({
     "c_portal": {"t": "", "parent": "c_main", "rows": [
         [("onoff", "portal.on")],
-        [("togv", "portal.verify", "🧮 Math Check", "math", "button")],
+        [("opt", "portal.verify", "button", "Button"), ("opt", "portal.verify", "math", "Math")],
         [("num", "portal.ttl", "⏳ Link Minutes", (1, 60))],
         [("act", "pt_msg", "🖋 Message"), ("act", "pt_link", "🔗 Portal URL")],
         [("act", "pt_post", "📮 Post Portal"), ("act", "pt_setup", "📡 Portal Channel")]]},

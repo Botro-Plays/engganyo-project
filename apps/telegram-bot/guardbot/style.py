@@ -174,8 +174,9 @@ def style_text(text: str) -> str:
 # ---------------------------------------------------------------- layout
 # Rows by importance (most important first). Names are the menu ids the buttons open; a 1-tuple is a full-width button.
 ORDERS = {
-    "main": [("antispam",), ("flood", "captcha"), ("approval", "blocks"), ("checks", "media1"), ("alpha_arabic", "porn"),
-             ("warns", "night"), ("welcome", "goodbye"), ("tag", "tagall"), ("admin", "link"), ("invite", "portal"), ("regulation", "delete"), ("guardian",)],
+    "main": [("guardian", "captcha"), ("approval", "portal"), ("checks", "blocks"), ("welcome", "goodbye"),
+             ("tagall", "tag"), ("invite", "link"), ("antispam", "flood"), ("media1", "alpha_arabic"),
+             ("porn", "warns"), ("night", "delete"), ("regulation", "admin")],
     "other": [("words",), ("members", "perms"), ("logch", "maxlen"), ("masked", "rec_menu"), ("personal", "magic"),
               ("discussion", "topic")],
     "antispam": [("alllinks", "tgl"), ("fwd_channel", "quote_channel")],

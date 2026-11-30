@@ -150,6 +150,7 @@ _LINKED = {"none": "Off ❌", "unpin": "📌 Remove from pinned", "delete": "�
 _WHO = {"all": "Every admin", "info": "Admins who can edit group info"}
 _SENDTO = {"nobody": "✖️ Nobody", "founder": "👑 Founder", "staff": "👥 Staff chat"}
 _PERM = {"nobody": "✖️ Nobody", "all": "👥 Everyone", "private": "🤖 Private", "staff": "👮🏼 Staff"}
+_WIN = {"private": "🔒 in private chat", "group": "👥 in the group", "none": "🔴 off"}
 
 
 def _eff(v) -> str:
@@ -219,6 +220,12 @@ def _fmt(cid: int, v, f: str) -> str:
         return v if v else "Not set"
     if f == "perm":
         return _PERM.get(v, str(v))
+    if f == "where":
+        return "🔒 in private chat" if str(v) != "group" else "👥 in the group"
+    if f == "win":
+        return _WIN.get(v, str(v))
+    if f == "twho":
+        return "👑 admins only" if v == "admins" else "👥 everyone"
     return str(v)
 
 
@@ -242,9 +249,14 @@ def _special(cid: int, name: str, arg: str | None) -> str:
         c = s["captcha"]
         if not c["on"]:
             return "<b>Status</b>: Off ❌"
-        return (f"<b>Status</b>: Active ✅\n🕑 <b>Time</b>: {fmt_dur(c['timeout'])}\n⚖️ <b>Penalty</b>: {c['p']['a'].capitalize()}\n"
+        place = "👥 in the group" if c["kind"] == "presentation" or c.get("where", "dm") == "group" else "🔒 in private chat"
+        return (f"<b>Status</b>: Active ✅\n📍 <b>Check happens</b>: {place}\n🕑 <b>Time</b>: {fmt_dur(c['timeout'])}\n⚖️ <b>Penalty</b>: {c['p']['a'].capitalize()}\n"
                 f"🧩 <b>Mode</b>: {_CAPMODE.get(c['kind'], c['kind'])}\n└ <i>{_CAPDESC.get(c['kind'], '')}</i>\n"
                 f"🗑 <b>Delete service message</b>: {'On' if c['del_msg'] else 'Off'}")
+    if name == "guardian":
+        if not s["approval"]["captcha"]:
+            return ""
+        return "📍 <b>Check happens</b>: 🔒 in private chat"
     if name == "night":
         n = s["night"]
         if not n["on"]:
@@ -397,9 +409,9 @@ def _expand(cid: int, rows, mid: str, back_cb: str | None):
             elif k in ("onoff", "onoffr", "onoff1", "on1"):
                 buttons.append(_onoff_button(cid, it[1]))
             elif k == "opt":
-                buttons.append(_btn(it[3], f"o|{cid}|{it[1]}|{it[2]}"))
+                buttons.append(_btn(_mark(str(_val(cid, it[1])) == str(it[2]), it[3]), f"o|{cid}|{it[1]}|{it[2]}"))
             elif k == "opt1":
-                buttons.append(_btn(it[3], f"o1|{cid}|{it[1]}|{it[2]}|{it[4]}"))
+                buttons.append(_btn(_mark(str(_val(cid, it[1])) == str(it[2]), it[3]), f"o1|{cid}|{it[1]}|{it[2]}|{it[4]}"))
             elif k == "pad":
                 buttons.append(_btn(f"{it[2]}", f"m|{cid}|pad:{it[3]}:{it[1]}"))
             elif k == "num":
