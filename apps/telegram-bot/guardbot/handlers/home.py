@@ -38,7 +38,7 @@ def _tx(text: str) -> str:
 
 
 def home_keyboard(user_id: int) -> ReplyKeyboardMarkup:
-    rows = [[BTN_ADD], [BTN_GROUPS, BTN_GUIDE], [BTN_PROFILE, BTN_LANG], [BTN_SUPPORT, BTN_JOIN], [BTN_CLONES]]
+    rows = [[BTN_ADD], [BTN_GROUPS, BTN_GUIDE], [BTN_PROFILE, BTN_LANG], [BTN_SUPPORT, BTN_CLONES], [BTN_JOIN]]
     bid = CUR_BOT.get()
     if bid and database.get().one("SELECT 1 FROM clones WHERE bot_id=? AND (owner_id=? OR ?)", (bid, user_id, 1 if user_id in config.OWNER_IDS else 0)):
         rows.append([BTN_STUDIO])  # the owner of a clone bot designs its welcome here
