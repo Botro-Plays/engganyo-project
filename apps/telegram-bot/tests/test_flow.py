@@ -12,6 +12,7 @@ os.environ["OWNER_IDS"] = "42"
 os.environ["SCREEN_PICTURES"] = "0"  # the picture-on-top behaviour has its own test
 
 from telegram import Bot, Update
+from telegram.error import Forbidden
 from telegram.ext import ExtBot
 from guardbot import config, database, lang
 from guardbot.app import build_application
@@ -20,6 +21,7 @@ from guardbot.handlers.menu import build
 CHAT = -1001111111111
 CREATOR, ADMIN, BOT, MOD_TARGET, USER, BOB, CAROL = 1, 2, 999, 5, 10, 20, 30
 JOINED: set[int] = set()
+FAIL_SEND: set[int] = set()  # chat ids that refuse sendMessage/sendPhoto (e.g. a user who never opened the bot)
 calls: list[tuple[str, dict]] = []
 _mid = [1000]
 NAMES = {CREATOR: "Founder", ADMIN: "Adm", USER: "Usr", BOB: "Bob", CAROL: "Carol", MOD_TARGET: "ModGuy", 42: "Dev"}
@@ -55,6 +57,8 @@ async def fake_post(self, endpoint, data, **kw):
         return member(int(data["user_id"]))
     if ep in ("sendMessage", "sendPhoto", "sendDocument", "sendSticker", "copyMessage", "forwardMessage", "sendDice",
               "editMessageText", "sendAnimation", "sendVideo"):
+        if int(data.get("chat_id") or 0) in FAIL_SEND:
+            raise Forbidden("bot can't initiate conversation with a user")
         _mid[0] += 1
         if ep == "copyMessage":
             return {"message_id": _mid[0]}
@@ -493,6 +497,24 @@ async def main():
     check("Join Check: Verify First alone sends the check and does not accept yet",
           sent("sendPhoto") and any(m.get("chat_id") == 8007 for m in sent("sendMessage")) and not sent("approveChatJoinRequest"), calls[-4:])
     d.set_path(CHAT, "approval.captcha", False); d.set_path(CHAT, "approval.pre_on", False)
+    # the requester never opened the bot: the private chat refuses the check, so the group
+    # gets the note + button whose deep link carries them into the bot's private chat
+    d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
+    FAIL_SEND.add(8008)
+    reset(); await feed(join_req(8008))
+    note = [m for m in sent("sendMessage") if m["chat_id"] == CHAT and "reply_markup" in m]
+    check("Verify First: unreachable private chat → group note with the verify link",
+          note and not sent("approveChatJoinRequest"), calls[-4:])
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8008")
+    check("Verify First: the pending check waits for the deep link", pend and pend["join_request"] and not pend["msg_id"])
+    FAIL_SEND.discard(8008)  # they tapped the button and the bot can write to them now
+    reset(); await feed(msg_update(8008, f"/start vfy{abs(CHAT)}", chat=8008, chat_type="private"))
+    check("the deep link delivers the check in private chat",
+          any(m.get("chat_id") == 8008 and "reply_markup" in m for m in sent("sendMessage")), calls[-4:])
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8008")
+    reset(); await feed(cb_update(8008, f"cp|{CHAT}|8008|{pend['answer']}", chat=8008))
+    check("Verify First: solved through the deep link approves the request", sent("approveChatJoinRequest"))
+    d.set_path(CHAT, "approval", {"on": False, "captcha": False, "auto": False, "pre_on": True})
     d.set_path(CHAT, "fsub", {"on": True, "channel": -100777, "link": "https://t.me/ch", "p": {"a": "del", "t": 0, "d": 0}, "mute": False})
     reset(); await feed(msg_update(USER, "hello"))
     check("force join: non-subscriber's message deleted + notice with Join button",
