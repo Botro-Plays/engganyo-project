@@ -60,10 +60,10 @@ async def cmd_start(update, ctx, args):
         return await private_settings(update, ctx, cid_)
     v_ = re.fullmatch(r"vfy_?(\d+)", args)
     if v_:
-        from .members import deliver_dm_captcha
+        from .members import deliver_dm_captcha, verified_back_or_none
         if await deliver_dm_captcha(ctx, -int(v_.group(1)), user):
             return
-        return await ctx.bot.send_message(chat.id, tr(None, "CAPTCHA_NONE"), parse_mode=ParseMode.HTML)
+        return await verified_back_or_none(ctx, -int(v_.group(1)), user, chat.id)
     from .engganyo import link_code_of
     if link_code_of(args):  # clean link<code> (no underscore) and the older link_<code>
         from .engganyo import connect_with_code

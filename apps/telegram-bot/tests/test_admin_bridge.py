@@ -322,8 +322,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check("picked people replace whole-bot delivery", _dm_targets(d.one("SELECT * FROM announcements WHERE id=?", (new_id,)), FakeCtx()) == {202: [102]})
     d.x("UPDATE announcements SET users='[\"202:555\"]' WHERE id=?", (new_id,))
     check("a picked person outside the bot audience is ignored", _dm_targets(d.one("SELECT * FROM announcements WHERE id=?", (new_id,)), FakeCtx()) == {})
+    empty_send = execute("ANNOUNCEMENT_SEND_NOW", {"announcementId": new_id}, ctx=FakeCtx())
+    check("send now with only group targets is a clean no-op (they poll through /mentionall)",
+          empty_send["started"] is False and empty_send["groupsViaMention"] == 1 and empty_send["people"] == 0)
+    private_only = execute("ANNOUNCEMENT_CREATE", {"text": "Private only", "bots": [202], "groups": [], "mentionEnabled": False})
+    d.x("UPDATE announcements SET users='[\"202:555\"]', bots='[]' WHERE id=?", (private_only["announcementId"],))
     try:
-        execute("ANNOUNCEMENT_SEND_NOW", {"announcementId": new_id}, ctx=FakeCtx())
+        execute("ANNOUNCEMENT_SEND_NOW", {"announcementId": private_only["announcementId"]}, ctx=FakeCtx())
         empty_send_refused = False
     except ValueError as e:
         empty_send_refused = "pick bots or people" in str(e)

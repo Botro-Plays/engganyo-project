@@ -352,6 +352,54 @@ async def deliver_dm_captcha(ctx, chat_id: int, user) -> bool:
     return True
 
 
+async def _back_link(ctx, chat_id: int) -> str | None:
+    """A link that takes a member straight back to the group."""
+    try:
+        ch = await ctx.bot.get_chat(chat_id)
+        if getattr(ch, "username", None):
+            return f"https://t.me/{ch.username}"
+    except TelegramError:
+        return None
+    try:
+        lk = await ctx.bot.create_chat_invite_link(chat_id, member_limit=1)
+        return lk.invite_link
+    except TelegramError:
+        return None
+
+
+async def send_back_to_group(ctx, chat_id: int, dm_chat: int):
+    """Point a freshly verified member back to the group, from the private chat where they checked."""
+    d = database.get()
+    ch = d.chat(chat_id)
+    title = (ch["title"] if ch and ch["title"] else "the group")
+    link = await _back_link(ctx, chat_id)
+    try:
+        await ctx.bot.send_message(
+            dm_chat, tr(chat_id, "CAPTCHA_BACK", group=esc(title[:60])), parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_BACK_BTN"), url=link)]]) if link else None)
+    except TelegramError:
+        pass
+
+
+async def verified_back_or_none(ctx, chat_id: int, user, dm_chat: int):
+    """vfy deep link with nothing left to deliver: a pending check nudges to finish, a verified
+    member gets the way back to the group, a stranger gets CAPTCHA_NONE."""
+    d = database.get()
+    pend = d.one("SELECT * FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user.id))
+    if pend and pend["msg_id"]:
+        return await ctx.bot.send_message(
+            dm_chat, tr(chat_id, "CAPTCHA_PENDING"), parse_mode=ParseMode.HTML)
+    try:
+        m = await ctx.bot.get_chat_member(chat_id, user.id)
+        member = m.status in ("member", "administrator", "creator") or (
+            m.status == "restricted" and getattr(m, "is_member", True))
+    except TelegramError:
+        member = False
+    if member:
+        return await send_back_to_group(ctx, chat_id, dm_chat)
+    await ctx.bot.send_message(dm_chat, tr(None, "CAPTCHA_NONE"), parse_mode=ParseMode.HTML)
+
+
 async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
     d = database.get()
     s = d.settings(chat_id)
@@ -377,12 +425,16 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
         where = s["approval"]["welcome_in"]
         if s["welcome"]["on"] and where != "none":
             await send_welcome(ctx, chat_id, user, force_where=where)
+        if extra.get("dm"):
+            await send_back_to_group(ctx, chat_id, extra["dm"])
         return
     if pend["kind"] != "presentation":
         await unmute(ctx, chat_id, user.id)
     await apply_join_block(ctx, chat, user, s)
     if s["welcome"]["on"] and s["welcome"]["after_captcha"]:
         await send_welcome(ctx, chat_id, user)
+    if extra.get("dm"):
+        await send_back_to_group(ctx, chat_id, extra["dm"])
 
 
 def types_ns(chat_id):

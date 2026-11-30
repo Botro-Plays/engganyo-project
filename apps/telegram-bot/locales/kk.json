@@ -230,7 +230,10 @@
   "PJ_AUTO": "Almost in! You are being let in to {title} right now.",
   "PJ_CAPTCHA": "Almost in! Complete the quick check to join {title}.",
   "PJ_MANUAL": "Your request to join {title} was sent. An admin will let you in soon.",
-  "JOIN_SETTINGS": "⚙️ Параметрлер"
+  "JOIN_SETTINGS": "⚙️ Параметрлер",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Ағымдағы:</b> <code>{}</code>",

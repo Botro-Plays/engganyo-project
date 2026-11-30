@@ -230,7 +230,10 @@
   "PJ_AUTO": "Malapit na! Ikaw ay pinapapasok {title} Ngayon mismo.",
   "PJ_CAPTCHA": "Malapit na! Kumpletuhin ang mabilis na pagsusuri na sasali {title}.",
   "PJ_MANUAL": "Ang iyong kahilingan na sumali {title} ay ipinadala. Hindi na magtatagal at tatanggapin ka ng isang anunsiyo.",
-  "JOIN_SETTINGS": "⚙️ Mga setting"
+  "JOIN_SETTINGS": "⚙️ Mga setting",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Kasalukuyan:</b> <code>{}</code>",

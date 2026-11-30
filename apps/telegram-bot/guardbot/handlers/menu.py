@@ -291,16 +291,10 @@ def render_tpl(cid: int, text: str) -> str:
 _SCREEN = [None]  # menu id being built (a few words have another icon on some screens)
 
 
-def _onoff_pair(cid: int, path: str, on_first: bool) -> list:
-    """Turn off / Turn on: the one that is active shows its colour (green on, red off), so the state is always clear."""
+def _onoff_button(cid: int, path: str):
+    """One button that shows the state and flips it on tap: green On, red Off."""
     on = bool(_val(cid, path))
-    off_b = B(("🔴 Turn off" if not on else _plain("Turn off")), callback_data=f"s|{cid}|{path}|0")
-    on_b = B(("🟢 Turn on" if on else _plain("Turn on")), callback_data=f"s|{cid}|{path}|1")
-    return [on_b, off_b] if on_first else [off_b, on_b]
-
-
-def _plain(core: str) -> str:
-    return decorate(core, _SCREEN[0])
+    return B("🟢 On" if on else "🔴 Off", callback_data=f"s|{cid}|{path}|{0 if on else 1}")
 
 
 def _btn(text, cb):
@@ -400,14 +394,8 @@ def _expand(cid: int, rows, mid: str, back_cb: str | None):
                 buttons.append(_btn(tog_label(it[2], bool(_val(cid, it[1])), mid), f"t|{cid}|{it[1]}"))
             elif k == "togv":
                 buttons.append(_btn(tog_label(it[2], _val(cid, it[1]) == it[3], mid), f"tv|{cid}|{it[1]}|{it[3]}|{it[4]}"))
-            elif k == "onoff":
-                buttons += _onoff_pair(cid, it[1], on_first=False)
-            elif k == "onoffr":  # "Turn on" first (Magic Stickers)
-                buttons += _onoff_pair(cid, it[1], on_first=True)
-            elif k == "onoff1":
-                buttons.append(_btn(it[2], f"s|{cid}|{it[1]}|0"))
-            elif k == "on1":
-                buttons.append(_btn(it[2], f"s|{cid}|{it[1]}|1"))
+            elif k in ("onoff", "onoffr", "onoff1", "on1"):
+                buttons.append(_onoff_button(cid, it[1]))
             elif k == "opt":
                 buttons.append(_btn(it[3], f"o|{cid}|{it[1]}|{it[2]}"))
             elif k == "opt1":

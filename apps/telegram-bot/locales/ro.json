@@ -230,7 +230,10 @@
   "PJ_AUTO": "Aproape am ajuns! Eşti lăsat să intri. {title} Chiar acum.",
   "PJ_CAPTCHA": "Aproape am ajuns! Completați verificarea rapidă pentru a se alătura {title}.",
   "PJ_MANUAL": "Cererea dumneavoastră de a vă alătura {title} a fost trimis. Un administrator te va lăsa să intri în curând.",
-  "JOIN_SETTINGS": "⚙️ Setări"
+  "JOIN_SETTINGS": "⚙️ Setări",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>curent:</b> <code>{}</code>",

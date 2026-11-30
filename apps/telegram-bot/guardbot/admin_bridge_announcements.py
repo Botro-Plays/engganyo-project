@@ -371,6 +371,12 @@ async def announcement_send_now(params: dict, ctx, command: dict) -> dict:
     groups = _group_targets(row)
     people = sum(len(v) for v in targets.values())
     if not people:
+        if row["grp"] and groups:
+            # a mention announcement lives on /mentionall polling only: a manual resend has no
+            # private targets, so it is a clean no-op rather than a hard error
+            return {"announcementId": aid, "started": False, "jobId": None,
+                    "people": 0, "groups": 0, "channels": 0,
+                    "groupsViaMention": len(groups)}
         raise ValueError("pick bots or people first; groups receive announcements through /mentionall and channels are never posted to")
     report_chat = int(config.OWNER_IDS[0]) if config.OWNER_IDS else 0
     now = int(time.time())

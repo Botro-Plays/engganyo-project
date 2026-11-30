@@ -230,7 +230,10 @@
   "PJ_AUTO": "Fast in! Sie werden in die {title} Jetzt gerade.",
   "PJ_CAPTCHA": "Fast in! Füllen Sie den Quick Check zum Beitritt aus {title}.",
   "PJ_MANUAL": "Ihr Antrag auf Beitritt {title} wurde gesendet. Ein Admin wird Sie bald hereinlassen.",
-  "JOIN_SETTINGS": "⚙️ Einstellungen"
+  "JOIN_SETTINGS": "⚙️ Einstellungen",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Aktuell:</b> <code>{}</code>",

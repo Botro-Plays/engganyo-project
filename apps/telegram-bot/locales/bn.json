@@ -230,7 +230,10 @@
   "PJ_AUTO": "প্রায় এসে গেছি! আপনি আসতে যাচ্ছে {title} এখনই.",
   "PJ_CAPTCHA": "প্রায় এসে গেছি! সুসংগতি কর্ম সমাপ্ত হয়েছে {title}.",
   "PJ_MANUAL": "আপনার সাথে যোগদান করার অনুরোধ {title} পাঠানো হয়েছিল. একজন প্রশাসক তোমাকে শীঘ্রই ভেতরে আসতে দেবে।",
-  "JOIN_SETTINGS": "⚙️ বৈশিষ্ট্য"
+  "JOIN_SETTINGS": "⚙️ বৈশিষ্ট্য",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>বর্তমান:</b> <code>{}</code>",

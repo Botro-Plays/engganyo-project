@@ -1150,7 +1150,11 @@ export function AnnouncementInventory({
         params={{ announcementId: ann.id }}
         label={`Send announcement #${ann.id} again`}
         confirmLabel="Confirm Send"
-        description={`Delivers to ${audienceText(ann.audience)} again, each person from their own bot.`}
+        description={
+          ann.audience?.mention
+            ? `Resends to the private audience only. Groups already get this on the /mentionall rounds (every ${ann.audience?.every ?? 1}).`
+            : `Delivers to ${audienceText(ann.audience)} again, each person from their own bot.`
+        }
         dangerous
         onDone={() => {
           setSendId(null);
