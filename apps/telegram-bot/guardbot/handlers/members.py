@@ -307,6 +307,25 @@ async def _send_challenge(ctx, chat_id: int, user, where: int, s: dict, dm: bool
     return kind, answer, m.message_id if m else 0
 
 
+async def _post_dm_note(ctx, chat_id: int, user, cap: dict):
+    """Post the small group note that points one person at the bot's private chat.
+    Retries on the group's main floor when the picked forum topic is gone. Returns the message or None."""
+    link = f"https://t.me/{ctx.bot.username}?start=vfy{abs(chat_id)}"
+    text = tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=fmt_dur(cap["timeout"]))
+    markup = InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_DM_BTN"), url=link)]])
+    thread = cap.get("topic") or None
+    try:
+        return await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
+                                          **({"message_thread_id": thread} if thread else {}))
+    except TelegramError:
+        if not thread:
+            return None
+        try:
+            return await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        except TelegramError:
+            return None
+
+
 async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
     d = database.get()
     s = d.settings(chat_id)
@@ -317,26 +336,7 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
     if dm_chat is None and not join_request and kind not in ("presentation",) and cap.get("where", "dm") != "group":
         # the check itself happens in private chat: the group only gets a small note that points
         # that one person at the bot's DM, and it is removed as soon as they are done
-        link = f"https://t.me/{ctx.bot.username}?start=vfy{abs(chat_id)}"
-        thread = cap.get("topic") or None
-        try:
-            note = await ctx.bot.send_message(
-                chat_id,
-                tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=fmt_dur(cap["timeout"])),
-                parse_mode=ParseMode.HTML,
-                reply_markup=InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_DM_BTN"), url=link)]]),
-                **({"message_thread_id": thread} if thread else {}))
-        except TelegramError:
-            note = None
-            if thread:  # the picked topic may be gone: the note still has to reach the group
-                try:
-                    note = await ctx.bot.send_message(
-                        chat_id,
-                        tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=fmt_dur(cap["timeout"])),
-                        parse_mode=ParseMode.HTML,
-                        reply_markup=InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_DM_BTN"), url=link)]]))
-                except TelegramError:
-                    note = None
+        note = await _post_dm_note(ctx, chat_id, user, cap)
         if note is not None:
             d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
                 "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, 0, now() + cap["timeout"], kind, "",
@@ -344,8 +344,31 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
             await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
             return
         # the note could not be posted: run the check in the group instead of leaving them muted with no link
+    if join_request and dm_chat:
+        # the requester is not in the group yet, so the check itself lives in private chat.
+        # The bot tries their join-request chat (works for a short window even when they never
+        # opened the bot) AND leaves the usual note + button in the group: the deep link on it
+        # is the guaranteed way in whenever the direct message could not be delivered
+        try:
+            kind, answer, mid = await _send_challenge(ctx, chat_id, user, dm_chat, s, dm=True)
+        except TelegramError:
+            kind, answer, mid = cap["kind"], "", 0
+        note = await _post_dm_note(ctx, chat_id, user, cap)
+        extra = {"tries": 0}
+        if mid:
+            extra["dm"] = dm_chat
+        if note is not None:
+            extra["gmsg"] = note.message_id
+        d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
+            "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, now() + cap["timeout"], kind,
+                                        answer or "", 1, json.dumps(extra)))
+        await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
+        return
     where = dm_chat or chat_id
-    kind, answer, mid = await _send_challenge(ctx, chat_id, user, where, s, dm=bool(dm_chat))
+    try:
+        kind, answer, mid = await _send_challenge(ctx, chat_id, user, where, s, dm=bool(dm_chat))
+    except TelegramError:
+        kind, answer, mid = cap["kind"], "", 0
     d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
         "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, now() + cap["timeout"], kind,
                                     answer or "", 1 if join_request else 0,
@@ -357,7 +380,7 @@ async def deliver_dm_captcha(ctx, chat_id: int, user) -> bool:
     """The person tapped the group's verify button and started the bot: post their pending check in this DM."""
     d = database.get()
     pend = d.one("SELECT * FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user.id))
-    if not pend or pend["msg_id"] or pend["join_request"]:
+    if not pend or pend["msg_id"]:
         return False
     s = d.settings(chat_id)
     kind, answer, mid = await _send_challenge(ctx, chat_id, user, user.id, s, dm=True)
