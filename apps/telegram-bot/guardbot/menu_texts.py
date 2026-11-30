@@ -47,9 +47,9 @@ TEXTS = {
     "gwl": "🌍 <b>Trusted sources</b>\nA built-in list of well-run, non-profit channels and groups that are never treated as spam.\n\n"
            "<b>Use it:</b> {{spam.global_wl:st}}",
     "welcome": "👋 <b>Greeting</b>\nSend a message to everyone who joins the group.\n\n"
-               "<b>Switch:</b> {{welcome.on:st}}\n<b>When:</b> {{welcome.mode:wmode}}",
+               "<b>Switch:</b> {{welcome.on:st}} · <b>Goes:</b> {{welcome.where:win}}\n<b>When:</b> {{welcome.mode:wmode}}",
     "goodbye": "🚪 <b>Goodbye</b>\nSend a message when someone leaves the group.\n\n"
-               "<b>Switch:</b> {{goodbye.on:st}}",
+               "<b>Switch:</b> {{goodbye.on:st}} · <b>Goes:</b> {{goodbye.where:win}}",
     "flood": "🌊 <b>Flood Guard</b>\nStop people who send too many messages too quickly.\n\n"
              "Right now it reacts to {{flood.msgs}} messages within {{flood.secs}} seconds.\n\n"
              "<b>Action:</b> {{flood.p:pend}}",
@@ -94,8 +94,8 @@ TEXTS = {
     "link": "⛓ <b>Invite link</b>\nSet the link people get from /invitelink.\n\n<b>Now:</b> {{link.url:linkst}}",
     "guardian": "🐕 <b>Join Check</b>\nA friendly welcome for new people. Every part works on its own, with or without verification.\n\n"
                 "<b>1 · Before they join</b>\nWhen someone asks to join through a link with <i>request admin approval</i>, they get your picture message (logo, title, short text) in private.\nNow: {{approval.pre_on:st}}\n\n"
-                "<b>2 · Letting them in</b>\n<u>Let Everyone In</u> accepts people right after the message. <u>Verify First</u> asks for a quick check. Switch both off to accept people by hand.\nLet Everyone In: {{approval.auto:activeoff}} · Verify First: {{approval.captcha:activeoff}}\n\n"
-                "<b>3 · After they join</b>\nYour welcome message. Edit it with the button below.\nNow: {{welcome.on:st}}\n\n<i>Title:</i> {{approval.pre_title}}",
+                "<b>2 · Letting them in</b>\n<u>Let Everyone In</u> accepts people right after the message. <u>Verify First</u> asks for a quick check in private chat. Switch both off to accept people by hand.\nLet Everyone In: {{approval.auto:activeoff}} · Verify First: {{approval.captcha:activeoff}}\n{{@guardian}}\n\n"
+                "<b>3 · After they join</b>\nYour welcome message. Edit it with the button below.\nNow: {{welcome.on:st}} · Welcome goes: {{approval.welcome_in:win}}\n\n<i>Title:</i> {{approval.pre_title}}",
     "approval": "📥 <b>Join approval</b>\nLet me handle people who ask to join through an approval link.\n\n"
                 "🧩 When Verification is off, <u>Instant approval</u> lets people in the moment they ask (unless another rule stops them).\n\n"
                 "👥 People who join through a link <u>without approval</u> are handled in the group as usual.\n\n<b>Now:</b>\n"
@@ -178,15 +178,15 @@ TEXTS.update({
 
 TEXTS["tagall"] = ("🔔 <b>Tag everyone</b>\nCall the whole group with <code>@all</code>, the people active in a forum topic with <code>@thread</code>, "
                    "or use /mentionall. Add a note: <code>@all meeting at 8!</code>\n\n"
-                   "<b>Switch:</b> {{tagall.on:st}}\n<b>Who can tag:</b> {{tagall.who}}\n<b>Hide users:</b> {{tagall.hide:st}} · emoji {{tagall.emoji}}\n"
+                   "<b>Switch:</b> {{tagall.on:st}}\n<b>Who can tag:</b> {{tagall.who:twho}}\n<b>Hide users:</b> {{tagall.hide:st}} · emoji {{tagall.emoji}}\n"
                    "<b>People per message (show mode):</b> {{tagall.size}}\n\n"
                    "<i>Show: @user1 @user2 … · Hide: one {{tagall.emoji}} per message with everybody mentioned invisibly behind it (up to 90 people per message).</i>")
 TEXTS["invite"] = ("🏆 <b>Invite Contest</b>\nA ranking of who brings the most people. Members get a personal link with <code>/mylink</code>; people added by hand count too.\n\n"
                    "<b>Switch:</b> {{invite.on:st}}\n<b>Leavers lose the point:</b> {{invite.deduct:st}}\n\n"
                    "<i>Everyone: /topinvites (10 per page) · /myinvites · /mylink\nAdmins: /invitepoints @user +3 · /invitereset</i>")
 TEXTS["portal"] = ("🚪 <b>Portal</b>\nA verified entrance: people open the portal link, pass a quick check in private chat, and get a <b>single-use link that expires</b>.\n\n"
-                   "<b>Switch:</b> {{portal.on:st}}\n<b>Check:</b> {{portal.verify}} · link lifetime {{portal.ttl}} min\n\n"
+                   "<b>Switch:</b> {{portal.on:st}}\n<b>Check:</b> {{portal.verify:capmode}} · link lifetime {{portal.ttl}} min\n\n"
                    "<i>Share the portal link instead of the public link, or post the portal into the group or a channel.</i>")
 TEXTS["c_portal"] = ("🚪 <b>Portal</b>\nA verified entrance to your channel: people open the portal link, pass a quick check in private chat, and get a <b>single-use link that expires</b>.\n\n"
-                    "<b>Switch:</b> {{portal.on:st}}\n<b>Check:</b> {{portal.verify}} · link lifetime {{portal.ttl}} min\n\n"
+                    "<b>Switch:</b> {{portal.on:st}}\n<b>Check:</b> {{portal.verify:capmode}} · link lifetime {{portal.ttl}} min\n\n"
                     "<i>Post the portal in your channel and keep the channel itself private, so everyone comes in through the check.</i>")

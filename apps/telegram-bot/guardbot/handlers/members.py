@@ -309,7 +309,7 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
     kind = cap["kind"]
     if cap["mute_until_solved"] and kind != "presentation" and not join_request:
         await mute(ctx, chat_id, user.id, 0)
-    if dm_chat is None and not join_request and kind not in ("presentation",):
+    if dm_chat is None and not join_request and kind not in ("presentation",) and cap.get("where", "dm") != "group":
         # the check itself happens in private chat: the group only gets a small note that points
         # that one person at the bot's DM, and it is removed as soon as they are done
         link = f"https://t.me/{ctx.bot.username}?start=vfy{abs(chat_id)}"
@@ -387,6 +387,9 @@ async def verified_back_or_none(ctx, chat_id: int, user, dm_chat: int):
     d = database.get()
     pend = d.one("SELECT * FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user.id))
     if pend and pend["msg_id"]:
+        if not json.loads(pend["extra"] or "{}").get("dm"):
+            # the check lives in the group (group mode): a deep link here means they lost it
+            return await send_back_to_group(ctx, chat_id, dm_chat)
         return await ctx.bot.send_message(
             dm_chat, tr(chat_id, "CAPTCHA_PENDING"), parse_mode=ParseMode.HTML)
     try:

@@ -191,7 +191,8 @@ def english_units() -> dict[str, list[str]]:
              "Deletion", "Deactivated", "Deactivated ❌", "👥 Everyone", "👮🏼 Staff", "🤖 Private", "✖️ Nobody", "👑 Founder", "👥 Staff Group",
              "📌 Remove from pinned", "🗑 Delete messages", "delete instantly 💥", "Warned List", "Free all", "Confirm", "Cancel", "Custom",
              "Variables", "All Admins", "Only Change Group info", "Button", "Recaptcha", "Presentation", "Regulation", "Math", "Quiz",
-             "Delete medias", "Global Silence", "Start&End advises", "Set time slot", "Duration:", "off", "min."]
+             "Delete medias", "Global Silence", "Start&End advises", "Set time slot", "Duration:", "off", "min.",
+             "🔒 in private chat", "👥 in the group", "🔴 off", "👑 admins only", "👥 everyone", "Check happens"]
     ui.update(words)
     from guardbot import core_ui  # the words of every screen (Back, Close, Main Menu, the Main menu keys ...)
     ui.update(r[0] for r in core_ui._ROWS)

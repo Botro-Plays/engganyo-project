@@ -265,7 +265,7 @@ async def main():
     pm = sent("sendMessage")
     check("private /start cfg_ opens the main menu (own style)", pm and pm[0]["text"].startswith("<b>Control Panel</b>") and "Group: <code>G</code>" in pm[0]["text"], pm)
     rows = [[(b.text if hasattr(b, "text") else b) for b in r] for r in pm[0]["reply_markup"].keyboard]
-    check("main menu layout", rows[0] == ["🛡 Spam", "🌊 Flood", "🧩 Verify"] and "⏭ More" in rows[-1] and "❌ Close" in rows[-1] and len(rows) <= 10, rows)
+    check("main menu layout", rows[0] == ["🐕 Check", "🧩 Verify", "📥 Approval"] and "⏭ More" in rows[-1] and "❌ Close" in rows[-1] and len(rows) <= 10, rows)
     check("private settings use bottom (reply) buttons", "ReplyKeyboardMarkup" in type(pm[0]["reply_markup"]).__name__)
     reset(); await feed(msg_update(CREATOR, "🛡 Spam", chat=CREATOR, chat_type="private"))
     ps = sent("sendMessage")
