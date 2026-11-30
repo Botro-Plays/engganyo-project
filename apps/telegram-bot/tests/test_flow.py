@@ -345,6 +345,28 @@ async def main():
         bot = app.bot; bot_data = app.bot_data; application = app
     await mm.captcha_sweep(Ctx())
     check("expired captcha → default penalty (mute)", sent("restrictChatMember"))
+
+    # a dead forum topic must not silence the check: the threaded send fails, the note still reaches the group floor
+    d.set_path(CHAT, "captcha.on", True); d.set_path(CHAT, "captcha.kind", "button"); d.set_path(CHAT, "captcha.topic", 77)
+    from telegram.error import TelegramError
+    orig_post = Bot._do_post
+    def flaky_post(self, endpoint, data=None, **kw):
+        if (data or {}).get("message_thread_id"):
+            raise TelegramError("thread not found")
+        return orig_post(self, endpoint, data, **kw)
+    Bot._do_post = ExtBot._do_post = flaky_post
+    try:
+        reset(); await feed(member_update(BOB + 4, "left", "member"))
+        check("a dead topic can't silence the verify note: it still posts to the group floor",
+              any(m.get("reply_markup") and not m.get("message_thread_id") for m in sent("sendMessage")), sent("sendMessage")[-4:])
+        d.set_path(CHAT, "captcha.where", "group")
+        reset(); await feed(member_update(BOB + 5, "left", "member"))
+        check("group-mode check also survives a dead topic",
+              any(m.get("reply_markup") and not m.get("message_thread_id") for m in sent("sendMessage")), sent("sendMessage")[-4:])
+    finally:
+        Bot._do_post = ExtBot._do_post = orig_post
+    d.x("DELETE FROM captcha_pending WHERE user_id IN (?,?)", (BOB + 4, BOB + 5))
+    d.set_path(CHAT, "captcha.topic", 0); d.set_path(CHAT, "captcha.where", "dm")
     d.set_path(CHAT, "captcha.on", False)
 
     print("- multijoin & leave blocks")

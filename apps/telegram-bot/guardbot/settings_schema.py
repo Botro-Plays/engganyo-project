@@ -483,14 +483,13 @@ MENUS = {
                       [[("opt", "captcha.where", "dm", "In Private"), ("opt", "captcha.where", "group", "In Group")]])],
                     [("sub", "capmode", "Mode"), ("sub", "captime", "Time")],
                     [("sub", "cappen", "Penalty"), ("sub", "captopic", "Select a Topic")],
-                    [("msgedit", "captcha.msg", "Check Message", ["text", "button"])],
-                    [("tog", "captcha.del_msg", "Delete Service Message")]],
+                    [("msgedit", "captcha.msg", "Check Message", ["text", "button"]), ("tog", "captcha.del_msg", "Delete After Solve")]],
                    [[("on1", "captcha.on", "Activate")]])],
+                 [("opt", "approval.mode", "manual", "By Hand"), ("opt", "approval.mode", "verify", "Verify First"),
+                  ("opt", "approval.mode", "auto", "Let Everyone In")],
                  [("tog", "approval.pre_on", "🖼 Before Join Card")],
                  [("act", "pj_title", "🏷 Title"), ("act", "pj_text", "📝 Description")],
-                 [("act", "pj_media", "🖼 Picture"), ("act", "pj_preview", "👁 Preview")],
-                 [("opt", "approval.mode", "manual", "By Hand"), ("opt", "approval.mode", "verify", "Verify First"),
-                  ("opt", "approval.mode", "auto", "Let Everyone In")]],
+                 [("act", "pj_media", "🖼 Picture"), ("act", "pj_preview", "👁 Preview")]],
     },
     # ------------------------------------------------------------------------------ Deleting messages
     "delete": {
