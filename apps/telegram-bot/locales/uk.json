@@ -230,7 +230,10 @@
   "PJ_AUTO": "По-перше! Ви відмовляєте {title} прямо зараз.",
   "PJ_CAPTCHA": "По-перше! Завершіть швидкий контроль {title}.",
   "PJ_MANUAL": "Ваш запит {title} було відправлено. Після того, як адміністратор буде найближчим часом.",
-  "JOIN_SETTINGS": "⚙️ Налаштування"
+  "JOIN_SETTINGS": "⚙️ Налаштування",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Поточний час:</b> <code>{}</code>",

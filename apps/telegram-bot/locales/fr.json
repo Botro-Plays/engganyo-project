@@ -230,7 +230,10 @@
   "PJ_AUTO": "Presque ! On vous laisse entrer. {title} Tout de suite.",
   "PJ_CAPTCHA": "Presque ! Complétez la vérification rapide à joindre {title}.",
   "PJ_MANUAL": "Votre demande d'adhésion {title} a été envoyé. Un administrateur vous laissera entrer bientôt.",
-  "JOIN_SETTINGS": "⚙️ Paramètres"
+  "JOIN_SETTINGS": "⚙️ Paramètres",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Actuel :</b> <code>{}</code>",

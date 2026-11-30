@@ -230,7 +230,10 @@
   "PJ_AUTO": "거의! 당신에 게 {title} 현재 위치",
   "PJ_CAPTCHA": "거의! 빠른 체크를 완료 {title}.",
   "PJ_MANUAL": "자주 묻는 질문 {title} 견적 요청 관리자가 곧 당신을 데려 갈 것입니다.",
-  "JOIN_SETTINGS": "⚙️ 계정 설정"
+  "JOIN_SETTINGS": "⚙️ 계정 설정",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>현재:</b> <code>{}</code>",

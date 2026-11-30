@@ -60,6 +60,9 @@ STRINGS = {
     "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
     "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
     "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now.",
+    "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+    "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+    "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here.",
     "WELCOME_DEFAULT": "👋 <b>Welcome, {MENTION}!</b>\nYou joined <b>{GROUPNAME}</b>.",
     "GOODBYE_DEFAULT": "🚪 <b>{NAME}</b> left the group.",
     # ---- misc / info

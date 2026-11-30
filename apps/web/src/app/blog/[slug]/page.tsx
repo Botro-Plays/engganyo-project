@@ -30,7 +30,10 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: { canonical },
+    alternates: {
+      canonical,
+      types: { 'application/rss+xml': 'https://engganyo.com/blog/rss.xml' },
+    },
     robots: { index: true, follow: true },
     openGraph: {
       type: 'article',

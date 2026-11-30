@@ -14,7 +14,10 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   title: 'Blog',
   description: DESCRIPTION,
-  alternates: { canonical: 'https://engganyo.com/blog' },
+  alternates: {
+    canonical: 'https://engganyo.com/blog',
+    types: { 'application/rss+xml': 'https://engganyo.com/blog/rss.xml' },
+  },
   robots: { index: true, follow: true },
   openGraph: {
     title: 'Blog | Engganyo',

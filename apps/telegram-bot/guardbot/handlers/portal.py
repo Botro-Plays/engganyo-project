@@ -77,6 +77,10 @@ async def check(ctx, cid: int, user, chat_id: int):
     d = database.get()
     if conf(cid)["verify"] != "math":
         return await issue(ctx, cid, user.id, chat_id)
+    st = d.kv_get(f"ptl:{cid}:{user.id}", None)
+    if st and int(time.time()) - st["ts"] <= 300:
+        # one check at a time: the open question above is still the live one
+        return await ctx.bot.send_message(chat_id, "🧮 <b>Finish the check above</b> - one tap and you're in.")
     a, b = random.randint(2, 9), random.randint(2, 9)
     ans = a + b
     opts = {ans, ans + random.randint(1, 3), ans - random.randint(1, 3)}
@@ -88,21 +92,32 @@ async def check(ctx, cid: int, user, chat_id: int):
 
 
 async def issue(ctx, cid: int, user_id: int, chat_id: int, fast: bool = False):
-    from .home import home_keyboard
     cfg = conf(cid)
     ttl = max(1, int(cfg["ttl"]))
+    d = database.get()
+    now_ts = int(time.time())
+    held = d.kv_get(f"ptl:iss:{cid}:{user_id}", None)
+    if held and held.get("link") and held.get("exp", 0) > now_ts + 10:
+        # the link sent a moment ago is still valid: reshow it instead of minting another
+        return await _send_link(ctx, chat_id, held["link"], held["exp"] - now_ts, fast)
     try:
-        lk = await ctx.bot.create_chat_invite_link(cid, name=f"Portal · {user_id}"[:32], expire_date=int(time.time()) + ttl * 60, member_limit=1)
+        lk = await ctx.bot.create_chat_invite_link(cid, name=f"Portal · {user_id}"[:32], expire_date=now_ts + ttl * 60, member_limit=1)
     except TelegramError as e:
         log.info("portal link: %s", e)
         return await ctx.bot.send_message(chat_id, "⚠️ <b>The portal cannot open right now</b>\nThe group admins must give me the <b>Invite users</b> right.")
-    s = database.get().kv_get("portal_entries", {}) or {}
+    s = d.kv_get("portal_entries", {}) or {}
     s[str(cid)] = s.get(str(cid), 0) + 1
-    database.get().kv_set("portal_entries", s)
-    database.get().kv_set(f"pvf:{user_id}", int(time.time()))
+    d.kv_set("portal_entries", s)
+    d.kv_set(f"pvf:{user_id}", now_ts)
+    d.kv_set(f"ptl:iss:{cid}:{user_id}", {"link": lk.invite_link, "exp": now_ts + ttl * 60})
+    await _send_link(ctx, chat_id, lk.invite_link, ttl * 60, fast)
+
+
+async def _send_link(ctx, chat_id: int, link: str, secs: int, fast: bool):
     head = "⚡ <b>Verified with fast-pass, join the group below</b>" if fast else "✅ <b>Verified, you can join the group using this temporary link</b>"
-    await ctx.bot.send_message(chat_id, f"{head}\n\n{esc(lk.invite_link)}\n\n<i>This link is a one time use and will expire in {ttl} min</i>",
-                               disable_web_page_preview=True, reply_markup=home_keyboard(chat_id) if chat_id > 0 else None)
+    await ctx.bot.send_message(chat_id, f"{head}\n\n{esc(link)}\n\n<i>This link is a one time use and will expire in {max(1, secs // 60)} min</i>",
+                               disable_web_page_preview=True,
+                               reply_markup=InlineKeyboardMarkup([[B("🚪 Back to the group", url=link)]]))
 
 
 async def cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -133,7 +148,8 @@ async def cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ------------------------------------------------------------------ admin side (Settings ▸ Portal)
 def gate_markup(ctx, cid: int, extra_rows=()) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[B("Tap to verify", url=portal_link(ctx, cid))], *extra_rows])
+    from ..lang import tr
+    return InlineKeyboardMarkup([[B(tr(cid, "CAPTCHA_DM_BTN"), url=portal_link(ctx, cid))], *extra_rows])
 
 
 async def post_gate(ctx, cid: int, target):

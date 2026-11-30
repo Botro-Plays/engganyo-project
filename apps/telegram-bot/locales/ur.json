@@ -230,7 +230,10 @@
   "PJ_AUTO": "تقریباً میں! آپ کو اجازت دی جا رہی ہے {title} ابھی.",
   "PJ_CAPTCHA": "تقریباً میں! شامل کرنے کے لئے تیز کلک کريں {title}.",
   "PJ_MANUAL": "آپ کے ساتھ شامل ہونے کی درخواست {title} بھیجا گیا۔ ایک اشتہار آپ کو جلد ہی اجازت دے گا۔",
-  "JOIN_SETTINGS": "⚙️ ترتیبات"
+  "JOIN_SETTINGS": "⚙️ ترتیبات",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>حال:</b> <code>{}</code>",

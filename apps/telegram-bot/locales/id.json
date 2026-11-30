@@ -230,7 +230,10 @@
   "PJ_AUTO": "Hampir masuk! Anda sedang membiarkan ke {title} Sekarang.",
   "PJ_CAPTCHA": "Hampir masuk! Selesaikan pemeriksaan cepat untuk bergabung {title}.",
   "PJ_MANUAL": "Permintaan Anda untuk bergabung {title} dikirim. Sebuah admin akan membiarkan Anda segera.",
-  "JOIN_SETTINGS": "⚙️ Pengaturan"
+  "JOIN_SETTINGS": "⚙️ Pengaturan",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Saat ini:</b> <code>{}</code>",

@@ -280,7 +280,7 @@ async def main():
     check("Close returns to the Main menu buttons", any("Main menu" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(msg_update(CREATOR, f"/start cfg_{CHAT}", chat=CREATOR, chat_type="private"))
     reset(); await feed(msg_update(CREATOR, "🧩 Verify", chat=CREATOR, chat_type="private"))
-    reset(); await feed(msg_update(CREATOR, "🔘 Activate", chat=CREATOR, chat_type="private"))
+    reset(); await feed(msg_update(CREATOR, "🔴 Off", chat=CREATOR, chat_type="private"))
     check("a toggle through bottom buttons changes the setting", d.get_path(CHAT, "captcha.on") is True and sent("sendMessage"), sent("sendMessage"))
     reset(); await feed(msg_update(CREATOR, "hello there", chat=CREATOR, chat_type="private"))
     check("other text is ignored", not sent("sendMessage"))
@@ -941,8 +941,8 @@ async def main():
     reset(); await feed(shared(CREATOR, 2, CH))
     check("before posting, the creator can customise (media, text, buttons)", any("almost complete" in (m.get("text") or "") for m in sent("sendMessage")) and "Create Portal" in str(sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(cb_update(CREATOR, "pts|create", chat=CREATOR))
-    gate = [m for m in sent("sendPhoto") if m.get("chat_id") == CH and "Tap to verify" in str(m.get("reply_markup"))]
-    check("Create Portal posts the picture card with a Tap to verify button in the channel", gate and "start=portal" in str(gate[0]["reply_markup"]) and "portal_" not in str(gate[0]["reply_markup"]) and "protected by" in (gate[0].get("caption") or ""), sent("sendPhoto"))
+    gate = [m for m in sent("sendPhoto") if m.get("chat_id") == CH and "Verify in private" in str(m.get("reply_markup"))]
+    check("Create Portal posts the picture card with a private-verify button in the channel", gate and "start=portal" in str(gate[0]["reply_markup"]) and "portal_" not in str(gate[0]["reply_markup"]) and "protected by" in (gate[0].get("caption") or ""), sent("sendPhoto"))
     check("the portal is switched on and remembers its channel", d.get_path(CHAT, "portal.on") is True and d.get_path(CHAT, "portal.host") == CH)
     check("the creator is told the portal exists", any("portal has been created" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
     d.set_path(CHAT, "portal.on", False)
@@ -1196,10 +1196,10 @@ async def main():
     check("Instant Approval button shows its state", any("Instant Approval" in b.text and ("🟢" in b.text or "🔴" in b.text or "✔" in b.text or "✖" in b.text) for r in kb2_.inline_keyboard for b in r), [[b.text for b in r] for r in kb2_.inline_keyboard])
     d.set_path(CHAT, "tag.on", False)
     _, kb_ = _build(CHAT, "tag"); labs_ = [b.text for r in kb_.inline_keyboard for b in r]
-    check("Turn off / Turn on: the active one is coloured (off = red)", "🔴 Turn off" in labs_ and not any("🟢" in l for l in labs_), labs_)
+    check("single on/off button shows the state (off = red)", "🔴 Off" in labs_ and "🟢 On" not in labs_, labs_)
     d.set_path(CHAT, "tag.on", True)
     _, kb_ = _build(CHAT, "tag"); labs_ = [b.text for r in kb_.inline_keyboard for b in r]
-    check("Turn off / Turn on: on = green", "🟢 Turn on" in labs_ and not any("🔴" in l for l in labs_), labs_)
+    check("single on/off button: on = green", "🟢 On" in labs_ and "🔴 Off" not in labs_, labs_)
     d.set_path(CHAT, "tag.on", False)
     check("a bold on/off/yes/no gets its colour everywhere", _sty.colour_states("🧩 Captcha: <b>on</b> · Ban: <b>no</b>") == "🧩 Captcha: <b>🟢 On</b> · Ban: <b>🔴 No</b>", _sty.colour_states("<b>on</b>"))
     # picture titles keep their punctuation

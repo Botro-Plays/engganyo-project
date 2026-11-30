@@ -230,7 +230,10 @@
   "PJ_AUTO": "تقریبا در! شما اجازه می دهید تا {title} در حال حاضر",
   "PJ_CAPTCHA": "تقریبا در! بررسی سریع برای پیوستن {title}.",
   "PJ_MANUAL": "درخواست شما برای پیوستن {title} فرستاده شد. مدیر به زودی به شما اجازه خواهد داد.",
-  "JOIN_SETTINGS": "⚙️ تنظیمات"
+  "JOIN_SETTINGS": "⚙️ تنظیمات",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>جریان:</b> <code>{}</code>",

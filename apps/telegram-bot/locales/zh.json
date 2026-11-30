@@ -230,7 +230,10 @@
   "PJ_AUTO": "快进去了! 你被允许进入 {title} 现在",
   "PJ_CAPTCHA": "快进去了! 完成快速检查加入 {title}.",
   "PJ_MANUAL": "您的加入请求 {title} 被发送。 一个管理员很快就会让你进来的",
-  "JOIN_SETTINGS": "⚙️ 设置"
+  "JOIN_SETTINGS": "⚙️ 设置",
+  "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
+  "CAPTCHA_BACK_BTN": "↩️ Back to the group",
+  "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>当前 :</b> <code>{}</code>",
