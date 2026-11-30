@@ -525,9 +525,11 @@ async def main():
           chk and hasattr(rm, "inline_keyboard"), calls[-4:])
     pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8009")
     reset(); await feed(msg_update(8009, f"/start vfy{abs(CHAT)}", chat=8009, chat_type="private"))
-    gone = [m for m in sent("deleteMessage") if m.get("chat_id") == 8009]
-    check("/start vfy nudge never deletes the waiting check",
-          not any(m.get("message_id") == pend["msg_id"] for m in gone), calls[-4:])
+    gone = [m.get("message_id") for m in sent("deleteMessage") if m.get("chat_id") == 8009]
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8009")
+    fresh = [m for m in sent("sendMessage") if m.get("chat_id") == 8009 and "reply_markup" in m]
+    check("/start vfy re-delivers the check so the button always lands on a live one",
+          fresh and pend and pend["msg_id"] not in gone and pend["answer"], calls[-4:])
     # a random typed message in the DM must not wipe the check either
     reset(); await feed(msg_update(8009, "hello?", chat=8009, chat_type="private"))
     gone = [m for m in sent("deleteMessage") if m.get("chat_id") == 8009]
@@ -554,6 +556,37 @@ async def main():
     _lbls = [b.text for r in _kb.inline_keyboard for b in r]
     check("mode picker offers all check kinds including Emoji",
           all(any(x in l for l in _lbls) for x in ("Button", "Recaptcha", "Presentation", "Rules", "Math", "Quiz", "Emoji")), _lbls)
+    # Check Mode In Group for join requests: the check itself posts in the group (not the
+    # private-chat redirect note), plus a copy in the requester's DM with the same answer
+    # token so a tap on either surface solves it
+    d.set_path(CHAT, "captcha.kind", "math"); d.set_path(CHAT, "captcha.where", "group")
+    d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
+    reset(); await feed(join_req(8012))
+    gchk = [m for m in sent("sendMessage") if m.get("chat_id") == CHAT and "reply_markup" in m
+            and not any(b.url for r in m["reply_markup"].inline_keyboard for b in r)]
+    dchk = [m for m in sent("sendMessage") if m.get("chat_id") == 8012 and "reply_markup" in m]
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8012")
+    check("Verify First In Group: the check posts in the group, not a private redirect",
+          gchk and dchk and pend and pend["msg_id"], calls[-5:])
+    want = f"cp|{CHAT}|8012|{pend['answer'] if pend else ''}"
+    check("Verify First In Group: both surfaces carry the same answer token",
+          pend and all(want in [b.callback_data for r in m["reply_markup"].inline_keyboard for b in r]
+                       for m in gchk + dchk), calls[-3:])
+    dmmsg = json.loads(pend["extra"] or "{}").get("dmmsg")
+    reset(); await feed(cb_update(8012, f"cp|{CHAT}|8012|{pend['answer']}", chat=CHAT))
+    check("Verify First In Group: solving in the group approves the request", sent("approveChatJoinRequest"))
+    gone = [m.get("message_id") for m in sent("deleteMessage") if m.get("chat_id") == 8012]
+    check("Verify First In Group: the spare DM copy is removed on solve", dmmsg in gone, calls[-4:])
+    # re-applying replaces the earlier note + check instead of stacking a second pair
+    d.set_path(CHAT, "captcha.where", "dm"); d.set_path(CHAT, "captcha.kind", "button")
+    reset(); await feed(join_req(8014))
+    old = d.one("SELECT * FROM captcha_pending WHERE user_id=8014")
+    reset(); await feed(join_req(8014))
+    gone = [m.get("message_id") for m in sent("deleteMessage")]
+    ox = json.loads(old["extra"] or "{}")
+    notes = [m for m in sent("sendMessage") if m.get("chat_id") == CHAT and "reply_markup" in m]
+    check("re-applying removes the old note and check, then posts exactly one fresh note",
+          ox.get("gmsg") in gone and old["msg_id"] in gone and len(notes) == 1, calls[-5:])
     d.set_path(CHAT, "approval", {"on": False, "captcha": False, "auto": False, "pre_on": True})
     d.set_path(CHAT, "fsub", {"on": True, "channel": -100777, "link": "https://t.me/ch", "p": {"a": "del", "t": 0, "d": 0}, "mute": False})
     reset(); await feed(msg_update(USER, "hello"))

@@ -81,7 +81,7 @@ ICONS = {
     "Admin": "👮🏻 Admin", "No": "🚫 No", "OBLIGATIONS": "⚠️ OBLIGATIONS", "NAME BLOCKS": "🚫 NAME BLOCKS",
     "Mode": "🎛 Mode", "Penalty": "⚖️ Penalty", "Set time slot": "🕐 Set time slot",
     "Check Message": "✍🏻 Check Message", "Delete Service Message": "🗑 Delete Service Message",
-    "Delete After Solve": "🗑 Delete After Solve",
+    "Delete Check": "🗑 Delete Check",
     "Before Join Card": "📣 Before Join Card", "By Hand": "✋ By Hand",
     "Verify First": "🧠 Verify First", "Let Everyone In": "🚪 Let Everyone In",
 }
