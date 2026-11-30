@@ -107,8 +107,8 @@ PADS = {
                    "{{blocks.multijoin.secs}} of seconds.", "rows": [[2, 3, 4, 5], [6, 7, 8, 10], [12, 15, 20, 25]]},
     "jointime": {"t": "Select the time interval (seconds).", "rows": [[1, 2, 3, 4, 5], [6, 8, 10, 15, 20, 30]]},
     "warnmax": {"t": "Select the maximum number of warns.", "rows": [[2, 3, 4, 5, 6]]},
-    "captime": {"t": "Select the time to solve the captcha.", "rows": [[15, 30], [60, 120, 180, 300], [600, 900, 1200, 1800]],
-                "fmt": "sec"},
+    "captime": {"t": "Select the time to solve the captcha.", "rows": [[0, 15, 30], [60, 120, 180, 300], [600, 900, 1200, 1800]],
+                "fmt": "secoff"},
     "hours": {"t": "Select the hour (0–23).", "rows": [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9], [10, 11, 12, 13, 14],
                                                       [15, 16, 17, 18, 19], [20, 21, 22, 23]], "fmt": "hour"},
     "schedsecs": {"t": "Select after how long the message is deleted.", "rows": [[0, 15, 30, 60], [120, 300, 600, 1800, 3600]], "fmt": "secoff"},
@@ -270,7 +270,7 @@ MENUS = {
         "rows": [[("opt", "captcha.kind", "button", "Button"), ("opt", "captcha.kind", "recaptcha", "Recaptcha")],
                  [("opt", "captcha.kind", "presentation", "Presentation"), ("opt", "captcha.kind", "rules", "Regulation")],
                  [("opt", "captcha.kind", "math", "Math"), ("opt", "captcha.kind", "quiz", "Quiz")],
-                 [("act", "quiz_set", "❓ Set quiz")]],
+                 [("opt", "captcha.kind", "emoji", "Emoji"), ("act", "quiz_set", "❓ Set quiz")]],
     },
     "captime": {
         "t": "<b>Check time</b>\n{{@captcha}}",
@@ -472,9 +472,8 @@ MENUS = {
     },
     "guardian": {
         "t": "<b>Join & Verify</b>\nHow new people get in, and the check that keeps bots out.\n\n"
-             "<b>1 · Straight in</b>\nPeople who join through a normal link, or get added by an admin, take the check before they can write.\n"
-             "{{@capline}}\n\n"
-             "<b>2 · Ask to join</b>\nWith a <i>request approval</i> link, people first get your picture card in private, then you pick how they enter.\n"
+             "<b>1 · Straight in</b>: normal links and admin adds\n{{@capline}}\n\n"
+             "<b>2 · Ask to join</b>: approval links\n"
              "Entry: {{approval.mode:amode}} · Card: {{approval.pre_on:st}}\n{{@guardian}}",
         "parent": "main",
         "rows": [[("if", "captcha.on",

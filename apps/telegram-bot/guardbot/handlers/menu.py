@@ -259,7 +259,8 @@ def _special(cid: int, name: str, arg: str | None) -> str:
         if not c["on"]:
             return "<b>Status</b>: Off ❌"
         place = "👥 in the group" if c["kind"] == "presentation" or c.get("where", "dm") == "group" else "🔒 in private chat"
-        return (f"<b>Status</b>: Active ✅\n📍 <b>Check happens</b>: {place}\n🕑 <b>Time</b>: {fmt_dur(c['timeout'])}\n⚖️ <b>Penalty</b>: {c['p']['a'].capitalize()}\n"
+        limit = fmt_dur(c["timeout"]) if c["timeout"] else tr(cid, "NO_LIMIT")
+        return (f"<b>Status</b>: Active ✅\n📍 <b>Check happens</b>: {place}\n🕑 <b>Time</b>: {limit}\n⚖️ <b>Penalty</b>: {c['p']['a'].capitalize()}\n"
                 f"🧩 <b>Mode</b>: {_CAPMODE.get(c['kind'], c['kind'])}\n└ <i>{_CAPDESC.get(c['kind'], '')}</i>\n"
                 f"🗑 <b>Delete check after solve</b>: {'On' if c['del_msg'] else 'Off'}")
     if name == "guardian":
@@ -269,9 +270,10 @@ def _special(cid: int, name: str, arg: str | None) -> str:
     if name == "capline":
         c = s["captcha"]
         if not c["on"]:
-            return "Now: Off 🔴"
-        place = "👥 in the group" if c["kind"] == "presentation" or c.get("where", "dm") == "group" else "🔒 in private chat"
-        return f"Now: On 🟢 · {_CAPMODE.get(c['kind'], c['kind'])} · {fmt_dur(c['timeout'])}\n📍 Happens: {place}"
+            return "Check: Off 🔴"
+        place = "👥 the group" if c["kind"] == "presentation" or c.get("where", "dm") == "group" else "🔒 private chat"
+        limit = fmt_dur(c["timeout"]) if c["timeout"] else tr(cid, "NO_LIMIT")
+        return f"Check: On 🟢 · {_CAPMODE.get(c['kind'], c['kind'])} · {limit} · {place}"
     if name == "night":
         n = s["night"]
         if not n["on"]:

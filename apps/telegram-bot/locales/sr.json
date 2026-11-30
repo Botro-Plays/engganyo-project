@@ -233,7 +233,8 @@
   "PJ_TITLE": "Dobrodošli",
   "PJ_AUTO": "Skoro u! Pušteni ste unutra  {title} upravo sada. ",
   "PJ_CAPTCHA": "Skoro u! Dovršite brzu proveru da biste se pridružili  {title}.",
-  "PJ_MANUAL": "Vaš zahtev da se pridružite  {title} je poslato. Administrator će vas uskoro pustiti. "
+  "PJ_MANUAL": "Vaš zahtev da se pridružite  {title} je poslato. Administrator će vas uskoro pustiti. ",
+  "NO_LIMIT": "neograničeno"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>trenutno:</b> <code>{}</code>",

@@ -233,7 +233,8 @@
   "PJ_TITLE": "Soo dhawoow",
   "PJ_AUTO": "Ku dhawaad gudaha! Waa laguu fasaxayaa  {title} hadda. ",
   "PJ_CAPTCHA": "Ku dhawaad gudaha! Buuxi jeegareynta degdega ah si aad ugu biirto  {title}.",
-  "PJ_MANUAL": "Codsigaaga ku biirista  {title} la diray. Admin ayaa ku ogolaan doona dhawaan "
+  "PJ_MANUAL": "Codsigaaga ku biirista  {title} la diray. Admin ayaa ku ogolaan doona dhawaan ",
+  "NO_LIMIT": "xad la'aan"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Hadda:</b> <code>{}</code>",
