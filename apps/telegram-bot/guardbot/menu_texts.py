@@ -91,9 +91,8 @@ TEXTS = {
            "<b>Now:</b> {{tag.on:activeoff}}",
     "link": "⛓ <b>Invite link</b>\nSet the link people get from /invitelink.\n\n<b>Now:</b> {{link.url:linkst}}",
     "guardian": "🐕 <b>Join & Verify</b>\nHow new people get in, and the check that keeps bots out.\n\n"
-                "<b>1 · Straight in</b>\nPeople who join through a normal link, or get added by an admin, take the check before they can write.\n"
-                "{{@capline}}\n\n"
-                "<b>2 · Ask to join</b>\nWith a <i>request approval</i> link, people first get your picture card in private, then you pick how they enter.\n"
+                "<b>1 · Straight in</b>: normal links and admin adds\n{{@capline}}\n\n"
+                "<b>2 · Ask to join</b>: approval links\n"
                 "Entry: {{approval.mode:amode}} · Card: {{approval.pre_on:st}}\n{{@guardian}}",
     "delete": "🧹 <b>Auto clean</b>\nWhich messages should I remove for you?",
     "delcmd": "🤖 <b>Remove commands</b>\nDelete messages that are commands, depending on the symbol they start with.\n"

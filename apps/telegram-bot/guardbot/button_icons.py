@@ -71,7 +71,7 @@ ICONS = {
     "Add Log Channel": "➕ Add Log Channel", "Warned List": "📃 Warned List", "Set mute duration": "🔇⏱ Set mute duration",
     "Custom": "🏳️ Custom", "Variables": "🔎 Variables", "Time Zone": "🌎 Time Zone", "Settings": "⚙️ Settings",
     # added so that no button is left without an emoji
-    "Recaptcha": "🔄 Recaptcha", "Presentation": "🖼 Presentation", "Math": "➗ Math", "Quiz": "❓ Quiz",
+    "Recaptcha": "🔄 Recaptcha", "Presentation": "🖼 Presentation", "Math": "➗ Math", "Quiz": "❓ Quiz", "Emoji": "🙂 Emoji",
     "REQUIRED": "⚠️ REQUIRED", "BLOCKED NAMES": "🚫 BLOCKED NAMES", "Use a Blacklist": "📛 Use a Blacklist",
     "Active blacklists": "📋 Active blacklists", "Seconds": "⏱ Seconds", "In Private": "🔒 In Private", "In Group": "👥 In Group",
     "Join": "🚪 Join", "Exit": "🚶 Exit", "Photos": "🖼 Photos", "Title": "🏷 Title", "Pinned": "📌 Pinned", "Boost": "🚀 Boost",

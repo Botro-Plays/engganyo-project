@@ -1,7 +1,7 @@
-import { IsString, IsOptional, IsEnum, MaxLength, IsInt, Min, Max, IsUrl, IsBoolean } from 'class-validator';
+import { IsString, IsOptional, IsEnum, MaxLength, IsInt, Min, Max, IsUrl, IsBoolean, IsArray } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { CampaignStatus } from '@prisma/client';
+import { CampaignStatus, TaskType } from '@prisma/client';
 
 const ALLOWED_STATUS_TRANSITIONS: CampaignStatus[] = [
   CampaignStatus.ACTIVE,
@@ -26,6 +26,23 @@ export class UpdateCampaignDto {
   @IsString()
   @MaxLength(500)
   proofInstructions?: string;
+
+  // Task type edits follow the same accepted-terms rule as proof
+  // instructions: once a worker holds a live reservation the task they
+  // committed to cannot change underneath them. The service rejects a
+  // change while completed + pending slots are nonzero.
+  @ApiPropertyOptional({ enum: TaskType, example: TaskType.YOUTUBE_SUBSCRIBE })
+  @IsOptional()
+  @IsEnum(TaskType)
+  taskType?: TaskType;
+
+  // The target link stays locked because workers committed to it; only
+  // audience targeting may shift for future claims.
+  @ApiPropertyOptional({ example: ['PH', 'ID'], type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  targetCountries?: string[];
 
   @ApiPropertyOptional({ enum: ALLOWED_STATUS_TRANSITIONS })
   @IsOptional()

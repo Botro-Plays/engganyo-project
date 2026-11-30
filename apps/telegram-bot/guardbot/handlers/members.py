@@ -24,6 +24,7 @@ from ..core.utils import esc, fmt_dur, fullname, mention, now, send_msgdata, tz_
 from ..lang import tr
 from .filters import user_checks
 from .menu import clear_pending, prompt, send_menu
+from . import rk
 
 log = logging.getLogger(__name__)
 EMOJIS = ["🍎", "🚗", "🐶", "⚽", "🌙", "🎸", "🍕", "🚀", "🌸", "🔑", "🎁", "⭐"]
@@ -278,13 +279,16 @@ async def _send_challenge(ctx, chat_id: int, user, where: int, s: dict, dm: bool
         rows = [[B(l, callback_data=f"cp|{chat_id}|{user.id}|{tok}") for l, tok in opts]]
         rules = s["rules"]["msg"]
         if rules:
-            await send_msgdata(ctx.bot, where, rules, user=user, group_title=d.chat(chat_id)["title"] or "",
-                               store_chat=chat_id)
+            rm_ = await send_msgdata(ctx.bot, where, rules, user=user, group_title=d.chat(chat_id)["title"] or "",
+                                     store_chat=chat_id)
+            if rm_ and where > 0:
+                rk.untrack(where, rm_.message_id)
     else:
         per_row = 2 if kind in ("math", "quiz") else 3
         flat = [B(l, callback_data=f"cp|{chat_id}|{user.id}|{tok}") for l, tok in opts]
         rows = [flat[i:i + per_row] for i in range(0, len(flat), per_row)]
-    header = tr(chat_id, "CAPTCHA_HEAD", user=mention(user.id, fullname(user)), secs=fmt_dur(cap["timeout"]))
+    limit = fmt_dur(cap["timeout"]) if cap["timeout"] else tr(chat_id, "NO_LIMIT")
+    header = tr(chat_id, "CAPTCHA_HEAD", user=mention(user.id, fullname(user)), secs=limit)
     custom = cap.get("msg") if isinstance(cap.get("msg"), dict) else None
     thread = cap.get("topic") or None
     if custom and custom.get("button") and kind == "button" and rows:
@@ -311,7 +315,8 @@ async def _post_dm_note(ctx, chat_id: int, user, cap: dict):
     """Post the small group note that points one person at the bot's private chat.
     Retries on the group's main floor when the picked forum topic is gone. Returns the message or None."""
     link = f"https://t.me/{ctx.bot.username}?start=vfy{abs(chat_id)}"
-    text = tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=fmt_dur(cap["timeout"]))
+    limit = fmt_dur(cap["timeout"]) if cap["timeout"] else tr(chat_id, "NO_LIMIT")
+    text = tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=limit)
     markup = InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_DM_BTN"), url=link)]])
     thread = cap.get("topic") or None
     try:
@@ -324,6 +329,10 @@ async def _post_dm_note(ctx, chat_id: int, user, cap: dict):
             return await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup)
         except TelegramError:
             return None
+
+
+def _captcha_expiry(cap: dict) -> int:
+    return now() + (cap["timeout"] or 10 * 365 * 86400)  # a zero timer means the check never runs out
 
 
 async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
@@ -339,7 +348,7 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
         note = await _post_dm_note(ctx, chat_id, user, cap)
         if note is not None:
             d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
-                "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, 0, now() + cap["timeout"], kind, "",
+                "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, 0, _captcha_expiry(cap), kind, "",
                                             0, json.dumps({"gmsg": note.message_id, "tries": 0})))
             await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
             return
@@ -353,6 +362,8 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
             kind, answer, mid = await _send_challenge(ctx, chat_id, user, dm_chat, s, dm=True)
         except TelegramError:
             kind, answer, mid = cap["kind"], "", 0
+        if mid:
+            rk.untrack(dm_chat, mid)  # the check must survive the one-message-at-a-time sweep
         note = await _post_dm_note(ctx, chat_id, user, cap)
         extra = {"tries": 0}
         if mid:
@@ -360,7 +371,7 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
         if note is not None:
             extra["gmsg"] = note.message_id
         d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
-            "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, now() + cap["timeout"], kind,
+            "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, _captcha_expiry(cap), kind,
                                         answer or "", 1, json.dumps(extra)))
         await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
         return
@@ -369,8 +380,10 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
         kind, answer, mid = await _send_challenge(ctx, chat_id, user, where, s, dm=bool(dm_chat))
     except TelegramError:
         kind, answer, mid = cap["kind"], "", 0
+    if mid and dm_chat:
+        rk.untrack(dm_chat, mid)  # the check must survive the one-message-at-a-time sweep
     d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
-        "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, now() + cap["timeout"], kind,
+        "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, _captcha_expiry(cap), kind,
                                     answer or "", 1 if join_request else 0,
                                     json.dumps({"dm": dm_chat or 0, "tries": 0})))
     await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
@@ -383,7 +396,12 @@ async def deliver_dm_captcha(ctx, chat_id: int, user) -> bool:
     if not pend or pend["msg_id"]:
         return False
     s = d.settings(chat_id)
-    kind, answer, mid = await _send_challenge(ctx, chat_id, user, user.id, s, dm=True)
+    try:
+        kind, answer, mid = await _send_challenge(ctx, chat_id, user, user.id, s, dm=True)
+    except TelegramError:
+        return False
+    if mid:
+        rk.untrack(user.id, mid)  # the check must survive the one-message-at-a-time sweep
     extra = json.loads(pend["extra"] or "{}")
     extra["dm"] = user.id
     d.x("UPDATE captcha_pending SET msg_id=?, kind=?, answer=?, extra=? WHERE chat_id=? AND user_id=?",
@@ -550,6 +568,22 @@ async def captcha_sweep(ctx: ContextTypes.DEFAULT_TYPE):
             await fail_captcha(ctx, p)
         except Exception as e:  # noqa
             log.warning("captcha sweep: %s", e)
+
+
+async def presentation_dm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """A join requester with the Introduction check writes it in the bot's private chat
+    (they cannot post in a group they have not entered yet)."""
+    msg, user = update.effective_message, update.effective_user
+    if not msg or not user or not (msg.text or "").strip():
+        return
+    d = database.get()
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=? AND kind='presentation' AND join_request=1",
+                 (user.id,))
+    if not pend:
+        return
+    need = d.settings(pend["chat_id"])["captcha"].get("min_chars", 5)
+    if len(msg.text.strip()) >= need:
+        await solve_captcha(ctx, pend["chat_id"], user, pend)
 
 
 async def presentation_msg(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -767,4 +801,6 @@ def register(app):
     app.add_handler(CallbackQueryHandler(captcha_cb, pattern=r"^cp\|"))
     app.add_handler(CallbackQueryHandler(fsub_cb, pattern=r"^fs:"))
     app.add_handler(MessageHandler(F.ChatType.GROUPS & (F.TEXT | F.CAPTION) & ~F.COMMAND, presentation_msg), group=-1)
+    app.add_handler(MessageHandler(F.ChatType.PRIVATE & F.TEXT & ~F.COMMAND & ~F.UpdateType.EDITED_MESSAGE,
+                                   presentation_dm), group=-2)  # after buttons and prompts; group-only handlers share this slot
     app.job_queue.run_repeating(captcha_sweep, interval=15, first=20)

@@ -63,6 +63,7 @@ STRINGS = {
     "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
     "CAPTCHA_BACK_BTN": "↩️ Back to the group",
     "CAPTCHA_PENDING": "🧩 <b>Finish the check above</b>\nYour verification is already waiting for you right here.",
+    "NO_LIMIT": "unlimited",
     "WELCOME_DEFAULT": "👋 <b>Welcome, {MENTION}!</b>\nYou joined <b>{GROUPNAME}</b>.",
     "GOODBYE_DEFAULT": "🚪 <b>{NAME}</b> left the group.",
     # ---- misc / info

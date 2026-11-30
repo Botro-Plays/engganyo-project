@@ -162,6 +162,10 @@ export function ChatWidget() {
   // clicks (clientX/Y 0) are unaffected because this stays false.
   const movedRef = useRef(false);
   const [isDragging, setIsDragging] = useState(false);
+  // The "Reset" pill only flashes for a few seconds after a drag ends so a
+  // custom launcher spot never leaves a permanent label covering content.
+  const [resetHintVisible, setResetHintVisible] = useState(false);
+  const resetHintTimer = useRef<number | null>(null);
   const widgetRef = useRef<HTMLElement | null>(null);
   const posRef = useRef<Pos>({ x: 0, y: 0 });
   const dragOffset = useRef<Pos>({ x: 0, y: 0 });
@@ -358,6 +362,13 @@ export function ChatWidget() {
       window.removeEventListener('orientationchange', recover);
     };
   }, [clampToViewport, isOpen, isDesktop]);
+
+  // Clear the pending reset-hint timeout on unmount.
+  useEffect(() => {
+    return () => {
+      if (resetHintTimer.current) window.clearTimeout(resetHintTimer.current);
+    };
+  }, []);
 
   // Load + re-clamp the mobile launcher spot on mount, on breakpoint
   // change, and whenever the visible viewport moves (keyboard opening
@@ -600,12 +611,22 @@ export function ChatWidget() {
     // pointermove may not have committed its sync effect before pointerup.
     const last = mDragLast.current;
     mDragLast.current = null;
-    if (last) saveMobilePos(last);
+    if (last) {
+      saveMobilePos(last);
+      setResetHintVisible(true);
+      if (resetHintTimer.current) window.clearTimeout(resetHintTimer.current);
+      resetHintTimer.current = window.setTimeout(() => setResetHintVisible(false), 4000);
+    }
   };
 
   const resetMobilePos = () => {
     setMPos(null);
     saveMobilePos(null);
+    setResetHintVisible(false);
+    if (resetHintTimer.current) {
+      window.clearTimeout(resetHintTimer.current);
+      resetHintTimer.current = null;
+    }
   };
 
   // z-40 keeps the widget under dialogs/room modals (z-50), the mobile nav,
@@ -667,7 +688,7 @@ export function ChatWidget() {
         >
           <MessageSquare className="h-6 w-6" />
         </button>
-        {mPos && !isDesktop && (
+        {mPos && !isDesktop && resetHintVisible && (
           <button
             onClick={resetMobilePos}
             style={{ left: mPos.x, top: Math.max(EDGE_MARGIN, mPos.y - 36) }}

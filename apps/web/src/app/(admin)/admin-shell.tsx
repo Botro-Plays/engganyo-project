@@ -230,12 +230,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <BrandLogo className="h-6 w-6" wordmarkClassName="text-sm" size={24} />
             </Link>
           </div>
-          <div className="flex items-center gap-2 text-xs text-sc-dim">
-            <ShieldAlert className="w-3.5 h-3.5 text-red-400" />
-            <span className="text-red-400 font-medium">Admin Panel</span>
-            <span>·</span>
-            <span>{user?.username}</span>
-            <span className="px-1.5 py-0.5 bg-red-500/10 text-red-400 rounded text-xs">{user?.role}</span>
+          <div className="flex items-center gap-2 text-xs text-sc-dim min-w-0">
+            <ShieldAlert className="w-3.5 h-3.5 text-red-400 shrink-0 hidden sm:block" />
+            <span className="text-red-400 font-medium hidden sm:inline">Admin Panel</span>
+            <span className="hidden sm:inline">·</span>
+            <span className="truncate max-w-[7rem] sm:max-w-none">{user?.username}</span>
+            <span className="px-1.5 py-0.5 bg-red-500/10 text-red-400 rounded text-xs shrink-0">{user?.role}</span>
           </div>
         </header>
         <main className="flex-1 overflow-auto p-6">

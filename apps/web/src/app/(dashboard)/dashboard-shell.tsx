@@ -181,12 +181,12 @@ function BottomNavAnchor({ item, active }: { item: NavEntry; active: boolean }) 
       href={item.href}
       data-tour={tourNavAttr(item.href)}
       aria-current={active ? 'page' : undefined}
-      className={`flex flex-col items-center gap-0.5 flex-1 py-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+      className={`flex flex-col items-center gap-0.5 flex-1 min-w-0 py-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
         active ? 'text-brand-300' : 'text-sc-muted'
       }`}
     >
       <item.icon className="w-5 h-5" />
-      <span className="text-[10px] font-medium leading-tight whitespace-nowrap">{item.label}</span>
+      <span className="text-[10px] font-medium leading-tight whitespace-nowrap max-w-full truncate px-0.5">{item.label}</span>
     </Link>
   );
 }

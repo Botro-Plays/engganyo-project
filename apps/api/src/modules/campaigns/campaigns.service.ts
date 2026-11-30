@@ -529,10 +529,11 @@ export class CampaignsService {
       // concurrent request is about to change.
       const [row] = await tx.$queryRaw<Array<{
         status: string; user_id: string; proof_instructions: string | null;
+        task_type: string;
         total_slots: number; completed_slots: number; pending_slots: number;
         credit_per_task: number; total_cost: number; fee_amount: number;
         fee_rate_at_create: number | null;
-      }>>`SELECT status::text AS status, user_id, proof_instructions,
+      }>>`SELECT status::text AS status, user_id, proof_instructions, task_type::text AS task_type,
                  total_slots, completed_slots, pending_slots, credit_per_task,
                  total_cost, fee_amount, fee_rate_at_create
           FROM campaigns WHERE id = ${campaignId} FOR UPDATE`;
@@ -571,6 +572,17 @@ export class CampaignsService {
         if (accepted > 0) {
           throw new ConflictException(
             'Proof instructions are locked because workers already accepted this task.',
+          );
+        }
+      }
+
+      // The task type is part of the same accepted terms: a worker who
+      // reserved a slot for task X cannot have it silently become task Y.
+      if (dto.taskType !== undefined && dto.taskType !== row.task_type) {
+        assertEngagementTaskAllowed(dto.taskType);
+        if (row.completed_slots + row.pending_slots > 0) {
+          throw new ConflictException(
+            'Task type is locked because workers already accepted this campaign.',
           );
         }
       }
@@ -629,6 +641,8 @@ export class CampaignsService {
           ...(dto.status !== undefined && { status: dto.status }),
           ...(dto.requiresProof !== undefined && { requiresProof: dto.requiresProof }),
           ...(dto.autoVerify !== undefined && { autoVerify: dto.autoVerify }),
+          ...(dto.taskType !== undefined && { taskType: dto.taskType }),
+          ...(dto.targetCountries !== undefined && { targetCountries: dto.targetCountries }),
           ...((dto.totalSlots !== undefined || dto.creditPerTask !== undefined) && {
             totalSlots: newSlots,
             creditPerTask: newCpt,

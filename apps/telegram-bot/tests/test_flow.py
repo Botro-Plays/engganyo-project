@@ -514,6 +514,46 @@ async def main():
     pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8008")
     reset(); await feed(cb_update(8008, f"cp|{CHAT}|8008|{pend['answer']}", chat=8008))
     check("Verify First: solved through the deep link approves the request", sent("approveChatJoinRequest"))
+    # a check delivered in private chat must keep its INLINE answer buttons and survive the tidy sweep:
+    # before, the reply-keyboard conversion ate the buttons and /start vfy deleted the check itself
+    d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
+    d.set_path(CHAT, "captcha.kind", "math")
+    reset(); await feed(join_req(8009))
+    chk = [m for m in sent("sendMessage") if m.get("chat_id") == 8009]
+    rm = chk and chk[0].get("reply_markup")
+    check("Verify First: the check keeps inline answer buttons in private chat",
+          chk and hasattr(rm, "inline_keyboard"), calls[-4:])
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8009")
+    reset(); await feed(msg_update(8009, f"/start vfy{abs(CHAT)}", chat=8009, chat_type="private"))
+    gone = [m for m in sent("deleteMessage") if m.get("chat_id") == 8009]
+    check("/start vfy nudge never deletes the waiting check",
+          not any(m.get("message_id") == pend["msg_id"] for m in gone), calls[-4:])
+    # a random typed message in the DM must not wipe the check either
+    reset(); await feed(msg_update(8009, "hello?", chat=8009, chat_type="private"))
+    gone = [m for m in sent("deleteMessage") if m.get("chat_id") == 8009]
+    check("typing in the DM keeps the waiting check alive",
+          not any(m.get("message_id") == pend["msg_id"] for m in gone), calls[-4:])
+    # Check Mode: no time limit (timer off) -> the pending check never expires
+    d.set_path(CHAT, "captcha.timeout", 0)
+    reset(); await feed(join_req(8010))
+    chk = [m for m in sent("sendMessage") if m.get("chat_id") == 8010]
+    pend0 = d.one("SELECT * FROM captcha_pending WHERE user_id=8010")
+    check("timer off: the check says no time limit and never expires",
+          chk and "unlimited" in chk[0].get("text", "").lower() and pend0 and pend0["expires"] > time.time() + 86400 * 365,
+          calls[-4:] + [pend0])
+    # Check Mode Introduction: a requester cannot write in the group, so their intro text in the DM solves it
+    d.set_path(CHAT, "captcha.timeout", 180)
+    d.set_path(CHAT, "captcha.kind", "presentation")
+    reset(); await feed(join_req(8011))
+    reset(); await feed(msg_update(8011, "hi I am a real person from the forum", chat=8011, chat_type="private"))
+    check("Introduction: writing the intro in private chat approves the request", sent("approveChatJoinRequest"), calls[-4:])
+    d.set_path(CHAT, "captcha.kind", "button")
+    # the mode picker offers every supported kind
+    from guardbot.handlers.menu import build as _mbuild
+    _t, _kb = _mbuild(CHAT, "capmode")
+    _lbls = [b.text for r in _kb.inline_keyboard for b in r]
+    check("mode picker offers all check kinds including Emoji",
+          all(any(x in l for l in _lbls) for x in ("Button", "Recaptcha", "Presentation", "Rules", "Math", "Quiz", "Emoji")), _lbls)
     d.set_path(CHAT, "approval", {"on": False, "captcha": False, "auto": False, "pre_on": True})
     d.set_path(CHAT, "fsub", {"on": True, "channel": -100777, "link": "https://t.me/ch", "p": {"a": "del", "t": 0, "d": 0}, "mute": False})
     reset(); await feed(msg_update(USER, "hello"))

@@ -16,6 +16,7 @@ interface PlatformSelectProps {
   onChange: (value: string) => void;
   placeholder?: string;
   id?: string;
+  disabled?: boolean;
 }
 
 const PLATFORM_COLOR: Record<string, string> = {
@@ -32,7 +33,7 @@ const PLATFORM_COLOR: Record<string, string> = {
   GOOGLE: 'text-blue-300',
 };
 
-export function PlatformSelect({ options, value, onChange, placeholder = 'Select type', id }: PlatformSelectProps) {
+export function PlatformSelect({ options, value, onChange, placeholder = 'Select type', id, disabled }: PlatformSelectProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const selected = options.find((o) => o.value === value);
@@ -52,8 +53,9 @@ export function PlatformSelect({ options, value, onChange, placeholder = 'Select
       <button
         type="button"
         id={id}
+        disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 flex items-center justify-between gap-2"
+        className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500 flex items-center justify-between gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
         aria-haspopup="listbox"
         aria-expanded={open}
       >

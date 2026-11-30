@@ -316,8 +316,8 @@ def convert(markup, *, persistent: bool = True, selective: bool = False):
     """Inline markup -> (ReplyKeyboardMarkup, {label: callback_data}) or None when it must stay inline."""
     if not isinstance(markup, InlineKeyboardMarkup):
         return None
-    if any((b.callback_data or "").startswith("bd|") for r in markup.inline_keyboard for b in r):
-        return None  # the button dashboard edits itself in place: it stays inline
+    if any((b.callback_data or "").startswith(("bd|", "cp|")) for r in markup.inline_keyboard for b in r):
+        return None  # dashboards and pending checks must outlive later keyboards: they stay inline
     cbs: list[str] = []
     rows = []
     for r in markup.inline_keyboard:
@@ -459,7 +459,7 @@ class KBot(ExtBot):
             if conv:
                 reply_markup, mapping = conv
                 await _forget_previous(self, chat_id, chat_id)  # one screen at a time: the old one disappears
-            elif not any((b.callback_data or "").startswith("bd|") or b.callback_data == "hm|menu" for r in reply_markup.inline_keyboard for b in r):
+            elif not any((b.callback_data or "").startswith(("bd|", "cp|")) or b.callback_data == "hm|menu" for r in reply_markup.inline_keyboard for b in r):
                 # a screen with link buttons stays inline: it still gets a way back, no /start needed
                 reply_markup = InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [[InlineKeyboardButton(_tl("🏠 Main Menu"), callback_data="hm|menu")]])
         if isinstance(chat_id, int) and chat_id > 0:
