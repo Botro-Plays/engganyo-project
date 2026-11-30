@@ -95,6 +95,7 @@ interface Campaign {
   requiresProof: boolean;
   autoVerify: boolean;
   proofInstructions: string | null;
+  targetCountries: string[];
   isPlatformTask: boolean;
   createdAt: string;
 }
@@ -160,10 +161,12 @@ const createSchema = z.object({
 });
 
 // Funded edits: slots can never drop below completed + pending claims, and
-// pool changes are settled against the wallet by the server.
+// pool changes are settled against the wallet by the server. The target
+// link stays locked; task type locks once workers hold live reservations.
 const editSchema = z.object({
   title: z.string().min(5).max(100),
   description: z.string().max(500).optional().or(z.literal('')),
+  taskType: z.string().min(1, 'Select a task type'),
   proofInstructions: z.string().max(500).optional().or(z.literal('')),
   totalSlots: z.coerce.number().int().min(1).max(10000),
   creditPerTask: z.coerce.number().int().min(10).max(10000),
@@ -173,6 +176,7 @@ const editSchema = z.object({
 
 type CreateFormData = z.infer<typeof createSchema>;
 type EditFormData = z.infer<typeof editSchema>;
+type EditSaveData = EditFormData & { targetCountries?: string[] };
 
 export default function CampaignsPage() {
   const queryClient = useQueryClient();
@@ -347,7 +351,7 @@ export default function CampaignsPage() {
   });
 
   const editMutation = useMutation({
-    mutationFn: ({ id, ...fields }: EditFormData & { id: string }) =>
+    mutationFn: ({ id, ...fields }: EditSaveData & { id: string }) =>
       apiClient.patch(`campaigns/${id}`, fields),
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['campaigns'], type: 'all' });
@@ -881,6 +885,7 @@ export default function CampaignsPage() {
       {editingCampaign && (
         <EditCampaignModal
           campaign={editingCampaign}
+          taskTypes={TASK_TYPES}
           error={editError}
           pending={editMutation.isPending}
           onSave={(d) => editMutation.mutate({ id: editingCampaign.id, ...d })}
@@ -1057,15 +1062,17 @@ export default function CampaignsPage() {
 // ─── Edit campaign modal (safe fields only) ───────────────────
 function EditCampaignModal({
   campaign,
+  taskTypes,
   error,
   pending,
   onSave,
   onClose,
 }: {
   campaign: Campaign;
+  taskTypes: { value: string; label: string }[];
   error: string | null;
   pending: boolean;
-  onSave: (data: EditFormData) => void;
+  onSave: (data: EditSaveData) => void;
   onClose: () => void;
 }) {
   const editForm = useForm<EditFormData>({
@@ -1073,6 +1080,7 @@ function EditCampaignModal({
     defaultValues: {
       title: campaign.title,
       description: campaign.description ?? '',
+      taskType: campaign.taskType,
       proofInstructions: campaign.proofInstructions ?? '',
       totalSlots: campaign.totalSlots,
       creditPerTask: campaign.creditPerTask,
@@ -1080,6 +1088,9 @@ function EditCampaignModal({
       autoVerify: campaign.autoVerify,
     },
   });
+  const [editCountries, setEditCountries] = useState<string[]>(campaign.targetCountries ?? []);
+  const [showEditCountryPicker, setShowEditCountryPicker] = useState(false);
+  const [editCountrySearch, setEditCountrySearch] = useState('');
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -1166,7 +1177,7 @@ function EditCampaignModal({
           </div>
         )}
 
-        <form onSubmit={editForm.handleSubmit(onSave)} className="space-y-4" aria-busy={pending}>
+        <form onSubmit={editForm.handleSubmit((d) => onSave({ ...d, targetCountries: editCountries }))} className="space-y-4" aria-busy={pending}>
           <div>
             <label htmlFor="edit-campaign-field-title" className="block text-xs font-medium text-sc-muted mb-1.5">Campaign title</label>
             <input
@@ -1194,6 +1205,44 @@ function EditCampaignModal({
               <p className="text-xs text-red-400 mt-1">{editForm.formState.errors.description.message}</p>
             )}
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-sc-muted mb-1.5">Task type</label>
+              <PlatformSelect
+                id="edit-campaign-field-tasktype"
+                options={taskTypes.map((t) => ({
+                  value: t.value,
+                  label: t.label,
+                  platform: TASK_TYPE_TO_PLATFORM[t.value],
+                }))}
+                value={editForm.watch('taskType')}
+                onChange={(v) => editForm.setValue('taskType', v, { shouldValidate: true })}
+                placeholder="Select type"
+                disabled={proofFrozen}
+              />
+              {proofFrozen && (
+                <p className="text-xs text-amber-400/90 mt-1">
+                  Task type is locked because workers already accepted this campaign.
+                </p>
+              )}
+              {editForm.formState.errors.taskType && (
+                <p className="text-xs text-red-400 mt-1">{editForm.formState.errors.taskType.message}</p>
+              )}
+            </div>
+            <div>
+              <label htmlFor="edit-campaign-field-url" className="block text-xs font-medium text-sc-muted mb-1.5">Target URL</label>
+              <input
+                id="edit-campaign-field-url"
+                value={campaign.targetUrl}
+                disabled
+                aria-describedby="edit-campaign-url-note"
+                className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-muted focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed truncate"
+              />
+              <p id="edit-campaign-url-note" className="text-xs text-sc-dim mt-1">
+                The link cannot change once a campaign is created.
+              </p>
+            </div>
+          </div>
           <div>
             <label htmlFor="edit-campaign-field-proof" className="block text-xs font-medium text-sc-muted mb-1.5">Proof instructions</label>
             <textarea
@@ -1211,6 +1260,70 @@ function EditCampaignModal({
             )}
             {editForm.formState.errors.proofInstructions && (
               <p className="text-xs text-red-400 mt-1">{editForm.formState.errors.proofInstructions.message}</p>
+            )}
+          </div>
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-medium text-sc-muted">Target countries</label>
+              <span className="text-xs text-sc-dim">Leave empty for worldwide</span>
+            </div>
+            {editCountries.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {editCountries.map((code) => (
+                  <span key={code} className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-brand-500/10 text-brand-300 border border-brand-500/20">
+                    {COUNTRIES[code] ?? code} <span className="text-sc-dim">{code}</span>
+                    <button
+                      type="button"
+                      onClick={() => setEditCountries((prev) => prev.filter((c) => c !== code))}
+                      className="text-sc-dim hover:text-sc-text ml-0.5"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowEditCountryPicker((v) => !v)}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-surface-hover border border-surface-border text-sm text-sc-muted hover:text-sc-text transition-colors"
+            >
+              <span>{editCountries.length > 0 ? `${editCountries.length} countr${editCountries.length === 1 ? 'y' : 'ies'} selected` : 'All countries (worldwide)'}</span>
+              <Globe className="w-3.5 h-3.5" />
+            </button>
+            {showEditCountryPicker && (
+              <div className="mt-1 rounded-lg border border-surface-border bg-surface-hover overflow-hidden">
+                <input
+                  type="text"
+                  value={editCountrySearch}
+                  onChange={(e) => setEditCountrySearch(e.target.value)}
+                  placeholder="Search countries..."
+                  className="w-full px-3 py-2 text-sm text-sc-text bg-transparent border-b border-surface-border placeholder-sc-dim focus:outline-none"
+                />
+                <div className="max-h-44 overflow-y-auto">
+                  {Object.entries(COUNTRIES)
+                    .filter(([code, name]) =>
+                      name.toLowerCase().includes(editCountrySearch.toLowerCase()) ||
+                      code.toLowerCase().includes(editCountrySearch.toLowerCase())
+                    )
+                    .map(([code, name]) => (
+                      <label key={code} className="flex items-center gap-2 px-3 py-1.5 hover:bg-sc-panel-2/50 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editCountries.includes(code)}
+                          onChange={() =>
+                            setEditCountries((prev) =>
+                              prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+                            )
+                          }
+                          className="accent-brand-500 shrink-0"
+                        />
+                        <span className="text-xs text-sc-text flex-1">{name}</span>
+                        <span className="text-xs text-sc-dim">{code}</span>
+                      </label>
+                    ))}
+                </div>
+              </div>
             )}
           </div>
           <div className="grid grid-cols-2 gap-3">
