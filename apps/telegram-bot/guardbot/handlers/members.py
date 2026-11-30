@@ -299,6 +299,11 @@ async def _send_challenge(ctx, chat_id: int, user, where: int, s: dict, dm: bool
                                            **({"message_thread_id": thread} if thread and not dm else {}))
         except TelegramError:
             m = None
+            if thread and not dm:  # the picked topic may be gone: post to the group's main floor instead
+                try:
+                    m = await ctx.bot.send_message(where, f"{header}\n\n{text}", parse_mode=ParseMode.HTML, reply_markup=markup)
+                except TelegramError:
+                    m = None
     return kind, answer, m.message_id if m else 0
 
 
@@ -323,6 +328,15 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
                 **({"message_thread_id": thread} if thread else {}))
         except TelegramError:
             note = None
+            if thread:  # the picked topic may be gone: the note still has to reach the group
+                try:
+                    note = await ctx.bot.send_message(
+                        chat_id,
+                        tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=fmt_dur(cap["timeout"])),
+                        parse_mode=ParseMode.HTML,
+                        reply_markup=InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_DM_BTN"), url=link)]]))
+                except TelegramError:
+                    note = None
         if note is not None:
             d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
                 "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, 0, now() + cap["timeout"], kind, "",

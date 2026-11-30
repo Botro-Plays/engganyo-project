@@ -261,7 +261,7 @@ def _special(cid: int, name: str, arg: str | None) -> str:
         place = "👥 in the group" if c["kind"] == "presentation" or c.get("where", "dm") == "group" else "🔒 in private chat"
         return (f"<b>Status</b>: Active ✅\n📍 <b>Check happens</b>: {place}\n🕑 <b>Time</b>: {fmt_dur(c['timeout'])}\n⚖️ <b>Penalty</b>: {c['p']['a'].capitalize()}\n"
                 f"🧩 <b>Mode</b>: {_CAPMODE.get(c['kind'], c['kind'])}\n└ <i>{_CAPDESC.get(c['kind'], '')}</i>\n"
-                f"🗑 <b>Delete service message</b>: {'On' if c['del_msg'] else 'Off'}")
+                f"🗑 <b>Delete check after solve</b>: {'On' if c['del_msg'] else 'Off'}")
     if name == "guardian":
         if not s["approval"]["captcha"]:
             return ""
