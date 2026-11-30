@@ -174,7 +174,8 @@ TEXTS.update({
 TEXTS["tagall"] = ("🔔 <b>Tag everyone</b>\nCall the whole group with <code>@all</code>, the people active in a forum topic with <code>@thread</code>, "
                    "or use /mentionall. Add a note: <code>@all meeting at 8!</code>\n\n"
                    "<b>Switch:</b> {{tagall.on:st}}\n<b>Who can tag:</b> {{tagall.who:twho}}\n<b>Hide users:</b> {{tagall.hide:st}} · emoji {{tagall.emoji}}\n"
-                   "<b>People per message (show mode):</b> {{tagall.size}}\n\n"
+                   "<b>People per message (show mode):</b> {{tagall.size}}\n"
+                   "<b>Announcements:</b> {{tagall.ann:st}} <i>- a queued website announcement follows an admin's /mentionall, at most once an hour.</i>\n\n"
                    "<i>Show: @user1 @user2 … · Hide: one {{tagall.emoji}} per message with everybody mentioned invisibly behind it (up to 90 people per message).</i>")
 TEXTS["invite"] = ("🏆 <b>Invite Contest</b>\nA ranking of who brings the most people. Members get a personal link with <code>/mylink</code>; people added by hand count too.\n\n"
                    "<b>Switch:</b> {{invite.on:st}}\n<b>Leavers lose the point:</b> {{invite.deduct:st}}\n\n"

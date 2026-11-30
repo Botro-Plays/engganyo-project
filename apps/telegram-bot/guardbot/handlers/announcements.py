@@ -328,17 +328,22 @@ async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None
 
 # ------------------------------------------------------------------ with /mentionall in groups
 async def after_mentionall(ctx, chat, reply_to: int | None, thread: int | None = None, source_message_id: int | None = None):
-    """Called after an admin's /mentionall. Each announcement shows up on every N-th use in that group (N is set per announcement)."""
+    """Called after an admin's /mentionall. One queued announcement at a time, at most once an hour per group.
+
+    An announcement shows on the first /mentionall after it is created, then repeats every N uses (N = its
+    own "every" value, counted per group). Several announcements rotate least-shown-first, so a long queue
+    can never flood the chat - the hourly cap already limits it to one post per /mentionall round."""
     d = database.get()
+    if not d.get_path(chat.id, "tagall.ann"):
+        return  # group announcements are switched off for this group
     if source_message_id:
         message_key = f"annmsg:{chat.id}"
         last_message_id = int(d.kv_get(message_key, 0) or 0)
         if last_message_id >= source_message_id:
             return
         d.kv_set(message_key, source_message_id)
-    key = f"annuse:{chat.id}"
-    uses = int(d.kv_get(key, 0) or 0) + 1
-    d.kv_set(key, uses)
+    uses = int(d.kv_get(f"annuse:{chat.id}", 0) or 0) + 1
+    d.kv_set(f"annuse:{chat.id}", uses)
     last_key = f"annlast:{chat.id}"
     last_shown = int(d.kv_get(last_key, 0) or 0)
     current = now()
@@ -348,10 +353,11 @@ async def after_mentionall(ctx, chat, reply_to: int | None, thread: int | None =
     pick = None
     for r in d.q("SELECT * FROM announcements WHERE grp=1 AND active=1 ORDER BY shown ASC, last_at ASC, id ASC"):
         gs = _groups_of(r)
-        if gs and "all" not in gs and chat.id not in gs:
-            continue
-        if uses % max(1, int(r["every"] or 1)) != 0:
-            continue
+        if not gs or ("all" not in gs and chat.id not in gs):
+            continue  # no groups picked means nowhere to show (an empty pick is not "all groups")
+        last_use = int(d.kv_get(f"annuse:{chat.id}:a{r['id']}", -1) or -1)
+        if last_use >= 0 and uses - last_use < max(1, int(r["every"] or 1)):
+            continue  # its own cadence has not come around yet in this group
         pick = r
         break
     if pick is None:
@@ -365,6 +371,7 @@ async def after_mentionall(ctx, chat, reply_to: int | None, thread: int | None =
         return
     if m:
         d.x("UPDATE announcements SET shown=shown+1, last_at=? WHERE id=?", (current, pick["id"]))
+        d.kv_set(f"annuse:{chat.id}:a{pick['id']}", uses)
     else:
         d.kv_set(last_key, last_shown)
 

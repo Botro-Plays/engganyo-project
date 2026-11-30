@@ -479,8 +479,7 @@ test.describe('admin telegram bot control center', () => {
     await expect(page.getByText(/Attached: promo\.pdf/)).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#ann-media-type')).toHaveValue('document');
 
-    await page.getByText('More options').click();
-    await page.getByLabel('Show in groups with /mentionall').check();
+    await page.getByLabel('Also show in groups via /mentionall').check();
 
     await page.getByRole('button', { name: 'Create Announcement' }).click();
     await page.getByRole('button', { name: 'Confirm Create' }).click();

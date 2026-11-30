@@ -773,7 +773,7 @@ export function AnnouncementComposer({
     (audiencePayload.bots as unknown[]).length > 0 ||
     (audiencePayload.groups as unknown[]).length > 0 ||
     (audiencePayload.users as unknown[]).length > 0;
-  const hasExplicitGroups = selection.groupIds.length > 0;
+  const hasExplicitGroups = selection.allGroups || selection.groupIds.length > 0;
   const canCreate =
     (text.trim().length > 0 || hasMedia) &&
     audience &&
@@ -903,7 +903,7 @@ export function AnnouncementComposer({
         onToggle={(e) => setShowAdvanced((e.target as HTMLDetailsElement).open)}
       >
         <summary className="cursor-pointer text-sm text-sc-muted">
-          More options (buttons under the message, group mention)
+          More options (buttons under the message)
         </summary>
         <div className="mt-3 space-y-4">
           <div>
@@ -914,22 +914,23 @@ export function AnnouncementComposer({
               <ButtonRowsEditor id="ann-buttons" value={buttons} onChange={setButtons} />
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
+        </div>
+      </details>
+
+      <div className="rounded-lg border border-surface-border p-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="flex items-center gap-2 text-sm text-sc-muted">
+            <input
+              type="checkbox"
+              checked={mentionEnabled}
+              onChange={(e) => setMentionEnabled(e.target.checked)}
+              className="h-4 w-4 rounded border-surface-border"
+            />
+            Also show in groups via /mentionall
+          </label>
+          {mentionEnabled && (
             <label className="flex items-center gap-2 text-sm text-sc-muted">
-              <input
-                type="checkbox"
-                checked={mentionEnabled}
-                onChange={(e) => setMentionEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-surface-border"
-              />
-              Show in groups with /mentionall
-            </label>
-            <span className="text-xs text-sc-dim">
-              Needs explicitly picked groups in &quot;Choose specific&quot;. It only appears after an
-              admin runs /mentionall in that group.
-            </span>
-            <label className="flex items-center gap-2 text-sm text-sc-muted">
-              Every
+              Repeat every
               <select
                 value={every}
                 onChange={(e) => setEvery(Number(e.target.value))}
@@ -943,9 +944,14 @@ export function AnnouncementComposer({
               </select>
               uses
             </label>
-          </div>
+          )}
         </div>
-      </details>
+        <p className="mt-1.5 text-xs text-sc-dim">
+          {mentionEnabled
+            ? 'Shows on the next /mentionall an admin runs in each picked group, then repeats on the cadence above. At most one announcement per hour per group, one per mention - a long queue can never flood a chat.'
+            : 'Off: this announcement only goes to private chats. On: it also queues for the picked groups and follows an admin\u2019s /mentionall there.'}
+        </p>
+      </div>
 
       {editingId !== null ? (
         <div className="flex flex-wrap items-start gap-4">
@@ -978,8 +984,9 @@ export function AnnouncementComposer({
             />
           ) : (
             <p className="text-xs text-sc-dim">
-              Write a message or attach a file, and pick who gets it. Groups need &quot;Choose
-              specific&quot; picks.
+              {mentionEnabled && !hasExplicitGroups
+                ? 'The /mentionall queue needs groups: switch "Who gets it" to "Choose specific" and tick "every group" or pick group names.'
+                : 'Write a message or attach a file, and pick who gets it. Groups need "Choose specific" picks.'}
             </p>
           )}
           {(text.trim().length > 0 || hasMedia) && mediaUrlValid && problems.length === 0 && (

@@ -747,10 +747,11 @@ MENUS["invite"] = {"t": "", "parent": "main", "rows": [
     [("tog", "invite.deduct", "➖ Leavers lose the point")],
     [("act", "iv_top", "🏆 Ranking"), ("act", "iv_link", "🔗 My link")],
     [("act", "iv_adj", "✏️ Points"), ("act", "iv_reset", "🔄 Reset")]]}
-DEFAULT_SETTINGS["tagall"] = {"on": True, "who": "admins", "hide": False, "emoji": "🔔", "size": 10}
+DEFAULT_SETTINGS["tagall"] = {"on": True, "who": "admins", "hide": False, "emoji": "🔔", "size": 10, "ann": True}
 MENUS["tagall"] = {"t": "", "parent": "main", "rows": [
     [("onoff", "tagall.on")],
     [("opt", "tagall.who", "all", "👥 Everyone"), ("opt", "tagall.who", "admins", "👑 Admins Only")],
+    [("tog", "tagall.ann", "📣 Announcements")],
     [("tog", "tagall.hide", "🙈 Hide users")],
     [("act", "tagall_emoji", "😀 Hide emoji")],
     [("num", "tagall.size", "👥 Per Message", (1, 12))]]}
