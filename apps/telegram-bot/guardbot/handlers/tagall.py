@@ -186,6 +186,12 @@ async def run_tag(update, ctx, scope: str, note: str = "", explicit: bool = Fals
     people = await collect(ctx, chat, thread if scope == "thread" else None, user.id)
     if not people:
         await msg.reply_text("📣 <b>Nobody to tag yet</b>\n<i>I learn people as they write, react, join or press a button.</i>")
+        if scope == "all" and perms.level >= 2:  # the announcement still posts even when nobody can be tagged yet
+            try:
+                from . import announcements
+                await announcements.after_mentionall(ctx, chat, None, thread if msg.is_topic_message else None, msg.message_id)
+            except Exception as e:  # noqa: BLE001
+                log.debug("announcement: %s", e)
         return True
     hide = bool(cfg["hide"])
     size = HIDE_PER_MESSAGE if hide else max(1, min(int(cfg["size"]), 12))

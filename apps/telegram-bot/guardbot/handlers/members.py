@@ -136,6 +136,11 @@ async def handle_join(ctx, chat, user, inviter=None, link_name=None):
                 return
 
     # captcha / welcome
+    mark = d.kv_get(f"jrqok:{chat.id}:{user.id}", 0)
+    if mark and now() - int(mark) < 600:  # Verify First already checked and welcomed them at approval
+        d.kv_set(f"jrqok:{chat.id}:{user.id}", 0)
+        await apply_join_block(ctx, chat, user, s)
+        return
     cap = s["captcha"]
     skip = cap["skip_added"] and iperm is not None and iperm.level >= 2
     if cap["on"] and not skip and not user.is_bot:
@@ -544,6 +549,7 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
             await ctx.bot.approve_chat_join_request(chat_id, user.id)
         except TelegramError as e:
             log.info("approve failed: %s", e)
+        d.kv_set(f"jrqok:{chat_id}:{user.id}", now())  # the member-join update must not re-check or re-welcome them
         where = s["welcome"].get("where", "group")
         if s["welcome"]["on"] and where != "none":
             await send_welcome(ctx, chat_id, user, force_where=where)
@@ -706,6 +712,7 @@ async def on_join_request(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.approve_chat_join_request(chat.id, user.id)
         except TelegramError:
             return
+        d.kv_set(f"jrqok:{chat.id}:{user.id}", now())  # approval already welcomed them: skip the join-time re-run
         where = s["welcome"].get("where", "group")
         if s["welcome"]["on"] and where != "none":
             await send_welcome(ctx, chat.id, user, force_where=where)

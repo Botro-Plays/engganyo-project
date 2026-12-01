@@ -1033,6 +1033,10 @@ async def handle_pending(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool
     if msg.text and msg.text.strip().lower() in ("/cancel", "!cancel", ";cancel", ".cancel"):
         await do_cancel(ctx, msg.chat, user)
         return True
+    from .. import core_ui
+    if msg.text and core_ui.is_nav(msg.text):  # a Back/Cancel/menu tap while a prompt is open cancels it, never feeds it
+        await do_cancel(ctx, msg.chat, user)
+        return True
     fn = INPUTS.get(pend["kind"])
     if not fn:
         clear_pending(user.id, msg.chat.id)
