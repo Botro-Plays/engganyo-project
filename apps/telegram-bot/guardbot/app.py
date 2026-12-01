@@ -154,6 +154,8 @@ async def run():
         # Fail closed when the token does not belong to the expected bot,
         # before any platform update can be claimed under the wrong identity.
         await platform_api.verify_identity(main_app.bot)
+    else:
+        print("platform channel: disabled - ENGGANYO_API_BASE / ENGGANYO_BOT_SERVICE_KEY / ENGGANYO_BOT_USERNAME incomplete", flush=True)
     await main_app.start()
     if platform_api.enabled() and main_app.job_queue is not None:
         # Recovery sweep: Telegram acknowledged updates are never resent,

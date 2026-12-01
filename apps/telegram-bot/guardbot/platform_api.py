@@ -59,6 +59,8 @@ async def verify_identity(bot) -> None:
             f"expected @{EXPECTED_USERNAME}. Refusing to start the platform channel."
         )
     log.info("platform channel: verified bot identity @%s", me.username)
+    # print too: deploy-bot.sh greps container logs and LOG_LEVEL could hide the info line
+    print(f"platform channel: verified bot identity @{me.username}", flush=True)
 
 
 async def _post(path: str, payload: dict) -> dict | None:
