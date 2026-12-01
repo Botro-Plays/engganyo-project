@@ -238,7 +238,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <span className="px-1.5 py-0.5 bg-red-500/10 text-red-400 rounded text-xs shrink-0">{user?.role}</span>
           </div>
         </header>
-        <main className="flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-auto p-6 pb-[calc(1.5rem_+_var(--consent-bar-h))] [scroll-padding-bottom:calc(1rem_+_var(--consent-bar-h))]">
           {pinStatus?.hasPin && !adminPin ? (
             <div className="h-full flex items-center justify-center text-sc-dim text-sm">
               Admin access requires PIN verification

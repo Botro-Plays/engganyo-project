@@ -539,7 +539,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Page content */}
-            <main className="flex-1 overflow-auto scrollbar-thin p-4 sm:p-6 pb-20 md:pb-6">
+            <main className="flex-1 overflow-auto scrollbar-thin p-4 sm:p-6 pb-[calc(5rem_+_var(--consent-bar-h))] md:pb-[calc(1.5rem_+_var(--consent-bar-h))] [scroll-padding-bottom:calc(1rem_+_var(--consent-bar-h))]">
               {children}
             </main>
           </div>
