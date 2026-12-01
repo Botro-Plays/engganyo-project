@@ -260,45 +260,45 @@ export default async function LandingPage() {
               <div className="absolute -inset-8 bg-brand-500/10 rounded-3xl blur-3xl" />
               <div className="relative w-full max-w-sm mx-auto lg:mx-0">
                 {/* Task card mock */}
-                <div className="bg-surface-card border border-surface-border rounded-2xl p-5 shadow-2xl">
+                <div className="bg-surface-card border border-surface-border rounded-2xl p-6 sm:p-7 shadow-2xl">
                   {/* Header row */}
-                  <div className="flex items-start justify-between gap-2 mb-3">
-                    <span className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-medium bg-accent-500/15 text-accent-300 border border-accent-500/20">
+                  <div className="flex items-start justify-between gap-3 mb-5">
+                    <span className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-medium bg-accent-500/15 text-accent-300 border border-accent-500/20">
                       TikTok · Follow
                     </span>
                     <span className="text-sm font-bold text-green-400 shrink-0">+15 credits</span>
                   </div>
                   {/* Title */}
-                  <p className="text-sm font-semibold text-sc-text mb-1">Follow @Jomstaid, TikTok creator</p>
+                  <p className="text-base sm:text-lg font-semibold text-sc-text mb-2">Follow @Jomstaid, TikTok creator</p>
                   {/* URL mock */}
-                  <p className="text-xs text-sc-dim mb-3 flex items-center gap-1 truncate">
-                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  <p className="text-sm text-sc-dim mb-6 flex items-center gap-1.5 truncate">
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     tiktok.com/@Jomstaid
                   </p>
                   {/* Proof requirement */}
-                  <div className="mb-4 rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-2">
-                    <p className="text-[11px] font-medium text-amber-300 flex items-center gap-1">
-                      <Upload className="w-3 h-3 shrink-0" />
+                  <div className="mb-6 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3.5 py-3">
+                    <p className="text-xs font-medium text-amber-300 flex items-center gap-1.5">
+                      <Upload className="w-3.5 h-3.5 shrink-0" />
                       Proof required: screenshot showing you followed
                     </p>
                   </div>
                   {/* Slots */}
-                  <div className="flex items-center justify-between text-xs text-sc-dim mb-4">
+                  <div className="flex items-center justify-between text-xs text-sc-dim mb-5">
                     <span>8 slots left</span>
                     <span>Manual review</span>
                   </div>
                   {/* Accept button */}
                   <button
                     tabIndex={-1}
-                    className="w-full flex items-center justify-center gap-1.5 min-h-11 py-2.5 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 text-sm font-medium"
+                    className="w-full flex items-center justify-center gap-2 min-h-12 py-3 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 text-sm font-medium"
                   >
                     Accept task
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
 
                 {/* Journey steps floating below */}
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                <div className="mt-5 grid grid-cols-3 gap-2.5 text-center">
                   {[
                     { step: '1', label: 'Accept', icon: CheckCircle2, color: 'text-brand-300' },
                     { step: '2', label: 'Open & do', icon: ExternalLink, color: 'text-accent-300' },
