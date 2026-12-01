@@ -587,6 +587,40 @@ async def main():
     notes = [m for m in sent("sendMessage") if m.get("chat_id") == CHAT and "reply_markup" in m]
     check("re-applying removes the old note and check, then posts exactly one fresh note",
           ox.get("gmsg") in gone and old["msg_id"] in gone and len(notes) == 1, calls[-5:])
+    # the member-join update that follows a Verify First approval must not re-run the check
+    # or post the welcome a second time
+    d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
+    d.set_path(CHAT, "captcha.on", False); d.set_path(CHAT, "captcha.where", "dm")
+    d.set_path(CHAT, "welcome", {"on": True, "msg": {"text": "Welcome aboard {NAME}"}, "where": "group",
+                                 "mode": "always", "del_prev": True, "topic": 0})
+    d.x("DELETE FROM kv WHERE key LIKE 'jrqok:%'")
+    reset(); await feed(join_req(8020))
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8020")
+    reset(); await feed(cb_update(8020, f"cp|{CHAT}|8020|{pend['answer']}", chat=8020))
+    check("Verify First approval posts the welcome exactly once",
+          len([m for m in sent("sendMessage") if "Welcome aboard" in (m.get("text") or "")]) == 1, sent("sendMessage"))
+    reset(); await feed(member_update(8020, "left", "member"))
+    check("the member-join after approval does not post a second welcome or a new check",
+          not sent("sendMessage"), sent("sendMessage"))
+    # a Back/Cancel/menu tap while a question is open cancels it instead of feeding the label as an answer
+    set_pending(CREATOR, CREATOR, CHAT, "tz", "")
+    reset(); await feed(msg_update(CREATOR, "⬅️ Back", chat=CREATOR, chat_type="private"))
+    check("a Back tap in private cancels the open prompt instead of answering it",
+          d.one("SELECT 1 FROM pending_inputs WHERE user_id=?", (CREATOR,)) is None, calls[-3:])
+    set_pending(CREATOR, CHAT, CHAT, "tz", "")
+    reset(); await feed(msg_update(CREATOR, "⬅️ Back"))
+    check("a Back tap in the group cancels the prompt instead of a bogus answer",
+          d.one("SELECT 1 FROM pending_inputs WHERE user_id=?", (CREATOR,)) is None, calls[-3:])
+    check("the group cancel is acknowledged", any("Cancelled" in (m.get("text") or "") for m in sent("sendMessage")))
+    # callback alerts cannot render markup: the wrong-answer alert must arrive without tags
+    d.set_path(CHAT, "captcha.on", True); d.set_path(CHAT, "captcha.kind", "button"); d.set_path(CHAT, "captcha.where", "group")
+    reset(); await feed(member_update(8021, "left", "member"))
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8021")
+    reset(); await feed(cb_update(8021, f"cp|{CHAT}|8021|not-the-answer", chat=CHAT))
+    aq = [m for m in sent("answerCallbackQuery")]
+    check("the wrong-answer alert arrives without markup tags",
+          aq and "<" not in (aq[0].get("text") or "") and ">" not in (aq[0].get("text") or ""), aq)
+    d.set_path(CHAT, "captcha.on", False)
     d.set_path(CHAT, "approval", {"on": False, "captcha": False, "auto": False, "pre_on": True})
     d.set_path(CHAT, "fsub", {"on": True, "channel": -100777, "link": "https://t.me/ch", "p": {"a": "del", "t": 0, "d": 0}, "mute": False})
     reset(); await feed(msg_update(USER, "hello"))
@@ -963,6 +997,19 @@ async def main():
     reset(); await feed(msg_update(CREATOR, "/mentionall"))
     check("mention announcements respect the one-hour group cooldown", not [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
     check("mention attempts still count toward the frequency during cooldown", int(d.kv_get(f"annuse:{CHAT}", 0) or 0) == uses_before_cooldown + 1)
+    # a group where nobody can be tagged yet must still get the announcement
+    from guardbot.handlers import tagall as _tag
+    async def _empty_collect(ctx, chat, thread, exclude):
+        return []
+    _tag.collect, _keep_collect = _empty_collect, _tag.collect
+    try:
+        d.x("DELETE FROM kv WHERE key LIKE 'annuse:%'"); d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
+        reset(); await feed(msg_update(CREATOR, "/mentionall"))
+        check("the announcement still posts when nobody can be tagged yet",
+              any("Engganyo.com" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        check("the 'nobody to tag yet' note still shows", any("Nobody to tag" in (m.get("text") or "") for m in sent("sendMessage")))
+    finally:
+        _tag.collect = _keep_collect
     d.x("UPDATE announcements SET bots=? WHERE id=?", (json.dumps(["all"]), aid))
     d.x("INSERT OR IGNORE INTO users(user_id,started) VALUES(77001,1)")
     d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,0)", (BOT, 77001))

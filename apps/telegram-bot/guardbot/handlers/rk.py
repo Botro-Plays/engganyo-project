@@ -430,7 +430,7 @@ class KBot(ExtBot):
         from ..lang import CUR_LANG, VIEW_LANG
         token = VIEW_LANG.set(CUR_LANG.get() or VIEW_LANG.get())
         try:
-            return _loc_text(CUR_CHAT.get() or CUR_USER.get(), text)
+            return re.sub(r"<[^>]+>", "", _loc_text(CUR_CHAT.get() or CUR_USER.get(), text))  # alerts cannot render markup
         finally:
             VIEW_LANG.reset(token)
 
@@ -567,6 +567,8 @@ async def on_press(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         import re as _re
         if chat.type == "private" and len(msg.text.strip()) <= 24 and _core_ui().is_nav(msg.text) and not msg.text.strip().startswith("/"):
             clear(user.id, chat.id)
+            from .menu import clear_pending
+            clear_pending(user.id, chat.id)  # the open question is abandoned when the person navigates away
             from .home import send_home
             await send_home(ctx, user.id)
             try:
