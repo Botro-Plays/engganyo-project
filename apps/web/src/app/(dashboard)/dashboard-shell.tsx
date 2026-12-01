@@ -548,7 +548,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         {/* ── Mobile bottom navigation ───────────────────────── */}
         {/* Fixed 5-item bar; More opens a bottom-sheet grid */}
         <nav
-          className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-sc-bg/95 border-t border-sc-border backdrop-blur-sm"
+          className="fixed bottom-0 left-0 right-0 z-[45] md:hidden bg-sc-bg/95 border-t border-sc-border backdrop-blur-sm"
           data-tour-scope
           aria-label="Mobile navigation"
         >
@@ -579,7 +579,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               role="dialog"
               aria-modal="true"
               aria-label="More navigation"
-              className="fixed bottom-[57px] left-0 right-0 z-50 md:hidden bg-sc-panel border-t border-sc-border shadow-2xl animate-fade-in max-h-[calc(100dvh-130px)] overflow-y-auto"
+              className="fixed bottom-[57px] left-0 right-0 z-[45] md:hidden bg-sc-panel border-t border-sc-border shadow-2xl animate-fade-in max-h-[calc(100dvh-130px)] overflow-y-auto"
             >
               <div className="flex items-center justify-between px-4 pt-3 pb-1">
                 <p className="text-xs font-semibold text-sc-dim uppercase tracking-wider">More</p>

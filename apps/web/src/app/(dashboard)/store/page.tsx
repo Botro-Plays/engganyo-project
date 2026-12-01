@@ -216,7 +216,7 @@ export default function StorePage() {
                 <h3 className="text-sc-text font-semibold mb-1">{item.name}</h3>
                 <p className="text-sm text-sc-muted mb-4 flex-1">{item.description}</p>
 
-                <div className="flex items-center justify-between mt-auto pt-3 border-t border-white/5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-auto pt-3 border-t border-white/5">
                   <div>
                     <span className="text-brand-300 font-bold text-sm">
                       {formatCredits(item.creditCost * qty)} credits

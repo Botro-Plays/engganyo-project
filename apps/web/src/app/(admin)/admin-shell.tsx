@@ -256,7 +256,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-black/60 z-40 md:hidden"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="fixed inset-y-0 left-0 w-60 bg-sc-panel border-r border-sc-border z-50 flex flex-col md:hidden">
+          <div className="fixed inset-y-0 left-0 w-60 bg-sc-panel border-r border-sc-border z-[45] flex flex-col md:hidden">
             <div className="p-5 border-b border-surface-border flex items-center justify-between">
               <Link href="/admin" className="flex items-center gap-2" onClick={() => setMobileOpen(false)}>
                 <div className="w-8 h-8 rounded-lg bg-red-600 flex items-center justify-center">
