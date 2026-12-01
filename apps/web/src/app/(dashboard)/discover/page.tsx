@@ -48,6 +48,7 @@ interface LeaderboardEntry {
 }
 
 const PLATFORM_STYLES: Record<string, { color: string; bg: string; label: string }> = {
+  WEBSITE:    { color: 'text-violet-400',  bg: 'bg-violet-500/10',  label: 'Website' },
   YOUTUBE:    { color: 'text-red-400',     bg: 'bg-red-500/10',     label: 'YouTube' },
   TIKTOK:     { color: 'text-sc-text',       bg: 'bg-white/10',       label: 'TikTok' },
   INSTAGRAM:  { color: 'text-accent-400',    bg: 'bg-accent-500/10',    label: 'Instagram' },
@@ -71,6 +72,7 @@ const TASK_ACTION: Record<string, string> = {
   TELEGRAM_JOIN_CHANNEL: 'Join', TELEGRAM_JOIN_GROUP: 'Join',
   DISCORD_JOIN_SERVER: 'Join',
   TRUSTPILOT_REVIEW: 'Review', GOOGLE_REVIEW: 'Review',
+  WEBSITE_VISIT: 'Visit',
 };
 
 function SectionHeader({ icon: Icon, title, href, linkLabel }: { icon: React.ElementType; title: string; href?: string; linkLabel?: string }) {

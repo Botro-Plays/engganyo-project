@@ -18,6 +18,7 @@ import { EventsService } from '../events/events.service';
 import { AntiAbuseService } from '../anti-abuse/anti-abuse.service';
 import { SocialAuthService } from '../social-auth/social-auth.service';
 import { assertEngagementTaskAllowed } from '../../common/constants/disabled-engagement-tasks';
+import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
 import {
   CreateRoomDto, UpsertOfferDto, ApproveRoomDto, SubmitProofDto,
   ReviewSubmissionDto, DisputeRoomDto, NudgeRoomDto, RateRoomDto,
@@ -757,6 +758,7 @@ export class RoomsService {
       throw new BadRequestException('targetUrl must be a valid URL');
     }
     assertEngagementTaskAllowed(dto.taskType);
+    assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
     const platform = SocialAuthService.getPlatformForTaskType(dto.taskType);
     if (platform) {
       const enabled = await this.socialAuth.isPlatformEnabled(platform);

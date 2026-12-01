@@ -62,6 +62,13 @@ const ICONS: Record<string, React.FC<{ className?: string }>> = {
       <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1zM12 23c3.24 0 5.95-1.08 7.93-2.91l-3.57-2.77c-1.08.72-2.46 1.16-4.36 1.16-3.35 0-6.19-2.26-7.2-5.3H1.23v2.84C3.2 21.3 7.24 23 12 23zM4.8 13.18a7.5 7.5 0 0 1 0-4.74V5.6H1.23A11.96 11.96 0 0 0 0 12c0 1.93.46 3.75 1.23 5.4l3.57-2.78zM12 4.75c1.89 0 3.58.65 4.91 1.93l3.68-3.68C18.95 1.19 15.68 0 12 0 7.24 0 3.2 1.7 1.23 4.95l3.57 2.78c1.01-3.04 3.85-5.3 7.2-5.3z" />
     </svg>
   ),
+  WEBSITE: ({ className }) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M2 12h20" />
+      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+    </svg>
+  ),
 };
 
 export function PlatformIcon({ platform, className = 'w-4 h-4' }: { platform: string; className?: string }) {

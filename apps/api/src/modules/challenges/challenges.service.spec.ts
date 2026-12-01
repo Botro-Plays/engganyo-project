@@ -469,7 +469,7 @@ describe('ChallengesService', () => {
       social.getPlatformForTaskType.mockImplementation((t: string) =>
         t === 'TWITCH_FOLLOW' ? 'TWITCH' : null);
       social.hasLinkedAccount.mockResolvedValue(false);
-      const ch = await setupOpenChallenge(service, state, { ...baseDto, taskType: 'TWITCH_FOLLOW' });
+      const ch = await setupOpenChallenge(service, state, { ...baseDto, taskType: 'TWITCH_FOLLOW', targetUrl: 'https://twitch.tv/creator' });
       const res = await service.claim('player2', ch.id, {} as any, '9.9.9.9');
       expect(res.challengeId).toBe(ch.id);
       expect(res.status).toBe(CompletionStatus.ASSIGNED);

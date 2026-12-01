@@ -29,6 +29,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
 import { ReferralsService } from '../referrals/referrals.service';
 import { assertEngagementTaskAllowed } from '../../common/constants/disabled-engagement-tasks';
+import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
 import type {
   CreateChallengeDto,
   ClaimChallengeDto,
@@ -161,6 +162,7 @@ export class ChallengesService {
 
   async create(userId: string, userRole: string, dto: CreateChallengeDto) {
     assertEngagementTaskAllowed(dto.taskType);
+    assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
 
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'MODERATOR';
     const cfg = await this.getConfig();

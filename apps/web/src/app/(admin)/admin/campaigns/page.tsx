@@ -10,9 +10,11 @@ import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { useSocketEvent } from '@/hooks/use-socket';
 import { formatCredits, creditLabel, formatDate, formatRelativeTime } from '@/lib/utils';
 import type { ApiResponse } from '@/types';
+import { taskUrlError } from '@/lib/task-url';
 
 const TASK_TYPES = [
   // YouTube engagement task types are disabled for platform-policy compliance.
+  'WEBSITE_VISIT',
   'TIKTOK_FOLLOW','TIKTOK_LIKE','TIKTOK_COMMENT',
   'INSTAGRAM_FOLLOW','INSTAGRAM_LIKE','INSTAGRAM_COMMENT',
   'TWITTER_FOLLOW','TWITTER_LIKE','TWITTER_RETWEET',
@@ -52,6 +54,9 @@ const createTaskSchema = z.object({
   proofInstructions: z.string().max(500).optional(),
   requiresProof: z.boolean().default(true),
   autoVerify: z.boolean().default(true),
+}).superRefine((data, ctx) => {
+  const err = taskUrlError(data.taskType, data.targetUrl);
+  if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targetUrl'], message: err });
 });
 type CreateTaskForm = z.infer<typeof createTaskSchema>;
 
@@ -137,12 +142,12 @@ export default function AdminCampaignsPage() {
   });
 
   // ─── Edit form ────────────────────────────────────────────
-  const { register: regEdit, handleSubmit: handleEdit, reset: resetEdit, formState: { errors: editErrors } } = useForm<EditTaskForm>({
+  const { register: regEdit, handleSubmit: handleEdit, reset: resetEdit, setError: setEditError, formState: { errors: editErrors } } = useForm<EditTaskForm>({
     resolver: zodResolver(editTaskSchema),
   });
 
   // ─── User campaign edit form ──────────────────────────────
-  const { register: regUserEdit, handleSubmit: handleUserEdit, reset: resetUserEdit, formState: { errors: userEditErrors } } = useForm<EditUserCampaignForm>({
+  const { register: regUserEdit, handleSubmit: handleUserEdit, reset: resetUserEdit, setError: setUserEditError, formState: { errors: userEditErrors } } = useForm<EditUserCampaignForm>({
     resolver: zodResolver(editUserCampaignSchema),
   });
 
@@ -665,7 +670,11 @@ export default function AdminCampaignsPage() {
             <p className="text-xs text-sc-dim mb-4 px-3 py-2 rounded-lg bg-surface-hover border border-surface-border">
               Task Type: <span className="text-sc-text font-medium">{editing.taskType.replace(/_/g, ' ')}</span> - task type cannot be changed after creation.
             </p>
-            <form onSubmit={handleEdit((d) => editMutation.mutate({ id: editing.id, data: d }))} className="space-y-4">
+            <form onSubmit={handleEdit((d) => {
+              const urlErr = taskUrlError(editing.taskType, d.targetUrl);
+              if (urlErr) { setEditError('targetUrl', { message: urlErr }); return; }
+              editMutation.mutate({ id: editing.id, data: d });
+            })} className="space-y-4">
               <div>
                 <label className={labelCls}>Title *</label>
                 <input {...regEdit('title')} placeholder="Subscribe to our YouTube channel" className={inputCls} />
@@ -729,7 +738,11 @@ export default function AdminCampaignsPage() {
             <p className="text-xs text-sc-dim mb-4 px-3 py-2 rounded-lg bg-surface-hover border border-surface-border">
               {editingUserCampaign.taskType.replace(/_/g, ' ')} · by @{editingUserCampaign.user.username} - slots, credits, and budget are locked because the campaign is already funded.
             </p>
-            <form onSubmit={handleUserEdit((d) => editUserCampaignMutation.mutate({ id: editingUserCampaign.id, data: d }))} className="space-y-4">
+            <form onSubmit={handleUserEdit((d) => {
+              const urlErr = taskUrlError(editingUserCampaign.taskType, d.targetUrl);
+              if (urlErr) { setUserEditError('targetUrl', { message: urlErr }); return; }
+              editUserCampaignMutation.mutate({ id: editingUserCampaign.id, data: d });
+            })} className="space-y-4">
               <div>
                 <label className={labelCls}>Title *</label>
                 <input {...regUserEdit('title')} placeholder="Campaign title" className={inputCls} />
