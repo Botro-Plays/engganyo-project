@@ -31,6 +31,7 @@ const PLATFORM_COLOR: Record<string, string> = {
   DISCORD: 'text-brand-400',
   TRUSTPILOT: 'text-green-300',
   GOOGLE: 'text-blue-300',
+  WEBSITE: 'text-violet-400',
 };
 
 export function PlatformSelect({ options, value, onChange, placeholder = 'Select type', id, disabled }: PlatformSelectProps) {

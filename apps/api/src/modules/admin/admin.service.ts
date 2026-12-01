@@ -22,6 +22,7 @@ import { EmailService } from '../email/email.service';
 import { WeeklyDigestService } from '../email/weekly-digest.service';
 import { ReferralsService } from '../referrals/referrals.service';
 import { assertEngagementTaskAllowed } from '../../common/constants/disabled-engagement-tasks';
+import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
 import { assertValidCampaignCounters, resolveFundedRefund } from '../campaigns/campaign-funding';
 import { claimCompletionForVerification, rejectCompletionAndReleaseSlot } from '../tasks/task-completion-verify';
 import type { ListUsersDto } from './dto/list-users.dto';
@@ -172,6 +173,7 @@ export class AdminService {
 
   async createPlatformTask(adminId: string, dto: CreatePlatformTaskDto) {
     assertEngagementTaskAllowed(dto.taskType);
+    assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
     const campaign = await this.prisma.campaign.create({
       data: {
         userId: adminId,
@@ -262,9 +264,10 @@ export class AdminService {
   async updateUserCampaign(adminId: string, campaignId: string, dto: UpdateUserCampaignDto) {
     const campaign = await this.prisma.campaign.findUnique({
       where: { id: campaignId },
-      select: { id: true, title: true, status: true, isPlatformTask: true },
+      select: { id: true, title: true, status: true, isPlatformTask: true, taskType: true },
     });
     if (!campaign) throw new NotFoundException('Campaign not found');
+    if (dto.targetUrl) assertTargetUrlMatchesTaskType(campaign.taskType, dto.targetUrl);
     if (campaign.isPlatformTask) {
       throw new BadRequestException('Use the platform task editor for platform tasks');
     }
@@ -307,9 +310,10 @@ export class AdminService {
   async updatePlatformTask(adminId: string, taskId: string, dto: UpdatePlatformTaskDto) {
     const campaign = await this.prisma.campaign.findUnique({
       where: { id: taskId },
-      select: { id: true, title: true, totalSlots: true, creditPerTask: true, user: { select: { role: true } } },
+      select: { id: true, title: true, taskType: true, totalSlots: true, creditPerTask: true, user: { select: { role: true } } },
     });
     if (!campaign) throw new NotFoundException('Task not found');
+    if (dto.targetUrl) assertTargetUrlMatchesTaskType(campaign.taskType, dto.targetUrl);
     const adminRoles = [UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MODERATOR];
     if (!(adminRoles as UserRole[]).includes(campaign.user.role)) {
       throw new ForbiddenException('Can only edit platform-created tasks');

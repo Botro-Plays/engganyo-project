@@ -17,6 +17,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
 import { ReferralsService } from '../referrals/referrals.service';
 import { assertEngagementTaskAllowed } from '../../common/constants/disabled-engagement-tasks';
+import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
 import { assertValidCampaignCounters, resolveFundedRefund } from './campaign-funding';
 import { claimCompletionForVerification, rejectCompletionAndReleaseSlot } from '../tasks/task-completion-verify';
 import type { CreateCampaignDto } from './dto/create-campaign.dto';
@@ -156,6 +157,7 @@ export class CampaignsService {
   async create(userId: string, userRole: string, dto: CreateCampaignDto) {
     // Rewarded-engagement policy gate (checked before any spend)
     assertEngagementTaskAllowed(dto.taskType);
+    assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
 
     const totalCost = dto.totalSlots * dto.creditPerTask;
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
@@ -529,11 +531,11 @@ export class CampaignsService {
       // concurrent request is about to change.
       const [row] = await tx.$queryRaw<Array<{
         status: string; user_id: string; proof_instructions: string | null;
-        task_type: string;
+        task_type: string; target_url: string;
         total_slots: number; completed_slots: number; pending_slots: number;
         credit_per_task: number; total_cost: number; fee_amount: number;
         fee_rate_at_create: number | null;
-      }>>`SELECT status::text AS status, user_id, proof_instructions, task_type::text AS task_type,
+      }>>`SELECT status::text AS status, user_id, proof_instructions, task_type::text AS task_type, target_url,
                  total_slots, completed_slots, pending_slots, credit_per_task,
                  total_cost, fee_amount, fee_rate_at_create
           FROM campaigns WHERE id = ${campaignId} FOR UPDATE`;
@@ -580,6 +582,7 @@ export class CampaignsService {
       // reserved a slot for task X cannot have it silently become task Y.
       if (dto.taskType !== undefined && dto.taskType !== row.task_type) {
         assertEngagementTaskAllowed(dto.taskType);
+        assertTargetUrlMatchesTaskType(dto.taskType, row.target_url);
         if (row.completed_slots + row.pending_slots > 0) {
           throw new ConflictException(
             'Task type is locked because workers already accepted this campaign.',

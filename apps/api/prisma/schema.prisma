@@ -135,6 +135,7 @@ enum TaskType {
   DISCORD_JOIN_SERVER
   TRUSTPILOT_REVIEW
   GOOGLE_REVIEW
+  WEBSITE_VISIT
 }
 
 enum CompletionStatus {

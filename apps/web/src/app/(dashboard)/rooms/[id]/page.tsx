@@ -25,6 +25,7 @@ import { useSocketContext } from '@/components/socket-provider';
 import { useAuthStore } from '@/store/auth.store';
 import { UserLink } from '@/components/user-link';
 import { CHALLENGE_TASK_TYPES } from '@/components/challenge-form-modal';
+import { taskUrlError, taskUrlPlaceholder } from '@/lib/task-url';
 import { formatCredits } from '@/lib/utils';
 import type { ApiResponse } from '@/types';
 
@@ -174,7 +175,7 @@ function OfferEditor({ roomId, roomDeadline, existing, onClose }: {
 }) {
   const queryClient = useQueryClient();
   const [actionText, setActionText] = useState(existing?.actionText ?? '');
-  const [taskType, setTaskType] = useState(existing?.taskType ?? 'TIKTOK_FOLLOW');
+  const [taskType, setTaskType] = useState(existing?.taskType ?? 'WEBSITE_VISIT');
   const [targetUrl, setTargetUrl] = useState(existing?.targetUrl ?? '');
   const [requiresProof, setRequiresProof] = useState(existing?.requiresProof ?? true);
   const [proofInstructions, setProofInstructions] = useState(existing?.proofInstructions ?? '');
@@ -195,7 +196,8 @@ function OfferEditor({ roomId, roomDeadline, existing, onClose }: {
     onError: (err) => setError(getApiErrorMessage(err)),
   });
 
-  const valid = actionText.trim().length >= 5 && targetUrl.startsWith('http') && !save.isPending;
+  const urlErr = targetUrl.startsWith('http') ? taskUrlError(taskType, targetUrl) : null;
+  const valid = actionText.trim().length >= 5 && targetUrl.startsWith('http') && !urlErr && !save.isPending;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
@@ -233,9 +235,10 @@ function OfferEditor({ roomId, roomDeadline, existing, onClose }: {
             <input
               value={targetUrl}
               onChange={(e) => setTargetUrl(e.target.value)}
-              placeholder="https://…"
+              placeholder={taskUrlPlaceholder(taskType)}
               className="w-full rounded-lg border border-sc-line bg-sc-panel px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:border-brand-500 focus:outline-none"
             />
+            {urlErr && <p className="mt-1 text-xs text-red-400">{urlErr}</p>}
           </div>
           <label className="flex items-center gap-2 text-sm text-sc-text">
             <input type="checkbox" checked={requiresProof} onChange={(e) => setRequiresProof(e.target.checked)} className="rounded border-sc-line" />

@@ -22,6 +22,7 @@ import { PlatformSelect } from '@/components/platform-select';
 import { ChallengeFormModal } from '@/components/challenge-form-modal';
 import { MyChallenges } from '@/components/my-challenges';
 import type { ApiResponse } from '@/types';
+import { taskUrlError, taskUrlPlaceholder } from '@/lib/task-url';
 
 // ─── Task type → platform map ─────────────────────────────────
 const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
@@ -36,6 +37,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   DISCORD_JOIN_SERVER: 'DISCORD',
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
   GOOGLE_REVIEW: 'GOOGLE',
+  WEBSITE_VISIT: 'WEBSITE',
 };
 
 // Rewarded YouTube engagement is disabled for platform-policy compliance.
@@ -44,6 +46,7 @@ const DISABLED_TASK_TYPES = new Set([
 ]);
 
 const ALL_TASK_TYPES = [
+  { value: 'WEBSITE_VISIT',        label: 'Website · Visit' },
   { value: 'YOUTUBE_SUBSCRIBE',    label: 'YouTube · Subscribe' },
   { value: 'YOUTUBE_LIKE',         label: 'YouTube · Like' },
   { value: 'YOUTUBE_COMMENT',      label: 'YouTube · Comment' },
@@ -158,6 +161,9 @@ const createSchema = z.object({
   requiresProof: z.boolean().default(true),
   autoVerify: z.boolean().default(true),
   proofInstructions: z.string().max(500).optional().or(z.literal('')),
+}).superRefine((data, ctx) => {
+  const err = taskUrlError(data.taskType, data.targetUrl);
+  if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targetUrl'], message: err });
 });
 
 // Funded edits: slots can never drop below completed + pending claims, and
@@ -470,7 +476,7 @@ export default function CampaignsPage() {
                   <input
                     {...form.register('targetUrl')}
                     className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
-                    placeholder="https://youtube.com/@you"
+                    placeholder={taskUrlPlaceholder(watchedTaskType || 'WEBSITE_VISIT')}
                   />
                   {form.formState.errors.targetUrl && (
                     <p className="text-xs text-red-400 mt-1">{form.formState.errors.targetUrl.message}</p>

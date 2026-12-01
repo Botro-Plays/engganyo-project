@@ -39,6 +39,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   DISCORD_JOIN_SERVER: 'DISCORD',
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
   GOOGLE_REVIEW: 'GOOGLE',
+  WEBSITE_VISIT: 'WEBSITE',
 };
 
 // Mirrors SocialAuthService.requiresLinkedAccount on the API: a linked
@@ -62,6 +63,7 @@ const PLATFORM_LABEL: Record<string, string> = {
   TWITTER: 'Twitter', FACEBOOK: 'Facebook', TWITCH: 'Twitch', SPOTIFY: 'Spotify',
   TELEGRAM: 'Telegram', DISCORD: 'Discord',
   TRUSTPILOT: 'TrustPilot', GOOGLE: 'Google',
+  WEBSITE: 'Website',
 };
 
 // ─── Types ────────────────────────────────────────────────────
@@ -91,6 +93,7 @@ const TASK_TYPE_LABELS: Record<string, string> = {
   DISCORD_JOIN_SERVER: 'Discord · Join Server',
   TRUSTPILOT_REVIEW: 'TrustPilot · Write Review',
   GOOGLE_REVIEW: 'Google · Write Review',
+  WEBSITE_VISIT: 'Website · Visit',
 };
 
 const PLATFORM_COLORS: Record<string, string> = {
@@ -105,6 +108,7 @@ const PLATFORM_COLORS: Record<string, string> = {
   DISCORD:     'text-brand-400 bg-brand-500/10',
   TRUSTPILOT:  'text-emerald-400 bg-emerald-500/10',
   GOOGLE:      'text-orange-400 bg-orange-500/10',
+  WEBSITE:     'text-violet-400 bg-violet-500/10',
 };
 
 // Short labels for the platform filter chips (badges keep TASK_TYPE_LABELS).
@@ -117,9 +121,12 @@ const FILTER_PLATFORM_LABEL: Record<string, string> = {
 // task types that are actually offered (disabled engagement types excluded),
 // then intersected with the enabled-platforms config at render time.
 const FILTER_PLATFORM_ORDER = [
-  'FACEBOOK', 'TIKTOK', 'TELEGRAM', 'TWITTER', 'INSTAGRAM',
+  'WEBSITE', 'FACEBOOK', 'TIKTOK', 'TELEGRAM', 'TWITTER', 'INSTAGRAM',
   'DISCORD', 'TWITCH', 'SPOTIFY', 'TRUSTPILOT', 'GOOGLE', 'YOUTUBE',
 ];
+
+// Platforms tracked in oAuthConfig - all others (e.g. WEBSITE) are always shown
+const MANAGED_PLATFORMS = new Set(['YOUTUBE', 'TIKTOK', 'INSTAGRAM', 'FACEBOOK', 'TWITTER', 'TWITCH', 'SPOTIFY', 'TELEGRAM', 'DISCORD', 'TRUSTPILOT', 'GOOGLE']);
 
 // Initial discovery batch - two desktop rows of three. "Show more" appends
 // the next batch; batch size is a design-review decision recorded in
@@ -422,8 +429,9 @@ function TasksPageInner() {
           const filtered = items.filter((task: AvailableTask) => {
             if (DISABLED_TASK_TYPES.has(task.taskType)) return false; // disabled for platform-policy compliance
             const platform = TASK_TYPE_TO_PLATFORM[task.taskType];
-            // If config hasn't loaded yet, show everything; otherwise filter by enabled platforms
-            return !platform || enabledPlatforms === null || enabledPlatforms.includes(platform);
+            // Platforms not tracked in oAuthConfig (e.g. WEBSITE) are always shown;
+            // managed ones filter by the enabled-platforms config once loaded.
+            return !platform || !MANAGED_PLATFORMS.has(platform) || enabledPlatforms === null || enabledPlatforms.includes(platform);
           });
           return { ...data, items: filtered };
         } catch (err) {
@@ -454,7 +462,7 @@ function TasksPageInner() {
         .map((t) => TASK_TYPE_TO_PLATFORM[t]),
     );
     return FILTER_PLATFORM_ORDER.filter(
-      (p) => offered.has(p) && (enabledPlatforms === null || enabledPlatforms.includes(p)),
+      (p) => offered.has(p) && (!MANAGED_PLATFORMS.has(p) || enabledPlatforms === null || enabledPlatforms.includes(p)),
     );
   }, [enabledPlatforms]);
 

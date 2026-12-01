@@ -11,6 +11,7 @@ import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { formatCredits, creditLabel } from '@/lib/utils';
 import { PlatformSelect } from '@/components/platform-select';
 import type { ApiResponse } from '@/types';
+import { taskUrlError, taskUrlPlaceholder } from '@/lib/task-url';
 
 const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   YOUTUBE_SUBSCRIBE: 'YOUTUBE', YOUTUBE_LIKE: 'YOUTUBE', YOUTUBE_COMMENT: 'YOUTUBE', YOUTUBE_WATCH: 'YOUTUBE',
@@ -24,13 +25,18 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   DISCORD_JOIN_SERVER: 'DISCORD',
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
   GOOGLE_REVIEW: 'GOOGLE',
+  WEBSITE_VISIT: 'WEBSITE',
 };
 
 const DISABLED_TASK_TYPES = new Set([
   'YOUTUBE_SUBSCRIBE', 'YOUTUBE_LIKE', 'YOUTUBE_COMMENT', 'YOUTUBE_WATCH',
 ]);
 
+// Platforms tracked in oAuthConfig - all others (e.g. WEBSITE) are always shown
+const MANAGED_PLATFORMS = new Set(['YOUTUBE', 'TIKTOK', 'INSTAGRAM', 'FACEBOOK', 'TWITTER', 'TWITCH', 'SPOTIFY', 'TELEGRAM', 'DISCORD', 'TRUSTPILOT', 'GOOGLE']);
+
 export const CHALLENGE_TASK_TYPES = [
+  { value: 'WEBSITE_VISIT',        label: 'Website · Visit' },
   { value: 'TIKTOK_FOLLOW',        label: 'TikTok · Follow' },
   { value: 'TIKTOK_LIKE',          label: 'TikTok · Like' },
   { value: 'TIKTOK_COMMENT',       label: 'TikTok · Comment' },
@@ -68,6 +74,9 @@ const schema = z.object({
 }).refine((d) => d.visibility !== 'PRIVATE' || (d.password && d.password.length >= 4), {
   message: 'Private challenges need a password (4+ characters)',
   path: ['password'],
+}).superRefine((data, ctx) => {
+  const err = taskUrlError(data.taskType, data.targetUrl);
+  if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targetUrl'], message: err });
 });
 type FormData = z.infer<typeof schema>;
 
@@ -106,7 +115,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
   const taskTypeOptions = CHALLENGE_TASK_TYPES.filter((t) => {
     if (DISABLED_TASK_TYPES.has(t.value)) return false;
     const platform = TASK_TYPE_TO_PLATFORM[t.value];
-    return !platform || enabledPlatforms === null || enabledPlatforms.includes(platform);
+    return !platform || !MANAGED_PLATFORMS.has(platform) || enabledPlatforms === null || enabledPlatforms.includes(platform);
   });
 
   const form = useForm<FormData>({
@@ -222,7 +231,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
               <input
                 {...form.register('targetUrl')}
                 className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
-                placeholder="https://tiktok.com/@you"
+                placeholder={taskUrlPlaceholder(form.watch('taskType') || 'WEBSITE_VISIT')}
               />
               {form.formState.errors.targetUrl && <p className="text-xs text-red-400 mt-1">{form.formState.errors.targetUrl.message}</p>}
             </div>
