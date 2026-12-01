@@ -995,8 +995,9 @@ async def main():
     check("mention delivery follows groups even when private bot audience is narrow", [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
     uses_before_cooldown = int(d.kv_get(f"annuse:{CHAT}", 0) or 0)
     reset(); await feed(msg_update(CREATOR, "/mentionall"))
-    check("mention announcements respect the one-hour group cooldown", not [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
-    check("mention attempts still count toward the frequency during cooldown", int(d.kv_get(f"annuse:{CHAT}", 0) or 0) == uses_before_cooldown + 1)
+    check("with every=1 the announcement shows on back-to-back /mentionall uses",
+          [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
+    check("mention attempts still count toward the frequency", int(d.kv_get(f"annuse:{CHAT}", 0) or 0) == uses_before_cooldown + 1)
     # a group where nobody can be tagged yet must still get the announcement
     from guardbot.handlers import tagall as _tag
     async def _empty_collect(ctx, chat, thread, exclude):

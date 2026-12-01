@@ -17,7 +17,6 @@ from .. import config, database
 from ..core.utils import esc, now, send_msgdata
 
 log = logging.getLogger(__name__)
-GROUP_COOLDOWN = 3600  # one announcement per group per hour, and only after /mentionall
 FAMILY_OK_TTL = 300  # re-check "am I the bot that keeps this chat" at most every 5 min
 
 
@@ -328,11 +327,11 @@ async def _deliver(ctx, aid: int, admin_chat: int, *, checkpoint=None, skip=None
 
 # ------------------------------------------------------------------ with /mentionall in groups
 async def after_mentionall(ctx, chat, reply_to: int | None, thread: int | None = None, source_message_id: int | None = None):
-    """Called after an admin's /mentionall. One queued announcement at a time, at most once an hour per group.
+    """Called after an admin's /mentionall. One queued announcement at a time.
 
     An announcement shows on the first /mentionall after it is created, then repeats every N uses (N = its
     own "every" value, counted per group). Several announcements rotate least-shown-first, so a long queue
-    can never flood the chat - the hourly cap already limits it to one post per /mentionall round."""
+    can never flood the chat - one post per /mentionall round at most."""
     d = database.get()
     if not d.get_path(chat.id, "tagall.ann"):
         return  # group announcements are switched off for this group
@@ -344,12 +343,7 @@ async def after_mentionall(ctx, chat, reply_to: int | None, thread: int | None =
         d.kv_set(message_key, source_message_id)
     uses = int(d.kv_get(f"annuse:{chat.id}", 0) or 0) + 1
     d.kv_set(f"annuse:{chat.id}", uses)
-    last_key = f"annlast:{chat.id}"
-    last_shown = int(d.kv_get(last_key, 0) or 0)
     current = now()
-    if current - last_shown < GROUP_COOLDOWN:
-        return
-    d.kv_set(last_key, current)
     pick = None
     for r in d.q("SELECT * FROM announcements WHERE grp=1 AND active=1 ORDER BY shown ASC, last_at ASC, id ASC"):
         gs = _groups_of(r)
@@ -361,19 +355,15 @@ async def after_mentionall(ctx, chat, reply_to: int | None, thread: int | None =
         pick = r
         break
     if pick is None:
-        d.kv_set(last_key, last_shown)
         return
     data = _payload(json.loads(pick["data"]))
     try:
         m = await send_msgdata(ctx.bot, chat.id, data, group_title=chat.title or "", store_chat=chat.id, reply_to=reply_to, thread=thread)
     except TelegramError:
-        d.kv_set(last_key, last_shown)
         return
     if m:
         d.x("UPDATE announcements SET shown=shown+1, last_at=? WHERE id=?", (current, pick["id"]))
         d.kv_set(f"annuse:{chat.id}:a{pick['id']}", uses)
-    else:
-        d.kv_set(last_key, last_shown)
 
 
 def register(app):
