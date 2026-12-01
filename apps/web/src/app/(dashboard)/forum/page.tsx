@@ -159,11 +159,9 @@ export default function ForumPage() {
                     <h3 className="text-sc-text font-medium truncate">{topic.title}</h3>
                   </div>
                   <p className="text-sc-muted text-sm mb-2 line-clamp-2">{topic.content}</p>
-                  <div className="flex items-center gap-4 text-xs text-sc-dim">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-sc-dim">
                     <UserLink user={topic.author} showAvatar={false} />
-                    <span>·</span>
                     <span>{formatRelativeTime(topic.createdAt)}</span>
-                    <span>·</span>
                     <div className="flex items-center gap-1">
                       <MessageCircle className="w-3 h-3" />
                       {topic._count.replies}
