@@ -269,7 +269,7 @@ export default async function LandingPage() {
                     <span className="text-sm font-bold text-green-400 shrink-0">+15 credits</span>
                   </div>
                   {/* Title */}
-                  <p className="text-base sm:text-lg font-semibold text-sc-text mb-2">Follow @Jomstaid, TikTok creator</p>
+                  <p className="text-base sm:text-lg font-semibold text-sc-text mb-2">Follow @Jomstaid on TikTok</p>
                   {/* URL mock */}
                   <p className="text-sm text-sc-dim mb-6 flex items-center gap-1.5 truncate">
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
