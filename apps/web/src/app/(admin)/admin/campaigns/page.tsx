@@ -376,7 +376,7 @@ export default function AdminCampaignsPage() {
               {ptData.items.map((t) => {
                 const available = t.totalSlots - t.completedSlots - t.pendingSlots;
                 return (
-                  <div key={t.id} className="card-glass rounded-xl p-5 flex items-start justify-between gap-4">
+                  <div key={t.id} className="card-glass rounded-xl p-5 flex items-start justify-between gap-4 flex-wrap">
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sc-text truncate">{t.title}</p>
                       <p className="text-xs text-sc-dim mt-0.5">
@@ -434,7 +434,7 @@ export default function AdminCampaignsPage() {
               {ucData.items.map((c) => {
                 const available = c.totalSlots - c.completedSlots - c.pendingSlots;
                 return (
-                  <div key={c.id} className="card-glass rounded-xl p-5 flex items-start justify-between gap-4">
+                  <div key={c.id} className="card-glass rounded-xl p-5 flex items-start justify-between gap-4 flex-wrap">
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sc-text truncate">{c.title}</p>
                       <p className="text-xs text-sc-dim mt-0.5">

@@ -397,7 +397,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     <AuthGuard>
       <PageTitle rules={PAGE_TITLES} />
       <AuthenticatedProviders>
-        <div className="min-h-screen bg-sc flex" data-tour-scope>
+        <div className="h-dvh bg-sc flex" data-tour-scope>
           {/* ── Desktop sidebar ───────────────────────────────── */}
           <aside className="w-60 flex-shrink-0 border-r border-sc-border bg-sc-panel/60 flex flex-col hidden md:flex">
             {/* Logo */}
@@ -539,7 +539,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Page content */}
-            <main className="flex-1 overflow-auto scrollbar-thin p-4 sm:p-6 pb-20 md:pb-6">
+            <main className="flex-1 overflow-auto scrollbar-thin p-4 sm:p-6 pb-[calc(5rem_+_var(--consent-bar-h))] md:pb-[calc(1.5rem_+_var(--consent-bar-h))] [scroll-padding-bottom:calc(1rem_+_var(--consent-bar-h))]">
               {children}
             </main>
           </div>

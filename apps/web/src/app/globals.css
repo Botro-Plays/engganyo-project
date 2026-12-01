@@ -10,6 +10,8 @@
 
 @layer base {
   :root {
+    /* Height of the cookie consent bar while it is visible, so scroll areas can keep content clear of it */
+    --consent-bar-h: 0px;
     /* SeeCareer-inspired deep-purple palette (HSL channels for shadcn-style vars) */
     --radius: 0px;
     --background: 227 65% 6%;        /* #050918 */

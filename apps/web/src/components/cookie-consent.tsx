@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Cookie } from 'lucide-react';
 import Link from 'next/link';
 
@@ -24,10 +24,26 @@ export function useCookieConsent(): ConsentChoice {
 export function CookieConsentBanner() {
   const [visible, setVisible] = useState(false);
 
+  const barRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     const stored = localStorage.getItem(CONSENT_KEY);
     if (!stored) setVisible(true);
   }, []);
+
+  // Publish the bar's height so scroll areas can keep content clear of it.
+  useEffect(() => {
+    if (!visible) return;
+    const el = barRef.current;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty('--consent-bar-h', `${el?.offsetHeight ?? 0}px`);
+    apply();
+    window.addEventListener('resize', apply);
+    return () => {
+      window.removeEventListener('resize', apply);
+      root.style.removeProperty('--consent-bar-h');
+    };
+  }, [visible]);
 
   const handleChoice = (choice: 'all' | 'essential') => {
     localStorage.setItem(CONSENT_KEY, choice);
@@ -37,7 +53,7 @@ export function CookieConsentBanner() {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-[60] border-t border-[#2E4A8C] bg-[#121C38] shadow-2xl">
+    <div ref={barRef} className="fixed bottom-0 left-0 right-0 z-[60] border-t border-[#2E4A8C] bg-[#121C38] shadow-2xl">
       <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:pr-20 lg:px-8 lg:pr-24">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
