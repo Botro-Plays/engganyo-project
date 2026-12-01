@@ -262,17 +262,18 @@ def _build_challenge(chat_id: int, kind: str, s: dict):
     return tr(chat_id, "CAPTCHA_BUTTON"), [("🤖 " + tr(chat_id, "IM_HUMAN"), "ok")], "ok"
 
 
-async def _send_challenge(ctx, chat_id: int, user, where: int, s: dict, dm: bool = False):
-    """Build the quick check and post it to `where`. Returns (kind, answer, message_id)."""
+async def _send_challenge(ctx, chat_id: int, user, where: int, s: dict, dm: bool = False, ch=None):
+    """Build (or reuse `ch`) the quick check and post it to `where`. Returns (kind, answer, message_id)."""
     d = database.get()
     cap = s["captcha"]
     kind = cap["kind"]
     if kind == "recaptcha":  # needs a hosted web page; use the math challenge instead
         kind = "math"
-    ch = _build_challenge(chat_id, kind, s)
     if ch is None:
-        kind = "button"
-        ch = _build_challenge(chat_id, "button", s)
+        ch = _build_challenge(chat_id, kind, s)
+        if ch is None:
+            kind = "button"
+            ch = _build_challenge(chat_id, "button", s)
     text, opts, answer = ch
     rows = []
     if kind == "rules":
@@ -335,11 +336,27 @@ def _captcha_expiry(cap: dict) -> int:
     return now() + (cap["timeout"] or 10 * 365 * 86400)  # a zero timer means the check never runs out
 
 
+async def _drop_pending_msgs(ctx, chat_id: int, user_id: int):
+    """A replaced pending check leaves no orphans: its group note and check message go with it."""
+    d = database.get()
+    old = d.one("SELECT msg_id, extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user_id))
+    if not old:
+        return
+    x = json.loads(old["extra"] or "{}")
+    for mid, where in ((x.get("gmsg"), chat_id), (old["msg_id"], x.get("dm") or chat_id), (x.get("dmmsg"), user_id)):
+        if mid:
+            try:
+                await ctx.bot.delete_message(where, mid)
+            except TelegramError:
+                pass
+
+
 async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
     d = database.get()
     s = d.settings(chat_id)
     cap = s["captcha"]
     kind = cap["kind"]
+    await _drop_pending_msgs(ctx, chat_id, user.id)  # re-applying replaces the earlier check + note
     if cap["mute_until_solved"] and kind != "presentation" and not join_request:
         await mute(ctx, chat_id, user.id, 0)
     if dm_chat is None and not join_request and kind not in ("presentation",) and cap.get("where", "dm") != "group":
@@ -354,22 +371,46 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
             return
         # the note could not be posted: run the check in the group instead of leaving them muted with no link
     if join_request and dm_chat:
-        # the requester is not in the group yet, so the check itself lives in private chat.
-        # The bot tries their join-request chat (works for a short window even when they never
-        # opened the bot) AND leaves the usual note + button in the group: the deep link on it
-        # is the guaranteed way in whenever the direct message could not be delivered
-        try:
-            kind, answer, mid = await _send_challenge(ctx, chat_id, user, dm_chat, s, dm=True)
-        except TelegramError:
-            kind, answer, mid = cap["kind"], "", 0
-        if mid:
-            rk.untrack(dm_chat, mid)  # the check must survive the one-message-at-a-time sweep
-        note = await _post_dm_note(ctx, chat_id, user, cap)
+        # the requester is not in the group yet. In Group mode the check is posted where
+        # members see it; in Private mode the bot tries their join-request chat (works for a
+        # short window even when they never opened the bot) AND leaves the usual note + button
+        # in the group: the deep link on it is the guaranteed way in whenever the direct
+        # message could not be delivered
+        group_mode = kind not in ("presentation",) and cap.get("where", "dm") == "group"
+        note = None
         extra = {"tries": 0}
-        if mid:
-            extra["dm"] = dm_chat
-        if note is not None:
-            extra["gmsg"] = note.message_id
+        kind, answer, mid = cap["kind"], "", 0
+        if group_mode:
+            # one shared check on both surfaces: the group post for requesters who can read the
+            # group, their join-request chat for the rest - the same answer token, so either
+            # tap solves it
+            ch = (_build_challenge(chat_id, "math" if kind == "recaptcha" else kind, s)
+                  or _build_challenge(chat_id, "button", s))
+            try:
+                kind, answer, mid = await _send_challenge(ctx, chat_id, user, chat_id, s, ch=ch)
+            except TelegramError:
+                mid = 0
+            if mid:
+                try:
+                    _k, _a, dm_mid = await _send_challenge(ctx, chat_id, user, dm_chat, s, dm=True, ch=ch)
+                except TelegramError:
+                    dm_mid = 0
+                if dm_mid:
+                    rk.untrack(dm_chat, dm_mid)
+                    extra["dmmsg"] = dm_mid
+            else:
+                group_mode = False  # the group refused the check: fall back to the note + DM path
+        if not group_mode:
+            try:
+                kind, answer, mid = await _send_challenge(ctx, chat_id, user, dm_chat, s, dm=True)
+            except TelegramError:
+                kind, answer, mid = cap["kind"], "", 0
+            if mid:
+                rk.untrack(dm_chat, mid)  # the check must survive the one-message-at-a-time sweep
+                extra["dm"] = dm_chat
+            note = await _post_dm_note(ctx, chat_id, user, cap)
+            if note is not None:
+                extra["gmsg"] = note.message_id
         d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
             "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, _captcha_expiry(cap), kind,
                                         answer or "", 1, json.dumps(extra)))
@@ -444,9 +485,25 @@ async def verified_back_or_none(ctx, chat_id: int, user, dm_chat: int):
     d = database.get()
     pend = d.one("SELECT * FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user.id))
     if pend and pend["msg_id"]:
-        if not json.loads(pend["extra"] or "{}").get("dm"):
+        extra = json.loads(pend["extra"] or "{}")
+        if not extra.get("dm"):
             # the check lives in the group (group mode): a deep link here means they lost it
             return await send_back_to_group(ctx, chat_id, dm_chat)
+        # the waiting check may be gone (a tidy sweep or a manual delete): the deep link
+        # drops whatever is left of it and puts a fresh one right in front of them again
+        try:
+            await ctx.bot.delete_message(extra["dm"], pend["msg_id"])
+        except TelegramError:
+            pass
+        try:
+            kind, answer, mid = await _send_challenge(ctx, chat_id, user, extra["dm"], d.settings(chat_id), dm=True)
+        except TelegramError:
+            mid = 0
+        if mid:
+            rk.untrack(extra["dm"], mid)
+            d.x("UPDATE captcha_pending SET msg_id=?, kind=?, answer=? WHERE chat_id=? AND user_id=?",
+                (mid, kind, answer or "", chat_id, user.id))
+            return
         return await ctx.bot.send_message(
             dm_chat, tr(chat_id, "CAPTCHA_PENDING"), parse_mode=ParseMode.HTML)
     try:
@@ -473,6 +530,11 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
     if extra.get("gmsg"):
         try:
             await ctx.bot.delete_message(chat_id, extra["gmsg"])
+        except TelegramError:
+            pass
+    if extra.get("dmmsg"):
+        try:
+            await ctx.bot.delete_message(pend["user_id"], extra["dmmsg"])
         except TelegramError:
             pass
     await log_event(ctx, chat_id, f"✅ Captcha solved: {mention(user.id, fullname(user))}", "captcha")
@@ -544,6 +606,11 @@ async def fail_captcha(ctx, pend):
     if extra.get("gmsg"):
         try:
             await ctx.bot.delete_message(cid, extra["gmsg"])
+        except TelegramError:
+            pass
+    if extra.get("dmmsg"):
+        try:
+            await ctx.bot.delete_message(uid, extra["dmmsg"])
         except TelegramError:
             pass
     u = d.user(uid)

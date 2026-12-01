@@ -365,7 +365,7 @@
   "Customize the antiflood: /antiflood 5 3  (5 messages in 3 seconds)": "התאם אישית את האנטי שיטפון:  /antiflood 5 3  (5 הודעות ב  3 שניות) ",
   "Del": "דל דלק",
   "Delay (s)": "עיכוב (s)",
-  "Delete After Solve": "מחק לאחר פתרון ",
+  "Delete Check": "בדקות",
   "Delete Messages": "מחיקת הודעות",
   "Delete a custom role": "מחק תפקיד מותאם אישית ",
   "Delete a message": "מחק הודעה ",
