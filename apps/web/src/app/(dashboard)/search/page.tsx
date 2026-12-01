@@ -94,7 +94,7 @@ function SearchContent() {
       ) : (
         <>
           {/* Tabs */}
-          <div className="flex gap-1 mb-4 p-1 bg-surface-hover rounded-lg w-fit">
+          <div className="flex gap-1 mb-4 p-1 bg-surface-hover rounded-lg w-fit max-w-full overflow-x-auto">
             {(
               [
                 { key: 'all', label: `All (${total})` },

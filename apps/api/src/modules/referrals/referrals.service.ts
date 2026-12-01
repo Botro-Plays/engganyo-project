@@ -260,23 +260,30 @@ export class ReferralsService {
       ? { createdAt: { gte: startDate }, isQualified: true }
       : { isQualified: true };
 
+    const excludeCfg = await this.prisma.platformConfig.findUnique({
+      where: { key: 'leaderboard_exclude_user_ids' },
+      select: { value: true },
+    });
+    const excludedIds = Array.isArray(excludeCfg?.value) ? (excludeCfg.value as string[]) : [];
+
     const rows = await this.prisma.referral.groupBy({
       by: ['referrerId'],
       where,
       _count: { id: true },
       _sum: { creditsAwarded: true },
       orderBy: { _count: { id: 'desc' } },
-      take: limit,
+      take: limit + excludedIds.length,
     });
 
-    const userIds = rows.map((r) => r.referrerId);
+    const kept = rows.filter((r) => !excludedIds.includes(r.referrerId)).slice(0, limit);
+    const userIds = kept.map((r) => r.referrerId);
     const users = await this.prisma.user.findMany({
       where: { id: { in: userIds } },
       select: { id: true, username: true, displayName: true, avatarUrl: true },
     });
     const userMap = new Map(users.map((u) => [u.id, u]));
 
-    return rows.map((r, i) => ({
+    return kept.map((r, i) => ({
       rank: i + 1,
       userId: r.referrerId,
       username: userMap.get(r.referrerId)?.username ?? 'None',

@@ -32,7 +32,7 @@ export function OrderHistory() {
 
   return (
     <div>
-      <div className="flex gap-1 bg-surface-hover border border-surface-border rounded-lg p-1 w-fit mb-4">
+      <div className="flex gap-1 bg-surface-hover border border-surface-border rounded-lg p-1 w-fit max-w-full overflow-x-auto mb-4">
         {(['purchases', 'sales'] as const).map((s) => (
           <button
             key={s}

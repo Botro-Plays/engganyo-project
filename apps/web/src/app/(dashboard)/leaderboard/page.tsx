@@ -268,7 +268,7 @@ export default function LeaderboardPage() {
       )}
 
       {/* ── Primary tabs ── */}
-      <div className="flex gap-1 mb-4 p-1 bg-surface-hover rounded-lg w-fit">
+      <div className="flex gap-1 mb-4 p-1 bg-surface-hover rounded-lg w-fit max-w-full overflow-x-auto">
         {([
           { key: 'level' as MainTab, label: 'Level', icon: BarChart3 },
           { key: 'achievements' as MainTab, label: 'Achievements', icon: Medal },
@@ -291,7 +291,7 @@ export default function LeaderboardPage() {
 
       {/* ── Level sub-tabs ── */}
       {mainTab === 'level' && (
-        <div className="flex gap-1 mb-6 p-1 bg-surface-hover rounded-lg w-fit">
+        <div className="flex gap-1 mb-6 p-1 bg-surface-hover rounded-lg w-fit max-w-full overflow-x-auto">
           {([
             { key: 'alltime' as TimeTab, label: 'All Time', icon: Trophy },
             { key: 'weekly' as TimeTab, label: 'This Week', icon: Zap },
@@ -312,7 +312,7 @@ export default function LeaderboardPage() {
 
       {/* ── Referral period tabs ── */}
       {mainTab === 'referrals' && (
-        <div className="flex gap-1 mb-6 p-1 bg-surface-hover rounded-lg w-fit">
+        <div className="flex gap-1 mb-6 p-1 bg-surface-hover rounded-lg w-fit max-w-full overflow-x-auto">
           {([
             { key: 'alltime' as ReferralPeriod, label: 'All Time' },
             { key: 'monthly' as ReferralPeriod, label: 'Monthly' },

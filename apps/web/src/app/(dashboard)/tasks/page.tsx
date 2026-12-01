@@ -771,7 +771,7 @@ function TasksPageInner() {
 
       {/* ── P2P journeys: Find tasks / My tasks / My campaigns ── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-6">
-        <div role="tablist" aria-label="Task journeys" className="flex gap-1 p-1 bg-surface-hover rounded-lg w-fit overflow-x-auto">
+        <div role="tablist" aria-label="Task journeys" className="flex gap-1 p-1 bg-surface-hover rounded-lg w-fit max-w-full overflow-x-auto">
           {(['browse', 'challenges', 'mine'] as const).map((t) => (
             <button
               key={t}
