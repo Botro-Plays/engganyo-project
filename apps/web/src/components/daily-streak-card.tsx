@@ -92,8 +92,10 @@ export function DailyStreakCard({
         </div>
       </div>
 
-      {/* Milestone ladder - labeled states for completed days, today, upcoming */}
-      <div className="mt-5">
+      {/* Milestone ladder - labeled states for completed days, today, upcoming.
+          px-2 keeps the edge nodes (D1 at 3%, D30 at 100%) and their labels
+          inside the card instead of clipping at the track's edges. */}
+      <div className="mt-5 px-2">
         <div className="relative h-2 rounded-full bg-sc-panel-2 overflow-visible">
           {/* completed fill */}
           <div

@@ -5,6 +5,7 @@ Without a custom picture the branded card (logo + centred title + short descript
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 
@@ -50,7 +51,7 @@ async def send_pre_join(ctx, chat, user, dm_chat: int | None = None):
         if a.get("pre_media"):
             await ctx.bot.send_photo(target, a["pre_media"], caption=caption, parse_mode=ParseMode.HTML)
         else:
-            await ctx.bot.send_photo(target, io.BytesIO(cards.card_for(title, desc)), caption=caption, parse_mode=ParseMode.HTML)
+            await ctx.bot.send_photo(target, io.BytesIO(await asyncio.to_thread(cards.card_for, title, desc)), caption=caption, parse_mode=ParseMode.HTML)
     except TelegramError as e:
         log.info("pre-join message: %s", e)
 

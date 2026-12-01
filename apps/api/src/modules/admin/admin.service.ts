@@ -1686,6 +1686,7 @@ export class AdminService {
     trust_score_report_threshold:{ value: 10, description: 'Number of reports before full report penalty applies', isPublic: false },
     trust_score_task_bonus:      { value: 2,  description: 'Flat trust score bonus awarded per verified completed task', isPublic: false },
     leaderboard_include_admins:  { value: true, description: 'Include admin/moderator/super_admin users in public leaderboards', isPublic: false },
+    leaderboard_exclude_user_ids: { value: [], description: 'Immutable user IDs hidden from public leaderboards (test/system accounts, by ID never by name)', isPublic: false },
     // ── Platform Fees (C3) ────────────────────────────────
     fee_base_rate:               { value: 0.10, description: 'Base platform fee rate on campaign creation (0.10 = 10%)', isPublic: true },
     fee_promo_enabled:           { value: false, description: 'Enable promotional fee discount event', isPublic: true },

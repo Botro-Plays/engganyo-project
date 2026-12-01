@@ -125,22 +125,26 @@ async def _sweep(bot, chat_id: int, tkey: str):
         return
     batch.add(tkey)
     d = database.get()
-    for mid in d.kv_get(tkey, []) or []:
-        try:
-            await bot.delete_message(chat_id, mid)
-        except TelegramError:
-            pass
+    await asyncio.gather(*(_try_delete(bot, chat_id, mid) for mid in d.kv_get(tkey, []) or []))
     d.kv_set(tkey, [])
+
+
+async def _try_delete(bot, chat_id: int, mid: int):
+    try:
+        await bot.delete_message(chat_id, mid)
+    except TelegramError:
+        pass
 
 
 async def purge(bot, chat_id: int, upto: int, n: int = 500):
     """Clean slate: delete the last n messages (the bot's and the person's) before message `upto` in a private chat."""
     ids = list(range(max(1, upto - n), upto))
-    for i in range(0, len(ids), 100):
+    async def _chunk(chunk):
         try:
-            await bot.delete_messages(chat_id, ids[i:i + 100])
+            await bot.delete_messages(chat_id, chunk)
         except TelegramError:
             pass
+    await asyncio.gather(*(_chunk(ids[i:i + 100]) for i in range(0, len(ids), 100)))
 
 
 def _keep_keyboard(chat_id: int, markup):
@@ -167,14 +171,16 @@ def _picture_for(text) -> str | None:
     return cards.section_title(text)
 
 
-def _photo_value(bot, slug: str, title: str | None = None):
+async def _photo_value(bot, slug: str, title: str | None = None):
     """file_id once the picture has been uploaded for this bot, the picture itself the first time."""
     from telegram import InputFile
     from .. import cards
     from ..lang import CUR_LANG
     lang = CUR_LANG.get() or "en"
     fid = database.get().kv_get(f"cardfid11:{bot.id}:{slug}:{lang}", None)
-    return fid or InputFile(cards.section_card(slug, lang, title), filename=slug.replace(" ", "_") + ".jpg")
+    if fid:
+        return fid
+    return InputFile(await asyncio.to_thread(cards.section_card, slug, lang, title), filename=slug.replace(" ", "_") + ".jpg")
 
 
 def untrack(chat_id: int, mid: int):
@@ -443,6 +449,7 @@ class KBot(ExtBot):
 
     async def _send_message(self, endpoint, data, *a, reply_markup=None, **kw):
         mapping = None
+        forget = None
         chat_id = data.get("chat_id")
         orig_text = data.get("text")  # the picture is chosen from the English title
         if isinstance(chat_id, int):
@@ -458,15 +465,16 @@ class KBot(ExtBot):
             conv = convert(reply_markup)
             if conv:
                 reply_markup, mapping = conv
-                await _forget_previous(self, chat_id, chat_id)  # one screen at a time: the old one disappears
+                forget = _forget_previous(self, chat_id, chat_id)  # one screen at a time: the old one disappears
             elif not any((b.callback_data or "").startswith(("bd|", "cp|")) or b.callback_data == "hm|menu" for r in reply_markup.inline_keyboard for b in r):
                 # a screen with link buttons stays inline: it still gets a way back, no /start needed
                 reply_markup = InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [[InlineKeyboardButton(_tl("🏠 Main Menu"), callback_data="hm|menu")]])
         if isinstance(chat_id, int) and chat_id > 0:
             reply_markup = _keep_keyboard(chat_id, reply_markup)
         tkey = _track_key(chat_id)
-        if tkey:
-            await _sweep(self, chat_id, tkey)
+        cleanups = [c for c in (forget, _sweep(self, chat_id, tkey) if tkey else None) if c is not None]
+        if cleanups:
+            await asyncio.gather(*cleanups)
         slug = None
         if endpoint == "sendMessage" and reply_markup is not None and isinstance(chat_id, int) and chat_id > 0:
             slug = None if isinstance(reply_markup, (ForceReply, ReplyKeyboardRemove)) else _picture_for(orig_text)
@@ -476,7 +484,7 @@ class KBot(ExtBot):
             kw.pop("parse_mode", None)
             kw.pop("link_preview_options", None)
             kw["caption"], kw["parse_mode"] = text, "HTML"
-            endpoint, data = "sendPhoto", {"chat_id": chat_id, "photo": _photo_value(self, slug, cards.first_line(text))}
+            endpoint, data = "sendPhoto", {"chat_id": chat_id, "photo": await _photo_value(self, slug, cards.first_line(text))}
         msg = await super()._send_message(endpoint, data, *a, reply_markup=reply_markup, **kw)
         if slug and hasattr(msg, "photo") and msg.photo:
             from ..lang import CUR_LANG
