@@ -397,7 +397,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     <AuthGuard>
       <PageTitle rules={PAGE_TITLES} />
       <AuthenticatedProviders>
-        <div className="min-h-screen bg-sc flex" data-tour-scope>
+        <div className="h-dvh bg-sc flex" data-tour-scope>
           {/* ── Desktop sidebar ───────────────────────────────── */}
           <aside className="w-60 flex-shrink-0 border-r border-sc-border bg-sc-panel/60 flex flex-col hidden md:flex">
             {/* Logo */}

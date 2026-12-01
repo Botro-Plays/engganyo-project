@@ -130,7 +130,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard roles={['ADMIN', 'MODERATOR', 'SUPER_ADMIN']}>
       <AuthenticatedProviders>
-        <div className="min-h-screen bg-sc flex">
+        <div className="h-dvh bg-sc flex">
       {/* Sidebar */}
       <aside className="w-60 flex-shrink-0 border-r border-surface-border flex flex-col hidden md:flex">
         <div className="p-5 border-b border-surface-border">

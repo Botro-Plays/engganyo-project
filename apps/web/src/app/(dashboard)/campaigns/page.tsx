@@ -764,8 +764,8 @@ export default function CampaignsPage() {
             const available = c.totalSlots - c.completedSlots - c.pendingSlots;
             return (
               <div key={c.id} className="card-glass rounded-xl p-5">
-                <div className="flex items-start gap-4">
-                  <div className="flex-1 min-w-0">
+                <div className="flex items-start gap-4 flex-wrap">
+                  <div className="flex-1 min-w-0 basis-full sm:basis-auto">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border ${cfg.bg} ${cfg.color} border-current/20`}>
                         <StatusIcon className="w-3 h-3" />
@@ -802,7 +802,7 @@ export default function CampaignsPage() {
                   </div>
 
                   {/* Stats */}
-                  <div className="text-right shrink-0 text-xs text-sc-dim space-y-0.5">
+                  <div className="w-full sm:w-auto sm:shrink-0 sm:text-right text-xs text-sc-dim flex flex-wrap gap-x-3 sm:block sm:space-y-0.5">
                     <p><span className="text-sc-text font-medium">{c.completedSlots}</span>/{c.totalSlots} done</p>
                     <p>{available} available</p>
                     <p className="text-brand-300 font-medium">{formatCredits(c.creditPerTask)} {creditLabel(c.creditPerTask)}/task</p>
