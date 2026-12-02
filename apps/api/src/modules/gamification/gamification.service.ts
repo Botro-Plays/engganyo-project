@@ -1178,11 +1178,16 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
 
   async getAchievementLeaderboard(page = 1, limit = 50) {
     const skip = (page - 1) * limit;
-    const roleFilter = await this.getLeaderboardRoleFilter();
+    const filter = await this.getLeaderboardRoleFilter();
+    const userWhere = {
+      status: 'ACTIVE' as const,
+      ...(filter.roleNotIn ? { role: { notIn: filter.roleNotIn } } : {}),
+      ...(filter.excludedIds.length ? { id: { notIn: filter.excludedIds } } : {}),
+    };
 
     const agg = await this.prisma.userAchievement.groupBy({
       by: ['userId'],
-      where: { user: { status: 'ACTIVE', ...(roleFilter ?? {}) } },
+      where: { user: userWhere },
       _count: { achievementId: true },
       orderBy: { _count: { achievementId: 'desc' } },
       skip,
@@ -1208,11 +1213,16 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
 
   async getMissionLeaderboard(page = 1, limit = 50) {
     const skip = (page - 1) * limit;
-    const roleFilter = await this.getLeaderboardRoleFilter();
+    const filter = await this.getLeaderboardRoleFilter();
+    const userWhere = {
+      status: 'ACTIVE' as const,
+      ...(filter.roleNotIn ? { role: { notIn: filter.roleNotIn } } : {}),
+      ...(filter.excludedIds.length ? { id: { notIn: filter.excludedIds } } : {}),
+    };
 
     const agg = await this.prisma.userMissionProgress.groupBy({
       by: ['userId'],
-      where: { isCompleted: true, user: { status: 'ACTIVE', ...(roleFilter ?? {}) } },
+      where: { isCompleted: true, user: userWhere },
       _count: { missionId: true },
       orderBy: { _count: { missionId: 'desc' } },
       skip,
@@ -1238,13 +1248,14 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
 
   async getVipLeaderboard(page = 1, limit = 50) {
     const skip = (page - 1) * limit;
-    const roleFilter = await this.getLeaderboardRoleFilter();
+    const filter = await this.getLeaderboardRoleFilter();
 
     const users = await this.prisma.user.findMany({
       where: {
         status: 'ACTIVE',
         vp: { gt: 0 },
-        ...(roleFilter ?? {}),
+        ...(filter.roleNotIn ? { role: { notIn: filter.roleNotIn } } : {}),
+        ...(filter.excludedIds.length ? { id: { notIn: filter.excludedIds } } : {}),
       },
       orderBy: [
         { vipTier: { level: 'desc' } },

@@ -64,7 +64,7 @@ export function DailyStreakCard({
           </div>
           <div className="min-w-0">
             <h2 className="font-semibold text-sc-text">Daily streak</h2>
-            <p className="text-xs text-sc-dim truncate">
+            <p className="text-xs text-sc-dim">
               {streakEnded
                 ? `Streak ended - longest was ${longestStreak} days`
                 : currentStreak > 0
@@ -125,7 +125,9 @@ export function DailyStreakCard({
                   {reached && <Check className="w-2.5 h-2.5 text-sc-dim" strokeWidth={3.5} />}
                   {!reached && isMilestone && <Package className="w-2 h-2 text-sc-dim" />}
                 </div>
-                <span className={`absolute top-5 text-[9px] font-semibold whitespace-nowrap ${reached ? 'text-orange-300' : 'text-sc-dim'}`}>
+                <span className={`absolute top-5 text-[9px] font-semibold whitespace-nowrap ${
+                  pos <= 10 ? 'left-0' : pos >= 90 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+                } ${reached ? 'text-orange-300' : 'text-sc-dim'}`}>
                   D{day}
                   {logged ? ' ✓' : ''}
                 </span>
