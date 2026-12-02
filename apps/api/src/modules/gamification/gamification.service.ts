@@ -1084,13 +1084,18 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
   // ─── Config helper ─────────────────────────────────────────
 
   private async getLeaderboardRoleFilter() {
-    const config = await this.prisma.platformConfig.findUnique({
-      where: { key: 'leaderboard_include_admins' },
-      select: { value: true },
+    const rows = await this.prisma.platformConfig.findMany({
+      where: { key: { in: ['leaderboard_include_admins', 'leaderboard_exclude_user_ids'] } },
+      select: { key: true, value: true },
     });
-    const includeAdmins = (config?.value as boolean | undefined) ?? true;
-    if (includeAdmins) return undefined;
-    return { role: { notIn: [UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPER_ADMIN] } };
+    const map = new Map(rows.map((r) => [r.key, r.value]));
+    const includeAdmins = (map.get('leaderboard_include_admins') as boolean | undefined) ?? true;
+    const excluded = map.get('leaderboard_exclude_user_ids');
+    return {
+      roleNotIn: includeAdmins ? undefined : [UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPER_ADMIN],
+      // test/system accounts hidden by immutable ID - never classified by name
+      excludedIds: Array.isArray(excluded) ? (excluded as string[]) : [],
+    };
   }
 
   // ─── Leaderboard ───────────────────────────────────────────
@@ -1103,11 +1108,15 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
     }
 
     const skip = (page - 1) * limit;
-    const roleFilter = await this.getLeaderboardRoleFilter();
+    const filter = await this.getLeaderboardRoleFilter();
+    const extraWhere = {
+      ...(filter.roleNotIn ? { role: { notIn: filter.roleNotIn } } : {}),
+      ...(filter.excludedIds.length ? { id: { notIn: filter.excludedIds } } : {}),
+    };
 
     if (type === 'alltime') {
       const users = await this.prisma.user.findMany({
-        where: { status: 'ACTIVE', ...(roleFilter ?? {}) },
+        where: { status: 'ACTIVE', ...extraWhere },
         orderBy: { xp: 'desc' },
         skip,
         take: limit,
@@ -1147,9 +1156,9 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
     const userIds = weekly.map((w) => w.userId);
     const users = await this.prisma.user.findMany({
       where: {
-        id: { in: userIds },
+        id: { in: userIds, ...(filter.excludedIds.length ? { notIn: filter.excludedIds } : {}) },
         status: 'ACTIVE',
-        ...(roleFilter ?? {}),
+        ...(filter.roleNotIn ? { role: { notIn: filter.roleNotIn } } : {}),
       },
       select: { id: true, username: true, displayName: true, avatarUrl: true, level: true, currentStreak: true },
     });

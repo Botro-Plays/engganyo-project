@@ -76,7 +76,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border backdrop-blur-sm shadow-lg min-w-[280px] max-w-[400px] animate-in slide-in-from-top-full fade-in duration-300 ${BG[toast.type]}`}
+            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border backdrop-blur-sm shadow-lg min-w-[280px] max-w-[min(400px,calc(100vw-2rem))] animate-in slide-in-from-top-full fade-in duration-300 ${BG[toast.type]}`}
           >
             <div className="mt-0.5 shrink-0">{ICONS[toast.type]}</div>
             <p className="text-sm text-sc-text flex-1 leading-snug">{toast.message}</p>

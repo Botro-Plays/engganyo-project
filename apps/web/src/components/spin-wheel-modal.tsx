@@ -246,7 +246,7 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
 
         {/* Wheel - decorative; prize list is the accessible equivalent */}
         <div className="flex justify-center mb-5" aria-hidden="true">
-          <div className="relative w-[280px] h-[280px]">
+          <div className="relative w-[min(280px,calc(100vw-4rem))] aspect-square">
             <div className="absolute inset-0 rounded-full border-4 border-sc-line shadow-[0_0_30px_rgba(232,168,0,0.18)]" />
 
             {/* Fixed pointer */}
