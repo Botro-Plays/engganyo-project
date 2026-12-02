@@ -34,6 +34,17 @@ EXPECTED_USERNAME = config.ENGGANYO_BOT_USERNAME
 # restarts cannot leak authority between attempts.
 WORKER_ID = uuid.uuid4().hex[:16]
 
+# Shared keep-alive client: one TLS session reused across every platform call
+# instead of a fresh handshake per ingest/apply/complete.
+_client: httpx.AsyncClient | None = None
+
+
+def _http() -> httpx.AsyncClient:
+    global _client
+    if _client is None or _client.is_closed:
+        _client = httpx.AsyncClient(base_url=API_BASE, timeout=15)
+    return _client
+
 
 def enabled() -> bool:
     return bool(API_BASE and SERVICE_KEY and EXPECTED_USERNAME)
@@ -52,8 +63,7 @@ async def verify_identity(bot) -> None:
 
 async def _post(path: str, payload: dict) -> dict | None:
     try:
-        async with httpx.AsyncClient(base_url=API_BASE, timeout=15) as c:
-            r = await c.post(path, json=payload, headers={"X-Telegram-Bot-Key": SERVICE_KEY})
+        r = await _http().post(path, json=payload, headers={"X-Telegram-Bot-Key": SERVICE_KEY}, timeout=15)
         if r.status_code >= 400:
             log.warning("platform %s -> %s", path, r.status_code)
             return None
@@ -141,8 +151,7 @@ async def get_public_stats() -> dict | None:
     if not API_BASE:
         return None
     try:
-        async with httpx.AsyncClient(base_url=API_BASE, timeout=10) as c:
-            r = await c.get("/analytics/public-stats")
+        r = await _http().get("/analytics/public-stats", timeout=10)
         if r.status_code >= 400:
             log.warning("platform public-stats -> %s", r.status_code)
             return None
@@ -156,8 +165,7 @@ async def get_public_stats() -> dict | None:
 async def fetch_attachment(attachment_id: str) -> dict | None:
     """Download an admin-uploaded announcement file (base64 JSON) for upload to Telegram."""
     try:
-        async with httpx.AsyncClient(base_url=API_BASE, timeout=90) as c:
-            r = await c.get(f"/telegram/bot/attachments/{attachment_id}", headers={"X-Telegram-Bot-Key": SERVICE_KEY})
+        r = await _http().get(f"/telegram/bot/attachments/{attachment_id}", headers={"X-Telegram-Bot-Key": SERVICE_KEY}, timeout=90)
         if r.status_code >= 400:
             log.warning("platform attachment %s -> %s", attachment_id, r.status_code)
             return None

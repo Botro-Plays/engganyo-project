@@ -6,6 +6,7 @@ Admins can customise the portal message and post the portal into the group or in
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import random
@@ -167,7 +168,7 @@ async def post_gate(ctx, cid: int, target):
         from .. import cards
         from ..lang import tr
         title = (ch["title"] if ch and ch["title"] else "this group")
-        photo = io.BytesIO(cards.card_for(tr(cid, "VERIFY_TITLE"), tr(cid, "VERIFY_DESC", title=title)))
+        photo = io.BytesIO(await asyncio.to_thread(cards.card_for, tr(cid, "VERIFY_TITLE"), tr(cid, "VERIFY_DESC", title=title)))
         return await ctx.bot.send_photo(target, photo, caption=data.get("text") or None, parse_mode="HTML", reply_markup=gate_markup(ctx, cid, rows))
     return await send_msgdata(ctx.bot, target, {"text": data.get("text") or "", "media": data.get("media")},
                               group_title=(ch["title"] if ch else "") or "", store_chat=cid, extra_markup=gate_markup(ctx, cid, rows))

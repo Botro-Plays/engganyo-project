@@ -114,6 +114,9 @@ class DB:
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.execute("PRAGMA synchronous=NORMAL")
+        self.con.execute("PRAGMA busy_timeout=5000")
+        self.con.execute("PRAGMA cache_size=-32000")
+        self.con.execute("PRAGMA temp_store=MEMORY")
         self.con.executescript(SCHEMA)
         for ddl in ("ALTER TABLE members ADD COLUMN joins INTEGER DEFAULT 0", "ALTER TABLE announcements ADD COLUMN groups TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN every INTEGER DEFAULT 1", "ALTER TABLE announcements ADD COLUMN channels TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN users TEXT DEFAULT '[]'", "ALTER TABLE bot_chats ADD COLUMN active INTEGER DEFAULT 1"):  # lightweight migrations
             try:
