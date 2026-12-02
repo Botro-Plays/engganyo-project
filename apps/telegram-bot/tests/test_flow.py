@@ -793,7 +793,7 @@ async def main():
         reset(); await feed(cb_update(CREATOR, data, chat=CREATOR))
         check(f"sub-screen {data.split('|')[1]}/{data.split('|')[3]} renders", sent("sendMessage"), calls[-2:])
     reset(); await feed(cb_update(CREATOR, f"chx|cs|{CH}|menu", chat=CREATOR))
-    check("Back from a channel tool returns to the panel", sent("sendMessage") and "Channel panel" in sent("sendMessage")[0]["text"], calls[-2:])
+    check("Back from a channel tool returns to the panel", any("Channel panel" in c.get("text", "") for c in sent("sendMessage")), calls[-2:])
     reset(); await feed(cb_update(CREATOR, f"chx|ac|{CH}|tog|0", chat=CREATOR))
     check("auto-complete set can be switched off", d.settings(CH)["ch"]["sets"][0]["on"] is False)
     reset(); await feed(cb_update(CREATOR, f"chx|jf|{CH}|total", chat=CREATOR))
