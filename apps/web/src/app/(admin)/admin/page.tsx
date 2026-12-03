@@ -280,7 +280,8 @@ export default function AdminOverviewPage() {
                 <div className="px-4 py-3 border-b border-surface-border">
                   <p className="text-xs font-semibold text-sc-muted uppercase tracking-wide">Top Tables by Size</p>
                 </div>
-                <div className="divide-y divide-surface-border">
+                <div className="overflow-x-auto">
+                  <div className="divide-y divide-surface-border min-w-[480px]">
                   {sysStats.database.tables.slice(0, 10).map((t) => {
                     const pct = sysStats.database.sizeBytes > 0 ? (t.sizeBytes / sysStats.database.sizeBytes) * 100 : 0;
                     return (
@@ -294,6 +295,7 @@ export default function AdminOverviewPage() {
                       </div>
                     );
                   })}
+                  </div>
                 </div>
               </div>
             </>
