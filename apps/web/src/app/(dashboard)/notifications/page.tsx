@@ -72,12 +72,17 @@ function notificationIcon(type: string) {
 }
 
 function getNotificationHref(n: AppNotification): string {
-  const data =
-    typeof n.data === 'string'
-      ? (JSON.parse(n.data) as Record<string, string>)
-      : (n.data ?? {});
+  let data: Record<string, string> = {};
+  try {
+    data =
+      typeof n.data === 'string'
+        ? (JSON.parse(n.data) as Record<string, string>)
+        : ((n.data as Record<string, string>) ?? {});
+  } catch {
+    /* malformed payload - fall through to the default target */
+  }
 
-  if (data.href) return data.href;
+  if (data.href && data.href.startsWith('/')) return data.href;
   if (data.topicId) return `/forum/${data.topicId}`;
   if (data.replyTopicId) return `/forum/${data.replyTopicId}`;
   if (data.targetUsername) return `/users/${data.targetUsername}`;

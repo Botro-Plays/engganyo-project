@@ -310,7 +310,7 @@ export class AdminService {
   async updatePlatformTask(adminId: string, taskId: string, dto: UpdatePlatformTaskDto) {
     const campaign = await this.prisma.campaign.findUnique({
       where: { id: taskId },
-      select: { id: true, title: true, taskType: true, totalSlots: true, creditPerTask: true, user: { select: { role: true } } },
+      select: { id: true, title: true, taskType: true, totalSlots: true, completedSlots: true, pendingSlots: true, creditPerTask: true, user: { select: { role: true } } },
     });
     if (!campaign) throw new NotFoundException('Task not found');
     if (dto.targetUrl) assertTargetUrlMatchesTaskType(campaign.taskType, dto.targetUrl);
@@ -321,6 +321,12 @@ export class AdminService {
 
     const updatedSlots = dto.totalSlots ?? campaign.totalSlots;
     const updatedCredits = dto.creditPerTask ?? campaign.creditPerTask;
+    const claimed = campaign.completedSlots + campaign.pendingSlots;
+    if (updatedSlots < claimed) {
+      throw new BadRequestException(
+        `Slots cannot go below ${claimed} - that many are already completed or reserved.`,
+      );
+    }
 
     const updated = await this.prisma.campaign.update({
       where: { id: taskId },

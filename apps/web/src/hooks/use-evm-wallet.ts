@@ -245,25 +245,6 @@ export function useEvmWallet() {
     }
   }, []);
 
-  // personal_sign â€” proves wallet ownership WITHOUT sending a transaction.
-  const signMessage = useCallback(async (message: string): Promise<string | null> => {
-    const ethereum = getActiveProvider(activeProviderRef);
-    if (!ethereum || !address) { setError('Wallet not connected'); setState('error'); return null; }
-    try {
-      setError(null);
-      const { ethers } = await import('ethers');
-      const provider = new ethers.BrowserProvider(ethereum);
-      const signer = await provider.getSigner();
-      const sig = await signer.signMessage(message);
-      return sig;
-    } catch (err: unknown) {
-      const c = classifyEvmError(err, chainId ?? 0, 'signature');
-      setError(c.message);
-      setErrorHint(c.hint ?? null);
-      return null;
-    }
-  }, [address]);
-
   const fetchUsdtBalance = useCallback(async (walletAddr: string, contractAddress: string): Promise<string> => {
     const ethereum = getActiveProvider(activeProviderRef);
     if (!ethereum) return '0';
@@ -281,7 +262,7 @@ export function useEvmWallet() {
     }
   }, []);
 
-  // Friendly, actionable error surface â€” raw provider/RPC payloads never reach the UI.
+  // Friendly, actionable error surface - raw provider/RPC payloads never reach the UI.
   const chainLabel = (id: number) => CHAIN_CONFIGS[id]?.chainName ?? 'the selected network';
   const gasSymbol = (id: number) => CHAIN_CONFIGS[id]?.nativeCurrency?.symbol ?? 'native token';
   const fail = (msg: string, hint?: string) => { setError(msg); setErrorHint(hint ?? null); };
@@ -291,7 +272,7 @@ export function useEvmWallet() {
       info?: { error?: { message?: string; data?: unknown } }; error?: { message?: string; data?: unknown };
       reason?: string; data?: unknown; action?: string };
     // Ethers buries provider payloads in nested fields (info.error.data,
-    // error.data, receipt logs) â€” scan the serialisable error, minus stack.
+    // error.data, receipt logs) - scan the serialisable error, minus stack.
     let txt = '';
     try {
       const rest = { ...(e ?? {}) } as Record<string, unknown>;
@@ -303,8 +284,8 @@ export function useEvmWallet() {
     const gas = gasSymbol(chain);
     if (code === '4001' || code === 'ACTION_REJECTED' || txt.includes('user rejected') || txt.includes('denied')) {
       return action === 'signature'
-        ? { message: 'You cancelled the signature in your wallet.', hint: 'Ownership is unproven â€” sign again to continue, or use the manual option.' }
-        : { message: 'You cancelled the transfer in your wallet.', hint: 'No funds moved â€” press Send again when ready.' };
+        ? { message: 'You cancelled the signature in your wallet.', hint: 'Ownership is unproven - sign again to continue, or use the manual option.' }
+        : { message: 'You cancelled the transfer in your wallet.', hint: 'No funds moved - press Send again when ready.' };
     }
     if (txt.includes('transfer amount exceeds balance') || (txt.includes('exceeds') && txt.includes('balance') && (txt.includes('transfer') || txt.includes('bep20') || txt.includes('erc20')))) {
       return { message: `Not enough USDT on ${net}.`, hint: 'Reconnect a funded wallet or add USDT, then try again.', preflight: true };
@@ -319,13 +300,32 @@ export function useEvmWallet() {
       return { message: `Your wallet is on the wrong network.`, hint: `Switch to ${net} in your wallet, then try again.`, preflight: true };
     }
     if (txt.includes('disconnected') || txt.includes('account changed') || txt.includes('not connected')) {
-      return { message: 'Wallet disconnected mid-request.', hint: 'Reconnect your wallet and start the deposit again â€” ownership must be re-verified.' };
+      return { message: 'Wallet disconnected mid-request.', hint: 'Reconnect your wallet and start the deposit again - ownership must be re-verified.' };
     }
     if (txt.includes('network') || txt.includes('timeout') || txt.includes('timed out') || txt.includes('failed to fetch') || txt.includes('unreachable') || code === 'NETWORK_ERROR' || code === 'TIMEOUT') {
-      return { message: `Could not reach ${net}.`, hint: 'Temporary network or RPC issue â€” check your connection and retry in a moment.' };
+      return { message: `Could not reach ${net}.`, hint: 'Temporary network or RPC issue - check your connection and retry in a moment.' };
     }
-    return { message: 'Something went wrong while sending.', hint: 'No funds were confirmed moved â€” try again, or use the manual option with your transaction hash if your wallet already sent it.' };
+    return { message: 'Something went wrong while sending.', hint: 'No funds were confirmed moved - try again, or use the manual option with your transaction hash if your wallet already sent it.' };
   }, []);
+
+  // personal_sign - proves wallet ownership WITHOUT sending a transaction.
+  const signMessage = useCallback(async (message: string): Promise<string | null> => {
+    const ethereum = getActiveProvider(activeProviderRef);
+    if (!ethereum || !address) { setError('Wallet not connected'); setState('error'); return null; }
+    try {
+      setError(null);
+      const { ethers } = await import('ethers');
+      const provider = new ethers.BrowserProvider(ethereum);
+      const signer = await provider.getSigner();
+      const sig = await signer.signMessage(message);
+      return sig;
+    } catch (err: unknown) {
+      const c = classifyEvmError(err, chainId ?? 0, 'signature');
+      setError(c.message);
+      setErrorHint(c.hint ?? null);
+      return null;
+    }
+  }, [address, chainId, classifyEvmError]);
 
   const sendUsdt = useCallback(async (
     toAddress: string,
@@ -355,7 +355,7 @@ export function useEvmWallet() {
       // 1) sender must not be the platform destination (self-transfer makes no deposit)
       if (sender === toAddr.toLowerCase()) {
         setSendOutcome('preflight');
-        fail('This wallet is the deposit destination.', 'Connect a different wallet account â€” the one that holds your USDT â€” and try again.');
+        fail('This wallet is the deposit destination.', 'Connect a different wallet account - the one that holds your USDT - and try again.');
         setState('error');
         return { hash: null, outcome: 'preflight' };
       }
@@ -381,7 +381,7 @@ export function useEvmWallet() {
           return { hash: null, outcome: 'preflight' };
         }
       } catch {
-        // balance pre-check unreachable â€” let the transfer attempt classify the real error
+        // balance pre-check unreachable - let the transfer attempt classify the real error
       }
       // 3) gas estimation - a revert here is provably pre-broadcast, so its
       //    classification stays 'preflight' regardless of the error text.

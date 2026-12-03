@@ -1136,41 +1136,44 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
     return alltimeResult;
     }
 
-    // Weekly: sum XP events in last 7 days (exclude daily_login rewards)
+    // Weekly: sum XP events in last 7 days (exclude daily_login rewards).
+    // The filters join the users table inside SQL so excluded, suspended
+    // and role-filtered accounts are dropped BEFORE skip/take - otherwise
+    // they consumed page slots and the board returned short pages.
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const excluded = filter.excludedIds;
+    const roles = (filter.roleNotIn ?? []).map((r) => String(r));
 
-    const weekly = await this.prisma.xpEvent.groupBy({
-      by: ['userId'],
-      where: {
-        createdAt: { gte: since },
-        source: { not: 'daily_login' },
-      },
-      _sum: { amount: true },
-      orderBy: { _sum: { amount: 'desc' } },
-      skip,
-      take: limit,
-    });
+    const weekly = await this.prisma.$queryRaw<{ userId: string; total: bigint }[]>`
+      SELECT e.user_id AS "userId", SUM(e.amount) AS total
+      FROM xp_events e
+      JOIN users u ON u.id = e.user_id
+      WHERE e.created_at >= ${since}
+        AND e.source <> 'daily_login'
+        AND u.status = 'ACTIVE'
+        ${excluded.length ? Prisma.sql`AND u.id NOT IN (${Prisma.join(excluded)})` : Prisma.empty}
+        ${roles.length ? Prisma.sql`AND u.role::text NOT IN (${Prisma.join(roles)})` : Prisma.empty}
+      GROUP BY e.user_id
+      ORDER BY total DESC, e.user_id
+      OFFSET ${skip}
+      LIMIT ${limit}
+    `;
 
     if (!weekly.length) return [];
 
     const userIds = weekly.map((w) => w.userId);
     const users = await this.prisma.user.findMany({
-      where: {
-        id: { in: userIds, ...(filter.excludedIds.length ? { notIn: filter.excludedIds } : {}) },
-        status: 'ACTIVE',
-        ...(filter.roleNotIn ? { role: { notIn: filter.roleNotIn } } : {}),
-      },
+      where: { id: { in: userIds } },
       select: { id: true, username: true, displayName: true, avatarUrl: true, level: true, currentStreak: true },
     });
 
     const userMap = new Map(users.map((u) => [u.id, u]));
 
     const weeklyResult = weekly
-      .filter((w) => userMap.has(w.userId))
       .map((w, i) => ({
         rank: skip + i + 1,
-        weeklyXp: w._sum?.amount ?? 0,
-        ...userMap.get(w.userId),
+        weeklyXp: Number(w.total),
+        ...userMap.get(w.userId)!,
       }));
     await this.redisService.set(cacheKey, JSON.stringify(weeklyResult), 900);
     return weeklyResult;
