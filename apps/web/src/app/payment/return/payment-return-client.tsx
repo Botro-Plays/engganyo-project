@@ -131,7 +131,7 @@ function PaymentReturnContent() {
       stopped = true;
       clearInterval(timer);
     };
-  }, [hasHydrated, isAuthenticated, depositId, fetchDeposit]);
+  }, [hasHydrated, isAuthenticated, depositId, fetchDeposit, hint]);
 
   const terminal = view === 'success' || view === 'inactive';
   useEffect(() => {

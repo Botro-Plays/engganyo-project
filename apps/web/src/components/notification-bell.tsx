@@ -54,13 +54,20 @@ function notificationIcon(type: string) {
 }
 
 function getNotificationHref(n: AppNotification): string {
-  const data =
-    typeof n.data === 'string'
-      ? (JSON.parse(n.data) as Record<string, string>)
-      : (n.data ?? {});
+  let data: Record<string, string> = {};
+  try {
+    data =
+      typeof n.data === 'string'
+        ? (JSON.parse(n.data) as Record<string, string>)
+        : ((n.data as Record<string, string>) ?? {});
+  } catch {
+    /* malformed payload - fall through to the default target */
+  }
 
-  // Notification with explicit href in data payload
-  if (data.href) return data.href;
+  // Notification with explicit href in data payload - internal paths
+  // only, so a bad payload can never send the click off-site or to a
+  // javascript: URL.
+  if (data.href && data.href.startsWith('/')) return data.href;
 
   // Forum mention or any notification with a topicId → go to the forum topic
   if (data.topicId) return `/forum/${data.topicId}`;
