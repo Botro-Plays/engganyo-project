@@ -16,11 +16,21 @@ const nextConfig = {
   async headers() {
     return [
       {
+        // Build assets are resources, not documents. noindex keeps them
+        // out of the coverage report while remaining crawlable for
+        // rendering (X-Robots-Tag controls indexing of the URL only).
+        source: '/_next/static/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex' },
+        ],
+      },
+      {
         // Versioned font files: content-addressed by build, safe to pin.
         // _next/static gets its own immutable header from Next already.
         source: '/fonts/:path*',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          { key: 'X-Robots-Tag', value: 'noindex' },
         ],
       },
       {
