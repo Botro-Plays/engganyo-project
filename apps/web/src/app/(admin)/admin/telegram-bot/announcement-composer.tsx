@@ -430,7 +430,7 @@ function AttachmentPicker({
   };
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div>
           <label
             htmlFor={`${idPrefix}-media-type`}

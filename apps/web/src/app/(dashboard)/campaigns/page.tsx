@@ -452,7 +452,7 @@ export default function CampaignsPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-sc-muted mb-1.5">Task type</label>
                   <PlatformSelect
@@ -484,7 +484,7 @@ export default function CampaignsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-sc-muted mb-1.5">Total slots</label>
                   <input
@@ -1332,7 +1332,7 @@ function EditCampaignModal({
               </div>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="edit-campaign-field-slots" className="block text-xs font-medium text-sc-muted mb-1.5">Completions needed</label>
               <input
