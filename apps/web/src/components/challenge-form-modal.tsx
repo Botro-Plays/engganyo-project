@@ -215,7 +215,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
             {form.formState.errors.actionText && <p className="text-xs text-red-400 mt-1">{form.formState.errors.actionText.message}</p>}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-sc-muted mb-1.5">Task type</label>
               <PlatformSelect
@@ -237,7 +237,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-sc-muted mb-1.5">Reward (credits)</label>
               <input

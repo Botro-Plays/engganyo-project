@@ -200,13 +200,13 @@ export default function VisitorTrafficPage() {
             {collectionStart && ` · collecting since ${collectionStart}`}
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex gap-1 bg-surface-hover rounded-lg p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 bg-surface-hover rounded-lg p-1 w-full sm:w-auto">
             {RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt.days}
                 onClick={() => { setCustom(null); setDays(opt.days); setPage(1); }}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+                className={`flex-1 sm:flex-none px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
                   !custom && days === opt.days ? 'bg-brand-500 text-sc-text' : 'text-sc-muted hover:text-sc-text'
                 }`}
               >
@@ -214,14 +214,14 @@ export default function VisitorTrafficPage() {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 w-full sm:w-auto">
             <input
               type="date"
               aria-label="From date"
               value={custom?.from ?? ''}
               max={toISODate(new Date())}
               onChange={(e) => setCustom((c) => ({ from: e.target.value, to: c?.to ?? toISODate(new Date()) }))}
-              className="bg-surface-hover border border-surface-border rounded-md px-2 py-1.5 text-xs text-sc-text"
+              className="min-w-0 flex-1 bg-surface-hover border border-surface-border rounded-md px-2 py-1.5 text-xs text-sc-text"
             />
             <span className="text-sc-dim text-xs">→</span>
             <input
@@ -230,7 +230,7 @@ export default function VisitorTrafficPage() {
               value={custom?.to ?? ''}
               max={toISODate(new Date())}
               onChange={(e) => setCustom((c) => ({ from: c?.from ?? toISODate(new Date(Date.now() - 30 * 864e5)), to: e.target.value }))}
-              className="bg-surface-hover border border-surface-border rounded-md px-2 py-1.5 text-xs text-sc-text"
+              className="min-w-0 flex-1 bg-surface-hover border border-surface-border rounded-md px-2 py-1.5 text-xs text-sc-text"
             />
           </div>
           <label className="flex items-center gap-1.5 text-xs text-sc-muted cursor-pointer select-none">

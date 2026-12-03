@@ -351,10 +351,10 @@ export default function AdminCampaignsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 mb-6 bg-surface-hover rounded-lg p-1 w-fit">
+      <div className="flex gap-1 mb-6 bg-surface-hover rounded-lg p-1 w-fit max-w-full overflow-x-auto">
         {(['platform', 'user', 'submissions'] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${tab === t ? 'bg-surface-card text-sc-text shadow' : 'text-sc-dim hover:text-sc-text'}`}>
+            className={`whitespace-nowrap px-4 py-1.5 rounded-md text-sm font-medium transition-all ${tab === t ? 'bg-surface-card text-sc-text shadow' : 'text-sc-dim hover:text-sc-text'}`}>
             {t === 'platform' ? 'Platform Tasks' : t === 'user' ? 'User Campaigns' : 'Proof Review'}
           </button>
         ))}
@@ -621,7 +621,7 @@ export default function AdminCampaignsPage() {
                 <input {...register('targetUrl')} placeholder="https://youtube.com/@channel" className={inputCls} />
                 {errors.targetUrl && <p className={errorCls}>{errors.targetUrl.message}</p>}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Total Slots *</label>
                   <input {...register('totalSlots')} type="number" min={1} className={inputCls} />
@@ -689,7 +689,7 @@ export default function AdminCampaignsPage() {
                 <input {...regEdit('targetUrl')} placeholder="https://youtube.com/@channel" className={inputCls} />
                 {editErrors.targetUrl && <p className={errorCls}>{editErrors.targetUrl.message}</p>}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Total Slots *</label>
                   <input {...regEdit('totalSlots')} type="number" min={1} className={inputCls} />

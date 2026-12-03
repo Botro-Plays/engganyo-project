@@ -485,7 +485,7 @@ export default function FinancesPage() {
               <button onClick={() => setShowPkgForm(false)} className="text-sc-dim hover:text-sc-text"><X className="w-5 h-5" /></button>
             </div>
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-sc-dim mb-1">USD Amount</label>
                   <input type="number" min="1" step="1" value={pkgForm.usdAmount} onChange={(e) => setPkgForm({ ...pkgForm, usdAmount: e.target.value })}
@@ -516,7 +516,7 @@ export default function FinancesPage() {
                   ))}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-sc-dim mb-1">Sort Order</label>
                   <input type="number" min="0" value={pkgForm.sortOrder} onChange={(e) => setPkgForm({ ...pkgForm, sortOrder: e.target.value })}
