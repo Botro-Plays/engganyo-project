@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsInt, IsBoolean, Min, Max, Matches, MaxLength, IsIn } from 'class-validator';
+import { IsString, IsOptional, IsInt, IsBoolean, Min, Max, Matches, MaxLength, IsIn, IsDateString } from 'class-validator';
 import { Type } from 'class-transformer';
 import { BlogPostStatus } from '@prisma/client';
 
@@ -37,6 +37,7 @@ export class UpdatePostDto {
   @IsOptional() @IsString() @MaxLength(200) seoTitle?: string | null;
   @IsOptional() @IsString() @MaxLength(300) seoDescription?: string | null;
   @IsOptional() @IsString() @MaxLength(500) ogImageUrl?: string | null;
+  @IsOptional() @IsDateString() publishedAt?: string;
   @IsInt() @Min(1) expectedVersion!: number;
 }
 
