@@ -689,6 +689,7 @@ async def main():
     reset(); await feed(msg_update(USER, "/start help", chat=USER, chat_type="private"))
     hk = sent("sendMessage")
     check("/start help → help menu with 5 sections", hk and "Getting Started" in str(hk[0]["reply_markup"]) and "Make Your Own Bot" in str(hk[0]["reply_markup"]))
+    check("guide home links to the full docs", hk and "Full Docs" in str(hk[0]["reply_markup"]))
     reset(); await feed(cb_update(USER, "hp|start", chat=USER))
     check("help page 'Basic Commands'", sent("sendMessage") and "Getting started" in sent("sendMessage")[0]["text"])
 
