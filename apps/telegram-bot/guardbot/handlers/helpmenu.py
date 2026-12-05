@@ -38,6 +38,8 @@ PAGES = {
               "1. Open @BotFather and send /newbot\n2. Choose the name and the username of the clone\n"
               "3. <b>Send</b> the token to this bot (paste it, or forward the BotFather message)\n4. Add the clone to your group and make it admin.\n\n"
               "To set a profile picture send /setuserpic to @BotFather. To publish the drop-down command list send /setcommands to the clone."),
+    "docs": ("📚 <b>Full Documentation</b>\n\nEverything the bot does, explained with pictures: setup, group protection, portal, greetings, contests, clones and more.\n\n"
+             "Open the guide site at <b>engganyo.com/bot</b>"),
 }
 
 
@@ -45,7 +47,7 @@ def _home_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [B("🚀 Getting started", callback_data="hp|start")],
         [B("👥 Staff chat", callback_data="hp|staff"), B("🎭 Roles", callback_data="hp|roles")],
-        [B("🤖 Make your own bot", callback_data="hp|clone")],
+        [B("🤖 Make your own bot", callback_data="hp|clone"), B("📚 Full Docs", callback_data="hp|docs")],
         [B("❌ Close", callback_data="a|0|close")]])
 
 
@@ -58,6 +60,9 @@ def _kb_for(page: str) -> InlineKeyboardMarkup:
         return InlineKeyboardMarkup(rows + [[B("⬅️ Back", callback_data="hp|home")]])
     if page.startswith("r_"):
         return InlineKeyboardMarkup([[B("⬅️ Back", callback_data="hp|roles")]])
+    if page == "docs":
+        return InlineKeyboardMarkup([[B("📖 Open Documentation", url="https://engganyo.com/bot/")],
+                                     [B("⬅️ Back", callback_data="hp|home")]])
     return InlineKeyboardMarkup([[B("⬅️ Back", callback_data="hp|home")]])
 
 
