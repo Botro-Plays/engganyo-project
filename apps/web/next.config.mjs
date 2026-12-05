@@ -13,6 +13,14 @@ const nextConfig = {
     domains: ['localhost', 'engganyo.com', 'www.engganyo.com', 'avatars.githubusercontent.com'],
     formats: ['image/avif', 'image/webp'],
   },
+  async rewrites() {
+    // The bot docs live as static files in public/bot; map the clean URL
+    // onto the index page so /bot and /bot/ resolve instead of 404ing.
+    return [
+      { source: '/bot', destination: '/bot/index.html' },
+      { source: '/bot/', destination: '/bot/index.html' },
+    ];
+  },
   async headers() {
     return [
       {
