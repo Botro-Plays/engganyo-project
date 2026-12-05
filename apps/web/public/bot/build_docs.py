@@ -11,151 +11,184 @@ class Tpl(str):
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 CSS = """
+@font-face{font-family:"DotGothic16";src:url("fonts/DotGothic16-subset.woff2") format("woff2");font-display:swap}
+@font-face{font-family:"VT323";src:url("fonts/VT323-subset.woff2") format("woff2");font-display:swap}
 :root{
-  --navy:#0b1633; --navy2:#101d42; --navy3:#16244f; --panel:#0e1a3d;
-  --gold:#f5b921; --gold2:#ffd35c; --ink:#e9edf7; --ink2:#aab4d4;
-  --line:#22335f; --card:#131f45; --link:#7fa2ff; --ok:#35c26e;
-  --radius:14px;
+  color-scheme:dark;
+  --bg:#050918; --grid:rgba(96,140,255,.09);
+  --panel:#121C38; --panel2:#1B2650; --soft:#243257;
+  --line:#2E4A8C; --hard:#0A0E1F;
+  --gold:#E8A800; --gold2:#FBBF24; --cyan:#3DE0FF;
+  --text:#F2F5FF; --muted:#A9B6D8; --blue:#8FB0FF; --cta:#1F62F0;
+  --ok:#4ADE80; --danger:#FF6B81;
+  --shadow:4px 4px 0 0 var(--hard); --shadow-sm:3px 3px 0 0 var(--hard);
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;background:var(--bg)}
 body{
-  margin:0;background:var(--navy);color:var(--ink);
-  font:16px/1.65 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  -webkit-font-smoothing:antialiased;
+  margin:0;color:var(--text);
+  background-color:var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px;
+  font:17px/1.7 "DotGothic16",ui-monospace,SFMono-Regular,Menlo,monospace;
+  letter-spacing:.01em;
+  overflow-x:clip;
 }
-a{color:var(--link);text-decoration:none}
-a:hover{text-decoration:underline}
+a{color:var(--blue);text-decoration:none}
+a:hover{color:var(--cyan)}
 img{max-width:100%;height:auto}
+::selection{background:var(--cta);color:#fff}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 /* ---------- top bar ---------- */
 .topbar{
   position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:14px;
-  height:58px;padding:0 18px;background:rgba(11,22,51,.92);
-  backdrop-filter:blur(10px);border-bottom:1px solid var(--line);
+  min-height:60px;padding:8px 16px;background:rgba(5,9,24,.97);
+  border-bottom:2px solid var(--line);
 }
-.topbar .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:var(--ink)}
-.topbar .logo img{width:30px;height:30px;border-radius:50%}
-.topbar .logo b{color:var(--gold);font-weight:700}
-.topbar .crumb{color:var(--ink2);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .logo{display:flex;align-items:center;gap:10px;font-family:"VT323",ui-monospace,monospace;
+  font-size:24px;color:var(--text);line-height:1}
+.topbar .logo img{width:30px;height:30px}
+.topbar .logo b{color:var(--gold);font-weight:400}
+.topbar .crumb{color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topbar .spacer{flex:1}
 .btn-docs,.btn-bot{
-  display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:9px;
-  font-size:14px;font-weight:600;line-height:1;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:7px;padding:9px 14px;
+  font-size:15px;line-height:1;white-space:nowrap;border:1px solid var(--line);
+  box-shadow:var(--shadow-sm);transition:transform .05s,box-shadow .05s,background-color .15s;
 }
-.btn-docs{color:var(--ink2);border:1px solid var(--line)}
-.btn-docs:hover{color:var(--ink);border-color:var(--gold);text-decoration:none}
-.btn-bot{background:var(--gold);color:#1a1200}
-.btn-bot:hover{background:var(--gold2);text-decoration:none}
-#navToggle{display:none;background:none;border:1px solid var(--line);border-radius:9px;
-  color:var(--ink);width:40px;height:40px;cursor:pointer;align-items:center;justify-content:center}
+.btn-docs{color:var(--text);background:var(--panel2)}
+.btn-docs:hover{background:var(--soft);color:var(--text)}
+.btn-bot{background:var(--cta);color:#fff}
+.btn-bot:hover{background:#3D74F5;color:#fff}
+.btn-docs:active,.btn-bot:active{transform:translate(2px,2px);box-shadow:1px 1px 0 0 var(--hard)}
+.btn-bot svg{width:15px;height:15px}
+#navToggle{display:none;background:var(--panel2);border:1px solid var(--line);
+  box-shadow:var(--shadow-sm);color:var(--text);width:42px;height:42px;cursor:pointer;
+  align-items:center;justify-content:center;flex-shrink:0}
+#navToggle:active{transform:translate(2px,2px);box-shadow:1px 1px 0 0 var(--hard)}
 #navToggle svg{width:20px;height:20px}
 /* ---------- layout ---------- */
 .layout{display:flex;max-width:1440px;margin:0 auto}
 /* ---------- sidebar ---------- */
 .sidebar{
-  width:280px;flex-shrink:0;position:sticky;top:58px;align-self:flex-start;
-  height:calc(100vh - 58px);overflow-y:auto;padding:18px 14px 40px;
-  border-right:1px solid var(--line);
+  width:290px;flex-shrink:0;position:sticky;top:60px;align-self:flex-start;
+  height:calc(100vh - 60px);overflow-y:auto;padding:18px 14px 40px;
+  border-right:2px solid var(--line);background:rgba(18,28,56,.4);
 }
-.navsearch{width:100%;padding:9px 12px;border-radius:9px;border:1px solid var(--line);
-  background:var(--panel);color:var(--ink);font-size:14px;margin-bottom:14px;outline:none}
+.navsearch{width:100%;padding:10px 12px;border:1px solid var(--line);
+  background:var(--panel);color:var(--text);font:inherit;font-size:15px;margin-bottom:16px;outline:none}
 .navsearch:focus{border-color:var(--gold)}
-.navgroup{margin-bottom:20px}
+.navsearch::placeholder{color:var(--muted)}
+.navgroup{margin-bottom:22px}
 .navgroup>h4{
-  margin:0 0 6px;padding:0 10px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;
-  color:var(--ink2);font-weight:600;
+  margin:0 0 8px;padding:0 8px;font-family:"VT323",ui-monospace,monospace;font-size:16px;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:400;
 }
 .navlink{
-  display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;
-  color:var(--ink2);font-size:14.5px;font-weight:500;
+  display:flex;align-items:center;gap:10px;padding:9px 10px;margin-bottom:3px;
+  color:var(--muted);font-size:16px;border:1px solid transparent;
 }
-.navlink svg{width:17px;height:17px;flex-shrink:0;opacity:.75}
-.navlink:hover{background:var(--navy3);color:var(--ink);text-decoration:none}
-.navlink.active{background:linear-gradient(90deg,rgba(245,185,33,.16),rgba(245,185,33,.05));
-  color:var(--gold);border-left:2px solid var(--gold);border-radius:9px 9px 9px 9px}
+.navlink svg{width:17px;height:17px;flex-shrink:0;opacity:.8}
+.navlink:hover{background:var(--panel2);border-color:var(--line);color:var(--text)}
+.navlink.active{background:var(--panel2);border-color:var(--gold);color:var(--gold);box-shadow:var(--shadow-sm)}
 .navlink.active svg{opacity:1}
 /* ---------- content ---------- */
-.content{flex:1;min-width:0;padding:34px 46px 90px;max-width:900px}
-h1{font-size:34px;line-height:1.15;margin:0 0 10px;font-weight:800;letter-spacing:-.01em}
-h1 .hicon{display:inline-flex;width:38px;height:38px;border-radius:11px;vertical-align:-8px;margin-right:12px;
-  background:linear-gradient(135deg,var(--gold),#d99a12);align-items:center;justify-content:center}
-h1 .hicon svg{width:21px;height:21px;stroke:#1a1200}
-.lede{font-size:18px;color:var(--ink2);margin:0 0 26px}
-h2{font-size:22px;margin:44px 0 12px;font-weight:700;padding-top:10px;border-top:1px solid var(--line)}
+.content{flex:1;min-width:0;padding:36px 46px 90px;max-width:920px}
+h1{font-family:"VT323",ui-monospace,monospace;font-weight:400;font-size:44px;line-height:1.1;
+  margin:0 0 12px;letter-spacing:.02em}
+h1 .hicon{display:inline-flex;width:44px;height:44px;vertical-align:-9px;margin-right:14px;
+  background:var(--gold);border:1px solid var(--hard);box-shadow:var(--shadow-sm);
+  align-items:center;justify-content:center}
+h1 .hicon svg{width:24px;height:24px;stroke:#1a1200}
+.lede{font-size:19px;color:var(--muted);margin:0 0 28px;line-height:1.6}
+h2{font-family:"VT323",ui-monospace,monospace;font-weight:400;font-size:31px;margin:48px 0 14px;
+  padding-top:14px;border-top:2px solid var(--line);color:var(--gold2)}
 h2:first-of-type{border-top:0;padding-top:0}
-h3{font-size:17px;margin:26px 0 8px;font-weight:650}
-p{margin:0 0 14px}
-ul,ol{margin:0 0 16px;padding-left:22px}
-li{margin-bottom:6px}
-code{background:var(--navy3);padding:2px 7px;border-radius:6px;font-size:14px;
-  font-family:"JetBrains Mono",Consolas,monospace;color:var(--gold2)}
-strong{color:var(--ink)}
-kbd{background:var(--navy3);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;
-  padding:1px 7px;font-size:13px;font-family:inherit}
+h3{font-size:19px;margin:28px 0 10px;color:var(--text)}
+p{margin:0 0 16px}
+ul,ol{margin:0 0 18px;padding-left:24px}
+li{margin-bottom:7px}
+code{background:var(--soft);border:1px solid var(--line);padding:2px 8px;
+  font-family:"VT323",ui-monospace,monospace;font-size:17px;color:var(--gold2)}
+strong{color:var(--text)}
+kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:3px;
+  padding:1px 8px;font-family:"VT323",ui-monospace,monospace;font-size:16px}
 /* feature cards */
-.cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin:22px 0}
-.fcard{display:block;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-  padding:18px;transition:border-color .15s,transform .15s}
-.fcard:hover{border-color:var(--gold);transform:translateY(-2px);text-decoration:none}
-.fcard .fi{width:34px;height:34px;border-radius:9px;background:rgba(245,185,33,.14);
+.cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin:24px 0}
+.fcard{display:block;background:var(--panel);border:1px solid var(--line);
+  padding:18px;box-shadow:var(--shadow-sm);transition:background-color .15s,border-color .15s}
+.fcard:hover{border-color:var(--gold);background:var(--panel2);text-decoration:none}
+.fcard .fi{width:36px;height:36px;background:var(--panel2);border:1px solid var(--line);
   display:flex;align-items:center;justify-content:center;margin-bottom:12px}
 .fcard .fi svg{width:19px;height:19px;stroke:var(--gold)}
-.fcard h3{margin:0 0 5px;font-size:15.5px;color:var(--ink)}
-.fcard p{margin:0;font-size:13.5px;color:var(--ink2);line-height:1.5}
+.fcard h3{margin:0 0 6px;font-size:17px;color:var(--text)}
+.fcard p{margin:0;font-size:14.5px;color:var(--muted);line-height:1.55}
 /* callouts */
-.note,.tip,.warn{border-radius:11px;padding:14px 16px;margin:20px 0;font-size:15px;
-  display:flex;gap:11px;align-items:flex-start;border:1px solid}
-.note{background:rgba(127,162,255,.08);border-color:rgba(127,162,255,.3)}
-.tip{background:rgba(53,194,110,.07);border-color:rgba(53,194,110,.3)}
-.warn{background:rgba(245,185,33,.07);border-color:rgba(245,185,33,.35)}
-.note svg,.tip svg,.warn svg{width:19px;height:19px;flex-shrink:0;margin-top:2px}
-.note svg{stroke:var(--link)} .tip svg{stroke:var(--ok)} .warn svg{stroke:var(--gold)}
+.note,.tip,.warn{padding:14px 16px;margin:22px 0;font-size:16px;
+  display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);
+  border-left-width:4px;box-shadow:var(--shadow-sm)}
+.note{background:var(--panel);border-left-color:var(--blue)}
+.tip{background:var(--panel);border-left-color:var(--ok)}
+.warn{background:var(--panel);border-left-color:var(--gold)}
+.note svg,.tip svg,.warn svg{width:19px;height:19px;flex-shrink:0;margin-top:3px}
+.note svg{stroke:var(--blue)} .tip svg{stroke:var(--ok)} .warn svg{stroke:var(--gold)}
 /* screenshots */
-.shot{margin:26px 0;text-align:center}
-.shot img{border-radius:14px;border:1px solid var(--line);max-width:400px;width:100%;
-  box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.shot{margin:28px 0;text-align:center}
+.shot img{border:1px solid var(--line);max-width:400px;width:100%;box-shadow:var(--shadow)}
 .shot.wide img{max-width:640px}
-.shot figcaption{margin-top:10px;font-size:13.5px;color:var(--ink2)}
+.shot figcaption{margin-top:12px;font-size:15px;color:var(--muted)}
 /* steps */
-.steps{counter-reset:st;list-style:none;padding:0;margin:22px 0}
-.steps>li{counter-increment:st;position:relative;padding:0 0 20px 46px;margin:0}
-.steps>li::before{content:counter(st);position:absolute;left:0;top:1px;width:28px;height:28px;
-  border-radius:50%;background:var(--navy3);border:1px solid var(--gold);color:var(--gold);
-  font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center}
-.steps>li:not(:last-child)::after{content:"";position:absolute;left:14px;top:32px;bottom:4px;width:1px;background:var(--line)}
+.steps{counter-reset:st;list-style:none;padding:0;margin:24px 0}
+.steps>li{counter-increment:st;position:relative;padding:0 0 22px 50px;margin:0}
+.steps>li::before{content:counter(st);position:absolute;left:0;top:0;width:32px;height:32px;
+  background:var(--panel2);border:1px solid var(--gold);color:var(--gold);
+  font-family:"VT323",ui-monospace,monospace;font-size:20px;box-shadow:var(--shadow-sm);
+  display:flex;align-items:center;justify-content:center}
+.steps>li:not(:last-child)::after{content:"";position:absolute;left:16px;top:36px;bottom:6px;width:2px;background:var(--line)}
 /* tables */
-.twrap{overflow-x:auto;margin:18px 0}
-table{border-collapse:collapse;width:100%;font-size:14.5px;min-width:520px}
-th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--gold);font-weight:650;font-size:13px;letter-spacing:.05em;text-transform:uppercase}
+.twrap{overflow-x:auto;margin:20px 0;border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+table{border-collapse:collapse;width:100%;font-size:15.5px;min-width:520px;background:var(--panel)}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{color:var(--gold);font-weight:400;font-family:"VT323",ui-monospace,monospace;
+  font-size:17px;letter-spacing:.08em;text-transform:uppercase;background:var(--panel2)}
 td code{white-space:nowrap}
 /* page footer nav */
-.pager{display:flex;gap:12px;margin-top:56px;padding-top:24px;border-top:1px solid var(--line)}
-.pager a{flex:1;border:1px solid var(--line);border-radius:11px;padding:14px 16px;color:var(--ink2);
-  font-size:14px;max-width:49%}
-.pager a:hover{border-color:var(--gold);color:var(--ink);text-decoration:none}
+.pager{display:flex;gap:14px;margin-top:56px;padding-top:26px;border-top:2px solid var(--line)}
+.pager a{flex:1;border:1px solid var(--line);padding:14px 16px;color:var(--muted);
+  font-size:15px;max-width:49%;background:var(--panel);box-shadow:var(--shadow-sm)}
+.pager a:hover{border-color:var(--gold);background:var(--panel2);color:var(--text);text-decoration:none}
 .pager .next{text-align:right;margin-left:auto}
-.pager .plabel{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink2)}
-.pager .ptitle{color:var(--ink);font-weight:600}
+.pager .plabel{display:block;font-family:"VT323",ui-monospace,monospace;font-size:15px;
+  text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.pager .ptitle{color:var(--text);font-size:16px}
 .pager a:hover .ptitle{color:var(--gold)}
-.footer{margin-top:30px;font-size:13px;color:var(--ink2);opacity:.7}
+.footer{margin-top:34px;font-size:14px;color:var(--muted)}
 /* ---------- mobile ---------- */
 #scrim{display:none}
 @media (max-width:1024px){
-  .content{padding:26px 24px 80px}
-  .sidebar{position:fixed;left:0;top:58px;bottom:0;z-index:60;background:var(--navy2);
+  .content{padding:28px 22px 80px}
+  .sidebar{position:fixed;left:0;top:60px;bottom:0;z-index:60;background:var(--bg);
+    border-right:2px solid var(--line);
     transform:translateX(-100%);transition:transform .25s ease;width:300px;max-width:85vw}
   body.nav-open .sidebar{transform:none}
-  body.nav-open #scrim{display:block;position:fixed;inset:0;top:58px;z-index:55;background:rgba(0,0,0,.5)}
+  body.nav-open #scrim{display:block;position:fixed;inset:0;top:60px;z-index:55;background:rgba(0,0,0,.6)}
   #navToggle{display:flex}
   .topbar .crumb{display:none}
 }
 @media (max-width:640px){
-  h1{font-size:27px}
-  .content{padding:22px 16px 70px}
+  h1{font-size:34px}
+  h1 .hicon{width:36px;height:36px;vertical-align:-7px}
+  h2{font-size:26px}
+  .lede{font-size:16.5px}
+  .content{padding:22px 14px 70px}
   .btn-docs{display:none}
+  .btn-bot{padding:9px 11px;font-size:14px}
   .pager{flex-direction:column}
   .pager a{max-width:100%}
+  table{min-width:480px;font-size:14.5px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto}}
 """
@@ -211,24 +244,24 @@ ICONS = {
 NAV = [
  ("Start here", [
    ("index","Overview","home"),
-   ("getting-started","Getting Started","rocket"),
-   ("guide-menu","Bot Menu & Guide","book"),
+   ("start","Getting Started","rocket"),
+   ("guide","Bot Menu & Guide","book"),
  ]),
  ("Group tools", [
-   ("group-settings","Group Settings","sliders"),
+   ("settings","Group Settings","sliders"),
    ("portal","Portal (Verified Entry)","door"),
-   ("verification","Join & Captcha","check"),
+   ("verify","Join & Captcha","check"),
    ("greetings","Welcome & Goodbye","wave"),
-   ("anti-spam","Anti-Spam & Flood","shield"),
+   ("antispam","Anti-Spam & Flood","shield"),
    ("filters","Filters & Rules","filter"),
    ("moderation","Moderation & Cleanup","gavel"),
    ("announce","Announce & Tag","mega"),
-   ("invite-contest","Invite Contest","trophy"),
+   ("contest","Invite Contest","trophy"),
  ]),
  ("Your account & bots", [
-   ("roles-staff","Roles & Staff","users"),
-   ("my-bots","My Bots (Clones)","bot"),
-   ("account-linking","Link engganyo.com","link"),
+   ("staff","Roles & Staff","users"),
+   ("mybots","My Bots (Clones)","bot"),
+   ("linking","Link engganyo.com","link"),
  ]),
  ("Help", [
    ("faq","FAQ & Commands","help"),
@@ -242,7 +275,8 @@ def nav_html(active):
         out.append('<div class="navgroup"><h4>%s</h4>' % html.escape(gname))
         for slug,title,ic in items:
             cls='navlink active' if slug==active else 'navlink'
-            out.append('<a class="%s" href="%s.html">%s<span>%s</span></a>' % (cls, slug, ICONS[ic], html.escape(title)))
+            href='/bot/' if slug=='index' else '/bot/'+slug
+            out.append('<a class="%s" href="%s">%s<span>%s</span></a>' % (cls, href, ICONS[ic], html.escape(title)))
         out.append('</div>')
     out.append('</nav>')
     return "".join(out)
@@ -253,8 +287,8 @@ def pager(active):
     prev=flat[i-1] if i>0 else None
     nex=flat[i+1] if i<len(flat)-1 else None
     out=['<div class="pager">']
-    if prev: out.append('<a href="%s.html"><span class="plabel">&larr; Previous</span><span class="ptitle">%s</span></a>' % (prev[0], html.escape(prev[1])))
-    if nex: out.append('<a class="next" href="%s.html"><span class="plabel">Next &rarr;</span><span class="ptitle">%s</span></a>' % (nex[0], html.escape(nex[1])))
+    if prev: out.append('<a href="%s"><span class="plabel">&larr; Previous</span><span class="ptitle">%s</span></a>' % (('/bot/' if prev[0]=='index' else '/bot/'+prev[0]), html.escape(prev[1])))
+    if nex: out.append('<a class="next" href="%s"><span class="plabel">Next &rarr;</span><span class="ptitle">%s</span></a>' % (('/bot/' if nex[0]=='index' else '/bot/'+nex[0]), html.escape(nex[1])))
     out.append('</div>')
     return "".join(out)
 
@@ -267,9 +301,11 @@ def page(active, title, icon, body, desc):
 <title>%s | Engganyo Bot Docs</title>
 <meta name="description" content="%s">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/docs.css">
+<meta name="theme-color" content="#050918">
+<meta name="color-scheme" content="dark">
+<link rel="preload" href="/bot/assets/fonts/DotGothic16-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/bot/assets/fonts/VT323-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/bot/assets/docs.css">
 </head>
 <body>
 <header class="topbar">
@@ -289,13 +325,13 @@ def page(active, title, icon, body, desc):
 <p class="footer">Engganyo Bot Docs. Need a human? Tap Support inside <a href="https://t.me/EngganyoBot">@EngganyoBot</a>.</p>
 </main>
 </div>
-<script src="assets/docs.js"></script>
+<script src="/bot/assets/docs.js"></script>
 </body>
 </html>""") % (html.escape(title), html.escape(desc), ICONS["menu"], html.escape(title),
              ICONS["ext"], nav_html(active), body, pager(active))
 
 def fig(src, cap, wide=False):
-    return '<figure class="shot%s"><img src="shots/%s" alt="%s" loading="lazy"><figcaption>%s</figcaption></figure>' % (
+    return '<figure class="shot%s"><img src="/bot/shots/%s" alt="%s" loading="lazy"><figcaption>%s</figcaption></figure>' % (
         " wide" if wide else "", src, html.escape(cap), cap)
 
 def note(txt, kind="note"):
@@ -324,24 +360,24 @@ PAGES["index"] = ("Overview","home", Tpl("""
 <li><strong>Works under your name.</strong> With My Bots you can run your own branded copy of Engganyo powered by your own bot token.</li>
 </ul>
 <h2>How these docs are organized</h2>
-<p>Start with <a href="getting-started.html">Getting Started</a> if the bot is new to you. After that, <a href="group-settings.html">Group Settings</a> explains the control panel, and each following page covers one menu in depth. The sidebar on the left (or the menu button on mobile) always shows where you are.</p>
+<p>Start with <a href="/bot/start">Getting Started</a> if the bot is new to you. After that, <a href="/bot/settings">Group Settings</a> explains the control panel, and each following page covers one menu in depth. The sidebar on the left (or the menu button on mobile) always shows where you are.</p>
 %s
 """) % (ICONS["home"],
   note("Everything here is free to try. Open <a href=\"https://t.me/EngganyoBot\">@EngganyoBot</a> in Telegram, press <strong>Start</strong>, and you can follow every step live.","tip"),
-  fcard("getting-started.html","rocket","Getting Started","From /start to a protected group in about two minutes."),
-  fcard("guide-menu.html","book","Bot Menu & Guide","What every button on the home keyboard does."),
-  fcard("group-settings.html","sliders","Group Settings","The control panel: every switch, explained."),
-  fcard("portal.html","door","Portal","Verified entry with one-time links."),
-  fcard("verification.html","check","Join & Captcha","Make new members prove they are human."),
-  fcard("anti-spam.html","shield","Anti-Spam","Block links, forwards, media and floods."),
-  fcard("invite-contest.html","trophy","Invite Contest","Reward members who grow your group."),
-  fcard("my-bots.html","bot","My Bots","Your own branded copy of the bot."),
-  fcard("faq.html","help","FAQ & Commands","Every command and common problems."),
+  fcard("/bot/start","rocket","Getting Started","From /start to a protected group in about two minutes."),
+  fcard("/bot/guide","book","Bot Menu & Guide","What every button on the home keyboard does."),
+  fcard("/bot/settings","sliders","Group Settings","The control panel: every switch, explained."),
+  fcard("/bot/portal","door","Portal","Verified entry with one-time links."),
+  fcard("/bot/verify","check","Join & Captcha","Make new members prove they are human."),
+  fcard("/bot/antispam","shield","Anti-Spam","Block links, forwards, media and floods."),
+  fcard("/bot/contest","trophy","Invite Contest","Reward members who grow your group."),
+  fcard("/bot/mybots","bot","My Bots","Your own branded copy of the bot."),
+  fcard("/bot/faq","help","FAQ & Commands","Every command and common problems."),
   ""),
 "Documentation for the Engganyo Telegram bot: setup, group protection, portal verification, welcome messages, anti-spam, invite contests and custom bots."),
 
 # ------------------------------------------------------------------ getting started
-PAGES["getting-started"] = ("Getting Started","rocket", Tpl("""
+PAGES["start"] = ("Getting Started","rocket", Tpl("""
 <h1><span class="hicon">%s</span>Getting Started</h1>
 <p class="lede">From first contact to a protected group in about two minutes. You only need a Telegram group where you are an admin.</p>
 <h2>1. Start the bot</h2>
@@ -361,7 +397,7 @@ PAGES["getting-started"] = ("Getting Started","rocket", Tpl("""
 <h2>3. Open your group's settings</h2>
 <p><strong>My Communities</strong> lists every group and channel where you are an admin and the bot is present. Tap your group's name to open its <strong>control panel</strong>.</p>
 %s
-<p>From here every feature is one tap away. The next pages explain each button, or jump straight to the most popular ones: <a href="portal.html">Portal</a>, <a href="verification.html">Join &amp; Captcha</a>, <a href="greetings.html">Welcome messages</a> and <a href="anti-spam.html">Anti-Spam</a>.</p>
+<p>From here every feature is one tap away. The next pages explain each button, or jump straight to the most popular ones: <a href="/bot/portal">Portal</a>, <a href="/bot/verify">Join &amp; Captcha</a>, <a href="/bot/greetings">Welcome messages</a> and <a href="/bot/antispam">Anti-Spam</a>.</p>
 %s
 """) % (ICONS["rocket"],
   fig("01-main-menu.png","The main menu: everything starts from these buttons."),
@@ -372,7 +408,7 @@ PAGES["getting-started"] = ("Getting Started","rocket", Tpl("""
 "Set up the Engganyo Telegram bot: start it, add it to your group as admin, and open the group control panel."),
 
 # ------------------------------------------------------------------ guide menu
-PAGES["guide-menu"] = ("Bot Menu & Guide","book", Tpl("""
+PAGES["guide"] = ("Bot Menu & Guide","book", Tpl("""
 <h1><span class="hicon">%s</span>The Bot Menu & Built-in Guide</h1>
 <p class="lede">The keyboard under the message box is the bot's main menu. Here is what every button does.</p>
 <h2>Home buttons</h2>
@@ -384,7 +420,7 @@ PAGES["guide-menu"] = ("Bot Menu & Guide","book", Tpl("""
 <tr><td><strong>👤 My Profile</strong></td><td>Shows your name, Telegram ID and username as the bot sees you.</td></tr>
 <tr><td><strong>🌐 Language</strong></td><td>Switches the bot's language. Entries marked -EN are not translated yet and fall back to English.</td></tr>
 <tr><td><strong>💬 Support</strong></td><td>Links to the Engganyo support team on the website and in Telegram.</td></tr>
-<tr><td><strong>🤖 My Bots</strong></td><td>Your own branded bots running on Engganyo. See <a href="my-bots.html">My Bots</a>.</td></tr>
+<tr><td><strong>🤖 My Bots</strong></td><td>Your own branded bots running on Engganyo. See <a href="/bot/mybots">My Bots</a>.</td></tr>
 <tr><td><strong>🤩 Join Us</strong></td><td>Promo card for engganyo.com with live platform stats.</td></tr>
 </table></div>
 %s
@@ -393,9 +429,9 @@ PAGES["guide-menu"] = ("Bot Menu & Guide","book", Tpl("""
 <div class="twrap"><table>
 <tr><th>Page</th><th>What it teaches</th></tr>
 <tr><td><strong>Getting Started</strong></td><td>The short version of adding the bot and opening settings.</td></tr>
-<tr><td><strong>Staff Chat</strong></td><td>How to set up a private staff room where admins coordinate. See <a href="roles-staff.html">Roles &amp; Staff</a>.</td></tr>
+<tr><td><strong>Staff Chat</strong></td><td>How to set up a private staff room where admins coordinate. See <a href="/bot/staff">Roles &amp; Staff</a>.</td></tr>
 <tr><td><strong>Roles</strong></td><td>Every staff level: Founder, Co-Founder, Admin, Moderator, Chat Cleaner, Muter, Helper.</td></tr>
-<tr><td><strong>Make Your Own Bot</strong></td><td>How to run a branded clone through @BotFather. See <a href="my-bots.html">My Bots</a>.</td></tr>
+<tr><td><strong>Make Your Own Bot</strong></td><td>How to run a branded clone through @BotFather. See <a href="/bot/mybots">My Bots</a>.</td></tr>
 </table></div>
 %s
 %s
@@ -416,7 +452,7 @@ PAGES["guide-menu"] = ("Bot Menu & Guide","book", Tpl("""
 "A tour of every button in the Engganyo bot main menu: Guide, My Communities, My Profile, Language, Support, My Bots and Join Us."),
 
 # ------------------------------------------------------------------ group settings
-PAGES["group-settings"] = ("Group Settings","sliders", Tpl("""
+PAGES["settings"] = ("Group Settings","sliders", Tpl("""
 <h1><span class="hicon">%s</span>Group Settings: the control panel</h1>
 <p class="lede">Tap your group in <strong>🏘 My Communities</strong> and the control panel opens. This is where every feature lives.</p>
 %s
@@ -430,27 +466,27 @@ PAGES["group-settings"] = ("Group Settings","sliders", Tpl("""
 <h2>Page 1: the main grid</h2>
 <div class="twrap"><table>
 <tr><th>Button</th><th>Feature</th><th>Docs</th></tr>
-<tr><td>🐕 Verify</td><td>Captcha and join approval for new members</td><td><a href="verification.html">Join &amp; Captcha</a></td></tr>
-<tr><td>🚪 Portal</td><td>Verified entry through one-time links</td><td><a href="portal.html">Portal</a></td></tr>
-<tr><td>🎫 Require</td><td>Obligations: members must join a channel or complete an action first</td><td><a href="filters.html">Filters &amp; Rules</a></td></tr>
-<tr><td>🎟 Entries</td><td>Join, leave and multi-join blocking</td><td><a href="moderation.html">Moderation</a></td></tr>
-<tr><td>👋 Greeting</td><td>Welcome message for new members</td><td><a href="greetings.html">Greetings</a></td></tr>
-<tr><td>👋 Goodbye</td><td>Farewell message when someone leaves</td><td><a href="greetings.html">Greetings</a></td></tr>
-<tr><td>🔔 Tag All</td><td>Mention the whole group at once</td><td><a href="announce.html">Announce &amp; Tag</a></td></tr>
-<tr><td>@ Mentions</td><td>Admin-on-duty ping: members can reach staff with @admin</td><td><a href="announce.html">Announce &amp; Tag</a></td></tr>
-<tr><td>🏆 Contest</td><td>Invite contest with rankings</td><td><a href="invite-contest.html">Invite Contest</a></td></tr>
-<tr><td>🔗 Link</td><td>Post and manage your group's invite link</td><td><a href="announce.html">Announce &amp; Tag</a></td></tr>
-<tr><td>🛡 Spam</td><td>Telegram links, forwards and quote spam</td><td><a href="anti-spam.html">Anti-Spam</a></td></tr>
-<tr><td>🌊 Flood</td><td>Message rate limits</td><td><a href="anti-spam.html">Anti-Spam</a></td></tr>
-<tr><td>🖼 Media</td><td>Allow or block photos, videos, stickers and files</td><td><a href="anti-spam.html">Anti-Spam</a></td></tr>
-<tr><td>🔤 Alphabet</td><td>Block scripts you do not want (Arabic, Cyrillic, Chinese...)</td><td><a href="filters.html">Filters &amp; Rules</a></td></tr>
-<tr><td>🔞 Adult</td><td>Porn image detection</td><td><a href="filters.html">Filters &amp; Rules</a></td></tr>
-<tr><td>⚠️ Warnings</td><td>Warn system: strikes then punishment</td><td><a href="moderation.html">Moderation</a></td></tr>
-<tr><td>🌙 Quiet</td><td>Night mode: silence the group on a schedule</td><td><a href="moderation.html">Moderation</a></td></tr>
-<tr><td>🧹 Clean</td><td>Delete messages: del, delall, self-destruct</td><td><a href="moderation.html">Moderation</a></td></tr>
-<tr><td>📜 Rules</td><td>Group rules members can read and must accept</td><td><a href="filters.html">Filters &amp; Rules</a></td></tr>
-<tr><td>👮 Manager</td><td>Manage staff roles for this group</td><td><a href="roles-staff.html">Roles &amp; Staff</a></td></tr>
-<tr><td>🌐 Lang</td><td>Language and timezone for this group</td><td><a href="guide-menu.html">Bot Menu</a></td></tr>
+<tr><td>🐕 Verify</td><td>Captcha and join approval for new members</td><td><a href="/bot/verify">Join &amp; Captcha</a></td></tr>
+<tr><td>🚪 Portal</td><td>Verified entry through one-time links</td><td><a href="/bot/portal">Portal</a></td></tr>
+<tr><td>🎫 Require</td><td>Obligations: members must join a channel or complete an action first</td><td><a href="/bot/filters">Filters &amp; Rules</a></td></tr>
+<tr><td>🎟 Entries</td><td>Join, leave and multi-join blocking</td><td><a href="/bot/moderation">Moderation</a></td></tr>
+<tr><td>👋 Greeting</td><td>Welcome message for new members</td><td><a href="/bot/greetings">Greetings</a></td></tr>
+<tr><td>👋 Goodbye</td><td>Farewell message when someone leaves</td><td><a href="/bot/greetings">Greetings</a></td></tr>
+<tr><td>🔔 Tag All</td><td>Mention the whole group at once</td><td><a href="/bot/announce">Announce &amp; Tag</a></td></tr>
+<tr><td>@ Mentions</td><td>Admin-on-duty ping: members can reach staff with @admin</td><td><a href="/bot/announce">Announce &amp; Tag</a></td></tr>
+<tr><td>🏆 Contest</td><td>Invite contest with rankings</td><td><a href="/bot/contest">Invite Contest</a></td></tr>
+<tr><td>🔗 Link</td><td>Post and manage your group's invite link</td><td><a href="/bot/announce">Announce &amp; Tag</a></td></tr>
+<tr><td>🛡 Spam</td><td>Telegram links, forwards and quote spam</td><td><a href="/bot/antispam">Anti-Spam</a></td></tr>
+<tr><td>🌊 Flood</td><td>Message rate limits</td><td><a href="/bot/antispam">Anti-Spam</a></td></tr>
+<tr><td>🖼 Media</td><td>Allow or block photos, videos, stickers and files</td><td><a href="/bot/antispam">Anti-Spam</a></td></tr>
+<tr><td>🔤 Alphabet</td><td>Block scripts you do not want (Arabic, Cyrillic, Chinese...)</td><td><a href="/bot/filters">Filters &amp; Rules</a></td></tr>
+<tr><td>🔞 Adult</td><td>Porn image detection</td><td><a href="/bot/filters">Filters &amp; Rules</a></td></tr>
+<tr><td>⚠️ Warnings</td><td>Warn system: strikes then punishment</td><td><a href="/bot/moderation">Moderation</a></td></tr>
+<tr><td>🌙 Quiet</td><td>Night mode: silence the group on a schedule</td><td><a href="/bot/moderation">Moderation</a></td></tr>
+<tr><td>🧹 Clean</td><td>Delete messages: del, delall, self-destruct</td><td><a href="/bot/moderation">Moderation</a></td></tr>
+<tr><td>📜 Rules</td><td>Group rules members can read and must accept</td><td><a href="/bot/filters">Filters &amp; Rules</a></td></tr>
+<tr><td>👮 Manager</td><td>Manage staff roles for this group</td><td><a href="/bot/staff">Roles &amp; Staff</a></td></tr>
+<tr><td>🌐 Lang</td><td>Language and timezone for this group</td><td><a href="/bot/guide">Bot Menu</a></td></tr>
 </table></div>
 %s
 <h2>Page 2: press ⏭ More</h2>
@@ -505,7 +541,7 @@ PAGES["portal"] = ("Portal (Verified Entry)","door", Tpl("""
 %s
 %s
 """) % (ICONS["door"],
-  note("Portal and <a href=\"verification.html\">Join &amp; Captcha</a> solve the same problem differently. Portal checks people <em>before</em> they join; Captcha checks them <em>after</em> they join. Portal is stronger against raids.","tip"),
+  note("Portal and <a href=\"/bot/verify\">Join &amp; Captcha</a> solve the same problem differently. Portal checks people <em>before</em> they join; Captcha checks them <em>after</em> they join. Portal is stronger against raids.","tip"),
   fig("09-portal.png","The Portal menu: on/off, check type, link lifetime, message and posting."),
   fig("20-group-portal-pin.png","In the group, the pinned Portal post greets newcomers.","wide"),
   note("One-time links stop link sharing dead: if a link leaks to a raid group, it still works for exactly one person and then dies.","note"),
@@ -513,7 +549,7 @@ PAGES["portal"] = ("Portal (Verified Entry)","door", Tpl("""
 "Engganyo Portal: verified group entry with private checks and one-time invite links that expire."),
 
 # ------------------------------------------------------------------ verification
-PAGES["verification"] = ("Join & Captcha","check", Tpl("""
+PAGES["verify"] = ("Join & Captcha","check", Tpl("""
 <h1><span class="hicon">%s</span>Join &amp; Verify (Captcha)</h1>
 <p class="lede">The 🐕 Verify menu controls how people get into your group and how they prove they are human after joining.</p>
 %s
@@ -536,7 +572,7 @@ PAGES["verification"] = ("Join & Captcha","check", Tpl("""
 """) % (ICONS["check"],
   note("Private checks are the cleanest: the group stays quiet and the member proves themselves in a DM.","tip"),
   fig("12-verify.png","Join & Verify: join mode, check type, where it runs, penalty and the card toggle."),
-  note("Pair this with <a href=\"greetings.html\">Welcome messages</a>: verify first, then greet - so only real members ever see your greeting.","note")),
+  note("Pair this with <a href=\"/bot/greetings\">Welcome messages</a>: verify first, then greet - so only real members ever see your greeting.","note")),
 "Engganyo join and captcha settings: straight-in vs ask-to-join, math checks, private or group verification, timeouts and penalties."),
 
 # ------------------------------------------------------------------ greetings
@@ -565,7 +601,7 @@ PAGES["greetings"] = ("Welcome & Goodbye","wave", Tpl("""
 "Engganyo welcome and goodbye messages: greet new members in the group or privately, first-join only, auto-cleanup, and farewell posts."),
 
 # ------------------------------------------------------------------ anti-spam
-PAGES["anti-spam"] = ("Anti-Spam & Flood","shield", Tpl("""
+PAGES["antispam"] = ("Anti-Spam & Flood","shield", Tpl("""
 <h1><span class="hicon">%s</span>Anti-Spam, Flood &amp; Media</h1>
 <p class="lede">Three menus keep the group clean: <strong>🛡 Spam</strong> for link-style junk, <strong>🌊 Flood</strong> for message storms, and <strong>🖼 Media</strong> for files and stickers.</p>
 %s
@@ -577,7 +613,7 @@ PAGES["anti-spam"] = ("Anti-Spam & Flood","shield", Tpl("""
 <tr><td><strong>🔁 Forwards</strong></td><td>Forwarded messages - the usual vehicle for spam.</td></tr>
 <tr><td><strong>💬 Quotes</strong></td><td>Quote-style spam content.</td></tr>
 </table></div>
-<p>Each shield deletes the message. Pair it with <a href="moderation.html">Warnings</a> so repeat offenders get punished automatically.</p>
+<p>Each shield deletes the message. Pair it with <a href="/bot/moderation">Warnings</a> so repeat offenders get punished automatically.</p>
 <h2>🌊 Flood</h2>
 <p>Flood limits how many messages a member may send in a short window. Over the limit and the bot acts: delete, mute or worse - you choose the penalty in the menu.</p>
 <h2>🖼 Media</h2>
@@ -693,7 +729,7 @@ PAGES["announce"] = ("Announce & Tag","mega", Tpl("""
 "Engganyo announcements: tag everyone with @all, admin-on-duty mentions, recurring timed posts, custom commands and magic stickers."),
 
 # ------------------------------------------------------------------ invite contest
-PAGES["invite-contest"] = ("Invite Contest","trophy", Tpl("""
+PAGES["contest"] = ("Invite Contest","trophy", Tpl("""
 <h1><span class="hicon">%s</span>Invite Contest</h1>
 <p class="lede">Turn growth into a game: members get ranked by how many people they bring into the group.</p>
 %s
@@ -722,7 +758,7 @@ PAGES["invite-contest"] = ("Invite Contest","trophy", Tpl("""
 "Engganyo invite contest: rank members by invites with personal links, anti-cheat for leavers, manual points and leaderboard resets."),
 
 # ------------------------------------------------------------------ roles
-PAGES["roles-staff"] = ("Roles & Staff","users", Tpl("""
+PAGES["staff"] = ("Roles & Staff","users", Tpl("""
 <h1><span class="hicon">%s</span>Roles &amp; Staff</h1>
 <p class="lede">Engganyo has its own staff system inside your group - richer than Telegram's simple admin list.</p>
 <h2>The role ladder</h2>
@@ -749,7 +785,7 @@ PAGES["roles-staff"] = ("Roles & Staff","users", Tpl("""
 "Engganyo staff roles: Founder, Co-Founder, Admin, Moderator, Chat Cleaner, Muter, Helper and Free, plus the private staff chat."),
 
 # ------------------------------------------------------------------ my bots
-PAGES["my-bots"] = ("My Bots (Clones)","bot", Tpl("""
+PAGES["mybots"] = ("My Bots (Clones)","bot", Tpl("""
 <h1><span class="hicon">%s</span>My Bots: your own branded copy</h1>
 <p class="lede">Run Engganyo under your own bot name and avatar. To your members it looks like a completely custom bot - Engganyo does the work.</p>
 %s
@@ -774,7 +810,7 @@ PAGES["my-bots"] = ("My Bots (Clones)","bot", Tpl("""
 "Create your own branded Engganyo clone bot: get a token from BotFather, add it in My Bots, and run the full feature set under your name."),
 
 # ------------------------------------------------------------------ account linking
-PAGES["account-linking"] = ("Link engganyo.com","link", Tpl("""
+PAGES["linking"] = ("Link engganyo.com","link", Tpl("""
 <h1><span class="hicon">%s</span>Linking your engganyo.com account</h1>
 <p class="lede">Connect your Telegram to your engganyo.com profile and the two sides work together.</p>
 <h2>The three commands</h2>
@@ -808,7 +844,7 @@ PAGES["faq"] = ("FAQ & Commands","help", Tpl("""
 <h3>My group does not show in My Communities.</h3>
 <p>The bot must be a member <em>and</em> admin there, and you must be an admin too. Fix that, then open My Communities again.</p>
 <h3>Portal links say "expired".</h3>
-<p>Portal links are one-time and time-limited (default 10 minutes). The member should request a fresh one by tapping Enter Portal again. You can raise the lifetime under <a href="portal.html">Portal &rarr; Link Minutes</a>.</p>
+<p>Portal links are one-time and time-limited (default 10 minutes). The member should request a fresh one by tapping Enter Portal again. You can raise the lifetime under <a href="/bot/portal">Portal &rarr; Link Minutes</a>.</p>
 <h3>Can members see my settings?</h3>
 <p>No. All configuration happens in your private chat with the bot. Members only see results: greetings, portal posts, deletions.</p>
 <h3>What does -EN mean in the language list?</h3>
