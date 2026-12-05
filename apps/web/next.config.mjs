@@ -19,6 +19,8 @@ const nextConfig = {
     return [
       { source: '/bot', destination: '/bot/index.html' },
       { source: '/bot/', destination: '/bot/index.html' },
+      { source: '/bot/:slug', destination: '/bot/:slug.html' },
+      { source: '/bot/:slug/', destination: '/bot/:slug.html' },
     ];
   },
   async headers() {
