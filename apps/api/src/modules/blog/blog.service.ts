@@ -285,6 +285,9 @@ export class BlogService {
       version: { increment: 1 },
       updatedBy: adminId,
       ...(newSlug && !current.publishedAt ? { slug: newSlug } : {}),
+      ...(fields.publishedAt !== undefined
+        ? { publishedAt: new Date(fields.publishedAt) }
+        : {}),
       ...(!init
         ? {
             // First save on a pre-draft row: materialize the draft as a
