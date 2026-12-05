@@ -50,17 +50,17 @@ export function ReportModal({ targetUserId, campaignId, topicId, replyId, target
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="max-h-[90vh] overflow-y-auto w-full max-w-md card-glass rounded-2xl p-6">
-        <div className="flex items-center justify-between mb-4">
+      <div className="max-h-[90dvh] w-full max-w-md card-glass rounded-2xl flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-surface-border shrink-0">
           <div className="flex items-center gap-2">
             <Flag className="w-4 h-4 text-red-400" />
             <h2 className="text-base font-semibold text-sc-text">Report</h2>
           </div>
-          <button onClick={onClose} className="text-sc-dim hover:text-sc-text transition-colors">
+          <button onClick={onClose} className="text-sc-dim hover:text-sc-text transition-colors" aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
-
+        <div className="overflow-y-auto p-6 min-w-0">
         <p className="text-xs text-sc-dim mb-4">Reporting: <span className="text-sc-text">{targetLabel}</span></p>
 
         {success ? (
@@ -130,6 +130,7 @@ export function ReportModal({ targetUserId, campaignId, topicId, replyId, target
             </form>
           </>
         )}
+        </div>
       </div>
     </div>
   );

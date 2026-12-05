@@ -176,8 +176,8 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 pb-20 sm:p-4 bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-lg card-glass rounded-t-2xl sm:rounded-2xl p-6 max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-1">
+      <div className="w-full max-w-lg card-glass rounded-t-2xl sm:rounded-2xl flex flex-col max-h-[calc(100dvh-6rem)] sm:max-h-[92vh] overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-surface-border shrink-0">
           <h2 className="text-base font-semibold text-sc-text flex items-center gap-2">
             <Swords className="w-4 h-4 text-brand-400" /> Create 1v1 challenge
           </h2>
@@ -185,6 +185,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
             <X className="w-5 h-5" />
           </button>
         </div>
+        <div className="overflow-y-auto p-6 min-w-0">
         <p className="text-xs text-sc-dim mb-4">
           One slot, one winner. Reward + fee is reserved from your balance now and returned if the challenge closes without an award.
         </p>
@@ -347,6 +348,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
             Publish challenge
           </button>
         </form>
+        </div>
       </div>
     </div>
   );
