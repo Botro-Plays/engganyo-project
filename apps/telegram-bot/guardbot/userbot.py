@@ -27,6 +27,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets as _secrets
 import time
 
@@ -246,16 +247,46 @@ async def cmd_defaults_set(params: dict) -> dict:
     return {"defaults": _safe_defaults()}
 
 
+def _friendly_login_error(e: Exception) -> str:
+    name = type(e).__name__
+    msg = {
+        "PhoneNumberInvalidError": "That phone number is not a valid Telegram number. "
+                                   "Use full international format, e.g. +15551234567.",
+        "PhoneNumberBannedError": "Telegram has banned this phone number - it cannot be used.",
+        "PhoneNumberAppSignupForbiddenError": "Telegram refuses new sign-ins on this number.",
+        "PhoneNumberFloodError": "Too many login attempts on this number - wait a few hours and retry.",
+        "ApiIdInvalidError": "Telegram rejected the API ID/hash - recreate them at my.telegram.org "
+                             "(Apps section) and paste them exactly.",
+        "ApiIdPublishedFloodError": "This API ID is rate-limited right now - try again later.",
+        "FloodWaitError": "Telegram rate-limited the request - try again in a few minutes.",
+        "AuthKeyError": "Telegram rejected the API credentials - check the API ID/hash.",
+    }.get(name)
+    if msg:
+        return msg
+    if name.startswith("FloodWait") or "FLOOD_WAIT" in str(e):
+        return f"Telegram rate-limited the request - wait and retry ({e})."
+    return f"{name}: {e}"
+
+
 async def cmd_start_login(params: dict) -> dict:
     """Step 1: create the MTProto client and ask Telegram for a login code."""
     api_id = int(params.get("apiId") or 0)
     api_hash = str(params.get("apiHash") or "").strip()
-    phone = str(params.get("phone") or "").strip()
+    phone = re.sub(r"[^\d+]", "", str(params.get("phone") or ""))
+    if phone and not phone.startswith("+"):
+        phone = "+" + phone
     if not api_id or not api_hash or not phone:
         raise ValueError("apiId, apiHash and phone are required")
     cli = _new_client(api_id, api_hash)
-    await cli.connect()
-    sent = await cli.send_code_request(phone)
+    try:
+        await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
+        sent = await asyncio.wait_for(cli.send_code_request(phone), CONNECT_TIMEOUT)
+    except Exception as e:  # noqa: BLE001
+        try:
+            await cli.disconnect()
+        except Exception:
+            pass
+        raise ValueError(_friendly_login_error(e))
     pending_id = _secrets.token_hex(12)
     _pending[pending_id] = {"client": cli, "api_id": api_id, "api_hash": api_hash, "phone": phone,
                             "phone_code_hash": sent.phone_code_hash}
@@ -274,6 +305,14 @@ async def cmd_submit_code(params: dict) -> dict:
     except SessionPasswordNeededError:
         pend["needs_password"] = True
         return {"needsPassword": True}
+    except Exception as e:  # noqa: BLE001
+        nice = _friendly_login_error(e)
+        if type(e).__name__ in ("PhoneCodeInvalidError",):
+            nice = "That login code is wrong - check the message from Telegram and try again."
+        elif type(e).__name__ == "PhoneCodeExpiredError":
+            _pending.pop(str(params.get("pendingId")), None)
+            nice = "That login code expired - send a fresh code and try again."
+        raise ValueError(nice)
     account = await _persist_login(pend, me)
     applied = await sync_profile(pend["client"])
     _pending.pop(str(params.get("pendingId")), None)
@@ -285,7 +324,12 @@ async def cmd_submit_password(params: dict) -> dict:
     pend = _pending.get(str(params.get("pendingId") or ""))
     if not pend or not pend.get("needs_password"):
         raise ValueError("login session expired - start again")
-    me = await pend["client"].sign_in(password=str(params.get("password") or ""))
+    try:
+        me = await pend["client"].sign_in(password=str(params.get("password") or ""))
+    except Exception as e:  # noqa: BLE001
+        nice = "Wrong two-step verification password." if type(e).__name__ == "PasswordHashInvalidError" \
+            else _friendly_login_error(e)
+        raise ValueError(nice)
     account = await _persist_login(pend, me)
     applied = await sync_profile(pend["client"])
     _pending.pop(str(params.get("pendingId")), None)
