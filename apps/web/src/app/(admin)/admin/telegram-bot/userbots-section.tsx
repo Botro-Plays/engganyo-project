@@ -348,7 +348,7 @@ export function UserbotsSection() {
               </button>
               <p className="mt-2 text-xs text-sc-muted">
                 Phone in full international format (+15551234567). The login code is delivered inside
-                the Telegram app on that phone (from the official "Telegram" chat), not by SMS.
+                the Telegram app on that phone (from the official Telegram service chat), not by SMS.
                 API ID and hash come from my.telegram.org, API development tools.
               </p>
             </div>
