@@ -412,8 +412,8 @@ export class TelegramAdminService {
     params = sealCommandParams(
       dto.type,
       params,
-      this.config.get<string>('app.telegram.bridgeSealKey') ??
-        this.config.get<string>('app.telegram.botServiceKey') ??
+      this.config.get<string>('app.telegram.bridgeSealKey') ||
+        this.config.get<string>('app.telegram.botServiceKey') ||
         '',
     );
     const botUsername = this.config.get<string>('app.telegram.botUsername') ?? 'EngganyoBot';
