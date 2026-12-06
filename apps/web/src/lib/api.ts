@@ -247,6 +247,9 @@ export function getApiErrorMessage(error: unknown): string {
     }
     return error.message;
   }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
   return 'An unexpected error occurred';
 }
 
