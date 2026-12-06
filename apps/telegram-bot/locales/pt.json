@@ -239,7 +239,8 @@
   "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
   "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
   "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
-  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there.",
+  "DELETE_TOO_OLD": "Telegram never lets bots delete messages older than about 48 hours."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Atual:</b> <code>{}</code>",

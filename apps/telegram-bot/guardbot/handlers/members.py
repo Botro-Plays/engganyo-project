@@ -204,6 +204,27 @@ async def handle_leave(ctx, chat, user):
 
 
 # ------------------------------------------------------------------ welcome
+async def _family_dm(ctx, uid: int, data: dict, user, group_title: str, chat_id: int):
+    """DM a stored message. A bot can never DM a user who hasn't started it, so if this bot
+    fails we try every other family bot the user has started (bot_users)."""
+    m = await send_msgdata(ctx.bot, uid, data, user=user, group_title=group_title, store_chat=chat_id)
+    if m:
+        return m
+    from .clones import bot_for
+    try:
+        rows = database.get().q("SELECT bot_id FROM bot_users WHERE user_id=? AND bot_id<>?", (uid, ctx.bot.id))
+    except Exception:
+        rows = []
+    for r in rows:
+        b = bot_for(r["bot_id"])
+        if not b:
+            continue
+        m = await send_msgdata(b, uid, data, user=user, group_title=group_title, store_chat=chat_id)
+        if m:
+            return m
+    return None
+
+
 async def send_welcome(ctx, chat_id: int, user, force_where: str | None = None):
     d = database.get()
     s = d.settings(chat_id)
@@ -218,7 +239,11 @@ async def send_welcome(ctx, chat_id: int, user, force_where: str | None = None):
         if r and (r["joins"] or 1) > 1:
             return
     if where_mode == "private":
-        m = await send_msgdata(ctx.bot, user.id, data, user=user, group_title=row["title"] or "", store_chat=chat_id)
+        m = await _family_dm(ctx, user.id, data, user, row["title"] or "", chat_id)
+        if not m:
+            # no family bot can reach this user: log it instead of dropping silently
+            from ..core import punish as PU
+            await PU.log_event(ctx, chat_id, f"📩 Private welcome not delivered to {mention(user.id, fullname(user))}: never started the bot", "joins")
         return m
     if w["del_prev"]:
         prev = d.kv_get(f"welcome:{chat_id}")

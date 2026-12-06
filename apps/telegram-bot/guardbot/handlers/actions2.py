@@ -101,14 +101,10 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
     """
     import asyncio
     import time as _time
+    from .moderation import _can_delete
 
     d = database.get()
-    try:
-        me = await ctx.bot.get_chat_member(cid, ctx.bot.id)
-        can_delete = me.status == "creator" or (me.status == "administrator" and me.can_delete_messages)
-    except TelegramError:
-        can_delete = False
-    if not can_delete:
+    if not await _can_delete(ctx, cid):
         try:
             await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_NOPERM"))
         except TelegramError:
