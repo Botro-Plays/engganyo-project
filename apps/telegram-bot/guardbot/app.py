@@ -141,6 +141,7 @@ async def run():
     main_app = build_application(config.BOT_TOKEN, False)
     manager = clones.CloneManager(build_application)
     clones.set_manager(manager)
+    clones.set_main_app(main_app)
 
     try:
         await main_app.initialize()

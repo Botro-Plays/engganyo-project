@@ -234,7 +234,12 @@
   "PJ_TITLE": "Hoşgeldiniz Welcome Welcome Hoşgeldiniz",
   "PJ_AUTO": "Hemen hemen içinde! You are being let in to to {title} Şu anda.",
   "PJ_CAPTCHA": "Hemen hemen içinde! Katılmak için hızlı çek tamamlayın {title}.",
-  "PJ_MANUAL": "İstekiniz katılmak için {title} gönderildi. Bir yönetici yakında size izin verecektir."
+  "PJ_MANUAL": "İstekiniz katılmak için {title} gönderildi. Bir yönetici yakında size izin verecektir.",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Şu anki:</b> <code>{}</code>",

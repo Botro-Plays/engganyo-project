@@ -777,6 +777,7 @@ MENUS.update({
         [("sub", "c_log", "📒 Log"), ("act", "c_cs", "⚙️ Setup")],
         [("act", "c_bot", "🧬 Own Bot"), ("act", "c_support", "💬 Support")],
         [("sub", "lang", "🌍 Lang"), ("act", "c_guide", "📚 Tips"), ("sub", "c_portal", "🚪 Portal")],
+        [("act", "delete_all", "🧹 Cleanup")],
         [("act", "close", "Close")]]},
     "c_log": {"t": "", "parent": "c_main", "rows": [
         [("sub", "logch", "🗞 Log channel")],

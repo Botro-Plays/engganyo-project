@@ -234,7 +234,12 @@
   "PJ_AUTO": "نزیکە لە! ڕێگەت پێدەدرێت بچیتە ناو...  {title} ئێستا. ",
   "PJ_CAPTCHA": "نزیکە لە! پشکنینی خێرا تەواو بکە بۆ بەشداریکردن  {title}.",
   "PJ_MANUAL": "داواکاری ئێوە بۆ بەشداریکردن  {title} نێردراوە. بەم زووانە ئەدمینێک ڕێگەت پێدەدات بچیتە ژوورەوە. ",
-  "NO_LIMIT": "bêsînor"
+  "NO_LIMIT": "bêsînor",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>ئێستا:</b> <code>{}</code>",

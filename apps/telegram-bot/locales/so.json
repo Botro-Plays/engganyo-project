@@ -234,7 +234,12 @@
   "PJ_AUTO": "Ku dhawaad gudaha! Waa laguu fasaxayaa  {title} hadda. ",
   "PJ_CAPTCHA": "Ku dhawaad gudaha! Buuxi jeegareynta degdega ah si aad ugu biirto  {title}.",
   "PJ_MANUAL": "Codsigaaga ku biirista  {title} la diray. Admin ayaa ku ogolaan doona dhawaan ",
-  "NO_LIMIT": "xad la'aan"
+  "NO_LIMIT": "xad la'aan",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Hadda:</b> <code>{}</code>",

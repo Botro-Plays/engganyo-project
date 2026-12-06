@@ -234,7 +234,12 @@
   "PJ_TITLE": "स्वागत",
   "PJ_AUTO": "लगभग! आप को दे रहे हैं {title} अभी",
   "PJ_CAPTCHA": "लगभग! जुड़ने के लिए त्वरित चेक पूरा करें {title}.",
-  "PJ_MANUAL": "आपका अनुरोध शामिल होने के लिए {title} भेजा गया था। एक एडमिन जल्द ही आपको दे देगा।"
+  "PJ_MANUAL": "आपका अनुरोध शामिल होने के लिए {title} भेजा गया था। एक एडमिन जल्द ही आपको दे देगा।",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>वर्तमान:</b> <code>{}</code>",

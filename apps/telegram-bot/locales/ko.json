@@ -234,7 +234,12 @@
   "PJ_TITLE": "제품 정보",
   "PJ_AUTO": "거의! 당신에 게 {title} 현재 위치",
   "PJ_CAPTCHA": "거의! 빠른 체크를 완료 {title}.",
-  "PJ_MANUAL": "자주 묻는 질문 {title} 견적 요청 관리자가 곧 당신을 데려 갈 것입니다."
+  "PJ_MANUAL": "자주 묻는 질문 {title} 견적 요청 관리자가 곧 당신을 데려 갈 것입니다.",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>현재:</b> <code>{}</code>",
