@@ -131,6 +131,16 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
                     ids[m.user.id] = {}
         except TelegramError:
             pass
+        try:
+            from ..userbot import member_roster
+            roster = await member_roster(chat.id, limit=MAX_USERS)
+            for u in roster or []:  # an Engganyo Helper account sees the real roster a bot never gets
+                d.x("INSERT INTO users(user_id,first_name,username,is_bot) VALUES(?,?,?,0) "
+                    "ON CONFLICT(user_id) DO UPDATE SET first_name=excluded.first_name,username=excluded.username",
+                    (u["id"], u["name"], u["username"]))
+                ids.setdefault(u["id"], {})
+        except Exception:  # noqa: BLE001 - tagging stays fully bot-only when no helper is linked
+            pass
     ids.pop(exclude, None)
     ids.pop(ctx.bot.id, None)
     for i in IGNORED_IDS:

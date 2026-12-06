@@ -12,7 +12,7 @@ from telegram.constants import ParseMode
 from telegram.error import RetryAfter, TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
-from .. import database
+from .. import database, userbot
 from ..core import perms as P
 from ..core import punish as PU
 from ..core.registry import action, on_input
@@ -135,6 +135,35 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
         status = await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_PROGRESS", done=0, top=top, n=0))
     except TelegramError:
         pass
+
+    # Preferred path: an Engganyo Helper userbot account that is admin here can wipe the
+    # ENTIRE history, including the >48h messages the Bot API always refuses.
+    async def _ub_progress(removed: int):
+        if status:
+            try:
+                await status.edit_text(tr(cid, "DELETE_ALL_PROGRESS", done=max(removed, 0), top=top, n=max(removed, 0)))
+            except TelegramError:
+                pass
+    try:
+        ub = await userbot.wipe_chat(cid, progress=_ub_progress)
+    except Exception as e:  # noqa: BLE001
+        log.info("userbot wipe skipped: %s", e)
+        ub = None
+    if ub and ub.get("wiped"):
+        try:
+            d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
+            d.kv_set(f"delete_all:{cid}", now())
+            total_txt = tr(cid, "DELETE_ALL_UBDONE") if ub.get("removed", 0) < 0 else \
+                tr(cid, "DELETE_ALL_UBDONE_N", n=ub["removed"])
+            await PU.log_event(ctx, cid, f"🗑 Full history wipe by Engganyo Helper (acct {ub['accountId']}) for {mention(who.id, who.full_name)}", "delete")
+            if status:
+                await status.edit_text(total_txt)
+            else:
+                await ctx.bot.send_message(where, total_txt)
+        except TelegramError:
+            pass
+        return
+
     n, dead, last_edit, err = 0, 0, 0.0, None
     try:
         for hi in range(top, 0, -100):
