@@ -234,7 +234,12 @@
   "PJ_TITLE": "Selamat Datang",
   "PJ_AUTO": "Hampir masuk! Anda sedang membiarkan masuk {title} Sekarang juga.",
   "PJ_CAPTCHA": "Hampir masuk! Lengkapi cek cepat untuk bergabung {title}.",
-  "PJ_MANUAL": "Permintaanmu untuk bergabung {title} Dikirim. Kau akan segera masuk."
+  "PJ_MANUAL": "Permintaanmu untuk bergabung {title} Dikirim. Kau akan segera masuk.",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Saat ini:</b> <code>{}</code>",

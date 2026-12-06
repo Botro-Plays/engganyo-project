@@ -64,11 +64,27 @@ class CloneManager:
 
 
 manager: CloneManager | None = None
+_main_app = None
 
 
 def set_manager(m: CloneManager):
     global manager
     manager = m
+
+
+def set_main_app(app):
+    global _main_app
+    _main_app = app
+
+
+def bot_for(bot_id: int):
+    """Live Bot instance for any family bot (main or a running clone), or None."""
+    if _main_app is not None and _main_app.bot.id == bot_id:
+        return _main_app.bot
+    for app in (manager.apps.values() if manager else []):
+        if app.bot.id == bot_id:
+            return app.bot
+    return None
 
 
 def clone_row(bot_id: int):

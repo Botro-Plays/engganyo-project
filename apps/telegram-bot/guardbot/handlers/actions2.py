@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, available_timezones
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.error import TelegramError
+from telegram.error import RetryAfter, TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from .. import database
@@ -82,44 +82,112 @@ async def deleteall_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not await authorize(ctx, q.from_user.id, cid):
         return await q.answer(tr(cid, "NO_PERMISSION"), show_alert=True)
     await q.answer()
+    from .channels import is_channel
+    home = "main" if is_channel(cid) else "delete"
     if step == "go":
-        await edit_menu(q, cid, "delete")
+        await edit_menu(q, cid, home)
         where, who = q.message.chat.id, q.from_user
         ctx.application.create_task(_wipe_chat(ctx, cid, where, who))
         return
-    return await edit_menu(q, cid, "delete")
+    return await edit_menu(q, cid, home)
 
 
 async def _wipe_chat(ctx, cid: int, where: int, who):
-    """Delete every message of the group, no age or frequency limit: the ids 1..latest are removed in batches of 100."""
-    from .moderation import _delete_range
+    """Sweep every message id, NEWEST first so the recent (deletable) messages go first.
+
+    Bots need the Delete messages admin right, and Telegram refuses deletes for old messages and
+    service messages - so the sweep stops early after a long run of un-deletable ids instead of
+    grinding for hours, and the progress message is edited live.
+    """
+    import asyncio
+    import time as _time
+
     d = database.get()
+    try:
+        me = await ctx.bot.get_chat_member(cid, ctx.bot.id)
+        can_delete = me.status == "creator" or (me.status == "administrator" and me.can_delete_messages)
+    except TelegramError:
+        can_delete = False
+    if not can_delete:
+        try:
+            await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_NOPERM"))
+        except TelegramError:
+            pass
+        await PU.log_event(ctx, cid, f"🧹 Cleanup refused for {mention(who.id, who.full_name)} - bot lacks delete rights", "delete")
+        return
     try:
         probe = await ctx.bot.send_message(cid, "🧹 Cleaning up…")
         top = probe.message_id
     except TelegramError:
         top = max([r["message_id"] for r in d.q("SELECT message_id FROM tracked WHERE chat_id=?", (cid,))] or [0])
+        if top < 1:  # channels keep post ids in cposts refs instead of tracked
+            for r in d.q("SELECT refs FROM cposts WHERE refs IS NOT NULL AND refs<>''"):
+                try:
+                    for ch_id, mid in json.loads(r["refs"]):
+                        if ch_id == cid:
+                            top = max(top, mid)
+                except (ValueError, TypeError):
+                    continue
+    if top < 1:
+        try:
+            await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_EMPTY"))
+        except TelegramError:
+            pass
+        return
     status = None
     try:
-        status = await ctx.bot.send_message(where, f"🧹 Cleaning up… 0 of {top}")
+        status = await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_PROGRESS", done=0, top=top, n=0))
     except TelegramError:
         pass
-    n = 0
-    step = 2000
-    for a in range(1, top + 1, step):
-        n += await _delete_range(ctx, cid, list(range(a, min(a + step, top + 1))))
-        if status and top > step:
-            try:
-                await status.edit_text(f"🗑 Deleting… ({min(a + step - 1, top)} / {top})")
-            except TelegramError:
-                pass
-    d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
-    d.kv_set(f"delete_all:{cid}", now())
-    await PU.log_event(ctx, cid, f"🗑 Delete all messages by {mention(who.id, who.full_name)}", "delete")
+    n, dead, last_edit, err = 0, 0, 0.0, None
     try:
-        await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_DONE", n=n))
+        for hi in range(top, 0, -100):
+            chunk = list(range(hi, max(hi - 100, 0), -1))
+            try:
+                await ctx.bot.delete_messages(cid, chunk)
+                n += len(chunk)
+                dead = 0
+            except RetryAfter as e:
+                await asyncio.sleep(e.retry_after + 1)
+                try:
+                    await ctx.bot.delete_messages(cid, chunk)
+                    n += len(chunk)
+                    dead = 0
+                except TelegramError:
+                    dead += len(chunk)
+            except TelegramError:
+                for mid in chunk:
+                    try:
+                        await ctx.bot.delete_message(cid, mid)
+                        n += 1
+                        dead = 0
+                    except TelegramError:
+                        dead += 1
+            if status and _time.monotonic() - last_edit >= 1.5:
+                last_edit = _time.monotonic()
+                try:
+                    await status.edit_text(tr(cid, "DELETE_ALL_PROGRESS", done=top - max(hi - 100, 0), top=top, n=n))
+                except TelegramError:
+                    pass
+            if dead >= 500:  # the remaining (older) ids are not deletable: stop instead of grinding for hours
+                break
+    except Exception as e:  # noqa: BLE001 - report, never die silently
+        err = e
+        log.warning("wipe %s failed: %s", cid, e)
+    try:
+        d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
+        d.kv_set(f"delete_all:{cid}", now())
+        await PU.log_event(ctx, cid, f"🗑 Delete all messages by {mention(who.id, who.full_name)} · {n} removed", "delete")
+        if status:
+            await status.edit_text(tr(cid, "DELETE_ALL_FAILED", err=str(err)[:200]) if err else
+                                   tr(cid, "DELETE_ALL_DONE", n=n))
+        else:
+            await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_FAILED", err=str(err)[:200]) if err else
+                                       tr(cid, "DELETE_ALL_DONE", n=n))
     except TelegramError:
         pass
+    if err:
+        raise err
 
 
 # ------------------------------------------------------------------ Other ▸ Personal Commands (tabs)

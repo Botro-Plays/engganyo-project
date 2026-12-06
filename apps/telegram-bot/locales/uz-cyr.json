@@ -234,7 +234,12 @@
   "PJ_TITLE": "Хуш келибсиз",
   "PJ_AUTO": "Деярли! Сизни киришга рухсат беришмоқда  {title} ҳозир. ",
   "PJ_CAPTCHA": "Деярли! Қўшилиш учун тезкор текширувни якунланг  {title}.",
-  "PJ_MANUAL": "Қўшилиш ҳақидаги сўровингиз  {title} юборилди. Тез орада админ сизга рухсат беради. "
+  "PJ_MANUAL": "Қўшилиш ҳақидаги сўровингиз  {title} юборилди. Тез орада админ сизга рухсат беради. ",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Ҳозирги:</b> <code>{}</code>",

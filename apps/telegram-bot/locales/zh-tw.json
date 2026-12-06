@@ -234,7 +234,12 @@
   "PJ_TITLE": "歡迎光臨",
   "PJ_AUTO": "就快了! 就被放入去取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取.取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取取 {title} 就現在.",
   "PJ_CAPTCHA": "就快了! 完成要加入的快速檢查 {title}.",
-  "PJ_MANUAL": "您的加入要求 {title} 有被派去的. 有位管事很快就能入住你"
+  "PJ_MANUAL": "您的加入要求 {title} 有被派去的. 有位管事很快就能入住你",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>目前:</b> <code>{}</code>",

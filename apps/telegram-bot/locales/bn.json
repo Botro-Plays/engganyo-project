@@ -234,7 +234,12 @@
   "PJ_TITLE": "স্বাগতম",
   "PJ_AUTO": "প্রায় এসে গেছি! আপনি আসতে যাচ্ছে {title} এখনই.",
   "PJ_CAPTCHA": "প্রায় এসে গেছি! সুসংগতি কর্ম সমাপ্ত হয়েছে {title}.",
-  "PJ_MANUAL": "আপনার সাথে যোগদান করার অনুরোধ {title} পাঠানো হয়েছিল. একজন প্রশাসক তোমাকে শীঘ্রই ভেতরে আসতে দেবে।"
+  "PJ_MANUAL": "আপনার সাথে যোগদান করার অনুরোধ {title} পাঠানো হয়েছিল. একজন প্রশাসক তোমাকে শীঘ্রই ভেতরে আসতে দেবে।",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>বর্তমান:</b> <code>{}</code>",

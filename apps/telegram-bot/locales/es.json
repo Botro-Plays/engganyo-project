@@ -234,7 +234,12 @@
   "PJ_TITLE": "Bienvenido",
   "PJ_AUTO": "¡Casi entra! Te están dejando entrar {title} Ahora mismo.",
   "PJ_CAPTCHA": "¡Casi entra! Complete el cheque rápido para unirse {title}.",
-  "PJ_MANUAL": "Su petición de unirse {title} fue enviado. Un administrador te dejará entrar pronto."
+  "PJ_MANUAL": "Su petición de unirse {title} fue enviado. Un administrador te dejará entrar pronto.",
+  "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
+  "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+  "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
+  "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
+  "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Actual:</b> <code>{}</code>",
