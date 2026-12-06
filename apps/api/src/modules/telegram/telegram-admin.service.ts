@@ -258,6 +258,9 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
     case 'USERBOT_LIST':
     case 'USERBOT_DEFAULTS_GET':
       break;
+    case 'USERBOT_HEALTH':
+      if (params.accountId !== undefined) positiveInt(params, 'accountId');
+      break;
     case 'USERBOT_START_LOGIN':
       positiveInt(params, 'apiId');
       boundedString(params, 'apiHash', 64);
@@ -366,7 +369,7 @@ function sealCommandParams(
   if (!type.startsWith('USERBOT_') || Object.keys(params).length === 0) return params;
   if (!sealKey) {
     throw new BadRequestException(
-      'userbot commands are unavailable until TELEGRAM_BRIDGE_SEAL_KEY is configured',
+      'userbot commands are unavailable until TELEGRAM_BOT_SERVICE_KEY (or a dedicated TELEGRAM_BRIDGE_SEAL_KEY) is configured',
     );
   }
   const key = createHash('sha256').update(sealKey).digest();
@@ -409,7 +412,9 @@ export class TelegramAdminService {
     params = sealCommandParams(
       dto.type,
       params,
-      this.config.get<string>('app.telegram.bridgeSealKey') ?? '',
+      this.config.get<string>('app.telegram.bridgeSealKey') ??
+        this.config.get<string>('app.telegram.botServiceKey') ??
+        '',
     );
     const botUsername = this.config.get<string>('app.telegram.botUsername') ?? 'EngganyoBot';
     const scopedKey = `${adminUserId}:${dto.requestKey}`;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  Activity,
   CheckCircle2,
   KeyRound,
   Loader2,
@@ -77,6 +78,7 @@ export function UserbotsSection() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [health, setHealth] = useState<Record<number, { status: string; restricted: boolean; detail?: string }>>({});
 
   // add-account wizard state
   const [apiId, setApiId] = useState('');
@@ -179,6 +181,28 @@ export function UserbotsSection() {
     if (res) setNotice('Profile applied to the account.');
   };
 
+  const checkHealth = async (accountId?: number) => {
+    const res = await run('USERBOT_HEALTH', accountId ? { accountId } : {});
+    if (res?.checks) {
+      const next = { ...health };
+      for (const c of res.checks) {
+        next[c.accountId] = {
+          status: c.status,
+          restricted: !!c.restricted,
+          detail: c.detail || (c.restrictionReasons?.[0]?.text ?? ''),
+        };
+      }
+      setHealth(next);
+      const bad = res.checks.find((c: any) => c.status !== 'ok');
+      setNotice(
+        bad
+          ? `Attention: account ${bad.accountId} is ${bad.status}${bad.detail ? ` (${bad.detail})` : ''}.`
+          : 'All accounts healthy.',
+      );
+      await refresh();
+    }
+  };
+
   const removeAccount = async (accountId: number) => {
     const res = await run('USERBOT_REMOVE', { accountId, logout: false });
     if (res) {
@@ -209,9 +233,19 @@ export function UserbotsSection() {
             <CheckCircle2 className="h-4 w-4" /> {notice}
           </div>
         )}
-        <button className={ghostBtnCls} onClick={() => void refresh()} disabled={busy}>
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button className={ghostBtnCls} onClick={() => void refresh()} disabled={busy}>
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </button>
+          <button
+            className={ghostBtnCls}
+            onClick={() => void checkHealth()}
+            disabled={busy || accounts.length === 0}
+            title="Probe every account: connected, banned, restricted"
+          >
+            <Activity className="h-3.5 w-3.5" /> Check all health
+          </button>
+        </div>
 
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -234,14 +268,33 @@ export function UserbotsSection() {
                   <td className="py-2.5 pr-4">
                     <span
                       className={
-                        a.status === 'active' ? 'text-emerald-400' : 'text-red-400'
+                        (health[a.accountId]?.status ?? a.status) === 'ok' ||
+                        a.status === 'active'
+                          ? 'text-emerald-400'
+                          : 'text-red-400'
                       }
                     >
-                      {a.status}
+                      {health[a.accountId]?.status ?? a.status}
                     </span>
+                    {health[a.accountId]?.restricted && (
+                      <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                        restricted
+                      </span>
+                    )}
+                    {health[a.accountId]?.detail && (
+                      <span className="ml-2 text-xs text-sc-muted">{health[a.accountId]?.detail}</span>
+                    )}
                   </td>
                   <td className="py-2.5 pr-4">
                     <div className="flex justify-end gap-2">
+                      <button
+                        className={ghostBtnCls}
+                        disabled={busy}
+                        onClick={() => void checkHealth(a.accountId)}
+                        title="Check if this account is alive, banned or restricted"
+                      >
+                        <Activity className="h-3.5 w-3.5" /> Check
+                      </button>
                       <button
                         className={ghostBtnCls}
                         disabled={busy}

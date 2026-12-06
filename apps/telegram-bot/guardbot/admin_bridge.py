@@ -27,6 +27,7 @@ USERBOT_HANDLERS = {
     "USERBOT_SUBMIT_PASSWORD": userbot.cmd_submit_password,
     "USERBOT_REMOVE": userbot.cmd_remove,
     "USERBOT_SYNC_PROFILE": userbot.cmd_sync,
+    "USERBOT_HEALTH": userbot.cmd_health,
 }
 
 log = logging.getLogger(__name__)
