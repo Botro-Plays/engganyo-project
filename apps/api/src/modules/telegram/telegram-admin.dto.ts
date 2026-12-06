@@ -38,6 +38,7 @@ export const TELEGRAM_ADMIN_COMMAND_TYPES = [
   'USERBOT_SUBMIT_PASSWORD',
   'USERBOT_REMOVE',
   'USERBOT_SYNC_PROFILE',
+  'USERBOT_HEALTH',
 ] as const;
 export type TelegramAdminCommandType = (typeof TELEGRAM_ADMIN_COMMAND_TYPES)[number];
 

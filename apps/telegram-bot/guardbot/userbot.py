@@ -48,6 +48,10 @@ MAX_ABOUT = 70  # Telegram user bio limit
 
 _clients: dict[int, object] = {}       # account_id -> connected TelegramClient
 _pending: dict[str, dict] = {}         # pendingId -> login scratch (in-memory only)
+_ops = asyncio.Semaphore(2)            # max concurrent heavy ops so the bot never stalls
+_wipe_locks: dict[int, asyncio.Lock] = {}
+CONNECT_TIMEOUT = 12                   # seconds: never let a dead DC stall a command
+MAX_ROSTER = 2000                      # cap per fetch: huge chats still stay fast
 
 
 # ------------------------------------------------------------------ schema / helpers
@@ -97,8 +101,9 @@ def _row(account_id: int):
 
 # ------------------------------------------------------------------ sealed params
 def _seal_key() -> bytes | None:
-    raw = os.getenv("TELEGRAM_BRIDGE_SEAL_KEY", "").strip() or getattr(config, "BRIDGE_SEAL_KEY", "")
-    raw = str(raw).strip()
+    # dedicated key first; otherwise derive from the service key both sides already share
+    raw = str(os.getenv("TELEGRAM_BRIDGE_SEAL_KEY", "") or getattr(config, "BRIDGE_SEAL_KEY", "")
+              or getattr(config, "ENGGANYO_BOT_SERVICE_KEY", "")).strip()
     return hashlib.sha256(raw.encode()).digest() if raw else None
 
 
@@ -147,8 +152,8 @@ async def _connect(account_id: int):
         if cli is None:
             cli = _new_client(row["api_id"], row["api_hash"], row["session"])
             _clients[account_id] = cli
-        await cli.connect()
-        if not await cli.is_user_authorized():
+        await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
+        if not await asyncio.wait_for(cli.is_user_authorized(), CONNECT_TIMEOUT):
             database.get().x("UPDATE userbot_accounts SET status='revoked', updated=? WHERE id=?",
                              (int(time.time()), account_id))
             return None
@@ -316,6 +321,57 @@ async def cmd_sync(params: dict) -> dict:
     return {"accountId": account_id, "profileApplied": applied}
 
 
+async def _health_one(row) -> dict:
+    """Probe an account: can it connect, is it authorized, banned, restricted?"""
+    account_id = row["id"]
+    res = {"accountId": account_id, "alive": False, "status": "offline",
+           "restricted": False, "deleted": False}
+    cli = await _connect(account_id)
+    if cli is None:
+        res["status"] = "revoked" if _row(account_id)["status"] == "revoked" else "offline"
+        return res
+    try:
+        from telethon import functions
+        from telethon.errors import (AuthKeyUnregisteredError, UserDeactivatedBanError,
+                                     UserDeactivatedError)
+        me = await asyncio.wait_for(cli.get_me(), CONNECT_TIMEOUT)
+        await asyncio.wait_for(cli(functions.help.GetConfigRequest()), CONNECT_TIMEOUT)
+        if me is None:
+            res["status"] = "dead"
+            return res
+        restricted = bool(getattr(me, "restricted", False))
+        reasons = [{"reason": r.reason, "text": r.text}
+                   for r in (getattr(me, "restriction_reason", None) or [])]
+        status = "restricted" if restricted else ("deleted" if getattr(me, "deleted", False) else "ok")
+        res.update(alive=True, status=status, restricted=restricted,
+                   deleted=bool(getattr(me, "deleted", False)),
+                   userId=me.id, username=me.username or "", firstName=me.first_name or "",
+                   restrictionReasons=reasons)
+        database.get().x("UPDATE userbot_accounts SET status=?, username=?, first_name=?, updated=? WHERE id=?",
+                         ("restricted" if restricted else "active", me.username or "",
+                          me.first_name or "", int(time.time()), account_id))
+    except (AuthKeyUnregisteredError, UserDeactivatedBanError, UserDeactivatedError) as e:
+        res.update(status="banned", detail=str(e)[:150])
+        database.get().x("UPDATE userbot_accounts SET status='banned', updated=? WHERE id=?",
+                         (int(time.time()), account_id))
+    except Exception as e:  # noqa: BLE001
+        res.update(status="error", detail=str(e)[:150])
+    return res
+
+
+async def cmd_health(params: dict) -> dict:
+    """Ban / restriction / liveness probe for one or all linked accounts."""
+    _table()
+    if params.get("accountId"):
+        rows = [r for r in [_row(int(params["accountId"]))] if r]
+    else:
+        rows = database.get().q("SELECT * FROM userbot_accounts ORDER BY id")
+    checks = []
+    for row in rows:  # sequential on purpose: probes are I/O, no need to burst the DC
+        checks.append(await _health_one(row))
+    return {"checks": checks}
+
+
 # ------------------------------------------------------------------ powers used by bot features
 async def _admin_in(cli, entity) -> bool:
     try:
@@ -328,15 +384,25 @@ async def _admin_in(cli, entity) -> bool:
 
 async def wipe_chat(chat_id: int, progress=None) -> dict | None:
     """Delete EVERYTHING a bot can't: full history incl. >48h messages.
-    Returns stats when a connected account admin in that chat handled it, else None."""
+    Returns stats when a connected account admin in that chat handled it, else None.
+    Runs under a global semaphore and a per-chat lock so a huge history can never
+    stall the bot or double-run."""
+    lock = _wipe_locks.setdefault(chat_id, asyncio.Lock())
+    if lock.locked():
+        return None
+    async with lock, _ops:
+        return await _wipe_chat_now(chat_id, progress)
+
+
+async def _wipe_chat_now(chat_id: int, progress=None) -> dict | None:
     for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
         cli = await _connect(row["id"])
         if cli is None:
             continue
         try:
-            entity = await cli.get_entity(chat_id)
+            entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
         except Exception:
-            continue  # the account is not in this chat
+            continue  # the account is not in this chat (or the DC is unreachable)
         if not await _admin_in(cli, entity):
             continue
         from telethon import functions
@@ -345,7 +411,8 @@ async def wipe_chat(chat_id: int, progress=None) -> dict | None:
         # channels/supergroups: one-shot history wipe (admin right required)
         if isinstance(entity, types.Channel):
             try:
-                await cli(functions.channels.DeleteHistoryRequest(channel=entity, max_id=0))
+                await asyncio.wait_for(
+                    cli(functions.channels.DeleteHistoryRequest(channel=entity, max_id=0)), 60)
                 if progress:
                     await progress(-1)
                 return {"wiped": True, "accountId": row["id"], "removed": -1}
@@ -375,20 +442,23 @@ async def wipe_chat(chat_id: int, progress=None) -> dict | None:
     return None
 
 
-async def member_roster(chat_id: int, limit: int = 1000) -> list[dict] | None:
-    """The real member list a bot can never get: id/name/username per member."""
+async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> list[dict] | None:
+    """The real member list a bot can never get: id/name/username per member.
+    Capped and time-boxed so tag-all never stalls the bot on huge chats."""
+    limit = min(int(limit or MAX_ROSTER), MAX_ROSTER)
     for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
         cli = await _connect(row["id"])
         if cli is None:
             continue
         try:
-            entity = await cli.get_entity(chat_id)
-            out = []
-            async for u in cli.iter_participants(entity, limit=limit):
-                if getattr(u, "bot", False):
-                    continue
-                out.append({"id": u.id, "name": (u.first_name or "") or "member",
-                            "username": u.username or None})
+            async with _ops:
+                entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
+                out = []
+                async for u in cli.iter_participants(entity, limit=limit):
+                    if getattr(u, "bot", False):
+                        continue
+                    out.append({"id": u.id, "name": (u.first_name or "") or "member",
+                                "username": u.username or None})
             return out
         except Exception:  # noqa: BLE001
             continue
