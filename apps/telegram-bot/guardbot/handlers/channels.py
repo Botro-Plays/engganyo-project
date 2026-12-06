@@ -100,13 +100,11 @@ async def reaction_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if uid in st[e] and e != emo:
             st[e].remove(uid)
     cur = st.setdefault(emo, [])
-    if uid in cur:
+    removed = uid in cur
+    if removed:
         cur.remove(uid)
-        await q.answer("Removed")
     else:
         cur.append(uid)
-        await q.answer(f"{emo} Thanks!")
-    d.kv_set(f"rx:{cid}:{mid}", st)
     rows = []
     for r in (q.message.reply_markup.inline_keyboard if q.message.reply_markup else []):
         if r and (r[0].callback_data or "").startswith("rx|"):
@@ -117,7 +115,11 @@ async def reaction_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         await q.edit_message_reply_markup(InlineKeyboardMarkup(rows))
     except TelegramError:
-        pass
+        # posts older than ~48h can never be edited: keep the vote but say the count froze
+        d.kv_set(f"rx:{cid}:{mid}", st)
+        return await q.answer("🗳 This post is too old for Telegram to update the buttons, but your vote still counted.", show_alert=True)
+    d.kv_set(f"rx:{cid}:{mid}", st)
+    await q.answer("Removed" if removed else f"{emo} Thanks!")
 
 
 # ------------------------------------------------------------------ joins / leaves (public channels and real members)

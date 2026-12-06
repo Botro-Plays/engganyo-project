@@ -1237,6 +1237,7 @@ async def mp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await mp_cb_open(ctx, q, uid, cid, pid)
     if op in ("vt", "rr", "sh"):
         refs = json.loads(row["refs"] or "[]")
+        stale = 0
         for c, mid in refs:
             if op == "vt":
                 d.kv_set(f"rxlock:{c}:{mid}", not d.kv_get(f"rxlock:{c}:{mid}", False))
@@ -1245,7 +1246,13 @@ async def mp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 try:
                     await ctx.bot.edit_message_reply_markup(c, mid, reply_markup=build_markup(c, post))
                 except TelegramError:
-                    pass
+                    stale += 1
+        if stale:
+            try:
+                await ctx.bot.send_message(q.message.chat.id, "⚠️ Votes reset, but Telegram won't let bots edit posts older than ~48 hours, so the counters on "
+                                           f"{stale} old post(s) still show the old numbers.")
+            except TelegramError:
+                pass
         if op == "sh" and refs:
             c, mid = refs[0]
             try:

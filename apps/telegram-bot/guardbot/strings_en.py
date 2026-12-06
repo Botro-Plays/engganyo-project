@@ -142,6 +142,7 @@ STRINGS = {
     "DELETE_ALL_DONE": "🧹 <b>Done</b> - {n} message(s) removed.\n<i>Service messages and anything Telegram doesn't let bots remove may stay.</i>",
     "DELETE_ALL_PROGRESS": "🧹 <b>Cleaning up…</b> {done} / {top} ({n} removed)",
     "DELETE_ALL_NOPERM": "⛔ I need to be an admin with the <b>Delete messages</b> permission in that chat first.",
+    "DELETE_TOO_OLD": "🚫 Telegram never lets bots delete messages older than about 48 hours.",
     "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
     "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
     "TZ_PROMPT": "🕰 <b>Set the time zone</b>\nSend a name like <code>Europe/Rome</code>, <code>America/New_York</code>, <code>Asia/Manila</code> or <code>UTC+8</code>.",

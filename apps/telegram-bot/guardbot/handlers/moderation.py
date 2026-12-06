@@ -375,9 +375,23 @@ async def info_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ------------------------------------------------------------------ deletion
+async def _can_delete(ctx, chat_id: int) -> bool:
+    """Preflight: the bot must be an admin with the Delete messages right (or the creator)."""
+    try:
+        me = await ctx.bot.get_chat_member(chat_id, ctx.bot.id)
+        return me.status == "creator" or (me.status == "administrator" and bool(me.can_delete_messages))
+    except TelegramError:
+        return False
+
+
+DELETE_AGE_LIMIT = 47 * 3600  # Telegram never lets a bot delete a message older than 48h
+
+
 async def _delete_range(ctx, chat_id: int, ids: list[int]) -> int:
+    """Batch deletes; falls back to per-message calls. Stops early after a long run of
+    un-deletable ids (too old / service) instead of grinding through a doomed range."""
     import asyncio
-    n = 0
+    n, dead = 0, 0
     for i in range(0, len(ids), 100):
         chunk = ids[i:i + 100]
         if i:
@@ -385,20 +399,25 @@ async def _delete_range(ctx, chat_id: int, ids: list[int]) -> int:
         try:
             await ctx.bot.delete_messages(chat_id, chunk)
             n += len(chunk)
+            dead = 0
         except RetryAfter as e:
             await asyncio.sleep(e.retry_after + 1)
             try:
                 await ctx.bot.delete_messages(chat_id, chunk)
                 n += len(chunk)
+                dead = 0
             except TelegramError:
-                pass
+                dead += len(chunk)
         except TelegramError:
             for mid in chunk:
                 try:
                     await ctx.bot.delete_message(chat_id, mid)
                     n += 1
+                    dead = 0
                 except TelegramError:
-                    pass
+                    dead += 1
+        if dead >= 500:
+            break
     return n
 
 
@@ -423,6 +442,8 @@ async def cmd_del(update, ctx, args):
         except TelegramError:
             pass
         return
+    if rep.date and now() - rep.date.timestamp() > DELETE_AGE_LIMIT:
+        return await PU.say(ctx, chat.id, tr(chat.id, "DELETE_TOO_OLD"), auto_delete=10)
     for m in (rep, msg):
         try:
             await m.delete()
@@ -443,10 +464,12 @@ async def cmd_delall(update, ctx, args):
     t, _ = await resolve_target(update, ctx, args)
     if not t:
         return await PU.say(ctx, chat.id, tr(chat.id, "NEED_TARGET", cmd="delall"), auto_delete=15)
+    if not await _can_delete(ctx, chat.id):
+        return await PU.say(ctx, chat.id, tr(chat.id, "DELETE_ALL_NOPERM"), auto_delete=15)
     ids = [r["message_id"] for r in d.q("SELECT message_id FROM tracked WHERE chat_id=? AND user_id=?", (chat.id, t.id))]
-    n = await _delete_range(ctx, chat.id, ids)
+    n = await _delete_range(ctx, chat.id, sorted(ids, reverse=True))
     d.x("DELETE FROM tracked WHERE chat_id=? AND user_id=?", (chat.id, t.id))
-    await PU.say(ctx, chat.id, tr(chat.id, "DELETED_N", n=n), auto_delete=15)
+    await PU.say(ctx, chat.id, tr(chat.id, "DELETED_N", n=n) if n else tr(chat.id, "DELETE_TOO_OLD"), auto_delete=15)
 
 
 @command("delallgo", role="👮🏻", desc="End of a deletion range")
@@ -459,10 +482,12 @@ async def cmd_delallgo(update, ctx, args):
     start = d.kv_get(f"delall:{chat.id}:{update.effective_user.id}")
     if not start:
         return await PU.say(ctx, chat.id, tr(chat.id, "DELALL_NOSTART"), auto_delete=15)
+    if not await _can_delete(ctx, chat.id):
+        return await PU.say(ctx, chat.id, tr(chat.id, "DELETE_ALL_NOPERM"), auto_delete=15)
     a, b = sorted((start, msg.reply_to_message.message_id))
-    n = await _delete_range(ctx, chat.id, list(range(a, b + 1)) + [msg.message_id])
+    n = await _delete_range(ctx, chat.id, list(range(b, a - 1, -1)) + [msg.message_id])
     d.kv_set(f"delall:{chat.id}:{update.effective_user.id}", None)
-    await PU.say(ctx, chat.id, tr(chat.id, "DELETED_N", n=n), auto_delete=15)
+    await PU.say(ctx, chat.id, tr(chat.id, "DELETED_N", n=n) if n else tr(chat.id, "DELETE_TOO_OLD"), auto_delete=15)
 
 
 @command("multidel", "mdel", "purge", role="👮🏻", desc="Delete from the selected message to the last one")
@@ -478,10 +503,12 @@ async def cmd_purge(update, ctx, args):
         start = max(msg.message_id - int(arg), 1)
     else:
         return await PU.say(ctx, chat.id, tr(chat.id, "PURGE_USAGE"), auto_delete=15)
-    ids = list(range(start, msg.message_id + 1))
+    if not await _can_delete(ctx, chat.id):
+        return await PU.say(ctx, chat.id, tr(chat.id, "DELETE_ALL_NOPERM"), auto_delete=15)
+    ids = list(range(msg.message_id, start - 1, -1))
     n = await _delete_range(ctx, chat.id, ids)
     await PU.log_event(ctx, chat.id, f"🧹 Purge: {n} messages by {mention(update.effective_user.id, fullname(update.effective_user))}", "delete")
-    await PU.say(ctx, chat.id, tr(chat.id, "DELETED_N", n=n), auto_delete=8)
+    await PU.say(ctx, chat.id, tr(chat.id, "DELETED_N", n=n) if n else tr(chat.id, "DELETE_TOO_OLD"), auto_delete=8)
 
 
 # ------------------------------------------------------------------ silence / protection / reload
