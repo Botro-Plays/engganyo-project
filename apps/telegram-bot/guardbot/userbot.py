@@ -302,6 +302,49 @@ def _friendly_login_error(e: Exception) -> str:
 PENDING_TTL = 15 * 60  # abandon a half-finished login after 15 minutes
 
 
+def _pending_save(pending_id: str, pend: dict) -> None:
+    """Persist the pending login (incl. the half-built session) so a bot
+    restart does not kill a login that is waiting on a code or password."""
+    _table()
+    database.get().x(
+        "INSERT OR REPLACE INTO userbot_pending(id, api_id, api_hash, phone, phone_code_hash, "
+        "session, needs_password, created) VALUES(?,?,?,?,?,?,?,?)",
+        (pending_id, pend["api_id"], pend["api_hash"], pend["phone"], pend["phone_code_hash"],
+         pend["client"].session.save(), int(bool(pend.get("needs_password"))),
+         int(pend.get("created") or time.time())))
+
+
+def _pending_drop(pending_id: str) -> None:
+    _pending.pop(pending_id, None)
+    database.get().x("DELETE FROM userbot_pending WHERE id=?", (pending_id,))
+
+
+async def _pending_get(pending_id: str):
+    """In-memory pending login, or rebuilt from the DB row after a restart.
+    The saved StringSession keeps the DC the code was sent on, so sign_in
+    still completes against the same flow."""
+    pend = _pending.get(pending_id)
+    if pend is not None:
+        return pend
+    _table()
+    row = database.get().one(
+        "SELECT * FROM userbot_pending WHERE id=?", (pending_id,))
+    if not row or time.time() - (row["created"] or 0) > PENDING_TTL:
+        if row:
+            database.get().x("DELETE FROM userbot_pending WHERE id=?", (pending_id,))
+        return None
+    cli = _new_client(row["api_id"], row["api_hash"], row["session"] or "")
+    try:
+        await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
+    except Exception:
+        return None
+    pend = {"client": cli, "api_id": row["api_id"], "api_hash": row["api_hash"],
+            "phone": row["phone"], "phone_code_hash": row["phone_code_hash"],
+            "created": row["created"], "needs_password": bool(row["needs_password"])}
+    _pending[pending_id] = pend
+    return pend
+
+
 async def _prune_pending() -> None:
     """Disconnect stale pending-login clients so a retried flow never leaves
     a stray connection alive on the same login."""
@@ -314,6 +357,9 @@ async def _prune_pending() -> None:
             await pend["client"].disconnect()
         except Exception:
             pass
+    _table()
+    database.get().x("DELETE FROM userbot_pending WHERE created < ?",
+                     (int(now - PENDING_TTL),))
 
 
 async def cmd_start_login(params: dict) -> dict:
@@ -326,8 +372,23 @@ async def cmd_start_login(params: dict) -> dict:
         phone = "+" + phone
     if not api_id or not api_hash or not phone:
         raise ValueError("apiId, apiHash and phone are required")
-    # a repeated login on a phone already linked: drop the old pending/session
-    # state first so we never hold two live clients for the same number
+    # a repeated login on a phone already linked: REUSE the still-valid pending
+    # flow instead of burning another send_code_request - repeated code
+    # requests on one number get the fresh session flagged and logged out.
+    # Only a stale/mismatched pending is dropped.
+    _table()
+    for prow in database.get().q("SELECT * FROM userbot_pending WHERE phone=?", (phone,)):
+        if (prow["api_id"] == api_id and prow["api_hash"] == api_hash
+                and time.time() - (prow["created"] or 0) < PENDING_TTL
+                and not prow["needs_password"]):
+            return {"pendingId": prow["id"], "codeSent": True, "reused": True}
+        pend = _pending.pop(prow["id"], None)
+        database.get().x("DELETE FROM userbot_pending WHERE id=?", (prow["id"],))
+        if pend is not None:
+            try:
+                await pend["client"].disconnect()
+            except Exception:
+                pass
     for pid, pend in list(_pending.items()):
         if pend.get("phone") == phone:
             _pending.pop(pid, None)
@@ -346,15 +407,18 @@ async def cmd_start_login(params: dict) -> dict:
             pass
         raise ValueError(_friendly_login_error(e))
     pending_id = _secrets.token_hex(12)
-    _pending[pending_id] = {"client": cli, "api_id": api_id, "api_hash": api_hash, "phone": phone,
-                            "created": time.time(), "phone_code_hash": sent.phone_code_hash}
+    pend = {"client": cli, "api_id": api_id, "api_hash": api_hash, "phone": phone,
+            "created": time.time(), "phone_code_hash": sent.phone_code_hash}
+    _pending[pending_id] = pend
+    _pending_save(pending_id, pend)
     return {"pendingId": pending_id, "codeSent": True, "codeType": type(sent.type).__name__}
 
 
 async def cmd_submit_code(params: dict) -> dict:
     """Step 2: hand Telegram the SMS/app code."""
     from telethon.errors import SessionPasswordNeededError
-    pend = _pending.get(str(params.get("pendingId") or ""))
+    pending_id = str(params.get("pendingId") or "")
+    pend = await _pending_get(pending_id)
     if not pend:
         raise ValueError("login session expired - start again")
     code = str(params.get("code") or "").strip()
@@ -362,24 +426,26 @@ async def cmd_submit_code(params: dict) -> dict:
         me = await pend["client"].sign_in(pend["phone"], code, phone_code_hash=pend["phone_code_hash"])
     except SessionPasswordNeededError:
         pend["needs_password"] = True
+        _pending_save(pending_id, pend)
         return {"needsPassword": True}
     except Exception as e:  # noqa: BLE001
         nice = _friendly_login_error(e)
         if type(e).__name__ in ("PhoneCodeInvalidError",):
             nice = "That login code is wrong - check the message from Telegram and try again."
         elif type(e).__name__ == "PhoneCodeExpiredError":
-            _pending.pop(str(params.get("pendingId")), None)
+            _pending_drop(pending_id)
             nice = "That login code expired - send a fresh code and try again."
         raise ValueError(nice)
     account = await _persist_login(pend, me)
     applied = await sync_profile(pend["client"])
-    _pending.pop(str(params.get("pendingId")), None)
+    _pending_drop(pending_id)
     return {"connected": True, "account": account, "profileApplied": applied}
 
 
 async def cmd_submit_password(params: dict) -> dict:
     """Step 3 (optional): the 2FA password when the account has one."""
-    pend = _pending.get(str(params.get("pendingId") or ""))
+    pending_id = str(params.get("pendingId") or "")
+    pend = await _pending_get(pending_id)
     if not pend or not pend.get("needs_password"):
         raise ValueError("login session expired - start again")
     try:
@@ -390,7 +456,7 @@ async def cmd_submit_password(params: dict) -> dict:
         raise ValueError(nice)
     account = await _persist_login(pend, me)
     applied = await sync_profile(pend["client"])
-    _pending.pop(str(params.get("pendingId")), None)
+    _pending_drop(pending_id)
     return {"connected": True, "account": account, "profileApplied": applied}
 
 
