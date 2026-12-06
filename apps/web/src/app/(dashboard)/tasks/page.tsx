@@ -1537,17 +1537,18 @@ function TasksPageInner() {
       {/* ── Submit proof modal ── */}
       {submitting && submitOffer && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 pb-20 sm:p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-md card-glass rounded-t-2xl sm:rounded-2xl p-6 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
+          <div className="w-full max-w-md card-glass rounded-t-2xl sm:rounded-2xl flex flex-col max-h-[calc(100dvh-6rem)] sm:max-h-[92vh] overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-surface-border shrink-0">
               <h2 className="text-base font-semibold text-sc-text">
                 {submitOffer.taskType === 'YOUTUBE_SUBSCRIBE' ? 'Subscribe & Verify' :
                  submitOffer.taskType === 'YOUTUBE_LIKE' ? 'Like & Verify' :
                  'Submit Proof'}
               </h2>
-              <button onClick={() => setSubmitting(null)} className="text-sc-text hover:text-sc-text transition-colors">
+              <button onClick={() => setSubmitting(null)} className="text-sc-muted hover:text-sc-text transition-colors" aria-label="Close">
                 <X className="w-5 h-5" />
               </button>
             </div>
+            <div className="overflow-y-auto p-6 min-w-0">
 
             <div className="mb-4 p-3 rounded-lg bg-surface-hover border border-surface-border">
               <p className="text-sm text-sc-text font-medium">{submitOffer.title}</p>
@@ -1781,6 +1782,7 @@ function TasksPageInner() {
                 </button>
               </form>
             )}
+            </div>
           </div>
         </div>
       )}

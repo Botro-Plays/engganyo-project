@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { Bell, MessageSquare, AtSign, X, Trophy, TrendingUp, DollarSign, CheckCircle, XCircle, Flame, Megaphone, ClipboardList, Sparkles } from 'lucide-react';
@@ -107,7 +108,9 @@ function getNotificationHref(n: AppNotification): string {
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const dropRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const router = useRouter();
 
@@ -150,9 +153,9 @@ export function NotificationBell() {
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      const t = e.target as Node;
+      if (dropRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      setOpen(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
@@ -161,26 +164,20 @@ export function NotificationBell() {
   const unread = data?.unreadCount ?? 0;
 
   const handleOpen = () => {
+    if (!open && btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect();
+      setAnchor({ top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) });
+    }
     setOpen((v) => !v);
   };
 
-  return (
-    <div className="relative" ref={panelRef}>
-      <button
-        onClick={handleOpen}
-        className="relative w-9 h-9 rounded-lg border border-surface-border hover:bg-surface-hover flex items-center justify-center text-sc-muted hover:text-sc-text transition-all"
-        aria-label="Notifications"
-      >
-        <Bell className="w-4 h-4" />
-        {unread > 0 && (
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-brand-500 text-sc-text text-[10px] font-bold rounded-full flex items-center justify-center">
-            {unread > 9 ? '9+' : unread}
-          </span>
-        )}
-      </button>
+  const dropStyle: React.CSSProperties =
+    anchor && window.innerWidth < 640
+      ? { top: anchor.top, left: 12, right: 12 }
+      : { top: anchor?.top ?? 64, right: anchor?.right ?? 16, width: 320, maxWidth: 'calc(100vw - 1.5rem)' };
 
-      {open && (
-        <div className="absolute right-0 top-11 w-80 max-w-[calc(100vw-2rem)] bg-sc-panel border border-sc-line rounded-xl shadow-2xl z-50 overflow-hidden">
+  const dropdown = open && anchor && (
+    <div ref={dropRef} style={dropStyle} className="fixed bg-sc-panel border border-sc-line rounded-xl shadow-2xl z-[70] overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-sc-line">
             <span className="text-sm font-semibold text-sc-text">Notifications</span>
             <div className="flex items-center gap-2">
@@ -199,7 +196,7 @@ export function NotificationBell() {
             </div>
           </div>
 
-          <div className="max-h-96 overflow-y-auto">
+          <div className="max-h-[min(24rem,calc(100dvh-9rem))] overflow-y-auto">
             {(!data?.items || data.items.length === 0) && (
               <div className="px-4 py-8 text-center">
                 <MessageSquare className="w-8 h-8 text-sc-dim mx-auto mb-2" />
@@ -238,8 +235,25 @@ export function NotificationBell() {
               View all notifications
             </Link>
           </div>
-        </div>
-      )}
     </div>
+  );
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        onClick={handleOpen}
+        className="relative w-9 h-9 rounded-lg border border-surface-border hover:bg-surface-hover flex items-center justify-center text-sc-muted hover:text-sc-text transition-all"
+        aria-label="Notifications"
+      >
+        <Bell className="w-4 h-4" />
+        {unread > 0 && (
+          <span className="absolute -top-1 -right-1 w-4 h-4 bg-brand-500 text-sc-text text-[10px] font-bold rounded-full flex items-center justify-center">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
+      </button>
+      {dropdown && createPortal(dropdown, document.body)}
+    </>
   );
 }
