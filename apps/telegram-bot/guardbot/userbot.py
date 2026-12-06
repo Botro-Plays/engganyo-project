@@ -580,6 +580,7 @@ async def wipe_chat(chat_id: int, progress=None) -> dict | None:
 
 
 async def _wipe_chat_now(chat_id: int, progress=None) -> dict | None:
+    _table()
     for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
         async with _account_lock(row["id"]):
             cli = await _connect(row["id"])
@@ -641,6 +642,7 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict | None:
 async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> list[dict] | None:
     """The real member list a bot can never get: id/name/username per member.
     Capped and time-boxed so tag-all never stalls the bot on huge chats."""
+    _table()
     limit = min(int(limit or MAX_ROSTER), MAX_ROSTER)
     for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
         try:
