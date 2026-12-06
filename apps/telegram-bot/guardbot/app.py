@@ -10,7 +10,7 @@ from telegram.error import Forbidden, InvalidToken, NetworkError, TelegramError
 from contextvars import ContextVar
 from telegram.ext import Application, ApplicationBuilder, ContextTypes, Defaults, TypeHandler
 
-from . import admin_bridge, config, database, directory_sync, lang, platform_api
+from . import admin_bridge, config, database, directory_sync, lang, platform_api, userbot
 from .lang import CUR_LANG, user_lang
 from .handlers import (actions, actions2, announce, clones, custom, dispatch, engganyo, extra_cmds, extras, filters, helpmenu, members, menu, misc,
                        moderation, roles, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio)
@@ -190,6 +190,7 @@ async def run():
         pass
     finally:
         log.info("shutting down…")
+        await userbot.shutdown()
         await manager.stop_all()
         await main_app.updater.stop()
         await main_app.stop()

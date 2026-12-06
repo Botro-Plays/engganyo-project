@@ -48,6 +48,9 @@ DEFAULTS = {
 MAX_ABOUT = 70  # Telegram user bio limit
 
 _clients: dict[int, object] = {}       # account_id -> connected TelegramClient
+_account_locks: dict[int, asyncio.Lock] = {}   # one op per account at a time
+_connect_last: dict[int, float] = {}   # account_id -> last connect attempt (cooldown)
+CONNECT_COOLDOWN = 15.0                # min seconds between reconnects of one session
 _pending: dict[str, dict] = {}         # pendingId -> login scratch (in-memory only)
 _ops = asyncio.Semaphore(2)            # max concurrent heavy ops so the bot never stalls
 _wipe_locks: dict[int, asyncio.Lock] = {}
@@ -141,6 +144,21 @@ def _new_client(api_id: int, api_hash: str, session: str = ""):
     )
 
 
+def _save_session(cli, account_id: int) -> None:
+    """Persist the (possibly rotated/migrated) auth key so reconnects never
+    fail on a stale session - a stale session is the classic reason a helper
+    account appears 'logged out' after a deploy or DC migration."""
+    try:
+        database.get().x("UPDATE userbot_accounts SET session=?, updated=? WHERE id=?",
+                         (cli.session.save(), int(time.time()), account_id))
+    except Exception as e:  # noqa: BLE001
+        log.warning("userbot %s session save failed: %s", account_id, e)
+
+
+def _account_lock(account_id: int) -> asyncio.Lock:
+    return _account_locks.setdefault(account_id, asyncio.Lock())
+
+
 async def _connect(account_id: int):
     """Return a live client for the account (connecting lazily), or None."""
     row = _row(account_id)
@@ -150,6 +168,12 @@ async def _connect(account_id: int):
     try:
         if cli is not None and cli.is_connected():
             return cli
+        # cooldown: rapid reconnect storms of one session look like key
+        # duplication to Telegram and can get the session revoked
+        last = _connect_last.get(account_id, 0.0)
+        if time.time() - last < CONNECT_COOLDOWN:
+            return None
+        _connect_last[account_id] = time.time()
         if cli is None:
             cli = _new_client(row["api_id"], row["api_hash"], row["session"])
             _clients[account_id] = cli
@@ -158,6 +182,7 @@ async def _connect(account_id: int):
             database.get().x("UPDATE userbot_accounts SET status='revoked', updated=? WHERE id=?",
                              (int(time.time()), account_id))
             return None
+        _save_session(cli, account_id)
         return cli
     except Exception as e:  # noqa: BLE001
         log.warning("userbot %s connect failed: %s", account_id, e)
@@ -224,6 +249,12 @@ async def _persist_login(pend: dict, me) -> dict:
                    me.id, me.username or "", me.first_name or "", now_ts, now_ts))
         account_id = cur.lastrowid if hasattr(cur, "lastrowid") else d.one(
             "SELECT id FROM userbot_accounts WHERE user_id=?", (me.id,))["id"]
+    old = _clients.get(account_id)
+    if old is not None and old is not pend["client"]:
+        try:
+            await old.disconnect()  # never two live connections on one account
+        except Exception:
+            pass
     _clients[account_id] = pend["client"]
     return {"accountId": account_id, "userId": me.id, "username": me.username or "",
             "firstName": me.first_name or ""}
@@ -268,8 +299,26 @@ def _friendly_login_error(e: Exception) -> str:
     return f"{name}: {e}"
 
 
+PENDING_TTL = 15 * 60  # abandon a half-finished login after 15 minutes
+
+
+async def _prune_pending() -> None:
+    """Disconnect stale pending-login clients so a retried flow never leaves
+    a stray connection alive on the same login."""
+    now = time.time()
+    for pid, pend in list(_pending.items()):
+        if now - pend.get("created", now) < PENDING_TTL:
+            continue
+        _pending.pop(pid, None)
+        try:
+            await pend["client"].disconnect()
+        except Exception:
+            pass
+
+
 async def cmd_start_login(params: dict) -> dict:
     """Step 1: create the MTProto client and ask Telegram for a login code."""
+    await _prune_pending()
     api_id = int(params.get("apiId") or 0)
     api_hash = str(params.get("apiHash") or "").strip()
     phone = re.sub(r"[^\d+]", "", str(params.get("phone") or ""))
@@ -277,6 +326,15 @@ async def cmd_start_login(params: dict) -> dict:
         phone = "+" + phone
     if not api_id or not api_hash or not phone:
         raise ValueError("apiId, apiHash and phone are required")
+    # a repeated login on a phone already linked: drop the old pending/session
+    # state first so we never hold two live clients for the same number
+    for pid, pend in list(_pending.items()):
+        if pend.get("phone") == phone:
+            _pending.pop(pid, None)
+            try:
+                await pend["client"].disconnect()
+            except Exception:
+                pass
     cli = _new_client(api_id, api_hash)
     try:
         await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
@@ -289,7 +347,7 @@ async def cmd_start_login(params: dict) -> dict:
         raise ValueError(_friendly_login_error(e))
     pending_id = _secrets.token_hex(12)
     _pending[pending_id] = {"client": cli, "api_id": api_id, "api_hash": api_hash, "phone": phone,
-                            "phone_code_hash": sent.phone_code_hash}
+                            "created": time.time(), "phone_code_hash": sent.phone_code_hash}
     return {"pendingId": pending_id, "codeSent": True, "codeType": type(sent.type).__name__}
 
 
@@ -355,13 +413,15 @@ async def cmd_remove(params: dict) -> dict:
 
 async def cmd_sync(params: dict) -> dict:
     account_id = int(params.get("accountId") or 0)
-    cli = await _connect(account_id)
-    if cli is None:
-        raise ValueError("account is not connected")
-    overrides = {k: params[k] for k in ("name", "about", "description", "username") if params.get(k)}
-    applied = await sync_profile(cli, overrides or None)
-    if overrides:
-        set_defaults(overrides)
+    async with _account_lock(account_id):
+        cli = await _connect(account_id)
+        if cli is None:
+            raise ValueError("account is not connected")
+        overrides = {k: params[k] for k in ("name", "about", "description", "username") if params.get(k)}
+        applied = await sync_profile(cli, overrides or None)
+        if overrides:
+            set_defaults(overrides)
+        _save_session(cli, account_id)
     return {"accountId": account_id, "profileApplied": applied}
 
 
@@ -370,36 +430,38 @@ async def _health_one(row) -> dict:
     account_id = row["id"]
     res = {"accountId": account_id, "alive": False, "status": "offline",
            "restricted": False, "deleted": False}
-    cli = await _connect(account_id)
-    if cli is None:
-        res["status"] = "revoked" if _row(account_id)["status"] == "revoked" else "offline"
-        return res
-    try:
-        from telethon import functions
-        from telethon.errors import (AuthKeyUnregisteredError, UserDeactivatedBanError,
-                                     UserDeactivatedError)
-        me = await asyncio.wait_for(cli.get_me(), CONNECT_TIMEOUT)
-        await asyncio.wait_for(cli(functions.help.GetConfigRequest()), CONNECT_TIMEOUT)
-        if me is None:
-            res["status"] = "dead"
+    async with _account_lock(account_id):
+        cli = await _connect(account_id)
+        if cli is None:
+            res["status"] = "revoked" if _row(account_id)["status"] == "revoked" else "offline"
             return res
-        restricted = bool(getattr(me, "restricted", False))
-        reasons = [{"reason": r.reason, "text": r.text}
-                   for r in (getattr(me, "restriction_reason", None) or [])]
-        status = "restricted" if restricted else ("deleted" if getattr(me, "deleted", False) else "ok")
-        res.update(alive=True, status=status, restricted=restricted,
-                   deleted=bool(getattr(me, "deleted", False)),
-                   userId=me.id, username=me.username or "", firstName=me.first_name or "",
-                   restrictionReasons=reasons)
-        database.get().x("UPDATE userbot_accounts SET status=?, username=?, first_name=?, updated=? WHERE id=?",
-                         ("restricted" if restricted else "active", me.username or "",
-                          me.first_name or "", int(time.time()), account_id))
-    except (AuthKeyUnregisteredError, UserDeactivatedBanError, UserDeactivatedError) as e:
-        res.update(status="banned", detail=str(e)[:150])
-        database.get().x("UPDATE userbot_accounts SET status='banned', updated=? WHERE id=?",
-                         (int(time.time()), account_id))
-    except Exception as e:  # noqa: BLE001
-        res.update(status="error", detail=str(e)[:150])
+        try:
+            from telethon import functions
+            from telethon.errors import (AuthKeyUnregisteredError, UserDeactivatedBanError,
+                                         UserDeactivatedError)
+            me = await asyncio.wait_for(cli.get_me(), CONNECT_TIMEOUT)
+            await asyncio.wait_for(cli(functions.help.GetConfigRequest()), CONNECT_TIMEOUT)
+            if me is None:
+                res["status"] = "dead"
+                return res
+            restricted = bool(getattr(me, "restricted", False))
+            reasons = [{"reason": r.reason, "text": r.text}
+                       for r in (getattr(me, "restriction_reason", None) or [])]
+            status = "restricted" if restricted else ("deleted" if getattr(me, "deleted", False) else "ok")
+            res.update(alive=True, status=status, restricted=restricted,
+                       deleted=bool(getattr(me, "deleted", False)),
+                       userId=me.id, username=me.username or "", firstName=me.first_name or "",
+                       restrictionReasons=reasons)
+            database.get().x("UPDATE userbot_accounts SET status=?, username=?, first_name=?, updated=? WHERE id=?",
+                             ("restricted" if restricted else "active", me.username or "",
+                              me.first_name or "", int(time.time()), account_id))
+            _save_session(cli, account_id)
+        except (AuthKeyUnregisteredError, UserDeactivatedBanError, UserDeactivatedError) as e:
+            res.update(status="banned", detail=str(e)[:150])
+            database.get().x("UPDATE userbot_accounts SET status='banned', updated=? WHERE id=?",
+                             (int(time.time()), account_id))
+        except Exception as e:  # noqa: BLE001
+            res.update(status="error", detail=str(e)[:150])
     return res
 
 
@@ -426,6 +488,19 @@ async def _admin_in(cli, entity) -> bool:
         return False
 
 
+def _auth_dead(e: Exception) -> bool:
+    """True when Telegram killed the session/account itself (not a retryable error)."""
+    name = type(e).__name__
+    return name in ("AuthKeyUnregisteredError", "AuthKeyDuplicatedError",
+                    "SessionRevokedError", "UnauthorizedError", "UserDeactivatedError",
+                    "UserDeactivatedBanError")
+
+
+def _mark_revoked(account_id: int) -> None:
+    database.get().x("UPDATE userbot_accounts SET status='revoked', updated=? WHERE id=?",
+                     (int(time.time()), account_id))
+
+
 async def wipe_chat(chat_id: int, progress=None) -> dict | None:
     """Delete EVERYTHING a bot can't: full history incl. >48h messages.
     Returns stats when a connected account admin in that chat handled it, else None.
@@ -440,49 +515,60 @@ async def wipe_chat(chat_id: int, progress=None) -> dict | None:
 
 async def _wipe_chat_now(chat_id: int, progress=None) -> dict | None:
     for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
-        cli = await _connect(row["id"])
-        if cli is None:
-            continue
-        try:
-            entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
-        except Exception:
-            continue  # the account is not in this chat (or the DC is unreachable)
-        if not await _admin_in(cli, entity):
-            continue
-        from telethon import functions
-        from telethon.tl import types
-        removed = 0
-        # channels/supergroups: one-shot history wipe (admin right required)
-        if isinstance(entity, types.Channel):
+        async with _account_lock(row["id"]):
+            cli = await _connect(row["id"])
+            if cli is None:
+                continue
             try:
-                await asyncio.wait_for(
-                    cli(functions.channels.DeleteHistoryRequest(channel=entity, max_id=0)), 60)
-                if progress:
-                    await progress(-1)
-                return {"wiped": True, "accountId": row["id"], "removed": -1}
-            except Exception as e:  # noqa: BLE001
-                log.info("userbot DeleteHistory failed (%s), falling back to sweep", e)
-        # basic groups (or fallback): paced sweep of every message id
-        batch = []
-        try:
-            async for m in cli.iter_messages(entity):
-                batch.append(m.id)
-                if len(batch) >= 100:
+                entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
+            except Exception:
+                continue  # the account is not in this chat (or the DC is unreachable)
+            if not await _admin_in(cli, entity):
+                continue
+            from telethon import functions
+            from telethon.tl import types
+            removed = 0
+            try:
+                # channels/supergroups: one-shot history wipe (admin right required)
+                if isinstance(entity, types.Channel):
+                    try:
+                        await asyncio.wait_for(
+                            cli(functions.channels.DeleteHistoryRequest(channel=entity, max_id=0)), 60)
+                        _save_session(cli, row["id"])
+                        if progress:
+                            await progress(-1)
+                        return {"wiped": True, "accountId": row["id"], "removed": -1}
+                    except Exception as e:  # noqa: BLE001
+                        if _auth_dead(e):
+                            _mark_revoked(row["id"])
+                            return None
+                        log.info("userbot DeleteHistory failed (%s), falling back to sweep", e)
+                # basic groups (or fallback): paced sweep of every message id.
+                # pacing is deliberately gentle + jittered - a fresh account bulk-deleting
+                # fast is exactly what Telegram anti-abuse flags and logs out.
+                batch = []
+                async for m in cli.iter_messages(entity):
+                    batch.append(m.id)
+                    if len(batch) >= 100:
+                        await cli.delete_messages(entity, batch, revoke=True)
+                        removed += len(batch)
+                        batch = []
+                        if progress:
+                            await progress(removed)
+                        await asyncio.sleep(2.0 + _secrets.randbelow(20) / 10.0)  # 2.0-3.9s
+                if batch:
                     await cli.delete_messages(entity, batch, revoke=True)
                     removed += len(batch)
-                    batch = []
                     if progress:
                         await progress(removed)
-                    await asyncio.sleep(1.2)
-            if batch:
-                await cli.delete_messages(entity, batch, revoke=True)
-                removed += len(batch)
-                if progress:
-                    await progress(removed)
-            return {"wiped": True, "accountId": row["id"], "removed": removed}
-        except Exception as e:  # noqa: BLE001
-            log.warning("userbot sweep failed: %s", e)
-            continue
+                _save_session(cli, row["id"])
+                return {"wiped": True, "accountId": row["id"], "removed": removed}
+            except Exception as e:  # noqa: BLE001
+                if _auth_dead(e):
+                    _mark_revoked(row["id"])
+                    return None
+                log.warning("userbot sweep failed: %s", e)
+                continue
     return None
 
 
@@ -491,11 +577,11 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> list[dict] | N
     Capped and time-boxed so tag-all never stalls the bot on huge chats."""
     limit = min(int(limit or MAX_ROSTER), MAX_ROSTER)
     for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
-        cli = await _connect(row["id"])
-        if cli is None:
-            continue
         try:
-            async with _ops:
+            async with _account_lock(row["id"]), _ops:
+                cli = await _connect(row["id"])
+                if cli is None:
+                    continue
                 entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
                 out = []
                 async for u in cli.iter_participants(entity, limit=limit):
@@ -503,13 +589,30 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> list[dict] | N
                         continue
                     out.append({"id": u.id, "name": (u.first_name or "") or "member",
                                 "username": u.username or None})
+                _save_session(cli, row["id"])
             return out
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            if _auth_dead(e):
+                _mark_revoked(row["id"])
+                return None
             continue
     return None
 
 
+async def shutdown() -> None:
+    """Disconnect every helper session cleanly so a container restart never
+    leaves a zombie connection Telegram could flag as key duplication."""
+    for account_id, cli in list(_clients.items()):
+        try:
+            if cli.is_connected():
+                _save_session(cli, account_id)
+                await cli.disconnect()
+        except Exception:  # noqa: BLE001
+            pass
+    _clients.clear()
+
+
 def register(app):
-    """Optional: disconnect cleanly when the bot stops."""
-    # clients connect lazily; nothing needed at boot
+    """Nothing needed at boot - clients connect lazily and app.run() calls
+    shutdown() on stop."""
     return None
