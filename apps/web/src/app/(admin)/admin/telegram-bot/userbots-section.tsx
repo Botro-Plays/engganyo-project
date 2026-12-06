@@ -1,0 +1,369 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  CheckCircle2,
+  KeyRound,
+  Loader2,
+  Phone,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  Smartphone,
+  Trash2,
+  UserCog,
+} from 'lucide-react';
+import { apiClient, getApiErrorMessage } from '@/lib/api';
+
+type CommandStatus = 'PENDING' | 'CLAIMED' | 'DONE' | 'FAILED' | 'DEAD';
+
+interface BotCommand {
+  id: string;
+  status: CommandStatus;
+  result: any;
+  error: string | null;
+}
+
+interface UserbotAccount {
+  accountId: number;
+  label: string;
+  phone: string;
+  userId: number | null;
+  username: string;
+  firstName: string;
+  status: string;
+}
+
+interface UserbotDefaults {
+  name: string;
+  about: string;
+  description: string;
+  username: string;
+  logoReady: boolean;
+}
+
+async function runBotCommand(
+  type: string,
+  params: Record<string, unknown> = {},
+): Promise<{ result: any; error: string | null }> {
+  const res = await apiClient.post(
+    'admin/telegram-bot/commands',
+    { type, params, requestKey: crypto.randomUUID() },
+    { skipRetry: true },
+  );
+  let command = (res.data.data as { command: BotCommand }).command;
+  for (let i = 0; i < 90; i++) {
+    if (['DONE', 'FAILED', 'DEAD'].includes(command.status)) {
+      return { result: command.result, error: command.error };
+    }
+    await new Promise((r) => setTimeout(r, 1400));
+    const poll = await apiClient.get(`admin/telegram-bot/commands/${command.id}`);
+    command = (poll.data.data as { command: BotCommand }).command;
+  }
+  return { result: null, error: 'Command timed out' };
+}
+
+const inputCls =
+  'min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text placeholder:text-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500';
+const btnCls =
+  'inline-flex items-center gap-2 rounded-lg bg-brand-500 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-400 disabled:opacity-50';
+const ghostBtnCls =
+  'inline-flex items-center gap-1.5 rounded-lg border border-surface-border px-2.5 py-1.5 text-xs text-sc-muted transition hover:bg-surface-hover hover:text-sc-text disabled:opacity-50';
+
+export function UserbotsSection() {
+  const [accounts, setAccounts] = useState<UserbotAccount[]>([]);
+  const [defaults, setDefaults] = useState<UserbotDefaults | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // add-account wizard state
+  const [apiId, setApiId] = useState('');
+  const [apiHash, setApiHash] = useState('');
+  const [phone, setPhone] = useState('');
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [needPassword, setNeedPassword] = useState(false);
+  const [password, setPassword] = useState('');
+
+  const mounted = useRef(true);
+  useEffect(() => () => void (mounted.current = false), []);
+
+  const run = useCallback(
+    async (type: string, params: Record<string, unknown> = {}) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const out = await runBotCommand(type, params);
+        if (out.error) throw new Error(out.error);
+        return out.result;
+      } catch (e) {
+        setError(getApiErrorMessage(e));
+        return null;
+      } finally {
+        if (mounted.current) setBusy(false);
+      }
+    },
+    [],
+  );
+
+  const refresh = useCallback(async () => {
+    const res = await run('USERBOT_LIST');
+    if (res) {
+      setAccounts(res.accounts ?? []);
+      setDefaults(res.defaults ?? null);
+    }
+    const dres = await run('USERBOT_DEFAULTS_GET');
+    if (dres?.defaults) setDefaults(dres.defaults);
+  }, [run]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const saveDefaults = async () => {
+    if (!defaults) return;
+    const res = await run('USERBOT_DEFAULTS_SET', { ...defaults });
+    if (res?.defaults) setDefaults(res.defaults);
+    setNotice('Defaults saved.');
+  };
+
+  const startLogin = async () => {
+    const res = await run('USERBOT_START_LOGIN', {
+      apiId: Number(apiId),
+      apiHash,
+      phone,
+    });
+    if (res?.pendingId) {
+      setPendingId(res.pendingId);
+      setNotice('Code sent - check Telegram on that phone.');
+    }
+  };
+
+  const submitCode = async () => {
+    const res = await run('USERBOT_SUBMIT_CODE', { pendingId, code });
+    if (res?.needsPassword) {
+      setNeedPassword(true);
+      setNotice('This account has two-step verification - enter its password.');
+      return;
+    }
+    if (res?.connected) {
+      setNotice(`Connected as ${res.account?.firstName || 'Engganyo Helper'} (@${res.account?.username || res.account?.userId}). Profile applied.`);
+      resetWizard();
+      await refresh();
+    }
+  };
+
+  const submitPassword = async () => {
+    const res = await run('USERBOT_SUBMIT_PASSWORD', { pendingId, password });
+    if (res?.connected) {
+      setNotice(`Connected as ${res.account?.firstName || 'Engganyo Helper'}. Profile applied.`);
+      resetWizard();
+      await refresh();
+    }
+  };
+
+  const resetWizard = () => {
+    setPendingId(null);
+    setCode('');
+    setPassword('');
+    setNeedPassword(false);
+    setApiId('');
+    setApiHash('');
+    setPhone('');
+  };
+
+  const syncProfile = async (accountId: number) => {
+    const res = await run('USERBOT_SYNC_PROFILE', { accountId });
+    if (res) setNotice('Profile applied to the account.');
+  };
+
+  const removeAccount = async (accountId: number) => {
+    const res = await run('USERBOT_REMOVE', { accountId, logout: false });
+    if (res) {
+      setNotice('Account removed.');
+      await refresh();
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <section className="card-glass rounded-xl border border-surface-border p-5">
+        <div className="mb-1 flex items-center gap-2">
+          <Smartphone className="h-5 w-5 text-brand-400" />
+          <h2 className="text-lg font-semibold text-sc-text">Engganyo Helper accounts</h2>
+        </div>
+        <p className="mb-4 text-sm text-sc-muted">
+          Regular Telegram accounts that lift Bot API limits: a real member list for Tag Everyone and
+          full history wipes including messages older than 48 hours. Sessions stay logged in across
+          restarts. Helpers never message anyone on their own, so the account stays safe.
+        </p>
+        {error && (
+          <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+            <ShieldAlert className="h-4 w-4" /> {error}
+          </div>
+        )}
+        {notice && (
+          <div className="mb-3 flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+            <CheckCircle2 className="h-4 w-4" /> {notice}
+          </div>
+        )}
+        <button className={ghostBtnCls} onClick={() => void refresh()} disabled={busy}>
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        </button>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-surface-border text-xs uppercase tracking-wide text-sc-muted">
+                <th className="py-2 pr-4">Account</th>
+                <th className="py-2 pr-4">Phone</th>
+                <th className="py-2 pr-4">Status</th>
+                <th className="py-2 pr-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {accounts.map((a) => (
+                <tr key={a.accountId} className="border-b border-surface-border/60">
+                  <td className="py-2.5 pr-4 font-medium text-sc-text">
+                    {a.firstName || 'Helper'}{' '}
+                    <span className="text-sc-muted">{a.username ? `@${a.username}` : `#${a.userId ?? a.accountId}`}</span>
+                  </td>
+                  <td className="py-2.5 pr-4 text-sc-muted">{a.phone}</td>
+                  <td className="py-2.5 pr-4">
+                    <span
+                      className={
+                        a.status === 'active' ? 'text-emerald-400' : 'text-red-400'
+                      }
+                    >
+                      {a.status}
+                    </span>
+                  </td>
+                  <td className="py-2.5 pr-4">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        className={ghostBtnCls}
+                        disabled={busy}
+                        onClick={() => void syncProfile(a.accountId)}
+                        title="Apply name, bio and logo now"
+                      >
+                        <UserCog className="h-3.5 w-3.5" /> Sync profile
+                      </button>
+                      <button
+                        className={ghostBtnCls}
+                        disabled={busy}
+                        onClick={() => void removeAccount(a.accountId)}
+                        title="Remove account (session stays valid until revoked)"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Remove
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {accounts.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-4 text-center text-sc-muted">
+                    No helper accounts yet. Add one below.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card-glass rounded-xl border border-surface-border p-5">
+        <div className="mb-3 flex items-center gap-2">
+          <Plus className="h-5 w-5 text-brand-400" />
+          <h3 className="text-base font-semibold text-sc-text">Add an account</h3>
+        </div>
+        {!pendingId ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input className={inputCls} placeholder="API ID (my.telegram.org)" value={apiId}
+              onChange={(e) => setApiId(e.target.value)} inputMode="numeric" />
+            <input className={inputCls} placeholder="API hash" value={apiHash} type="password"
+              onChange={(e) => setApiHash(e.target.value)} />
+            <input className={inputCls} placeholder="Phone (+1234567890)" value={phone}
+              onChange={(e) => setPhone(e.target.value)} />
+            <div className="sm:col-span-3">
+              <button className={btnCls} disabled={busy || !apiId || !apiHash || !phone}
+                onClick={() => void startLogin()}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Phone className="h-4 w-4" />}
+                Send login code
+              </button>
+              <p className="mt-2 text-xs text-sc-muted">
+                Credentials travel sealed to the bot and are never stored in the command log. Get an
+                API ID and hash at my.telegram.org.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {!needPassword ? (
+              <div className="flex flex-wrap items-end gap-3">
+                <input className={inputCls + ' max-w-xs'} placeholder="Login code from Telegram"
+                  value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" />
+                <button className={btnCls} disabled={busy || !code} onClick={() => void submitCode()}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                  Verify code
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-end gap-3">
+                <input className={inputCls + ' max-w-xs'} type="password"
+                  placeholder="Two-step verification password" value={password}
+                  onChange={(e) => setPassword(e.target.value)} />
+                <button className={btnCls} disabled={busy || !password} onClick={() => void submitPassword()}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                  Sign in
+                </button>
+              </div>
+            )}
+            <button className={ghostBtnCls} onClick={resetWizard} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+        )}
+      </section>
+
+      {defaults && (
+        <section className="card-glass rounded-xl border border-surface-border p-5">
+          <h3 className="mb-3 text-base font-semibold text-sc-text">Profile defaults</h3>
+          <p className="mb-4 text-xs text-sc-muted">
+            Applied automatically when an account connects, or on demand via Sync profile. The bio
+            accepts a {'{bot}'} placeholder for the main bot username. The Engganyo Helper logo is
+            uploaded automatically.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-xs text-sc-muted">Display name</span>
+              <input className={inputCls} value={defaults.name}
+                onChange={(e) => setDefaults({ ...defaults, name: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs text-sc-muted">Public @username (optional)</span>
+              <input className={inputCls} value={defaults.username}
+                onChange={(e) => setDefaults({ ...defaults, username: e.target.value })} />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1 block text-xs text-sc-muted">Bio (max 70 chars)</span>
+              <input className={inputCls} maxLength={70} value={defaults.about}
+                onChange={(e) => setDefaults({ ...defaults, about: e.target.value })} />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1 block text-xs text-sc-muted">Short description</span>
+              <textarea className={inputCls} rows={2} value={defaults.description}
+                onChange={(e) => setDefaults({ ...defaults, description: e.target.value })} />
+            </label>
+          </div>
+          <button className={btnCls + ' mt-4'} disabled={busy} onClick={() => void saveDefaults()}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+            Save defaults
+          </button>
+        </section>
+      )}
+    </div>
+  );
+}

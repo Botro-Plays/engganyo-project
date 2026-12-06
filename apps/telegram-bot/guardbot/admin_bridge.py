@@ -14,9 +14,20 @@ from typing import Any
 
 from telegram.ext import ContextTypes
 
-from . import config, database, platform_api
+from . import config, database, platform_api, userbot
 from .admin_bridge_announcements import MUTATION_HANDLERS as ANNOUNCEMENT_MUTATIONS, READ_HANDLERS as ANNOUNCEMENT_READS, recover_delivery_jobs
 from .admin_bridge_features import MUTATION_HANDLERS, READ_HANDLERS
+
+USERBOT_HANDLERS = {
+    "USERBOT_LIST": userbot.cmd_list,
+    "USERBOT_DEFAULTS_GET": userbot.cmd_list,
+    "USERBOT_DEFAULTS_SET": userbot.cmd_defaults_set,
+    "USERBOT_START_LOGIN": userbot.cmd_start_login,
+    "USERBOT_SUBMIT_CODE": userbot.cmd_submit_code,
+    "USERBOT_SUBMIT_PASSWORD": userbot.cmd_submit_password,
+    "USERBOT_REMOVE": userbot.cmd_remove,
+    "USERBOT_SYNC_PROFILE": userbot.cmd_sync,
+}
 
 log = logging.getLogger(__name__)
 POLL_INTERVAL_S = 3
@@ -105,9 +116,13 @@ HANDLERS = {
     **MUTATION_HANDLERS,
     **ANNOUNCEMENT_READS,
     **ANNOUNCEMENT_MUTATIONS,
+    **USERBOT_HANDLERS,
 }
 
-MUTATION_TYPES = set(MUTATION_HANDLERS) | set(ANNOUNCEMENT_MUTATIONS)
+MUTATION_TYPES = set(MUTATION_HANDLERS) | set(ANNOUNCEMENT_MUTATIONS) | {
+    "USERBOT_START_LOGIN", "USERBOT_SUBMIT_CODE", "USERBOT_SUBMIT_PASSWORD",
+    "USERBOT_REMOVE", "USERBOT_SYNC_PROFILE", "USERBOT_DEFAULTS_SET",
+}
 
 
 def _effect_key(command: dict) -> str | None:
@@ -123,6 +138,8 @@ async def execute(command: dict, ctx=None) -> dict:
     params = command.get("params") or {}
     if not isinstance(params, dict):
         raise ValueError("params must be an object")
+    if command_type and command_type.startswith("USERBOT_"):
+        params = userbot.unseal(params)
     effect_key = _effect_key(command) if command_type in MUTATION_TYPES else None
     if effect_key:
         prior = database.get().kv_get(effect_key, None)

@@ -29,6 +29,9 @@ export default registerAs('app', () => ({
     inboxLeaseMs: parseInt(process.env['TELEGRAM_INBOX_LEASE_MS'] ?? '60000', 10),
     inboxMaxAttempts: parseInt(process.env['TELEGRAM_INBOX_MAX_ATTEMPTS'] ?? '5', 10),
     adminCommandLeaseMs: parseInt(process.env['TELEGRAM_ADMIN_COMMAND_LEASE_MS'] ?? '60000', 10),
+    // AES-256 key material shared with the bot for sealing userbot login secrets in the
+    // command queue. Rotate by setting the same new value on both services.
+    bridgeSealKey: process.env['TELEGRAM_BRIDGE_SEAL_KEY'] ?? '',
   },
   recaptcha: {
     secret: process.env['RECAPTCHA_SECRET'] ?? '',

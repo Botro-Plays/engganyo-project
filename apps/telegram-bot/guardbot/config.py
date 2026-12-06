@@ -70,3 +70,5 @@ WEBHOOK_PORT = int(os.getenv("WEBHOOK_PORT", "8443") or 8443)
 ENGGANYO_API_BASE = os.getenv("ENGGANYO_API_BASE", "").strip().rstrip("/")
 ENGGANYO_BOT_SERVICE_KEY = os.getenv("ENGGANYO_BOT_SERVICE_KEY", "").strip()
 ENGGANYO_BOT_USERNAME = os.getenv("ENGGANYO_BOT_USERNAME", "").strip().lstrip("@")
+# AES-256 key material shared with the API for sealing userbot login secrets in transit.
+BRIDGE_SEAL_KEY = os.getenv("TELEGRAM_BRIDGE_SEAL_KEY", "").strip()

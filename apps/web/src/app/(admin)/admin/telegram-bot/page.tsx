@@ -12,12 +12,14 @@ import {
   RefreshCw,
   Settings2,
   ShieldCheck,
+  Smartphone,
 } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 import { DataTable } from './data-table';
 import { AccessControlSection, SystemSection } from './operation-sections';
 import { AnnouncementComposer, AnnouncementInventory } from './announcement-composer';
+import { UserbotsSection } from './userbots-section';
 
 type CommandStatus = 'PENDING' | 'CLAIMED' | 'DONE' | 'FAILED' | 'DEAD';
 
@@ -44,11 +46,12 @@ interface CommandListResponse {
   offset: number;
 }
 
-type SectionKey = 'announcements' | 'access' | 'system' | 'commands';
+type SectionKey = 'announcements' | 'access' | 'userbots' | 'system' | 'commands';
 
 const sections: Array<{ key: SectionKey; label: string; icon: typeof Bot }> = [
   { key: 'announcements', label: 'Announcements', icon: Megaphone },
   { key: 'access', label: 'Access Control', icon: ShieldCheck },
+  { key: 'userbots', label: 'Helper Accounts', icon: Smartphone },
   { key: 'system', label: 'System', icon: Settings2 },
   { key: 'commands', label: 'Command Log', icon: ListOrdered },
 ];
@@ -216,6 +219,7 @@ export default function TelegramBotAdminPage() {
 
       {section === 'announcements' && <AnnouncementsSection />}
       {section === 'access' && <AccessControlSection />}
+      {section === 'userbots' && <UserbotsSection />}
       {section === 'system' && <SystemSection />}
       {section === 'commands' && <CommandLogSection />}
     </div>

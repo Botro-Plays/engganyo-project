@@ -7,3 +7,5 @@ UzTransliterator>=2.0.2
 # optional, much better anti-NSFW:
 # nudenet>=3.0
 httpx>=0.27
+telethon>=1.34
+cryptography>=41

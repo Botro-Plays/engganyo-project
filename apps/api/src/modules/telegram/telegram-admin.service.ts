@@ -7,7 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { TelegramBotAdminCommand } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import { createCipheriv, createHash, randomBytes, randomUUID } from 'crypto';
 
 import { PrismaService } from '../../database/prisma.service';
 import {
@@ -255,6 +255,39 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
       idList(params, 'groups', 500);
       break;
     }
+    case 'USERBOT_LIST':
+    case 'USERBOT_DEFAULTS_GET':
+      break;
+    case 'USERBOT_START_LOGIN':
+      positiveInt(params, 'apiId');
+      boundedString(params, 'apiHash', 64);
+      boundedString(params, 'phone', 32);
+      break;
+    case 'USERBOT_SUBMIT_CODE':
+      boundedString(params, 'pendingId', 40);
+      boundedString(params, 'code', 16);
+      break;
+    case 'USERBOT_SUBMIT_PASSWORD':
+      boundedString(params, 'pendingId', 40);
+      boundedString(params, 'password', 256);
+      break;
+    case 'USERBOT_REMOVE':
+      positiveInt(params, 'accountId');
+      booleanParam(params, 'logout');
+      break;
+    case 'USERBOT_SYNC_PROFILE':
+      positiveInt(params, 'accountId');
+      if (params.name !== undefined) boundedString(params, 'name', 128);
+      if (params.about !== undefined) boundedString(params, 'about', 256);
+      if (params.description !== undefined) boundedString(params, 'description', 512);
+      if (params.username !== undefined) boundedString(params, 'username', 64);
+      break;
+    case 'USERBOT_DEFAULTS_SET':
+      if (params.name !== undefined) boundedString(params, 'name', 128);
+      if (params.about !== undefined) boundedString(params, 'about', 256);
+      if (params.description !== undefined) boundedString(params, 'description', 512);
+      if (params.username !== undefined) boundedString(params, 'username', 64);
+      break;
     default:
       break;
   }
@@ -316,13 +349,41 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
   }
 }
 
+const SEALED_PARAM_KEY = '_sealed';
+
+/**
+ * AES-256-GCM seal for userbot command params (api keys, phone, code, 2FA password).
+ * The bot holds the same TELEGRAM_BRIDGE_SEAL_KEY and opens the blob locally, so
+ * credentials never sit in plaintext inside the persisted command row or the log.
+ * Layout: base64( iv[12] | ciphertext | authTag[16] ) - the same the bot's AESGCM
+ * decrypt expects.
+ */
+function sealCommandParams(
+  type: string,
+  params: Record<string, unknown>,
+  sealKey: string,
+): Record<string, unknown> {
+  if (!type.startsWith('USERBOT_') || Object.keys(params).length === 0) return params;
+  if (!sealKey) {
+    throw new BadRequestException(
+      'userbot commands are unavailable until TELEGRAM_BRIDGE_SEAL_KEY is configured',
+    );
+  }
+  const key = createHash('sha256').update(sealKey).digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([cipher.update(JSON.stringify(params), 'utf8'), cipher.final()]);
+  return { [SEALED_PARAM_KEY]: Buffer.concat([iv, ct, cipher.getAuthTag()]).toString('base64') };
+}
+
 function publicCommand(command: TelegramBotAdminCommand) {
+  const params = (command.params ?? {}) as Record<string, unknown>;
   return {
     id: command.id,
     requestKey: command.requestKey,
     type: command.type,
     status: command.status,
-    params: command.params ?? {},
+    params: SEALED_PARAM_KEY in params ? { [SEALED_PARAM_KEY]: '[sealed]' } : params,
     result: command.result ?? null,
     error: command.error ?? null,
     botUsername: command.botUsername,
@@ -343,8 +404,13 @@ export class TelegramAdminService {
   ) {}
 
   async createCommand(adminUserId: string, dto: TelegramAdminCommandRequestDto) {
-    const params = cleanJson(dto.params, 'parameter', MAX_PARAMS_BYTES) as Record<string, unknown>;
+    let params = cleanJson(dto.params, 'parameter', MAX_PARAMS_BYTES) as Record<string, unknown>;
     validateCommandParams(dto.type, params);
+    params = sealCommandParams(
+      dto.type,
+      params,
+      this.config.get<string>('app.telegram.bridgeSealKey') ?? '',
+    );
     const botUsername = this.config.get<string>('app.telegram.botUsername') ?? 'EngganyoBot';
     const scopedKey = `${adminUserId}:${dto.requestKey}`;
     try {
@@ -379,10 +445,13 @@ export class TelegramAdminService {
           where: { requestKey: scopedKey },
         });
         if (!existing) throw error;
-        if (
-          existing.type !== dto.type ||
-          canonicalStringify(existing.params ?? {}) !== canonicalStringify(params)
-        ) {
+        // Sealed params carry a random IV, so byte equality is meaningless: a reused
+        // requestKey with the same command type is the same logical request.
+        const paramsDiffer =
+          SEALED_PARAM_KEY in params
+            ? false
+            : canonicalStringify(existing.params ?? {}) !== canonicalStringify(params);
+        if (existing.type !== dto.type || paramsDiffer) {
           throw new ConflictException('requestKey was already used with different command input');
         }
         return { command: publicCommand(existing), reused: true };
