@@ -130,15 +130,15 @@ verify() {
     sleep "$VERIFY_SLEEP_S"
   done
   docker logs "$BOT_CONTAINER" 2>&1 | grep -q 'Application started' \
-    || { echo 'verify: no Application started'; return 1; }
+    || { echo 'verify: no Application started'; docker logs --tail 60 "$BOT_CONTAINER" 2>&1 || true; return 1; }
   for i in $(seq 1 "$VERIFY_TRIES"); do
     docker logs "$BOT_CONTAINER" 2>&1 | grep -q 'verified bot identity' && break
     sleep "$VERIFY_SLEEP_S"
   done
   docker logs "$BOT_CONTAINER" 2>&1 | grep -q 'verified bot identity' \
-    || { echo 'verify: platform identity check missing'; return 1; }
+    || { echo 'verify: platform identity check missing'; docker logs --tail 60 "$BOT_CONTAINER" 2>&1 || true; return 1; }
   if docker logs "$BOT_CONTAINER" 2>&1 | grep -qE 'Conflict: terminated by other|Traceback|CRITICAL'; then
-    echo 'verify: error/polling conflict in logs'; return 1
+    echo 'verify: error/polling conflict in logs'; docker logs --tail 60 "$BOT_CONTAINER" 2>&1 || true; return 1
   fi
   sleep "$SUSTAIN_S"  # sustained startup, not a momentary boot
   [ "$(docker inspect "$BOT_CONTAINER" --format '{{.State.Running}}')" = 'true' ] \
