@@ -176,6 +176,24 @@ function booleanParam(params: Record<string, unknown>, key: string) {
   }
 }
 
+function validateProxyParams(params: Record<string, unknown>, required = false) {
+  const host = boundedString(params, 'proxyHost', 255);
+  const port = params.proxyPort;
+  if (!host) {
+    if (required) throw new BadRequestException('proxyHost is required');
+    return;
+  }
+  if (!['socks5', 'socks4', 'http'].includes(String(params.proxyType ?? 'socks5'))) {
+    throw new BadRequestException('proxyType must be socks5, socks4 or http');
+  }
+  const p = numericParam(port);
+  if (!Number.isSafeInteger(p) || p <= 0 || p > 65535) {
+    throw new BadRequestException('proxyPort must be a valid port');
+  }
+  boundedString(params, 'proxyUser', 128);
+  boundedString(params, 'proxyPass', 128);
+}
+
 function nonNegativeIntParam(params: Record<string, unknown>, key: string, max: number) {
   if (params[key] === undefined) return;
   const value = numericParam(params[key]);
@@ -265,6 +283,12 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
       positiveInt(params, 'apiId');
       boundedString(params, 'apiHash', 64);
       boundedString(params, 'phone', 32);
+      validateProxyParams(params);
+      if (params.force !== undefined && typeof params.force !== 'boolean')
+        throw new BadRequestException('force must be a boolean');
+      break;
+    case 'USERBOT_PROXY_TEST':
+      validateProxyParams(params, true);
       break;
     case 'USERBOT_SUBMIT_CODE':
       boundedString(params, 'pendingId', 40);

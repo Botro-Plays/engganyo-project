@@ -34,6 +34,7 @@ interface UserbotAccount {
   username: string;
   firstName: string;
   status: string;
+  proxy?: string;
 }
 
 interface UserbotDefaults {
@@ -84,6 +85,12 @@ export function UserbotsSection() {
   const [apiId, setApiId] = useState('');
   const [apiHash, setApiHash] = useState('');
   const [phone, setPhone] = useState('');
+  const [proxyType, setProxyType] = useState('socks5');
+  const [proxyHost, setProxyHost] = useState('');
+  const [proxyPort, setProxyPort] = useState('');
+  const [proxyUser, setProxyUser] = useState('');
+  const [proxyPass, setProxyPass] = useState('');
+  const [proxyNote, setProxyNote] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [needPassword, setNeedPassword] = useState(false);
@@ -131,15 +138,42 @@ export function UserbotsSection() {
     setNotice('Defaults saved.');
   };
 
-  const startLogin = async () => {
+  const proxyParams = () =>
+    proxyHost.trim()
+      ? {
+          proxyType,
+          proxyHost: proxyHost.trim(),
+          proxyPort: Number(proxyPort),
+          proxyUser: proxyUser.trim() || undefined,
+          proxyPass: proxyPass || undefined,
+        }
+      : {};
+
+  const startLogin = async (force = false) => {
     const res = await run('USERBOT_START_LOGIN', {
       apiId: Number(apiId),
       apiHash,
       phone,
+      ...proxyParams(),
+      ...(force ? { force: true } : {}),
     });
     if (res?.pendingId) {
       setPendingId(res.pendingId);
+      setNeedPassword(false);
+      setCode('');
       setNotice('Code sent - check Telegram on that phone.');
+    }
+  };
+
+  const testProxy = async () => {
+    setProxyNote(null);
+    const res = await run('USERBOT_PROXY_TEST', proxyParams());
+    if (res) {
+      setProxyNote(
+        res.ok
+          ? `Proxy works - Telegram reachable in ${res.latencyMs}ms.`
+          : `Proxy failed: ${res.error}`,
+      );
     }
   };
 
@@ -264,7 +298,10 @@ export function UserbotsSection() {
                     {a.firstName || 'Helper'}{' '}
                     <span className="text-sc-muted">{a.username ? `@${a.username}` : `#${a.userId ?? a.accountId}`}</span>
                   </td>
-                  <td className="py-2.5 pr-4 text-sc-muted">{a.phone}</td>
+                  <td className="py-2.5 pr-4 text-sc-muted">
+                    {a.phone}
+                    {a.proxy && <span className="ml-2 text-xs text-sc-dim">{a.proxy}</span>}
+                  </td>
                   <td className="py-2.5 pr-4">
                     <span
                       className={
@@ -340,6 +377,35 @@ export function UserbotsSection() {
               onChange={(e) => setApiHash(e.target.value)} />
             <input className={inputCls} placeholder="Phone (+1234567890)" value={phone}
               onChange={(e) => setPhone(e.target.value)} />
+            <div className="sm:col-span-3 rounded-lg border border-surface-border p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-medium text-sc-muted">
+                  Proxy (optional - use one in the account&apos;s country so the login looks local)
+                </span>
+                <button className={ghostBtnCls} disabled={busy || !proxyHost || !proxyPort}
+                  onClick={() => void testProxy()}>
+                  Test proxy
+                </button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-5">
+                <select className={inputCls} value={proxyType}
+                  onChange={(e) => setProxyType(e.target.value)}>
+                  <option value="socks5">SOCKS5</option>
+                  <option value="socks4">SOCKS4</option>
+                  <option value="http">HTTP</option>
+                </select>
+                <input className={inputCls + ' sm:col-span-2'} placeholder="Proxy host"
+                  value={proxyHost} onChange={(e) => setProxyHost(e.target.value)} />
+                <input className={inputCls} placeholder="Port" value={proxyPort} inputMode="numeric"
+                  onChange={(e) => setProxyPort(e.target.value)} />
+                <input className={inputCls} placeholder="User (optional)" value={proxyUser}
+                  onChange={(e) => setProxyUser(e.target.value)} />
+                <input className={inputCls + ' sm:col-span-4 sm:col-start-1'} type="password"
+                  placeholder="Proxy password (optional)" value={proxyPass}
+                  onChange={(e) => setProxyPass(e.target.value)} />
+              </div>
+              {proxyNote && <p className="mt-2 text-xs text-sc-muted">{proxyNote}</p>}
+            </div>
             <div className="sm:col-span-3">
               <button className={btnCls} disabled={busy || !apiId || !apiHash || !phone}
                 onClick={() => void startLogin()}>
@@ -362,6 +428,11 @@ export function UserbotsSection() {
                 <button className={btnCls} disabled={busy || !code} onClick={() => void submitCode()}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
                   Verify code
+                </button>
+                <button className={ghostBtnCls} disabled={busy}
+                  onClick={() => void startLogin(true)}
+                  title="The old code is abandoned and Telegram sends a fresh one">
+                  Send a new code
                 </button>
               </div>
             ) : (

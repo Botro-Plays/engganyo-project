@@ -28,6 +28,7 @@ USERBOT_HANDLERS = {
     "USERBOT_REMOVE": userbot.cmd_remove,
     "USERBOT_SYNC_PROFILE": userbot.cmd_sync,
     "USERBOT_HEALTH": userbot.cmd_health,
+    "USERBOT_PROXY_TEST": userbot.cmd_proxy_test,
 }
 
 log = logging.getLogger(__name__)
