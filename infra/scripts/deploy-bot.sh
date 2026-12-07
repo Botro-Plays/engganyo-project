@@ -22,7 +22,7 @@ GIT_DIR="${DEPLOY_BOT_GIT_DIR:-/opt/engganyo-project}"
 
 # Verification timings (overridable for the mocked regressions; production
 # keeps the real waits).
-VERIFY_TRIES="${DEPLOY_BOT_VERIFY_TRIES:-12}"
+VERIFY_TRIES="${DEPLOY_BOT_VERIFY_TRIES:-24}"
 VERIFY_SLEEP_S="${DEPLOY_BOT_VERIFY_SLEEP_S:-5}"
 SUSTAIN_S="${DEPLOY_BOT_SUSTAIN_S:-15}"
 ROLLBACK_WAIT_S="${DEPLOY_BOT_ROLLBACK_WAIT_S:-10}"
