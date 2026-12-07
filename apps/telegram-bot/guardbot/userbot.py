@@ -244,7 +244,7 @@ async def _persist_login(pend: dict, me) -> dict:
         account_id = existing["id"]
     else:
         cur = d.x("INSERT INTO userbot_accounts(phone, api_id, api_hash, session, user_id, username, "
-                  "first_name, status, created, updated) VALUES(?,?,?,?,?,?,'active',?,?)",
+                  "first_name, status, created, updated) VALUES(?,?,?,?,?,?,?,'active',?,?)",
                   (pend["phone"], pend["api_id"], pend["api_hash"], pend["client"].session.save(),
                    me.id, me.username or "", me.first_name or "", now_ts, now_ts))
         account_id = cur.lastrowid if hasattr(cur, "lastrowid") else d.one(
@@ -375,10 +375,12 @@ async def cmd_start_login(params: dict) -> dict:
     # a repeated login on a phone already linked: REUSE the still-valid pending
     # flow instead of burning another send_code_request - repeated code
     # requests on one number get the fresh session flagged and logged out.
-    # Only a stale/mismatched pending is dropped.
+    # Only a stale/mismatched pending is dropped. force=true drops any pending
+    # for the phone and sends a fresh code (escape hatch for a stuck flow).
+    force = bool(params.get("force"))
     _table()
     for prow in database.get().q("SELECT * FROM userbot_pending WHERE phone=?", (phone,)):
-        if (prow["api_id"] == api_id and prow["api_hash"] == api_hash
+        if (not force and prow["api_id"] == api_id and prow["api_hash"] == api_hash
                 and time.time() - (prow["created"] or 0) < PENDING_TTL
                 and not prow["needs_password"]):
             return {"pendingId": prow["id"], "codeSent": True, "reused": True}
@@ -422,8 +424,13 @@ async def cmd_submit_code(params: dict) -> dict:
     if not pend:
         raise ValueError("login session expired - start again")
     code = str(params.get("code") or "").strip()
+    cli = pend["client"]
     try:
-        me = await pend["client"].sign_in(pend["phone"], code, phone_code_hash=pend["phone_code_hash"])
+        if await cli.is_user_authorized():
+            # sign_in already succeeded on this client (e.g. a later step failed)
+            me = await cli.get_me()
+        else:
+            me = await cli.sign_in(pend["phone"], code, phone_code_hash=pend["phone_code_hash"])
     except SessionPasswordNeededError:
         pend["needs_password"] = True
         _pending_save(pending_id, pend)
@@ -436,6 +443,7 @@ async def cmd_submit_code(params: dict) -> dict:
             _pending_drop(pending_id)
             nice = "That login code expired - send a fresh code and try again."
         raise ValueError(nice)
+    _pending_save(pending_id, pend)  # keep the authorized session durable before persisting
     account = await _persist_login(pend, me)
     applied = await sync_profile(pend["client"])
     _pending_drop(pending_id)
@@ -448,12 +456,17 @@ async def cmd_submit_password(params: dict) -> dict:
     pend = await _pending_get(pending_id)
     if not pend or not pend.get("needs_password"):
         raise ValueError("login session expired - start again")
+    cli = pend["client"]
     try:
-        me = await pend["client"].sign_in(password=str(params.get("password") or ""))
+        if await cli.is_user_authorized():
+            me = await cli.get_me()
+        else:
+            me = await cli.sign_in(password=str(params.get("password") or ""))
     except Exception as e:  # noqa: BLE001
         nice = "Wrong two-step verification password." if type(e).__name__ == "PasswordHashInvalidError" \
             else _friendly_login_error(e)
         raise ValueError(nice)
+    _pending_save(pending_id, pend)
     account = await _persist_login(pend, me)
     applied = await sync_profile(pend["client"])
     _pending_drop(pending_id)
