@@ -124,9 +124,9 @@ if ! docker run -d --name "$BOT_CONTAINER" --restart unless-stopped \
 fi
 
 verify() {
-  # One log snapshot per try, checked for every requirement: separate
-  # `docker logs` calls race each other (the json driver batches lines), so
-  # the same check could pass one read and fail the next.
+  # Capture logs before grepping. With pipefail, grep -q can close the pipe
+  # after a match and make docker logs fail with SIGPIPE. Check the same
+  # captured snapshot for both startup markers.
   local i logs
   for i in $(seq 1 "$VERIFY_TRIES"); do
     logs="$(docker logs "$BOT_CONTAINER" 2>&1 || true)"

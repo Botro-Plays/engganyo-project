@@ -9,6 +9,7 @@
 import { ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
+import { createDecipheriv, createHash } from 'crypto';
 
 import { PrismaService } from '../../database/prisma.service';
 import { TelegramAdminService } from './telegram-admin.service';
@@ -30,6 +31,66 @@ const cfg = () =>
 describe('telegram bot admin validation - no database required', () => {
   const service = new TelegramAdminService({} as PrismaService, cfg());
   const fakeTelegramToken = ['123456', 'abcdefghijklmnopqrstuvwxyz'].join(':');
+
+  it('seals 2FA and proxy credentials before persistence and supports stored-account re-login', async () => {
+    const saved: Record<string, unknown>[] = [];
+    const tx = {
+      telegramBotAdminCommand: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          saved.push(data);
+          return { ...data, id: 'fixture-command' };
+        },
+      },
+      auditLog: { create: async () => ({}) },
+    };
+    const mock = { $transaction: async (cb: (value: typeof tx) => unknown) => cb(tx) };
+    const configured = new ConfigService({ app: { telegram: { botServiceKey: 'fixture-seal-key' } } });
+    const sealed = new TelegramAdminService(mock as unknown as PrismaService, configured);
+    const result = await sealed.createCommand('admin', {
+      type: 'USERBOT_SUBMIT_PASSWORD',
+      params: { pendingId: 'pending', password: 'fixture-2fa-value' },
+      requestKey: 'password',
+    });
+    expect(JSON.stringify(saved)).not.toContain('fixture-2fa-value');
+    expect(result.command.params).toEqual({ _sealed: '[sealed]' });
+    const blob = Buffer.from((saved[0].params as { _sealed: string })._sealed, 'base64');
+    const decipher = createDecipheriv('aes-256-gcm',
+      createHash('sha256').update('fixture-seal-key').digest(), blob.subarray(0, 12));
+    decipher.setAuthTag(blob.subarray(-16));
+    const opened = Buffer.concat([decipher.update(blob.subarray(12, -16)), decipher.final()]);
+    expect(JSON.parse(opened.toString())).toEqual({ pendingId: 'pending', password: 'fixture-2fa-value' });
+    await expect(sealed.createCommand('admin', {
+      type: 'USERBOT_START_LOGIN', params: { accountId: 42, keepProxy: true }, requestKey: 'relogin',
+    })).resolves.toHaveProperty('command.id');
+    await sealed.createCommand('admin', {
+      type: 'USERBOT_PROXIES_SET',
+      params: { proxies: [{ type: 'socks5', host: 'proxy.example', port: 1080,
+        user: 'fixture-user', pass: 'fixture-proxy-password' }] },
+      requestKey: 'pool',
+    });
+    expect(JSON.stringify(saved)).not.toContain('fixture-proxy-password');
+    await expect(sealed.createCommand('admin', {
+      type: 'USERBOT_START_LOGIN',
+      params: { accountId: 42, proxyPort: 1080 }, requestKey: 'incomplete-proxy',
+    })).rejects.toThrow('proxyHost is required');
+    await expect(sealed.createCommand('admin', {
+      type: 'USERBOT_PROXIES_SET',
+      params: { proxies: [{ host: 'http://invalid', port: 1080 }] }, requestKey: 'invalid-host',
+    })).rejects.toThrow('proxy host');
+  });
+
+  it('accepts boolean login flow indicators but rejects secret-bearing results', async () => {
+    const mock = {
+      telegramBotAdminCommand: { updateMany: async () => ({ count: 1 }) },
+    };
+    const resultService = new TelegramAdminService(mock as unknown as PrismaService, cfg());
+    await expect(resultService.completeCommand('id', 'claim', { needsPassword: true }))
+      .resolves.toEqual({ ok: true });
+    await expect(resultService.completeCommand('id', 'claim', { needsPassword: 'fixture-secret' }))
+      .rejects.toThrow('Sensitive result field');
+    await expect(resultService.completeCommand('id', 'claim', { password: 'fixture-secret' }))
+      .rejects.toThrow('Sensitive result field');
+  });
 
   it('rejects malformed operational ids before persistence', async () => {
     await expect(

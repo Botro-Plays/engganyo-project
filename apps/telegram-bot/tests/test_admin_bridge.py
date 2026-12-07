@@ -13,7 +13,7 @@ import time
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -623,6 +623,156 @@ with tempfile.TemporaryDirectory() as tmp:
     check("uploaded attachment is sent to Telegram as a real file with its name", wf_first is not None and wf_bot.docs[0][0].filename == "promo.pdf" and wf_bot.docs[0][0].input_file_content == b"%PDF-1.4 test")
     check("the same attachment is not downloaded again for the next person", wf_second is not None and len(wf_bot.docs) == 2)
     check("a missing attachment fails that delivery instead of sending text only", wf_missing is None and len(wf_bot.docs) == 2)
+
+    async def helper_proxy_regressions():
+        from guardbot import userbot
+        from telethon.errors import FloodWaitError
+
+        userbot._table()
+        p1 = {"type": "socks5", "host": "proxy.example", "port": 1080, "user": "fixture-user", "pass": "fixture-pass"}
+        p2 = {"type": "http", "host": "second.example", "port": 8080}
+        label1, label2 = userbot._proxy_label(p1), userbot._proxy_label(p2)
+        userbot.set_proxy_pool([p1, p2])
+        public = await userbot.cmd_proxies_get({})
+        check("proxy pool never returns stored credentials", "fixture-" not in json.dumps(public))
+        check("proxy pool indicates authentication without disclosing it", public["proxies"][0]["hasAuth"])
+        await userbot.cmd_proxies_set({"proxies": public["proxies"]})
+        check("editing pool preserves hidden username and password", userbot.proxy_pool()[0]["pass"] == "fixture-pass")
+        userbot.set_proxy_pool([])
+        check("an intentionally empty proxy pool stays empty", userbot.proxy_pool() == [])
+        check("empty auto pool does not choose a direct route", await userbot._pick_proxy() is None)
+        userbot.set_proxy_pool([p1, p2])
+
+        async def probe(p, timeout=0):
+            return {"ok": True, "proxy": userbot._proxy_label(p), "latencyMs": 100 if p["host"] == p1["host"] else 200}
+
+        with patch.object(userbot, "_probe_proxy", side_effect=probe):
+            d.kv_set("userbot:last_proxy", label1)
+            picked = await userbot._pick_proxy()
+            check("automatic selection rotates among fast candidates", userbot._proxy_label(picked) == label2)
+        with patch.object(userbot, "_probe_proxy", new=AsyncMock(return_value={"ok": True, "latencyMs": 4000})):
+            check("automatic selection rejects slow proxies", await userbot._pick_proxy() is None)
+        with patch.object(userbot, "_pick_proxy", new=AsyncMock(return_value=None)), patch.object(userbot, "_new_client") as factory:
+            try:
+                await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000000"})
+                stopped = False
+            except ValueError:
+                stopped = True
+            check("dead pool stops before creating any direct client", stopped and not factory.called)
+
+        client = SimpleNamespace(session=SimpleNamespace(save=lambda: "fixture-session"),
+                                 connect=AsyncMock(), disconnect=AsyncMock(),
+                                 is_user_authorized=AsyncMock(return_value=True),
+                                 get_me=AsyncMock(), sign_in=AsyncMock())
+        me = SimpleNamespace(id=76543, first_name="Helper", username="helper")
+        client.get_me.return_value = me
+        pend = {"client": client, "api_id": 123, "api_hash": "fixture",
+                "phone": "+15550000001", "phone_code_hash": "fixture-code",
+                "created": time.time(), "proxy": p1}
+        account = await userbot._persist_login(pend, me)
+        aid = account["accountId"]
+        row = userbot._row(aid)
+        check("first login actually inserts account into SQLite", row["user_id"] == me.id and row["first_name"] == "Helper")
+        check("account proxy retains optional credentials", json.loads(row["proxy"])["pass"] == "fixture-pass")
+        pend["account_id"] = aid
+        again = await userbot._persist_login(pend, me)
+        check("re-login updates the same row without deleting account", again["accountId"] == aid and
+              len(d.q("SELECT id FROM userbot_accounts WHERE user_id=?", (me.id,))) == 1)
+        # Reproduce the old JSON-inside-JSON pending row, then restore it.
+        userbot._pending_save("fixture-pending", pend)
+        d.x("UPDATE userbot_pending SET proxy=? WHERE id=?", (json.dumps(json.dumps(p1)), "fixture-pending"))
+        with patch.object(userbot, "_new_client", return_value=client):
+            restored = await userbot._pending_get("fixture-pending")
+        userbot._pending_save("fixture-pending", restored)
+        check("pending restore repairs nested proxy JSON across restarts",
+              json.loads(d.one("SELECT proxy FROM userbot_pending WHERE id='fixture-pending'")["proxy"]) == p1)
+        check("pending restore keeps re-login target", restored["account_id"] == aid)
+        userbot._pending_drop("fixture-pending")
+        out = await userbot.cmd_start_login({"accountId": aid, "keepProxy": True})
+        check("healthy re-login reuses authorization without asking for code", out["connected"] and out["reused"])
+        check("healthy re-login keeps current proxy pinned", out["proxy"] == label1)
+        userbot._pending_drop("fixture-pending")
+        userbot._pending_save("fixture-pending", pend)
+        userbot._pending["fixture-pending"] = pend
+        with patch.object(userbot, "sync_profile", new=AsyncMock(side_effect=RuntimeError("fixture"))):
+            out = await userbot.cmd_submit_code({"pendingId": "fixture-pending", "code": "consumed"})
+        check("authorized retry skips sign-in even after profile failure", out["connected"] and not client.sign_in.called)
+        check("profile failure is reported without losing connected account", "error" in out["profileApplied"])
+        check("successful retry removes pending login", d.one("SELECT id FROM userbot_pending WHERE id='fixture-pending'") is None)
+        # The pool can change without mutating the account's pinned credentials.
+        userbot.set_proxy_pool([p2])
+        public = await userbot.cmd_proxies_get({})
+        check("current proxy appears first even after removal from pool",
+              public["proxies"][0]["host"] == p1["host"] and public["proxies"][0]["accountIds"] == [aid]
+              and public["proxies"][0]["inPool"] is False)
+        check("pool edits do not change a saved account proxy", userbot._row(aid)["proxy"] == row["proxy"])
+        try:
+            userbot._proxy_tuple('"broken"')
+            invalid_stopped = False
+        except (ValueError, TypeError):
+            invalid_stopped = True
+        check("corrupt proxy settings cannot fall back to direct", invalid_stopped)
+
+        new_client = SimpleNamespace(session=SimpleNamespace(save=lambda: "replacement-session"),
+                                     connect=AsyncMock(), disconnect=AsyncMock(),
+                                     send_code_request=AsyncMock(return_value=SimpleNamespace(phone_code_hash="new-hash", type=object())))
+        client.is_user_authorized.return_value = False
+        with patch.object(userbot, "_new_client", return_value=new_client):
+            started = await userbot.cmd_start_login({"accountId": aid, "keepProxy": True})
+            reused = await userbot.cmd_start_login({"accountId": aid, "keepProxy": True})
+        check("revoked account can re-login using stored credentials", started["pendingId"] and started["proxy"] == label1)
+        check("repeated start resumes pending login instead of requesting another code",
+              reused["pendingId"] == started["pendingId"] and new_client.send_code_request.await_count == 1)
+        check("re-login does not delete saved account while waiting for code", userbot._row(aid) is not None)
+        new_client.send_code_request.side_effect = FloodWaitError(request=None, capture=120)
+        with patch.object(userbot, "_new_client", return_value=new_client):
+            try:
+                await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000003", "autoProxy": False})
+            except ValueError:
+                pass
+        check("Telegram login FloodWait persists across restarts",
+              d.kv_get("userbot:login_after:+15550000003", 0) >= int(time.time()) + 119)
+        failing = SimpleNamespace(connect=AsyncMock(side_effect=OSError("offline")),
+                                  disconnect=AsyncMock(), send_code_request=AsyncMock())
+        new_client.send_code_request.side_effect = None
+        new_client.send_code_request.reset_mock()
+        with patch.object(userbot, "_pick_proxy", new=AsyncMock(side_effect=[p1, p2])), \
+                patch.object(userbot, "_new_client", side_effect=[failing, new_client]):
+            failover = await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000004"})
+        check("connection failure rotates before requesting a code", failover["proxy"] == label2
+              and not failing.send_code_request.called and new_client.send_code_request.await_count == 1)
+        new_client.send_code_request.reset_mock()
+        with patch.object(userbot, "_new_client", return_value=new_client):
+            parallel = await asyncio.gather(*[
+                userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture",
+                                         "phone": "+15550000005", "autoProxy": False})
+                for _ in range(2)])
+        check("simultaneous login clicks request exactly one code",
+              parallel[0]["pendingId"] == parallel[1]["pendingId"] and
+              new_client.send_code_request.await_count == 1)
+        before = userbot._row(aid)["session"]
+        try:
+            await userbot._persist_login(pend, SimpleNamespace(id=999999, first_name="Other", username="other"))
+            rejected_other = False
+        except ValueError:
+            rejected_other = True
+        check("re-login cannot overwrite a different Telegram identity",
+              rejected_other and userbot._row(aid)["session"] == before)
+        check("revoked auth is not falsely reported as an account ban",
+              userbot._auth_status(type("AuthKeyUnregisteredError", (Exception,), {})()) == "revoked")
+        socket = SimpleNamespace(close=lambda: None)
+        fake_proxy = SimpleNamespace(connect=AsyncMock(return_value=socket))
+        with patch("python_socks.async_.asyncio.Proxy.create", return_value=fake_proxy):
+            result = await userbot._probe_proxy(p1)
+        check("proxy test persists timestamped results without credentials",
+              result["ok"] and result["checkedAt"] and
+              d.kv_get("userbot:proxy_checks", {})[label1] == result and
+              "fixture-" not in json.dumps(result))
+        userbot._pending.clear()
+        userbot._clients.clear()
+        userbot._account_locks.clear()
+
+    asyncio.run(helper_proxy_regressions())
 
     repo_root = Path(__file__).resolve().parents[3]
     dto_text = (repo_root / "apps/api/src/modules/telegram/telegram-admin.dto.ts").read_text(encoding="utf-8")

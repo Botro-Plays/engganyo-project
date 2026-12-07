@@ -82,7 +82,8 @@ function sanitizeResultStrings(value: unknown): unknown {
   if (isPlainObject(value)) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => {
-        if (isSensitiveKey(key))
+        if (isSensitiveKey(key) &&
+          !(['needsPassword', 'sessionRevoked'].includes(key) && typeof item === 'boolean'))
           throw new BadRequestException(`Sensitive result field is not allowed: ${key}`);
         return [key, sanitizeResultStrings(item)];
       }),
@@ -112,6 +113,7 @@ function cleanJson(
   label: string,
   maxBytes: number,
   redactStringValues = false,
+  sealImmediately = false,
 ): Prisma.InputJsonValue {
   if (!input) return {};
   let serialized: string;
@@ -128,7 +130,7 @@ function cleanJson(
   if (redactStringValues) {
     return sanitizeResultStrings(copy) as Prisma.InputJsonValue;
   }
-  const leak = scanSecrets(copy);
+  const leak = sealImmediately ? null : scanSecrets(copy);
   if (leak) {
     throw new BadRequestException(`Sensitive ${label} field is not allowed: ${leak}`);
   }
@@ -181,6 +183,8 @@ function validateProxyParams(params: Record<string, unknown>, required = false) 
   const port = params.proxyPort;
   if (!host) {
     if (required) throw new BadRequestException('proxyHost is required');
+    if (params.proxyPort || params.proxyUser || params.proxyPass)
+      throw new BadRequestException('proxyHost is required when proxy settings are supplied');
     return;
   }
   if (!['socks5', 'socks4', 'http'].includes(String(params.proxyType ?? 'socks5'))) {
@@ -280,39 +284,49 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
       if (params.accountId !== undefined) positiveInt(params, 'accountId');
       break;
     case 'USERBOT_START_LOGIN':
-      positiveInt(params, 'apiId');
-      boundedString(params, 'apiHash', 64);
-      boundedString(params, 'phone', 32);
+      if (params.accountId !== undefined) {
+        positiveInt(params, 'accountId');
+      } else {
+        positiveInt(params, 'apiId');
+        boundedString(params, 'apiHash', 64, true);
+        boundedString(params, 'phone', 32, true);
+      }
       validateProxyParams(params);
+      boundedString(params, 'proxyKey', 300);
+      booleanParam(params, 'keepProxy');
       if (params.force !== undefined && typeof params.force !== 'boolean')
         throw new BadRequestException('force must be a boolean');
       if (params.autoProxy !== undefined && typeof params.autoProxy !== 'boolean')
         throw new BadRequestException('autoProxy must be a boolean');
       break;
     case 'USERBOT_PROXY_TEST':
+      booleanParam(params, 'all');
       if (params.all === true) break;
+      if (params.proxyKey) {
+        boundedString(params, 'proxyKey', 300, true);
+        break;
+      }
       validateProxyParams(params, true);
       break;
     case 'USERBOT_PROXIES_GET':
       break;
     case 'USERBOT_PROXIES_SET': {
-      if (!Array.isArray(params.proxies) || params.proxies.length > 200)
-        throw new BadRequestException('proxies must be a list of at most 200 entries');
+      if (!Array.isArray(params.proxies) || params.proxies.length > 40)
+        throw new BadRequestException('proxies must be a list of at most 40 entries');
       for (const e of params.proxies) {
         if (typeof e !== 'object' || e === null)
           throw new BadRequestException('proxy entries must be objects');
         const ep = e as Record<string, unknown>;
-        if (typeof ep.host !== 'string' || ep.host.length > 255 || !ep.host)
+        if (typeof ep.host !== 'string' || ep.host.length > 255 || !ep.host.trim()
+          || /[\s/@?#]/.test(ep.host))
           throw new BadRequestException('proxy host must be a string up to 255 chars');
         const pp = numericParam(ep.port);
         if (!Number.isSafeInteger(pp) || pp <= 0 || pp > 65535)
           throw new BadRequestException('proxy port must be a valid port');
         if (ep.type !== undefined && !['socks5', 'socks4', 'http'].includes(String(ep.type)))
           throw new BadRequestException('proxy type must be socks5, socks4 or http');
-        if (ep.user !== undefined && typeof ep.user !== 'string')
-          throw new BadRequestException('proxy user must be a string');
-        if (ep.pass !== undefined && typeof ep.pass !== 'string')
-          throw new BadRequestException('proxy pass must be a string');
+        boundedString(ep, 'user', 128);
+        boundedString(ep, 'pass', 128);
       }
       break;
     }
@@ -457,7 +471,10 @@ export class TelegramAdminService {
   ) {}
 
   async createCommand(adminUserId: string, dto: TelegramAdminCommandRequestDto) {
-    let params = cleanJson(dto.params, 'parameter', MAX_PARAMS_BYTES) as Record<string, unknown>;
+    // USERBOT inputs are validated and sealed below before any persistence.
+    // The generic secret filter would otherwise reject the required 2FA field.
+    let params = cleanJson(dto.params, 'parameter', MAX_PARAMS_BYTES, false,
+      dto.type.startsWith('USERBOT_')) as Record<string, unknown>;
     validateCommandParams(dto.type, params);
     params = sealCommandParams(
       dto.type,

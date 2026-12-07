@@ -175,7 +175,9 @@ async def poll_once(ctx=None) -> int:
         recover_delivery_jobs(ctx)
         _DELIVERY_RECOVERY_DONE = True
     await platform_api.recover_admin_commands()
-    commands = await platform_api.claim_admin_commands(3)
+    # Execute one leased command at a time. A slow proxy probe must not let
+    # commands waiting behind it expire and be claimed by another worker.
+    commands = await platform_api.claim_admin_commands(1)
     if not commands:
         return 0
     done = 0

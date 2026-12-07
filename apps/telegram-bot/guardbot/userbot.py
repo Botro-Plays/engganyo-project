@@ -30,6 +30,7 @@ import os
 import re
 import secrets as _secrets
 import time
+from functools import wraps
 
 from . import config, database
 
@@ -52,6 +53,8 @@ _account_locks: dict[int, asyncio.Lock] = {}   # one op per account at a time
 _connect_last: dict[int, float] = {}   # account_id -> last connect attempt (cooldown)
 CONNECT_COOLDOWN = 15.0                # min seconds between reconnects of one session
 _pending: dict[str, dict] = {}         # pendingId -> login scratch (in-memory only)
+_login_lock = asyncio.Lock()          # serialize login/re-login and code submissions
+_probe_slots = asyncio.Semaphore(4)
 _ops = asyncio.Semaphore(2)            # max concurrent heavy ops so the bot never stalls
 _wipe_locks: dict[int, asyncio.Lock] = {}
 CONNECT_TIMEOUT = 12                   # seconds: never let a dead DC stall a command
@@ -73,10 +76,10 @@ def _table():
             phone_code_hash TEXT, session TEXT, needs_password INTEGER DEFAULT 0,
             created INTEGER, proxy TEXT)""")
     for tbl in ("userbot_accounts", "userbot_pending"):
-        try:
+        if "proxy" not in {r["name"] for r in database.get().q(f"PRAGMA table_info({tbl})")}:
             database.get().x(f"ALTER TABLE {tbl} ADD COLUMN proxy TEXT")
-        except Exception:
-            pass  # column already exists
+    if "account_id" not in {r["name"] for r in database.get().q("PRAGMA table_info(userbot_pending)")}:
+        database.get().x("ALTER TABLE userbot_pending ADD COLUMN account_id INTEGER")
 
 
 def defaults() -> dict:
@@ -101,10 +104,9 @@ def _public_account(row) -> dict:
     proxy_label = ""
     if proxy:
         try:
-            p = json.loads(proxy)
-            proxy_label = f"{p.get('type', 'socks5')}://{p.get('host')}:{p.get('port')}"
+            proxy_label = _proxy_label(proxy)
         except Exception:  # noqa: BLE001
-            pass
+            proxy_label = "Invalid saved proxy"
     return {
         "accountId": row["id"], "label": row["label"] or "", "phone": row["phone"] or "",
         "userId": row["user_id"], "username": row["username"] or "", "firstName": row["first_name"] or "",
@@ -149,42 +151,59 @@ def unseal(params: dict) -> dict:
 
 # ------------------------------------------------------------------ proxy
 def _proxy_from_params(params: dict) -> dict | None:
-    """Optional proxy the login session should ride through. Routing the
-    session through an IP in the account's own country keeps the login from
-    looking like a foreign datacenter session - the single biggest trigger
-    for Telegram revoking a fresh userbot session."""
+    """Validate an optional proxy. Invalid settings must never become direct."""
     host = str(params.get("proxyHost") or "").strip()
     try:
         port = int(params.get("proxyPort") or 0)
     except (TypeError, ValueError):
         port = 0
-    if not host or not (0 < port < 65536):
+    if not host and not any(params.get(k) for k in ("proxyPort", "proxyUser", "proxyPass")):
         return None
+    if not host or not (0 < port < 65536):
+        raise ValueError("A proxy needs a host and a port between 1 and 65535")
     ptype = str(params.get("proxyType") or "socks5").strip().lower()
     if ptype not in ("socks5", "socks4", "http"):
-        ptype = "socks5"
+        raise ValueError("Proxy type must be socks5, socks4 or http")
+    if len(host) > 255 or re.search(r"[\s/@?#]", host):
+        raise ValueError("Proxy host must be a hostname or IP address")
     user = str(params.get("proxyUser") or "").strip() or None
     pw = str(params.get("proxyPass") or "") or None
     return {"type": ptype, "host": host, "port": port, "user": user, "pass": pw}
 
 
+def _proxy_decode(proxy) -> dict | None:
+    # Repair rows written by the old pending restore path (JSON inside JSON).
+    for _ in range(2):
+        if isinstance(proxy, str):
+            proxy = json.loads(proxy)
+    if proxy is None:
+        return None
+    if not isinstance(proxy, dict):
+        raise ValueError("Stored proxy settings are invalid; configure the proxy again")
+    return _proxy_from_params({
+        "proxyType": proxy.get("type"), "proxyHost": proxy.get("host"),
+        "proxyPort": proxy.get("port"), "proxyUser": proxy.get("user"),
+        "proxyPass": proxy.get("pass"),
+    })
+
+
+def _proxy_label(proxy) -> str:
+    p = _proxy_decode(proxy)
+    return f"{p['type']}://{p['host']}:{p['port']}" if p else ""
+
+
 def _proxy_tuple(proxy) -> tuple | None:
     """Telethon python-socks tuple: (type, host, port, rdns, user, pass)."""
-    if not proxy:
-        return None
-    if isinstance(proxy, str):
-        try:
-            proxy = json.loads(proxy)
-        except Exception:  # noqa: BLE001
-            return None
-    if not proxy.get("host") or not proxy.get("port"):
+    proxy = _proxy_decode(proxy)
+    if proxy is None:
         return None
     return (proxy.get("type") or "socks5", proxy["host"], int(proxy["port"]),
             True, proxy.get("user") or None, proxy.get("pass") or None)
 
 
 def _proxy_json(proxy) -> str | None:
-    return json.dumps(proxy) if proxy else None
+    proxy = _proxy_decode(proxy)
+    return json.dumps(proxy) if proxy is not None else None
 
 
 # ------------------------------------------------------------------ client management
@@ -218,7 +237,7 @@ def _account_lock(account_id: int) -> asyncio.Lock:
 async def _connect(account_id: int):
     """Return a live client for the account (connecting lazily), or None."""
     row = _row(account_id)
-    if not row or row["status"] != "active" or not row["session"]:
+    if not row or row["status"] not in ("active", "offline", "restricted") or not row["session"]:
         return None
     cli = _clients.get(account_id)
     try:
@@ -237,11 +256,19 @@ async def _connect(account_id: int):
         if not await asyncio.wait_for(cli.is_user_authorized(), CONNECT_TIMEOUT):
             database.get().x("UPDATE userbot_accounts SET status='revoked', updated=? WHERE id=?",
                              (int(time.time()), account_id))
+            await cli.disconnect()
+            _clients.pop(account_id, None)
             return None
         _save_session(cli, account_id)
         return cli
     except Exception as e:  # noqa: BLE001
-        log.warning("userbot %s connect failed: %s", account_id, e)
+        log.warning("userbot %s connect failed: %s", account_id, type(e).__name__)
+        if _auth_dead(e):
+            database.get().x("UPDATE userbot_accounts SET status=? WHERE id=?",
+                             (_auth_status(e), account_id))
+            if cli is not None:
+                await cli.disconnect()
+            _clients.pop(account_id, None)
         return None
 
 
@@ -293,6 +320,11 @@ async def _persist_login(pend: dict, me) -> dict:
     now_ts = int(time.time())
     proxy_json = _proxy_json(pend.get("proxy"))
     existing = d.one("SELECT id FROM userbot_accounts WHERE user_id=?", (me.id,))
+    if pend.get("account_id"):
+        target = _row(pend["account_id"])
+        if not target or target["user_id"] != me.id:
+            raise ValueError("Re-login must use the same Telegram account")
+        existing = target
     if existing:
         d.x("UPDATE userbot_accounts SET phone=?, api_id=?, api_hash=?, session=?, proxy=?, "
             "username=?, first_name=?, status='active', updated=? WHERE id=?",
@@ -302,7 +334,7 @@ async def _persist_login(pend: dict, me) -> dict:
     else:
         cur = d.x("INSERT INTO userbot_accounts(phone, api_id, api_hash, session, proxy, "
                   "user_id, username, first_name, status, created, updated) "
-                  "VALUES(?,?,?,?,?,?,?,?,?,'active',?,?)",
+                  "VALUES(?,?,?,?,?,?,?,?,'active',?,?)",
                   (pend["phone"], pend["api_id"], pend["api_hash"], pend["client"].session.save(),
                    proxy_json, me.id, me.username or "", me.first_name or "", now_ts, now_ts))
         account_id = cur.lastrowid if hasattr(cur, "lastrowid") else d.one(
@@ -314,6 +346,7 @@ async def _persist_login(pend: dict, me) -> dict:
         except Exception:
             pass
     _clients[account_id] = pend["client"]
+    _connect_last.pop(account_id, None)
     return {"accountId": account_id, "userId": me.id, "username": me.username or "",
             "firstName": me.first_name or ""}
 
@@ -366,10 +399,11 @@ def _pending_save(pending_id: str, pend: dict) -> None:
     _table()
     database.get().x(
         "INSERT OR REPLACE INTO userbot_pending(id, api_id, api_hash, phone, phone_code_hash, "
-        "session, needs_password, created, proxy) VALUES(?,?,?,?,?,?,?,?,?)",
+        "session, needs_password, created, proxy, account_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
         (pending_id, pend["api_id"], pend["api_hash"], pend["phone"], pend["phone_code_hash"],
          pend["client"].session.save(), int(bool(pend.get("needs_password"))),
-         int(pend.get("created") or time.time()), _proxy_json(pend.get("proxy"))))
+         int(pend.get("created") or time.time()), _proxy_json(pend.get("proxy")),
+         pend.get("account_id")))
 
 
 def _pending_drop(pending_id: str) -> None:
@@ -395,11 +429,13 @@ async def _pending_get(pending_id: str):
     try:
         await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
     except Exception:
-        return None
+        await cli.disconnect()
+        raise ValueError("The saved login could not reconnect through its assigned route. "
+                         "Test that proxy before retrying; no new code was requested.") from None
     pend = {"client": cli, "api_id": row["api_id"], "api_hash": row["api_hash"],
             "phone": row["phone"], "phone_code_hash": row["phone_code_hash"],
             "created": row["created"], "needs_password": bool(row["needs_password"]),
-            "proxy": row["proxy"]}
+            "proxy": _proxy_decode(row["proxy"]), "account_id": row["account_id"]}
     _pending[pending_id] = pend
     return pend
 
@@ -422,19 +458,17 @@ async def _prune_pending() -> None:
 
 
 # ------------------------------------------------------------------ proxy pool
-# Built-in, owner-editable pool of Philippines proxies. The login auto-rotates
-# through these so the helper session always presents a PH IP. Free entries
-# churn, so the pool is probed live before each login and kept in kv where the
-# admin panel can add/remove entries any time.
+# Public-list candidates previously advertised as Philippines endpoints.
+# Location, ownership and residential status are unverified. Probe before use;
+# keep the selected endpoint fixed for the lifetime of the Telegram session.
 PROXY_PRESETS = [
-    {"type": "http", "host": "180.191.16.9", "port": 8085},
     {"type": "http", "host": "119.93.120.93", "port": 8081},
+    {"type": "http", "host": "180.191.16.9", "port": 8085},
     {"type": "http", "host": "122.52.107.138", "port": 8082},
     {"type": "http", "host": "124.217.33.148", "port": 8082},
     {"type": "http", "host": "112.205.51.224", "port": 3128},
     {"type": "http", "host": "222.127.76.123", "port": 8082},
     {"type": "http", "host": "222.127.54.16", "port": 8080},
-    {"type": "http", "host": "126.209.53.149", "port": 8181},
     {"type": "http", "host": "180.191.136.92", "port": 8082},
     {"type": "http", "host": "124.105.20.100", "port": 8082},
     {"type": "http", "host": "122.52.110.142", "port": 5050},
@@ -449,22 +483,34 @@ PROXY_POOL_MAX_TRY = 12   # how many pool entries a single login may probe
 
 def proxy_pool() -> list:
     saved = database.get().kv_get("userbot:proxies", None)
-    if isinstance(saved, list) and saved:
+    if isinstance(saved, list):
         return saved
     return list(PROXY_PRESETS)
 
 
 def set_proxy_pool(entries: list) -> list:
+    if len(entries) > 40:
+        raise ValueError("The proxy pool supports at most 40 entries")
+    previous = {_proxy_label(p): p for p in proxy_pool()}
     clean = []
-    for e in entries[:200]:
-        if not isinstance(e, dict) or not e.get("host") or not e.get("port"):
-            continue
-        t = str(e.get("type") or "http").lower()
-        if t not in ("socks5", "socks4", "http"):
-            t = "http"
-        clean.append({"type": t, "host": str(e["host"])[:255], "port": int(e["port"]),
-                      "user": e.get("user") or None, "pass": e.get("pass") or None})
+    for e in entries:
+        p = _proxy_decode(e)
+        if not p:
+            raise ValueError("Each proxy needs a host and port")
+        key = _proxy_label(p)
+        old = previous.get(key, {})
+        # Public responses omit credentials. Editing another row must preserve them.
+        for field in ("user", "pass"):
+            if field not in e:
+                p[field] = old.get(field)
+        if key not in {_proxy_label(item) for item in clean}:
+            clean.append(p)
     database.get().kv_set("userbot:proxies", clean)
+    checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
+    for p in clean:
+        if p != previous.get(_proxy_label(p)):
+            checks.pop(_proxy_label(p), None)
+    database.get().kv_set("userbot:proxy_checks", checks)
     return clean
 
 
@@ -479,31 +525,46 @@ async def _probe_proxy(proxy: dict, timeout: float = CONNECT_TIMEOUT) -> dict:
     try:
         p = Proxy.create(ptype, proxy["host"], proxy["port"],
                          username=proxy.get("user"), password=proxy.get("pass"))
-        sock = await asyncio.wait_for(
-            p.connect(dest_host="149.154.167.51", dest_port=443), timeout)
-        sock.close()
-        return {"ok": True, "latencyMs": int((time.time() - t0) * 1000), "proxy": label}
+        async with _probe_slots:
+            t0 = time.time()
+            sock = await asyncio.wait_for(
+                p.connect(dest_host="149.154.167.51", dest_port=443), timeout)
+            sock.close()
+        result = {"ok": True, "latencyMs": int((time.time() - t0) * 1000), "proxy": label}
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "latencyMs": int((time.time() - t0) * 1000),
-                "proxy": label, "error": f"{type(e).__name__}: {e}"}
+        result = {"ok": False, "latencyMs": int((time.time() - t0) * 1000),
+                  "proxy": label, "error": type(e).__name__}
+    result["checkedAt"] = int(time.time())
+    stats = database.get().kv_get("userbot:proxy_checks", {}) or {}
+    stats[label] = result
+    database.get().kv_set("userbot:proxy_checks", stats)
+    return result
 
 
-async def _pick_proxy() -> dict | None:
-    """Rotate through the pool and return the fastest reachable entry, or None
-    when the whole pool is dead (login then runs direct)."""
-    pool = proxy_pool()
+async def _pick_proxy(exclude=(), recheck=True) -> dict | None:
+    """Rotate among responsive candidates before login, never a live session."""
+    pool = [p for p in proxy_pool() if _proxy_label(p) not in exclude]
     if not pool:
         return None
     cur = database.get().kv_get("userbot:proxy_cursor", 0) or 0
     order = [pool[(cur + i) % len(pool)] for i in range(min(len(pool), PROXY_POOL_MAX_TRY))]
-    results = await asyncio.gather(*[_probe_proxy(p, timeout=6) for p in order],
-                                   return_exceptions=True)
-    best = None
+    if recheck:
+        results = await asyncio.gather(*[_probe_proxy(p, timeout=3) for p in order],
+                                       return_exceptions=True)
+    else:
+        checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
+        results = [checks.get(_proxy_label(p), {}) for p in order]
+        results = [r if time.time() - r.get("checkedAt", 0) < 60 else {} for r in results]
+    live = []
     for p, r in zip(order, results):
-        if isinstance(r, dict) and r.get("ok") and (best is None or r["latencyMs"] < best[1]):
-            best = (p, r["latencyMs"])
+        if isinstance(r, dict) and r.get("ok") and r["latencyMs"] <= 3000:
+            live.append((p, r["latencyMs"]))
+    # Rotate among fast candidates, preferring a different endpoint from the
+    # previous new login. The established session keeps its saved endpoint.
+    last = database.get().kv_get("userbot:last_proxy", "")
+    live.sort(key=lambda item: (_proxy_label(item[0]) == last, item[1]))
     database.get().kv_set("userbot:proxy_cursor", (cur + 1) % max(len(pool), 1))
-    return best[0] if best else None
+    return live[0][0] if live else None
 
 
 async def cmd_proxy_test(params: dict) -> dict:
@@ -511,13 +572,22 @@ async def cmd_proxy_test(params: dict) -> dict:
     entry is probed concurrently and results come back sorted by latency."""
     if params.get("all"):
         pool = proxy_pool()
-        results = await asyncio.gather(*[_probe_proxy(p, timeout=8) for p in pool],
+        results = await asyncio.gather(*[_probe_proxy(p, timeout=4) for p in pool],
                                        return_exceptions=True)
         out = [r if isinstance(r, dict) else {"ok": False, "error": str(r)}
                for r in results]
         out.sort(key=lambda r: (not r.get("ok"), r.get("latencyMs") or 0))
         return {"results": out}
     proxy = _proxy_from_params(params)
+    if params.get("proxyKey"):
+        key = params["proxyKey"]
+        proxy = next((p for p in proxy_pool() if _proxy_label(p) == key), None)
+        if proxy is None:
+            _table()
+            for row in database.get().q("SELECT proxy FROM userbot_accounts WHERE proxy IS NOT NULL"):
+                if _proxy_label(row["proxy"]) == key:
+                    proxy = _proxy_decode(row["proxy"])
+                    break
     if not proxy:
         raise ValueError("proxyHost and proxyPort are required")
     try:
@@ -528,24 +598,57 @@ async def cmd_proxy_test(params: dict) -> dict:
 
 
 async def cmd_proxies_get(params: dict) -> dict:
-    return {"proxies": [
-        {k: v for k, v in p.items() if k != "pass"} for p in proxy_pool()]}
+    _table()
+    pool = proxy_pool()
+    checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
+    bindings = {}
+    for row in database.get().q("SELECT * FROM userbot_accounts"):
+        label = _public_account(row)["proxy"]
+        if label:
+            bindings.setdefault(label, []).append(row["id"])
+            if label not in {_proxy_label(p) for p in pool} and label != "Invalid saved proxy":
+                pool = [*pool, _proxy_decode(row["proxy"])]
+    pool_keys = {_proxy_label(p) for p in proxy_pool()}
+    out = []
+    for p in pool:
+        label = _proxy_label(p)
+        out.append({"type": p["type"], "host": p["host"], "port": p["port"],
+                    "hasAuth": bool(p.get("user") or p.get("pass")),
+                    "inPool": label in pool_keys, "accountIds": bindings.get(label, []),
+                    "check": checks.get(label), "network": "Unverified"})
+    out.sort(key=lambda p: (not bool(p["accountIds"]),
+                           not bool((p["check"] or {}).get("ok")),
+                           (p["check"] or {}).get("latencyMs", 999999)))
+    return {"proxies": out}
 
 
 async def cmd_proxies_set(params: dict) -> dict:
     entries = params.get("proxies")
     if not isinstance(entries, list):
         raise ValueError("proxies must be a list of {type, host, port, user?, pass?}")
-    return {"proxies": [
-        {k: v for k, v in p.items() if k != "pass"} for p in set_proxy_pool(entries)]}
+    set_proxy_pool(entries)
+    return await cmd_proxies_get({})
 
 
+def _serialized_login(fn):
+    @wraps(fn)
+    async def run(params):
+        async with _login_lock:
+            return await fn(params)
+    return run
+
+
+@_serialized_login
 async def cmd_start_login(params: dict) -> dict:
     """Step 1: create the MTProto client and ask Telegram for a login code."""
     await _prune_pending()
-    api_id = int(params.get("apiId") or 0)
-    api_hash = str(params.get("apiHash") or "").strip()
-    phone = re.sub(r"[^\d+]", "", str(params.get("phone") or ""))
+    account_id = int(params.get("accountId") or 0)
+    account_row = _row(account_id) if account_id else None
+    if account_id and not account_row:
+        raise ValueError("Account not found")
+    api_id = account_row["api_id"] if account_row else int(params.get("apiId") or 0)
+    api_hash = account_row["api_hash"] if account_row else str(params.get("apiHash") or "").strip()
+    phone = account_row["phone"] if account_row else re.sub(r"[^\d+]", "", str(params.get("phone") or ""))
     if phone and not phone.startswith("+"):
         phone = "+" + phone
     if not api_id or not api_hash or not phone:
@@ -557,11 +660,48 @@ async def cmd_start_login(params: dict) -> dict:
     # for the phone and sends a fresh code (escape hatch for a stuck flow).
     force = bool(params.get("force"))
     _table()
+    if not force:
+        for prow in database.get().q("SELECT * FROM userbot_pending WHERE phone=?", (phone,)):
+            if (prow["api_id"] == api_id and prow["api_hash"] == api_hash
+                    and time.time() - (prow["created"] or 0) < PENDING_TTL):
+                return {"pendingId": prow["id"], "codeSent": not bool(prow["needs_password"]),
+                        "needsPassword": bool(prow["needs_password"]), "reused": True,
+                        "proxy": _proxy_label(prow["proxy"])}
+    if not account_row:
+        account_row = database.get().one("SELECT * FROM userbot_accounts WHERE phone=?", (phone,))
+    if account_row:
+        account_id = account_row["id"]
+        async with _account_lock(account_id):
+            cli = _clients.get(account_id)
+            if cli is None and account_row["session"] and account_row["status"] not in ("revoked", "banned", "deleted", "reconnecting"):
+                cli = _new_client(account_row["api_id"], account_row["api_hash"],
+                                  account_row["session"], account_row["proxy"])
+                _clients[account_id] = cli
+            if cli:
+                authorized = False
+                try:
+                    await asyncio.wait_for(cli.connect(), 6)
+                    authorized = await asyncio.wait_for(cli.is_user_authorized(), 6)
+                    if authorized:
+                        _save_session(cli, account_id)
+                        database.get().x("UPDATE userbot_accounts SET status='active' WHERE id=?", (account_id,))
+                        return {"connected": True, "reused": True,
+                                "account": _public_account(_row(account_id)),
+                                "proxy": _proxy_label(account_row["proxy"])}
+                except Exception as e:
+                    if not _auth_dead(e) and not (params.get("accountId") and params.get("keepProxy") is False):
+                        raise ValueError("The saved session could not be checked. Test its current proxy "
+                                         "and retry; no new login was requested.") from None
+                finally:
+                    # Keep an authorized client in use; disconnect failures and
+                    # revoked clients before a replacement login can be requested.
+                    if not authorized:
+                        await cli.disconnect()
+                        _clients.pop(account_id, None)
+            database.get().x("UPDATE userbot_accounts SET status='reconnecting' WHERE id=?", (account_id,))
     for prow in database.get().q("SELECT * FROM userbot_pending WHERE phone=?", (phone,)):
-        if (not force and prow["api_id"] == api_id and prow["api_hash"] == api_hash
-                and time.time() - (prow["created"] or 0) < PENDING_TTL
-                and not prow["needs_password"]):
-            return {"pendingId": prow["id"], "codeSent": True, "reused": True}
+        if time.time() - (prow["created"] or 0) < 60:
+            raise ValueError("Wait at least 60 seconds before requesting a new code")
         pend = _pending.pop(prow["id"], None)
         database.get().x("DELETE FROM userbot_pending WHERE id=?", (prow["id"],))
         if pend is not None:
@@ -576,35 +716,72 @@ async def cmd_start_login(params: dict) -> dict:
                 await pend["client"].disconnect()
             except Exception:
                 pass
+    retry_key = f"userbot:login_after:{phone}"
+    wait = int((database.get().kv_get(retry_key, 0) or 0) - time.time())
+    if wait > 0:
+        raise ValueError(f"Wait {wait + 1} seconds before requesting another login code")
     proxy = _proxy_from_params(params)
-    auto = proxy is None and params.get("autoProxy", True)
+    proxy_key = params.get("proxyKey")
+    if proxy_key:
+        proxy = next((p for p in proxy_pool() if _proxy_label(p) == proxy_key), None)
+        if proxy is None:
+            raise ValueError("The selected proxy is no longer in the pool")
+    keep_proxy = bool(account_row and params.get("keepProxy", True))
+    if keep_proxy:
+        proxy = _proxy_decode(account_row["proxy"])
+    auto = proxy is None and not keep_proxy and params.get("autoProxy", True)
     if auto:
         proxy = await _pick_proxy()
-    cli = _new_client(api_id, api_hash, proxy=proxy)
+        if proxy is None:
+            raise ValueError("No pool proxy passed the 3-second connection limit. "
+                             "Test the pool or add a reliable proxy. No login code was requested.")
+    attempted = set()
+    for attempt in range(2 if auto else 1):
+        cli = _new_client(api_id, api_hash, proxy=proxy)
+        # Honor login FloodWait explicitly rather than sleeping past a command
+        # timeout and inviting another code request.
+        cli.flood_sleep_threshold = 0
+        try:
+            await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
+            break
+        except Exception:
+            await cli.disconnect()
+            attempted.add(_proxy_label(proxy))
+            if not auto or attempt == 1:
+                raise ValueError("Could not connect using the selected route. No login code was requested.") from None
+            proxy = await _pick_proxy(exclude=attempted, recheck=False)
+            if proxy is None:
+                raise ValueError("No other fast proxy is reachable. No login code was requested.") from None
+    database.get().kv_set(retry_key, int(time.time()) + 60)
     try:
-        await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
         sent = await asyncio.wait_for(cli.send_code_request(phone), CONNECT_TIMEOUT)
     except Exception as e:  # noqa: BLE001
         try:
             await cli.disconnect()
         except Exception:
             pass
+        if type(e).__name__.startswith("FloodWait"):
+            seconds = max(60, int(getattr(e, "seconds", 60)))
+            database.get().kv_set(retry_key, int(time.time()) + seconds)
         nice = _friendly_login_error(e)
         if proxy and ("proxy" in nice.lower() or "timed out" in nice.lower()
                       or "connect" in nice.lower() or "refused" in nice.lower()):
             tag = "auto-picked " if auto else ""
             nice = (f"The {tag}proxy {proxy['host']}:{proxy['port']} could not connect ({nice}). "
-                    "Check the proxy or leave the proxy fields empty.")
+                    "Test the proxy before retrying. The connection was not switched to direct.")
         raise ValueError(nice)
     pending_id = _secrets.token_hex(12)
     pend = {"client": cli, "api_id": api_id, "api_hash": api_hash, "phone": phone,
-            "created": time.time(), "phone_code_hash": sent.phone_code_hash, "proxy": proxy}
+            "created": time.time(), "phone_code_hash": sent.phone_code_hash, "proxy": proxy,
+            "account_id": account_id or None}
     _pending[pending_id] = pend
     _pending_save(pending_id, pend)
+    database.get().kv_set("userbot:last_proxy", _proxy_label(proxy))
     return {"pendingId": pending_id, "codeSent": True, "codeType": type(sent.type).__name__,
             "proxy": f"{proxy['type']}://{proxy['host']}:{proxy['port']}" if proxy else ""}
 
 
+@_serialized_login
 async def cmd_submit_code(params: dict) -> dict:
     """Step 2: hand Telegram the SMS/app code."""
     from telethon.errors import SessionPasswordNeededError
@@ -615,11 +792,12 @@ async def cmd_submit_code(params: dict) -> dict:
     code = str(params.get("code") or "").strip()
     cli = pend["client"]
     try:
-        if await cli.is_user_authorized():
+        if await asyncio.wait_for(cli.is_user_authorized(), CONNECT_TIMEOUT):
             # sign_in already succeeded on this client (e.g. a later step failed)
-            me = await cli.get_me()
+            me = await asyncio.wait_for(cli.get_me(), CONNECT_TIMEOUT)
         else:
-            me = await cli.sign_in(pend["phone"], code, phone_code_hash=pend["phone_code_hash"])
+            me = await asyncio.wait_for(
+                cli.sign_in(pend["phone"], code, phone_code_hash=pend["phone_code_hash"]), CONNECT_TIMEOUT)
     except SessionPasswordNeededError:
         pend["needs_password"] = True
         _pending_save(pending_id, pend)
@@ -629,16 +807,15 @@ async def cmd_submit_code(params: dict) -> dict:
         if type(e).__name__ in ("PhoneCodeInvalidError",):
             nice = "That login code is wrong - check the message from Telegram and try again."
         elif type(e).__name__ == "PhoneCodeExpiredError":
+            await cli.disconnect()
             _pending_drop(pending_id)
             nice = "That login code expired - send a fresh code and try again."
         raise ValueError(nice)
     _pending_save(pending_id, pend)  # keep the authorized session durable before persisting
-    account = await _persist_login(pend, me)
-    applied = await sync_profile(pend["client"])
-    _pending_drop(pending_id)
-    return {"connected": True, "account": account, "profileApplied": applied}
+    return await _finish_login(pending_id, pend, me)
 
 
+@_serialized_login
 async def cmd_submit_password(params: dict) -> dict:
     """Step 3 (optional): the 2FA password when the account has one."""
     pending_id = str(params.get("pendingId") or "")
@@ -647,18 +824,33 @@ async def cmd_submit_password(params: dict) -> dict:
         raise ValueError("login session expired - start again")
     cli = pend["client"]
     try:
-        if await cli.is_user_authorized():
-            me = await cli.get_me()
+        if await asyncio.wait_for(cli.is_user_authorized(), CONNECT_TIMEOUT):
+            me = await asyncio.wait_for(cli.get_me(), CONNECT_TIMEOUT)
         else:
-            me = await cli.sign_in(password=str(params.get("password") or ""))
+            me = await asyncio.wait_for(
+                cli.sign_in(password=str(params.get("password") or "")), CONNECT_TIMEOUT)
     except Exception as e:  # noqa: BLE001
         nice = "Wrong two-step verification password." if type(e).__name__ == "PasswordHashInvalidError" \
             else _friendly_login_error(e)
         raise ValueError(nice)
     _pending_save(pending_id, pend)
-    account = await _persist_login(pend, me)
-    applied = await sync_profile(pend["client"])
+    return await _finish_login(pending_id, pend, me)
+
+
+async def _finish_login(pending_id, pend, me):
+    target = pend.get("account_id")
+    if not target:
+        row = database.get().one("SELECT id FROM userbot_accounts WHERE user_id=?", (me.id,))
+        target = row["id"] if row else 0
+    async with _account_lock(target):
+        account = await _persist_login(pend, me)
+    # Profile updates must not turn a successful authentication into a retry.
     _pending_drop(pending_id)
+    try:
+        async with _account_lock(account["accountId"]):
+            applied = await asyncio.wait_for(sync_profile(pend["client"]), 20)
+    except Exception:
+        applied = {"error": "Connected; profile update failed. Use Sync Profile to retry."}
     return {"connected": True, "account": account, "profileApplied": applied}
 
 
@@ -701,7 +893,8 @@ async def _health_one(row) -> dict:
     async with _account_lock(account_id):
         cli = await _connect(account_id)
         if cli is None:
-            res["status"] = "revoked" if _row(account_id)["status"] == "revoked" else "offline"
+            stored = _row(account_id)["status"]
+            res["status"] = stored if stored in ("revoked", "banned", "deleted", "reconnecting") else "offline"
             return res
         try:
             from telethon import functions
@@ -725,11 +918,17 @@ async def _health_one(row) -> dict:
                               me.first_name or "", int(time.time()), account_id))
             _save_session(cli, account_id)
         except (AuthKeyUnregisteredError, UserDeactivatedBanError, UserDeactivatedError) as e:
-            res.update(status="banned", detail=str(e)[:150])
-            database.get().x("UPDATE userbot_accounts SET status='banned', updated=? WHERE id=?",
-                             (int(time.time()), account_id))
+            res.update(status=_auth_status(e), detail=type(e).__name__)
+            database.get().x("UPDATE userbot_accounts SET status=?, updated=? WHERE id=?",
+                             (res["status"], int(time.time()), account_id))
+            await cli.disconnect()
+            _clients.pop(account_id, None)
         except Exception as e:  # noqa: BLE001
-            res.update(status="error", detail=str(e)[:150])
+            res.update(status=_auth_status(e) if _auth_dead(e) else "offline", detail=type(e).__name__)
+            if _auth_dead(e):
+                database.get().x("UPDATE userbot_accounts SET status=? WHERE id=?", (res["status"], account_id))
+                await cli.disconnect()
+                _clients.pop(account_id, None)
     return res
 
 
@@ -762,6 +961,11 @@ def _auth_dead(e: Exception) -> bool:
     return name in ("AuthKeyUnregisteredError", "AuthKeyDuplicatedError",
                     "SessionRevokedError", "UnauthorizedError", "UserDeactivatedError",
                     "UserDeactivatedBanError")
+
+
+def _auth_status(e: Exception) -> str:
+    return {"UserDeactivatedBanError": "banned",
+            "UserDeactivatedError": "deleted"}.get(type(e).__name__, "revoked")
 
 
 def _mark_revoked(account_id: int) -> None:
