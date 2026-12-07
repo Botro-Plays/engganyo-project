@@ -686,12 +686,20 @@ async def cmd_start_login(params: dict) -> dict:
                     await asyncio.wait_for(cli.connect(), 6)
                     authorized = await asyncio.wait_for(cli.is_user_authorized(), 6)
                     if authorized:
+                        # is_user_authorized() may return Telethon's cached flag.
+                        # Confirm remotely before reporting a saved session live.
+                        me = await asyncio.wait_for(cli.get_me(), 6)
+                        authorized = me is not None
+                        if me is not None and me.id != account_row["user_id"]:
+                            raise ValueError("Saved session belongs to a different account")
+                    if authorized:
                         _save_session(cli, account_id)
                         database.get().x("UPDATE userbot_accounts SET status='active' WHERE id=?", (account_id,))
                         return {"connected": True, "reused": True,
                                 "account": _public_account(_row(account_id)),
                                 "proxy": _proxy_label(account_row["proxy"])}
                 except Exception as e:
+                    authorized = False
                     if not _auth_dead(e) and not (params.get("accountId") and params.get("keepProxy") is False):
                         raise ValueError("The saved session could not be checked. Test its current proxy "
                                          "and retry; no new login was requested.") from None
@@ -745,7 +753,7 @@ async def cmd_start_login(params: dict) -> dict:
         # timeout and inviting another code request.
         cli.flood_sleep_threshold = 0
         try:
-            await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
+            await asyncio.wait_for(cli.connect(), 8)
             break
         except Exception:
             await cli.disconnect()
