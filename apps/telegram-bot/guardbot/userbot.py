@@ -24,11 +24,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import ipaddress
 import json
 import logging
 import os
 import re
 import secrets as _secrets
+import struct
 import time
 from functools import wraps
 
@@ -55,6 +57,7 @@ CONNECT_COOLDOWN = 15.0                # min seconds between reconnects of one s
 _pending: dict[str, dict] = {}         # pendingId -> login scratch (in-memory only)
 _login_lock = asyncio.Lock()          # serialize login/re-login and code submissions
 _probe_slots = asyncio.Semaphore(4)
+_discover_slots = asyncio.Semaphore(64)
 _ops = asyncio.Semaphore(2)            # max concurrent heavy ops so the bot never stalls
 _wipe_locks: dict[int, asyncio.Lock] = {}
 CONNECT_TIMEOUT = 12                   # seconds: never let a dead DC stall a command
@@ -211,6 +214,8 @@ def _proxy_json(proxy) -> str | None:
 
 # ------------------------------------------------------------------ client management
 def _new_client(api_id: int, api_hash: str, session: str = "", proxy=None):
+    if _proxy_decode(proxy) is None:
+        raise ValueError("A working proxy is required. Direct Helper connections are disabled.")
     from telethon import TelegramClient
     from telethon.sessions import StringSession
     return TelegramClient(
@@ -243,6 +248,12 @@ async def _connect(account_id: int):
     if not row or row["status"] not in ("active", "offline", "restricted") or not row["session"]:
         return None
     cli = _clients.get(account_id)
+    if _proxy_decode(row["proxy"]) is None:
+        if cli is not None:
+            await cli.disconnect()
+            _clients.pop(account_id, None)
+        database.get().x("UPDATE userbot_accounts SET status='proxy_required' WHERE id=?", (account_id,))
+        return None
     try:
         if cli is not None and cli.is_connected():
             return cli
@@ -420,6 +431,10 @@ async def _pending_get(pending_id: str):
     still completes against the same flow."""
     pend = _pending.get(pending_id)
     if pend is not None:
+        if _proxy_decode(pend.get("proxy")) is None:
+            await pend["client"].disconnect()
+            _pending_drop(pending_id)
+            raise ValueError("This login used a direct connection. Start again with a working proxy.")
         return pend
     _table()
     row = database.get().one(
@@ -461,26 +476,38 @@ async def _prune_pending() -> None:
 
 
 # ------------------------------------------------------------------ proxy pool
-# Public-list candidates previously advertised as Philippines endpoints.
-# Location, ownership and residential status are unverified. Probe before use;
-# keep the selected endpoint fixed for the lifetime of the Telegram session.
+# Public-directory candidates that passed two consecutive local
+# Telegram-response checks. Location, ownership and residential status are
+# unverified. They are always re-checked on the bot server before a login;
+# the selected endpoint stays fixed for the lifetime of the Telegram session.
 PROXY_PRESETS = [
-    {"type": "http", "host": "119.93.120.93", "port": 8081},
-    {"type": "http", "host": "180.191.16.9", "port": 8085},
-    {"type": "http", "host": "122.52.107.138", "port": 8082},
-    {"type": "http", "host": "124.217.33.148", "port": 8082},
-    {"type": "http", "host": "112.205.51.224", "port": 3128},
-    {"type": "http", "host": "222.127.76.123", "port": 8082},
-    {"type": "http", "host": "222.127.54.16", "port": 8080},
-    {"type": "http", "host": "180.191.136.92", "port": 8082},
-    {"type": "http", "host": "124.105.20.100", "port": 8082},
-    {"type": "http", "host": "122.52.110.142", "port": 5050},
-    {"type": "http", "host": "210.213.119.28", "port": 3128},
-    {"type": "http", "host": "120.28.117.92", "port": 8081},
-    {"type": "http", "host": "124.105.110.243", "port": 8181},
-    {"type": "http", "host": "180.195.99.168", "port": 8081},
-    {"type": "http", "host": "161.49.229.3", "port": 3128},
+    {"type": "http",   "host": "20.98.234.24",   "port": 8080},
+    {"type": "socks5", "host": "5.255.117.250",  "port": 1080},
+    {"type": "socks5", "host": "5.255.99.75",    "port": 1080},
+    {"type": "socks5", "host": "107.174.30.94",  "port": 1080},
+    {"type": "socks5", "host": "183.60.148.6",   "port": 20000},
+    {"type": "socks5", "host": "107.174.30.93",  "port": 1080},
+    {"type": "http",   "host": "20.235.56.94",   "port": 8080},
+    {"type": "socks5", "host": "47.245.165.201", "port": 1080},
+    {"type": "socks5", "host": "43.250.173.32",  "port": 1080},
+    {"type": "socks5", "host": "8.218.48.35",    "port": 8099},
+    {"type": "socks5", "host": "101.36.104.46",  "port": 10808},
+    {"type": "socks5", "host": "91.107.179.68",  "port": 10809},
+    {"type": "socks5", "host": "65.21.252.66",   "port": 10805},
+    {"type": "socks5", "host": "116.202.32.250", "port": 1083},
 ]
+# Fresh public lists for the Find Working action. Candidates from these are
+# never trusted until they pass the Telegram-response check on the bot server.
+PROXY_FETCH_SOURCES = [
+    ("socks5", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&country=all&timeout=1500"),
+    ("socks4", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&country=all&timeout=1500"),
+    ("http",   "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&country=all&timeout=1500"),
+    ("socks5", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt"),
+    ("http",   "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt"),
+    ("socks5", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt"),
+    ("http",   "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt"),
+]
+PROXY_DISCOVER_LIMIT = 500  # max fetched candidates probed in one discover run
 PROXY_POOL_MAX_TRY = 12   # how many pool entries a single login may probe
 
 
@@ -517,31 +544,63 @@ def set_proxy_pool(entries: list) -> list:
     return clean
 
 
-async def _probe_proxy(proxy: dict, timeout: float = CONNECT_TIMEOUT) -> dict:
-    """Open one socket through the proxy to a Telegram DC; report ok+latency."""
+async def _telegram_proxy_challenge(p):
+    """Verify a fresh MTProto nonce response, without signing in or sending a code."""
+    sock = await p.connect(dest_host="149.154.167.51", dest_port=443)
+    writer = None
+    try:
+        reader, writer = await asyncio.open_connection(sock=sock)
+        nonce = _secrets.token_bytes(16)
+        body = struct.pack("<I", 0xbe7e8ef1) + nonce  # req_pq_multi
+        frame = struct.pack("<QQI", 0, int(time.time() * 2**32) & ~3, len(body)) + body
+        writer.write(b"\xef" + bytes([len(frame) // 4]) + frame)
+        await writer.drain()
+        size = (await reader.readexactly(1))[0]
+        if size == 0x7f:
+            size = int.from_bytes(await reader.readexactly(3), "little")
+        if not 10 <= size <= 1024:
+            raise ValueError("Invalid Telegram response")
+        response = await reader.readexactly(size * 4)
+        if (response[:8] != b"\0" * 8 or response[20:24] != struct.pack("<I", 0x05162463)
+                or response[24:40] != nonce):
+            raise ValueError("Telegram challenge did not match")
+    finally:
+        if writer is not None:
+            writer.close()
+        else:
+            sock.close()
+
+
+async def _probe_proxy(proxy: dict, timeout: float = 3) -> dict:
+    """Check the proxy and a Telegram protocol response without requesting a code."""
     from python_socks.async_.asyncio import Proxy
     from python_socks import ProxyType
     ptype = {"socks5": ProxyType.SOCKS5, "socks4": ProxyType.SOCKS4,
              "http": ProxyType.HTTP}[proxy["type"]]
     label = f"{proxy['type']}://{proxy['host']}:{proxy['port']}"
-    t0 = time.time()
+    t0 = time.monotonic()
     try:
         p = Proxy.create(ptype, proxy["host"], proxy["port"],
                          username=proxy.get("user"), password=proxy.get("pass"))
         async with _probe_slots:
-            t0 = time.time()
-            sock = await asyncio.wait_for(
-                p.connect(dest_host="149.154.167.51", dest_port=443), timeout)
-            sock.close()
-        result = {"ok": True, "latencyMs": int((time.time() - t0) * 1000), "proxy": label}
+            t0 = time.monotonic()
+            await asyncio.wait_for(_telegram_proxy_challenge(p), timeout)
+        result = {"ok": True, "latencyMs": int((time.monotonic() - t0) * 1000), "proxy": label,
+                  "verification": "telegram"}
     except Exception as e:  # noqa: BLE001
-        result = {"ok": False, "latencyMs": int((time.time() - t0) * 1000),
-                  "proxy": label, "error": type(e).__name__}
+        result = {"ok": False, "latencyMs": int((time.monotonic() - t0) * 1000),
+                  "proxy": label, "error": type(e).__name__, "verification": "telegram"}
     result["checkedAt"] = int(time.time())
     stats = database.get().kv_get("userbot:proxy_checks", {}) or {}
     stats[label] = result
     database.get().kv_set("userbot:proxy_checks", stats)
     return result
+
+
+def _proxy_ready(check):
+    return bool(check and check.get("ok") and check.get("verification") == "telegram"
+                and check.get("latencyMs", 999999) <= 3000
+                and time.time() - check.get("checkedAt", 0) < 300)
 
 
 async def _pick_proxy(exclude=(), recheck=True) -> dict | None:
@@ -560,7 +619,7 @@ async def _pick_proxy(exclude=(), recheck=True) -> dict | None:
         results = [r if time.time() - r.get("checkedAt", 0) < 60 else {} for r in results]
     live = []
     for p, r in zip(order, results):
-        if isinstance(r, dict) and r.get("ok") and r["latencyMs"] <= 3000:
+        if isinstance(r, dict) and _proxy_ready(r):
             live.append((p, r["latencyMs"]))
     # Rotate among fast candidates, preferring a different endpoint from the
     # previous new login. The established session keeps its saved endpoint.
@@ -575,7 +634,7 @@ async def cmd_proxy_test(params: dict) -> dict:
     entry is probed concurrently and results come back sorted by latency."""
     if params.get("all"):
         pool = proxy_pool()
-        results = await asyncio.gather(*[_probe_proxy(p, timeout=4) for p in pool],
+        results = await asyncio.gather(*[_probe_proxy(p, timeout=3) for p in pool],
                                        return_exceptions=True)
         out = [r if isinstance(r, dict) else {"ok": False, "error": str(r)}
                for r in results]
@@ -625,7 +684,77 @@ async def cmd_proxies_get(params: dict) -> dict:
     return {"proxies": out}
 
 
+async def _fetch_proxy_candidates() -> list:
+    """Download fresh public proxy lists. Best-effort: never raises, so a dead
+    source or unreachable network simply yields an empty candidate list."""
+    import httpx
+    out, seen = [], set()
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as http:
+            for ptype, url in PROXY_FETCH_SOURCES:
+                try:
+                    text = (await http.get(url)).text
+                except Exception:  # noqa: BLE001
+                    continue
+                for m in re.finditer(r"(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", text):
+                    host, port = m.group(1), int(m.group(2))
+                    if not 0 < port < 65536 or (ptype, host, port) in seen:
+                        continue
+                    try:
+                        if not ipaddress.ip_address(host).is_global:
+                            continue
+                    except ValueError:
+                        continue
+                    seen.add((ptype, host, port))
+                    out.append({"type": ptype, "host": host, "port": port})
+                    if len(out) >= PROXY_DISCOVER_LIMIT:
+                        return out
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+async def _probe_candidate(proxy: dict, timeout: float = 3) -> dict | None:
+    """Fast unrecorded probe used to filter bulk discovery results."""
+    try:
+        from python_socks.async_.asyncio import Proxy
+        from python_socks import ProxyType
+    except Exception:  # noqa: BLE001
+        return None
+    ptype = {"socks5": ProxyType.SOCKS5, "socks4": ProxyType.SOCKS4,
+             "http": ProxyType.HTTP}[proxy["type"]]
+    t0 = time.monotonic()
+    try:
+        async with _discover_slots:
+            p = Proxy.create(ptype, proxy["host"], proxy["port"],
+                             username=proxy.get("user"), password=proxy.get("pass"))
+            await asyncio.wait_for(_telegram_proxy_challenge(p), timeout)
+    except Exception:  # noqa: BLE001
+        return None
+    return {"proxy": proxy, "latencyMs": int((time.monotonic() - t0) * 1000)}
+
+
 async def cmd_proxies_set(params: dict) -> dict:
+    if params.get("discover") is True:
+        # Fetch fresh lists, fast-filter them, then persist only entries that
+        # pass the recorded Telegram-response check. Pool edits never touch an
+        # existing account's pinned route or credentials.
+        pool = proxy_pool()
+        known = {_proxy_label(p): p for p in pool}
+        candidates = await _fetch_proxy_candidates()
+        fetched = len(candidates)
+        labels = {_proxy_label(c) for c in candidates}
+        candidates += [p for p in pool if _proxy_label(p) not in labels]
+        hits = await asyncio.gather(*[_probe_candidate(p) for p in candidates])
+        passers = [h["proxy"] for h in hits if h]
+        results = await asyncio.gather(*[_probe_proxy(p) for p in passers])
+        good = [p for p, r in zip(passers, results) if _proxy_ready(r)]
+        added = [p for p in good if _proxy_label(p) not in known][:max(0, 40 - len(pool))]
+        saved_checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
+        set_proxy_pool([*pool, *added])
+        database.get().kv_set("userbot:proxy_checks", saved_checks)
+        return {**(await cmd_proxies_get({})), "added": len(added),
+                "working": len(good), "tested": len(candidates), "fetched": fetched}
     entries = params.get("proxies")
     if not isinstance(entries, list):
         raise ValueError("proxies must be a list of {type, host, port, user?, pass?}")
@@ -667,6 +796,10 @@ async def cmd_start_login(params: dict) -> dict:
         for prow in database.get().q("SELECT * FROM userbot_pending WHERE phone=?", (phone,)):
             if (prow["api_id"] == api_id and prow["api_hash"] == api_hash
                     and time.time() - (prow["created"] or 0) < PENDING_TTL):
+                if _proxy_decode(prow["proxy"]) is None:
+                    # Old direct logins cannot be resumed under proxy-only policy.
+                    # The cooldown and cleanup below apply before replacement.
+                    continue
                 return {"pendingId": prow["id"], "codeSent": not bool(prow["needs_password"]),
                         "needsPassword": bool(prow["needs_password"]), "reused": True,
                         "proxy": _proxy_label(prow["proxy"])}
@@ -676,7 +809,12 @@ async def cmd_start_login(params: dict) -> dict:
         account_id = account_row["id"]
         async with _account_lock(account_id):
             cli = _clients.get(account_id)
-            if cli is None and account_row["session"] and account_row["status"] not in ("revoked", "banned", "deleted", "reconnecting"):
+            saved_proxy = _proxy_decode(account_row["proxy"])
+            if saved_proxy is None and cli is not None:
+                await cli.disconnect()
+                _clients.pop(account_id, None)
+                cli = None
+            if saved_proxy is not None and cli is None and account_row["session"] and account_row["status"] not in ("revoked", "banned", "deleted", "reconnecting"):
                 cli = _new_client(account_row["api_id"], account_row["api_hash"],
                                   account_row["session"], account_row["proxy"])
                 _clients[account_id] = cli
@@ -737,7 +875,7 @@ async def cmd_start_login(params: dict) -> dict:
         proxy = next((p for p in proxy_pool() if _proxy_label(p) == proxy_key), None)
         if proxy is None:
             raise ValueError("The selected proxy is no longer in the pool")
-    keep_proxy = bool(account_row and params.get("keepProxy", True))
+    keep_proxy = bool(account_row and account_row["proxy"] and params.get("keepProxy", True))
     if keep_proxy:
         proxy = _proxy_decode(account_row["proxy"])
     auto = proxy is None and not keep_proxy and params.get("autoProxy", True)
@@ -746,6 +884,12 @@ async def cmd_start_login(params: dict) -> dict:
         if proxy is None:
             raise ValueError("No pool proxy passed the 3-second connection limit. "
                              "Test the pool or add a reliable proxy. No login code was requested.")
+    if proxy is None:
+        raise ValueError("A working proxy is required. Direct Helper connections are disabled.")
+    if not auto:
+        check = await _probe_proxy(proxy, timeout=3)
+        if not _proxy_ready(check):
+            raise ValueError("The selected proxy failed its fresh check or was too slow. No login code was requested.")
     attempted = set()
     for attempt in range(2 if auto else 1):
         cli = _new_client(api_id, api_hash, proxy=proxy)
@@ -905,7 +1049,7 @@ async def _health_one(row) -> dict:
         cli = await _connect(account_id)
         if cli is None:
             stored = _row(account_id)["status"]
-            res["status"] = stored if stored in ("revoked", "banned", "deleted", "reconnecting") else "offline"
+            res["status"] = stored if stored in ("revoked", "banned", "deleted", "reconnecting", "proxy_required") else "offline"
             return res
         try:
             from telethon import functions

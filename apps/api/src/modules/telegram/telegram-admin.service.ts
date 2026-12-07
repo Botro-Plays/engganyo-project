@@ -298,6 +298,9 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
         throw new BadRequestException('force must be a boolean');
       if (params.autoProxy !== undefined && typeof params.autoProxy !== 'boolean')
         throw new BadRequestException('autoProxy must be a boolean');
+      if (params.autoProxy === false && !params.proxyHost && !params.proxyKey &&
+        !(params.accountId && params.keepProxy === true))
+        throw new BadRequestException('A proxy is required. Direct Helper login is disabled.');
       break;
     case 'USERBOT_PROXY_TEST':
       booleanParam(params, 'all');
@@ -311,6 +314,8 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
     case 'USERBOT_PROXIES_GET':
       break;
     case 'USERBOT_PROXIES_SET': {
+      booleanParam(params, 'discover');
+      if (params.discover === true) break;
       if (!Array.isArray(params.proxies) || params.proxies.length > 40)
         throw new BadRequestException('proxies must be a list of at most 40 entries');
       for (const e of params.proxies) {
