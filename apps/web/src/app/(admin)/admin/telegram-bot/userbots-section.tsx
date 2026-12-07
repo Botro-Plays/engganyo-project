@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
   CheckCircle2,
@@ -45,6 +44,27 @@ interface UserbotDefaults {
   logoReady: boolean;
 }
 
+interface ProxyEntry {
+  type: string;
+  host: string;
+  port: number;
+  user?: string | null;
+  pass?: string;
+  hasAuth?: boolean;
+  inPool?: boolean;
+  accountIds?: number[];
+  check?: ProxyProbe;
+  network?: string;
+}
+
+interface ProxyProbe {
+  ok: boolean;
+  latencyMs?: number;
+  proxy: string;
+  error?: string;
+  checkedAt?: number;
+}
+
 async function runBotCommand(
   type: string,
   params: Record<string, unknown> = {},
@@ -57,7 +77,7 @@ async function runBotCommand(
   let command = (res.data.data as { command: BotCommand }).command;
   for (let i = 0; i < 90; i++) {
     if (['DONE', 'FAILED', 'DEAD'].includes(command.status)) {
-      return { result: command.result, error: command.error };
+      return { result: command.result, error: command.status === 'DONE' ? null : command.error || 'Command failed' };
     }
     await new Promise((r) => setTimeout(r, 1400));
     const poll = await apiClient.get(`admin/telegram-bot/commands/${command.id}`);
@@ -91,18 +111,33 @@ export function UserbotsSection() {
   const [proxyUser, setProxyUser] = useState('');
   const [proxyPass, setProxyPass] = useState('');
   const [proxyNote, setProxyNote] = useState<string | null>(null);
+  const [route, setRoute] = useState('auto');
+  const [reloginAccount, setReloginAccount] = useState<UserbotAccount | null>(null);
+  const [pendingProxy, setPendingProxy] = useState<string | null>(null);
+  const [pool, setPool] = useState<ProxyEntry[]>([]);
+  const [probeResults, setProbeResults] = useState<Record<string, ProxyProbe>>({});
+  const [newProxy, setNewProxy] = useState('');
+  const [newProxyUser, setNewProxyUser] = useState('');
+  const [newProxyPass, setNewProxyPass] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [needPassword, setNeedPassword] = useState(false);
   const [password, setPassword] = useState('');
 
   const mounted = useRef(true);
-  useEffect(() => () => void (mounted.current = false), []);
+  const busyRef = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
 
   const run = useCallback(
     async (type: string, params: Record<string, unknown> = {}) => {
+      if (busyRef.current) return null;
+      busyRef.current = true;
       setBusy(true);
       setError(null);
+      setNotice(null);
       try {
         const out = await runBotCommand(type, params);
         if (out.error) throw new Error(out.error);
@@ -111,6 +146,7 @@ export function UserbotsSection() {
         setError(getApiErrorMessage(e));
         return null;
       } finally {
+        busyRef.current = false;
         if (mounted.current) setBusy(false);
       }
     },
@@ -119,12 +155,14 @@ export function UserbotsSection() {
 
   const refresh = useCallback(async () => {
     const res = await run('USERBOT_LIST');
-    if (res) {
-      setAccounts(res.accounts ?? []);
-      setDefaults(res.defaults ?? null);
-    }
+    if (!res) return;
+    setAccounts(res.accounts ?? []);
+    setDefaults(res.defaults ?? null);
     const dres = await run('USERBOT_DEFAULTS_GET');
+    if (!dres) return;
     if (dres?.defaults) setDefaults(dres.defaults);
+    const pres = await run('USERBOT_PROXIES_GET');
+    if (pres?.proxies) setPool(pres.proxies);
   }, [run]);
 
   useEffect(() => {
@@ -135,11 +173,11 @@ export function UserbotsSection() {
     if (!defaults) return;
     const res = await run('USERBOT_DEFAULTS_SET', { ...defaults });
     if (res?.defaults) setDefaults(res.defaults);
-    setNotice('Defaults saved.');
+    if (res) setNotice('Defaults saved.');
   };
 
   const proxyParams = () =>
-    proxyHost.trim()
+    route === 'manual' && proxyHost.trim()
       ? {
           proxyType,
           proxyHost: proxyHost.trim(),
@@ -151,17 +189,29 @@ export function UserbotsSection() {
 
   const startLogin = async (force = false) => {
     const res = await run('USERBOT_START_LOGIN', {
-      apiId: Number(apiId),
-      apiHash,
-      phone,
+      ...(reloginAccount ? { accountId: reloginAccount.accountId } : {
+        apiId: Number(apiId), apiHash, phone,
+      }),
       ...proxyParams(),
+      autoProxy: route === 'auto',
+      keepProxy: route === 'current',
+      ...(route.startsWith('proxy:') ? { proxyKey: route.slice(6) } : {}),
       ...(force ? { force: true } : {}),
     });
-    if (res?.pendingId) {
+    if (res?.connected) {
+      setHealth({});
+      resetWizard();
+      await refresh();
+      setNotice('The saved session is connected. No new login code was needed.');
+    } else if (res?.pendingId) {
       setPendingId(res.pendingId);
-      setNeedPassword(false);
+      setPendingProxy(res.proxy || 'Direct');
+      setNeedPassword(!!res.needsPassword);
       setCode('');
-      setNotice('Code sent - check Telegram on that phone.');
+      setNotice(
+        res.needsPassword ? 'Resume login with your two-step verification password.'
+          : `${res.reused ? 'Existing code still pending' : 'Code sent'} via ${res.proxy || 'Direct'}. Check Telegram.`,
+      );
     }
   };
 
@@ -171,9 +221,60 @@ export function UserbotsSection() {
     if (res) {
       setProxyNote(
         res.ok
-          ? `Proxy works - Telegram reachable in ${res.latencyMs}ms.`
+          ? `Tunnel opened in ${res.latencyMs}ms. Login and residential status are not verified.`
           : `Proxy failed: ${res.error}`,
       );
+    }
+  };
+
+  const testAllProxies = async () => {
+    setProxyNote('Testing proxy tunnels from the bot server...');
+    const res = await run('USERBOT_PROXY_TEST', { all: true });
+    if (res?.results) {
+      const next: Record<string, ProxyProbe> = {};
+      for (const r of res.results) next[r.proxy] = r;
+      setProbeResults(next);
+      const live = res.results.filter((r: ProxyProbe) => r.ok).length;
+      setProxyNote(`${live}/${res.results.length} tunnels opened. Results do not guarantee login success.`);
+    } else {
+      setProxyNote('Proxy tests did not finish. See the error above.');
+    }
+  };
+
+  const testPoolProxy = async (entry: ProxyEntry) => {
+    const res = await run('USERBOT_PROXY_TEST', { proxyKey: proxyLabel(entry) });
+    if (res) setProbeResults((prev) => ({ ...prev, [res.proxy]: res }));
+  };
+
+  const savePool = async (entries: ProxyEntry[]) => {
+    const res = await run('USERBOT_PROXIES_SET', { proxies: entries.filter((p) => p.inPool !== false).map(
+      ({ type, host, port, user, pass }) => ({ type, host, port, user, pass }),
+    ) });
+    if (res?.proxies) {
+      setPool(res.proxies);
+      setProbeResults({});
+    }
+    return !!res;
+  };
+
+  const addProxy = async () => {
+    const m = newProxy.trim().match(/^(?:(socks5|socks4|http):\/\/)?([^:\s]+):(\d{1,5})$/i);
+    if (!m) {
+      setProxyNote('Use host:port or type://host:port, e.g. http://180.191.16.9:8085');
+      return;
+    }
+    const entry = { type: (m[1] || 'http').toLowerCase(), host: m[2], port: Number(m[3]),
+      user: newProxyUser || undefined, pass: newProxyPass || undefined };
+    if (await savePool([...pool.filter((p) => proxyLabel(p) !== proxyLabel(entry)), entry])) {
+      setNewProxy('');
+      setNewProxyUser('');
+      setNewProxyPass('');
+    }
+  };
+
+  const removeProxy = async (entry: ProxyEntry) => {
+    if (await savePool(pool.filter((p) => proxyLabel(p) !== proxyLabel(entry)))) {
+      if (route === `proxy:${proxyLabel(entry)}`) setRoute('auto');
     }
   };
 
@@ -185,18 +286,20 @@ export function UserbotsSection() {
       return;
     }
     if (res?.connected) {
-      setNotice(`Connected as ${res.account?.firstName || 'Engganyo Helper'} (@${res.account?.username || res.account?.userId}). Profile applied.`);
+      setHealth({});
       resetWizard();
       await refresh();
+      setNotice(`Connected as ${res.account?.firstName || 'Engganyo Helper'}.${res.profileApplied?.error ? ` ${res.profileApplied.error}` : ''}`);
     }
   };
 
   const submitPassword = async () => {
     const res = await run('USERBOT_SUBMIT_PASSWORD', { pendingId, password });
     if (res?.connected) {
-      setNotice(`Connected as ${res.account?.firstName || 'Engganyo Helper'}. Profile applied.`);
+      setHealth({});
       resetWizard();
       await refresh();
+      setNotice(`Connected as ${res.account?.firstName || 'Engganyo Helper'}.${res.profileApplied?.error ? ` ${res.profileApplied.error}` : ''}`);
     }
   };
 
@@ -208,7 +311,30 @@ export function UserbotsSection() {
     setApiId('');
     setApiHash('');
     setPhone('');
+    setReloginAccount(null);
+    setPendingProxy(null);
+    setProxyUser('');
+    setProxyPass('');
+    setRoute('auto');
   };
+
+  const prepareRelogin = (account: UserbotAccount) => {
+    resetWizard();
+    setReloginAccount(account);
+    setRoute('current');
+    setNotice(`Re-login for ${account.phone}. Review the connection below, then Continue. The account record is kept.`);
+    document.getElementById('helper-login')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const proxyLabel = (p: ProxyEntry) => `${p.type}://${p.host}:${p.port}`;
+  const proxyCheck = (p: ProxyEntry) => probeResults[proxyLabel(p)] || p.check;
+  const proxyCurrent = (p: ProxyEntry) => accounts.filter((a) => a.proxy === proxyLabel(p));
+  const sortedPool = [...pool].sort((a, b) =>
+    Number(proxyCurrent(b).length > 0) - Number(proxyCurrent(a).length > 0) ||
+    Number(pendingProxy === proxyLabel(b)) - Number(pendingProxy === proxyLabel(a)) ||
+    Number(route === `proxy:${proxyLabel(b)}`) - Number(route === `proxy:${proxyLabel(a)}`) ||
+    Number(!!proxyCheck(b)?.ok) - Number(!!proxyCheck(a)?.ok) ||
+    (proxyCheck(a)?.latencyMs ?? Infinity) - (proxyCheck(b)?.latencyMs ?? Infinity));
 
   const syncProfile = async (accountId: number) => {
     const res = await run('USERBOT_SYNC_PROFILE', { accountId });
@@ -255,15 +381,15 @@ export function UserbotsSection() {
         <p className="mb-4 text-sm text-sc-muted">
           Regular Telegram accounts that lift Bot API limits: a real member list for Tag Everyone and
           full history wipes including messages older than 48 hours. Sessions stay logged in across
-          restarts. Helpers never message anyone on their own, so the account stays safe.
+          restarts. Telegram may still restrict or revoke sessions. A proxy cannot guarantee account safety.
         </p>
         {error && (
-          <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          <div role="alert" className="mb-3 flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
             <ShieldAlert className="h-4 w-4" /> {error}
           </div>
         )}
         {notice && (
-          <div className="mb-3 flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+          <div role="status" className="mb-3 flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
             <CheckCircle2 className="h-4 w-4" /> {notice}
           </div>
         )}
@@ -287,6 +413,7 @@ export function UserbotsSection() {
               <tr className="border-b border-surface-border text-xs uppercase tracking-wide text-sc-muted">
                 <th className="py-2 pr-4">Account</th>
                 <th className="py-2 pr-4">Phone</th>
+                <th className="py-2 pr-4">Current Connection</th>
                 <th className="py-2 pr-4">Status</th>
                 <th className="py-2 pr-4 text-right">Actions</th>
               </tr>
@@ -300,13 +427,15 @@ export function UserbotsSection() {
                   </td>
                   <td className="py-2.5 pr-4 text-sc-muted">
                     {a.phone}
-                    {a.proxy && <span className="ml-2 text-xs text-sc-dim">{a.proxy}</span>}
+                  </td>
+                  <td className="py-2.5 pr-4 text-sc-muted">
+                    <span className="mr-2 rounded bg-brand-500/15 px-2 py-1 text-xs text-brand-400">Current</span>
+                    <span className="font-mono text-xs">{a.proxy || 'Direct'}</span>
                   </td>
                   <td className="py-2.5 pr-4">
                     <span
                       className={
-                        (health[a.accountId]?.status ?? a.status) === 'ok' ||
-                        a.status === 'active'
+                        ['ok', 'active'].includes(health[a.accountId]?.status ?? a.status)
                           ? 'text-emerald-400'
                           : 'text-red-400'
                       }
@@ -324,6 +453,10 @@ export function UserbotsSection() {
                   </td>
                   <td className="py-2.5 pr-4">
                     <div className="flex justify-end gap-2">
+                      <button className={ghostBtnCls} disabled={busy || !!pendingId}
+                        onClick={() => prepareRelogin(a)}>
+                        <KeyRound className="h-3.5 w-3.5" /> Re-login
+                      </button>
                       <button
                         className={ghostBtnCls}
                         disabled={busy}
@@ -354,7 +487,7 @@ export function UserbotsSection() {
               ))}
               {accounts.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-4 text-center text-sc-muted">
+                  <td colSpan={5} className="py-4 text-center text-sc-muted">
                     No helper accounts yet. Add one below.
                   </td>
                 </tr>
@@ -364,54 +497,77 @@ export function UserbotsSection() {
         </div>
       </section>
 
-      <section className="card-glass rounded-xl border border-surface-border p-5">
+      <section id="helper-login" className="card-glass rounded-xl border border-surface-border p-5">
         <div className="mb-3 flex items-center gap-2">
           <Plus className="h-5 w-5 text-brand-400" />
-          <h3 className="text-base font-semibold text-sc-text">Add an account</h3>
+          <h3 className="text-base font-semibold text-sc-text">
+            {reloginAccount ? `Re-login: ${reloginAccount.phone}` : 'Add an Account'}
+          </h3>
         </div>
         {!pendingId ? (
           <div className="grid gap-3 sm:grid-cols-3">
-            <input className={inputCls} placeholder="API ID (my.telegram.org)" value={apiId}
+            {!reloginAccount && <>
+            <input aria-label="API ID" className={inputCls} placeholder="API ID (my.telegram.org)" value={apiId}
               onChange={(e) => setApiId(e.target.value)} inputMode="numeric" />
-            <input className={inputCls} placeholder="API hash" value={apiHash} type="password"
+            <input aria-label="API hash" className={inputCls} placeholder="API hash" value={apiHash} type="password"
               onChange={(e) => setApiHash(e.target.value)} />
-            <input className={inputCls} placeholder="Phone (+1234567890)" value={phone}
+            <input aria-label="Phone" className={inputCls} placeholder="Phone (+1234567890)" value={phone}
               onChange={(e) => setPhone(e.target.value)} />
+            </>}
+            {reloginAccount && <p className="text-sm text-sc-muted sm:col-span-3">
+              Stored API credentials are reused. Continue checks the saved session first.
+              A new code is requested only when a replacement login is needed.
+            </p>}
             <div className="sm:col-span-3 rounded-lg border border-surface-border p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium text-sc-muted">
-                  Proxy (optional - use one in the account&apos;s country so the login looks local)
-                </span>
-                <button className={ghostBtnCls} disabled={busy || !proxyHost || !proxyPort}
-                  onClick={() => void testProxy()}>
-                  Test proxy
-                </button>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-5">
-                <select className={inputCls} value={proxyType}
-                  onChange={(e) => setProxyType(e.target.value)}>
-                  <option value="socks5">SOCKS5</option>
-                  <option value="socks4">SOCKS4</option>
-                  <option value="http">HTTP</option>
+              <label className="mb-2 block text-sm text-sc-muted">
+                Connection for Next Login
+                <select className={inputCls + ' mt-1'} value={route} disabled={busy}
+                  onChange={(e) => setRoute(e.target.value)}>
+                  {reloginAccount && <option value="current">Keep Current: {reloginAccount.proxy || 'Direct'}</option>}
+                  <option value="auto">Auto: Rotate Among Fast Proxies</option>
+                  <option value="direct">Direct: No Proxy</option>
+                  <option value="manual">Manual Proxy</option>
+                  {pool.filter((p) => p.inPool !== false).map((p) =>
+                    <option key={proxyLabel(p)} value={`proxy:${proxyLabel(p)}`}>{proxyLabel(p)}</option>)}
                 </select>
-                <input className={inputCls + ' sm:col-span-2'} placeholder="Proxy host"
-                  value={proxyHost} onChange={(e) => setProxyHost(e.target.value)} />
-                <input className={inputCls} placeholder="Port" value={proxyPort} inputMode="numeric"
-                  onChange={(e) => setProxyPort(e.target.value)} />
-                <input className={inputCls} placeholder="User (optional)" value={proxyUser}
-                  onChange={(e) => setProxyUser(e.target.value)} />
-                <input className={inputCls + ' sm:col-span-4 sm:col-start-1'} type="password"
-                  placeholder="Proxy password (optional)" value={proxyPass}
-                  onChange={(e) => setProxyPass(e.target.value)} />
-              </div>
+              </label>
+              <p className="mb-3 text-xs text-sc-muted">
+                Auto selects a tested proxy before a new login, then pins it to that session.
+                No working proxy means login stops. Existing sessions never rotate automatically.
+              </p>
+              {route === 'manual' && (
+                <div className="grid gap-2 sm:grid-cols-5">
+                  <select aria-label="Proxy type" className={inputCls} value={proxyType}
+                    onChange={(e) => setProxyType(e.target.value)}>
+                    <option value="socks5">SOCKS5</option>
+                    <option value="socks4">SOCKS4</option>
+                    <option value="http">HTTP</option>
+                  </select>
+                  <input aria-label="Proxy host" className={inputCls + ' sm:col-span-2'} placeholder="Proxy host"
+                    value={proxyHost} onChange={(e) => setProxyHost(e.target.value)} />
+                  <input aria-label="Proxy port" className={inputCls} placeholder="Port" value={proxyPort} inputMode="numeric"
+                    onChange={(e) => setProxyPort(e.target.value)} />
+                  <input aria-label="Proxy username" className={inputCls} placeholder="User (optional)" value={proxyUser}
+                    onChange={(e) => setProxyUser(e.target.value)} />
+                  <input aria-label="Proxy password" className={inputCls + ' sm:col-span-4 sm:col-start-1'} type="password"
+                    placeholder="Proxy password (optional)" value={proxyPass}
+                    onChange={(e) => setProxyPass(e.target.value)} />
+                  <button className={ghostBtnCls} disabled={busy || !proxyHost || !proxyPort}
+                    onClick={() => void testProxy()}>
+                    Test proxy
+                  </button>
+                </div>
+              )}
               {proxyNote && <p className="mt-2 text-xs text-sc-muted">{proxyNote}</p>}
             </div>
             <div className="sm:col-span-3">
-              <button className={btnCls} disabled={busy || !apiId || !apiHash || !phone}
+              <button className={btnCls} disabled={busy || (!reloginAccount && (!apiId || !apiHash || !phone))
+                || (route === 'manual' && (!proxyHost.trim() || !proxyPort))}
                 onClick={() => void startLogin()}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Phone className="h-4 w-4" />}
-                Send login code
+                {reloginAccount ? 'Continue Re-login' : 'Send Login Code'}
               </button>
+              {reloginAccount && <button className={ghostBtnCls + ' ml-2'} onClick={resetWizard} disabled={busy}>Cancel</button>}
               <p className="mt-2 text-xs text-sc-muted">
                 Phone in full international format (+15551234567). The login code is delivered inside
                 the Telegram app on that phone (from the official Telegram service chat), not by SMS.
@@ -421,9 +577,10 @@ export function UserbotsSection() {
           </div>
         ) : (
           <div className="space-y-3">
+            <p className="text-sm text-sc-muted">Login Connection: <strong>{pendingProxy || 'Unknown'}</strong>. Kept fixed until login completes.</p>
             {!needPassword ? (
               <div className="flex flex-wrap items-end gap-3">
-                <input className={inputCls + ' max-w-xs'} placeholder="Login code from Telegram"
+                <input aria-label="Telegram login code" className={inputCls + ' max-w-xs'} placeholder="Login code from Telegram"
                   value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" />
                 <button className={btnCls} disabled={busy || !code} onClick={() => void submitCode()}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
@@ -437,7 +594,7 @@ export function UserbotsSection() {
               </div>
             ) : (
               <div className="flex flex-wrap items-end gap-3">
-                <input className={inputCls + ' max-w-xs'} type="password"
+                <input aria-label="Two-step verification password" className={inputCls + ' max-w-xs'} type="password"
                   placeholder="Two-step verification password" value={password}
                   onChange={(e) => setPassword(e.target.value)} />
                 <button className={btnCls} disabled={busy || !password} onClick={() => void submitPassword()}>
@@ -451,6 +608,102 @@ export function UserbotsSection() {
             </button>
           </div>
         )}
+      </section>
+
+      <section className="card-glass rounded-xl border border-surface-border p-5">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold text-sc-text">Proxy Pool</h3>
+          <button className={ghostBtnCls} disabled={busy || pool.length === 0}
+            onClick={() => void testAllProxies()}>
+            <Activity className="h-3.5 w-3.5" /> Test All
+          </button>
+        </div>
+        <p className="mb-3 text-xs text-sc-muted">
+          Current connections appear first. Auto rotates among candidates with a tunnel test under 3 seconds
+          before a new login. Public-list locations and residential status are unverified.
+          For a stable address, add a trusted static proxy with optional credentials.
+          Selecting Next Login does not change a connected account.
+        </p>
+        <div className="mb-3 grid gap-2 sm:grid-cols-4">
+          <label className="text-xs text-sc-muted">Proxy Address
+          <input className={inputCls + ' mt-1'} placeholder="http://host:port"
+            value={newProxy} onChange={(e) => setNewProxy(e.target.value)} />
+          </label>
+          <label className="text-xs text-sc-muted">Username (Optional)
+            <input className={inputCls + ' mt-1'} value={newProxyUser}
+              onChange={(e) => setNewProxyUser(e.target.value)} autoComplete="off" />
+          </label>
+          <label className="text-xs text-sc-muted">Password (Optional)
+            <input type="password" className={inputCls + ' mt-1'} value={newProxyPass}
+              onChange={(e) => setNewProxyPass(e.target.value)} autoComplete="new-password" />
+          </label>
+          <button className={btnCls} disabled={busy || !newProxy.trim()}
+            onClick={() => void addProxy()}>
+            <Plus className="h-4 w-4" /> Save Proxy
+          </button>
+        </div>
+        {proxyNote && <p role="status" className="mb-3 text-sm text-sc-muted">{proxyNote}</p>}
+        <div className="max-h-96 overflow-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-surface-border text-xs text-sc-muted">
+                <th scope="col" className="p-2">Proxy</th>
+                <th scope="col" className="p-2">Assignment</th>
+                <th scope="col" className="p-2">Tunnel Test</th>
+                <th scope="col" className="p-2">Last Checked</th>
+                <th scope="col" className="p-2">Network / Auth</th>
+                <th scope="col" className="p-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedPool.map((p) => {
+                const label = proxyLabel(p);
+                const probe = proxyCheck(p);
+                const current = proxyCurrent(p);
+                const stale = !!probe?.checkedAt && Date.now() / 1000 - probe.checkedAt > 300;
+                const selected = route === `proxy:${label}`;
+                return (
+                  <tr key={label} className="border-b border-surface-border/60">
+                    <td className="p-2 font-mono text-xs text-sc-text">{label}</td>
+                    <td className="p-2 text-xs text-sc-muted">
+                      {current.map((a) => <span key={a.accountId} className="mr-1 inline-block rounded bg-brand-500/15 p-1 text-brand-400">
+                        Current: {a.firstName || `Account ${a.accountId}`}
+                      </span>)}
+                      {selected && <span className="rounded bg-amber-500/15 p-1 text-amber-300">Next Login</span>}
+                      {pendingProxy === label && <span className="ml-1">Login In Progress</span>}
+                      {!current.length && !selected && pendingProxy !== label && 'Available'}
+                      {p.inPool === false && <span className="block">Saved On Account Only</span>}
+                    </td>
+                    <td className="p-2 text-xs text-sc-muted">
+                      {!probe ? 'Not Tested' : stale ? 'Stale: Test Again' : !probe.ok ? `Failed: ${probe.error || 'Unreachable'}`
+                        : `${probe.latencyMs} ms${(probe.latencyMs ?? 0) > 3000 ? ' (Slow)' : ' (Eligible)'}`}
+                    </td>
+                    <td className="p-2 text-xs text-sc-muted">
+                      {probe?.checkedAt ? new Date(probe.checkedAt * 1000).toLocaleString() : 'Never'}
+                    </td>
+                    <td className="p-2 text-xs text-sc-muted">Unverified / {p.hasAuth ? 'Credentials Saved' : 'No Auth'}</td>
+                    <td className="p-2">
+                      <div className="flex gap-2">
+                      <button className={ghostBtnCls} disabled={busy}
+                        onClick={() => void testPoolProxy(p)}>Test</button>
+                      <button className={ghostBtnCls} disabled={busy || !!pendingId || p.inPool === false}
+                        aria-pressed={selected} onClick={() => setRoute(`proxy:${label}`)}>Use First</button>
+                      <button className={ghostBtnCls} disabled={busy || p.inPool === false}
+                        aria-label={`Remove ${label} from pool`}
+                        onClick={() => void removeProxy(p)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {pool.length === 0 && (
+                <tr><td colSpan={6} className="py-3 text-center text-sc-muted">Pool empty. Add a proxy or explicitly choose Direct for login.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {defaults && (

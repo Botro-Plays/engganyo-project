@@ -29,6 +29,8 @@ USERBOT_HANDLERS = {
     "USERBOT_SYNC_PROFILE": userbot.cmd_sync,
     "USERBOT_HEALTH": userbot.cmd_health,
     "USERBOT_PROXY_TEST": userbot.cmd_proxy_test,
+    "USERBOT_PROXIES_GET": userbot.cmd_proxies_get,
+    "USERBOT_PROXIES_SET": userbot.cmd_proxies_set,
 }
 
 log = logging.getLogger(__name__)
@@ -124,6 +126,7 @@ HANDLERS = {
 MUTATION_TYPES = set(MUTATION_HANDLERS) | set(ANNOUNCEMENT_MUTATIONS) | {
     "USERBOT_START_LOGIN", "USERBOT_SUBMIT_CODE", "USERBOT_SUBMIT_PASSWORD",
     "USERBOT_REMOVE", "USERBOT_SYNC_PROFILE", "USERBOT_DEFAULTS_SET",
+    "USERBOT_PROXIES_SET",
 }
 
 
@@ -172,7 +175,9 @@ async def poll_once(ctx=None) -> int:
         recover_delivery_jobs(ctx)
         _DELIVERY_RECOVERY_DONE = True
     await platform_api.recover_admin_commands()
-    commands = await platform_api.claim_admin_commands(3)
+    # Execute one leased command at a time. A slow proxy probe must not let
+    # commands waiting behind it expire and be claimed by another worker.
+    commands = await platform_api.claim_admin_commands(1)
     if not commands:
         return 0
     done = 0
