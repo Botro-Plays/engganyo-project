@@ -684,12 +684,65 @@ with tempfile.TemporaryDirectory() as tmp:
             empty_fetch = await userbot.cmd_proxies_set({"discover": True})
         check("a dead fetch source still rechecks the existing pool",
               empty_fetch["fetched"] == 0 and empty_fetch["working"] == 2)
+        geo_map = {p2["host"]: {"cc": "PH", "name": "Philippines", "ts": int(time.time())},
+                   "dead.example": {"cc": "DE", "name": "Germany", "ts": int(time.time())},
+                   p1["host"]: {"cc": "US", "name": "United States", "ts": int(time.time())}}
+        userbot.set_proxy_pool([p1, p2])
+        userbot.set_proxy_pool([p1])
+        with patch.object(userbot, "_fetch_proxy_candidates",
+                          new=AsyncMock(return_value=[p2, dead])), \
+                patch.object(userbot, "_geo_lookup", new=AsyncMock()), \
+                patch.object(userbot, "_geo_cached", side_effect=lambda h: geo_map.get(h)), \
+                patch.object(userbot, "_probe_candidate", side_effect=candidate_probe), \
+                patch.object(userbot, "_probe_proxy", side_effect=discovery_probe):
+            filtered = await userbot.cmd_proxies_set({"discover": True, "country": "PH"})
+        check("country discovery imports only geolocated matches",
+              filtered["added"] == 1 and filtered["country"] == "PH" and filtered["working"] == 1
+              and userbot.proxy_pool()[-1]["host"] == p2["host"])
+        userbot.set_proxy_pool([p1, {**p2, "countryCode": "", "countryName": ""}])
 
-        with patch.object(userbot, "_probe_proxy", side_effect=probe):
+        class _FakeGeoResp:
+            def __init__(self, rows): self._rows = rows
+            def json(self): return self._rows
+
+        class _FakeGeoHttp:
+            def __init__(self, **kw): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+            async def post(self, url, json=None):
+                return _FakeGeoResp([{"status": "success", "country": "Philippines", "countryCode": "PH"}
+                                     for _ in (json or [])])
+
+        with patch("httpx.AsyncClient", return_value=_FakeGeoHttp()):
+            await userbot._geo_lookup(["8.8.8.8"])
+        check("geo lookups are cached with country details",
+              userbot._geo_cached("8.8.8.8")["cc"] == "PH")
+        check("dial codes map a phone to its country",
+              userbot._phone_country("+639085470270") == "PH"
+              and userbot._phone_country("+14155552671") == "US"
+              and userbot._phone_country("+9999999") is None)
+
+        p3 = {"type": "http", "host": "ph.example", "port": 8080,
+              "countryCode": "PH", "countryName": "Philippines"}
+        userbot.set_proxy_pool([p1, p2, p3])
+        with patch.object(userbot, "_geo_lookup", new=AsyncMock()), \
+                patch.object(userbot, "_probe_candidate", side_effect=candidate_probe), \
+                patch.object(userbot, "_probe_proxy", side_effect=discovery_probe):
+            picked_ph = await userbot._pick_proxy(country="PH")
+            picked_de = await userbot._pick_proxy(country="DE")
+        check("country filtering selects only matching exits",
+              userbot._proxy_label(picked_ph) == userbot._proxy_label(p3) and picked_de is None)
+        userbot.set_proxy_pool([p1, {**p2, "countryCode": "", "countryName": ""}])
+
+        with patch.object(userbot, "_probe_candidate", side_effect=candidate_probe), \
+                patch.object(userbot, "_geo_lookup", new=AsyncMock()), \
+                patch.object(userbot, "_probe_proxy", side_effect=probe):
             d.kv_set("userbot:last_proxy", label1)
             picked = await userbot._pick_proxy()
             check("automatic selection rotates among fast candidates", userbot._proxy_label(picked) == label2)
-        with patch.object(userbot, "_probe_proxy", new=AsyncMock(return_value={"ok": True, "latencyMs": 4000})):
+        with patch.object(userbot, "_probe_candidate", side_effect=candidate_probe), \
+                patch.object(userbot, "_geo_lookup", new=AsyncMock()), \
+                patch.object(userbot, "_probe_proxy", new=AsyncMock(return_value={"ok": True, "latencyMs": 4000})):
             check("automatic selection rejects slow proxies", await userbot._pick_proxy() is None)
         with patch.object(userbot, "_pick_proxy", new=AsyncMock(return_value=None)), patch.object(userbot, "_new_client") as factory:
             try:
@@ -786,6 +839,33 @@ with tempfile.TemporaryDirectory() as tmp:
             failover = await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000004"})
         check("connection failure rotates before requesting a code", failover["proxy"] == label2
               and not failing.send_code_request.called and new_client.send_code_request.await_count == 1)
+        new_client.send_code_request.reset_mock()
+        captured = {}
+        async def pick_capture(exclude=(), recheck=True, country=None):
+            captured["country"] = country
+            return p1
+        with patch.object(userbot, "_pick_proxy", side_effect=pick_capture), \
+                patch.object(userbot, "_new_client", return_value=new_client):
+            await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+63900000111"})
+        check("a +63 phone auto-derives a Philippines exit", captured["country"] == "PH")
+        captured.clear()
+        with patch.object(userbot, "_pick_proxy", side_effect=pick_capture), \
+                patch.object(userbot, "_new_client", return_value=new_client):
+            await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000999"})
+        check("a US phone derives the United States exit", captured["country"] == "US")
+        p_us = {"type": "http", "host": "us.example", "port": 8080, "countryCode": "US"}
+        userbot.set_proxy_pool([p1, p2, p_us])
+        with patch.object(userbot, "_geo_lookup", new=AsyncMock()), \
+                patch.object(userbot, "_new_client") as factory:
+            try:
+                await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000007",
+                                               "proxyKey": userbot._proxy_label(p_us), "country": "PH"})
+                mismatched = False
+            except ValueError:
+                mismatched = True
+            check("explicit country filter rejects a foreign exit before any client",
+                  mismatched and not factory.called)
+        userbot.set_proxy_pool([p1, p2])
         new_client.send_code_request.reset_mock()
         with patch.object(userbot, "_new_client", return_value=new_client), patch.object(userbot, "_probe_proxy", side_effect=probe):
             parallel = await asyncio.gather(*[
