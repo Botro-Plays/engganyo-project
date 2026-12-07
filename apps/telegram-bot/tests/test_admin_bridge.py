@@ -717,11 +717,16 @@ with tempfile.TemporaryDirectory() as tmp:
         new_client = SimpleNamespace(session=SimpleNamespace(save=lambda: "replacement-session"),
                                      connect=AsyncMock(), disconnect=AsyncMock(),
                                      send_code_request=AsyncMock(return_value=SimpleNamespace(phone_code_hash="new-hash", type=object())))
-        client.is_user_authorized.return_value = False
+        # Reproduce a remotely revoked session whose Telethon auth flag is
+        # still cached as true. get_me() returns None for unauthorized clients.
+        client.is_user_authorized.return_value = True
+        client.get_me.return_value = None
         with patch.object(userbot, "_new_client", return_value=new_client):
             started = await userbot.cmd_start_login({"accountId": aid, "keepProxy": True})
             reused = await userbot.cmd_start_login({"accountId": aid, "keepProxy": True})
         check("revoked account can re-login using stored credentials", started["pendingId"] and started["proxy"] == label1)
+        check("cached authorization cannot falsely complete re-login",
+              not started.get("connected") and client.disconnect.await_count >= 1)
         check("repeated start resumes pending login instead of requesting another code",
               reused["pendingId"] == started["pendingId"] and new_client.send_code_request.await_count == 1)
         check("re-login does not delete saved account while waiting for code", userbot._row(aid) is not None)
