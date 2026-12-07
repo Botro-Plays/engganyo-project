@@ -45,6 +45,20 @@ interface UserbotDefaults {
   logoReady: boolean;
 }
 
+interface ProxyEntry {
+  type: string;
+  host: string;
+  port: number;
+  user?: string | null;
+}
+
+interface ProxyProbe {
+  ok: boolean;
+  latencyMs?: number;
+  proxy: string;
+  error?: string;
+}
+
 async function runBotCommand(
   type: string,
   params: Record<string, unknown> = {},
@@ -91,6 +105,11 @@ export function UserbotsSection() {
   const [proxyUser, setProxyUser] = useState('');
   const [proxyPass, setProxyPass] = useState('');
   const [proxyNote, setProxyNote] = useState<string | null>(null);
+  const [autoProxy, setAutoProxy] = useState(true);
+  const [manualProxy, setManualProxy] = useState(false);
+  const [pool, setPool] = useState<ProxyEntry[]>([]);
+  const [probeResults, setProbeResults] = useState<Record<string, ProxyProbe>>({});
+  const [newProxy, setNewProxy] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [needPassword, setNeedPassword] = useState(false);
@@ -125,6 +144,8 @@ export function UserbotsSection() {
     }
     const dres = await run('USERBOT_DEFAULTS_GET');
     if (dres?.defaults) setDefaults(dres.defaults);
+    const pres = await run('USERBOT_PROXIES_GET');
+    if (pres?.proxies) setPool(pres.proxies);
   }, [run]);
 
   useEffect(() => {
@@ -139,7 +160,7 @@ export function UserbotsSection() {
   };
 
   const proxyParams = () =>
-    proxyHost.trim()
+    manualProxy && proxyHost.trim()
       ? {
           proxyType,
           proxyHost: proxyHost.trim(),
@@ -155,13 +176,18 @@ export function UserbotsSection() {
       apiHash,
       phone,
       ...proxyParams(),
+      autoProxy: autoProxy && !manualProxy,
       ...(force ? { force: true } : {}),
     });
     if (res?.pendingId) {
       setPendingId(res.pendingId);
       setNeedPassword(false);
       setCode('');
-      setNotice('Code sent - check Telegram on that phone.');
+      setNotice(
+        res.proxy
+          ? `Code sent via ${res.proxy} - check Telegram on that phone.`
+          : 'Code sent - check Telegram on that phone.',
+      );
     }
   };
 
@@ -176,6 +202,36 @@ export function UserbotsSection() {
       );
     }
   };
+
+  const testAllProxies = async () => {
+    setProxyNote('Probing every proxy in the pool...');
+    const res = await run('USERBOT_PROXY_TEST', { all: true });
+    if (res?.results) {
+      const next: Record<string, ProxyProbe> = {};
+      for (const r of res.results) next[r.proxy] = r;
+      setProbeResults(next);
+      const live = res.results.filter((r: ProxyProbe) => r.ok).length;
+      setProxyNote(`${live}/${res.results.length} pool proxies reach Telegram.`);
+    }
+  };
+
+  const savePool = async (entries: ProxyEntry[]) => {
+    const res = await run('USERBOT_PROXIES_SET', { proxies: entries });
+    if (res?.proxies) setPool(res.proxies);
+  };
+
+  const addProxy = async () => {
+    const m = newProxy.trim().match(/^(?:(socks5|socks4|http):\/\/)?([^:\s]+):(\d{1,5})$/i);
+    if (!m) {
+      setProxyNote('Use host:port or type://host:port, e.g. http://180.191.16.9:8085');
+      return;
+    }
+    await savePool([...pool, { type: (m[1] || 'http').toLowerCase(), host: m[2], port: Number(m[3]) }]);
+    setNewProxy('');
+  };
+
+  const removeProxy = async (entry: ProxyEntry) =>
+    savePool(pool.filter((p) => !(p.host === entry.host && p.port === entry.port && p.type === entry.type)));
 
   const submitCode = async () => {
     const res = await run('USERBOT_SUBMIT_CODE', { pendingId, code });
@@ -378,32 +434,40 @@ export function UserbotsSection() {
             <input className={inputCls} placeholder="Phone (+1234567890)" value={phone}
               onChange={(e) => setPhone(e.target.value)} />
             <div className="sm:col-span-3 rounded-lg border border-surface-border p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium text-sc-muted">
-                  Proxy (optional - use one in the account&apos;s country so the login looks local)
-                </span>
-                <button className={ghostBtnCls} disabled={busy || !proxyHost || !proxyPort}
-                  onClick={() => void testProxy()}>
-                  Test proxy
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-medium text-sc-muted">
+                  <input type="checkbox" checked={autoProxy && !manualProxy}
+                    onChange={(e) => setAutoProxy(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-brand-500" />
+                  Auto-rotate through the proxy pool (recommended - the login picks a live PH proxy)
+                </label>
+                <button className={ghostBtnCls} onClick={() => setManualProxy(!manualProxy)}>
+                  {manualProxy ? 'Hide manual proxy' : 'Manual proxy instead'}
                 </button>
               </div>
-              <div className="grid gap-2 sm:grid-cols-5">
-                <select className={inputCls} value={proxyType}
-                  onChange={(e) => setProxyType(e.target.value)}>
-                  <option value="socks5">SOCKS5</option>
-                  <option value="socks4">SOCKS4</option>
-                  <option value="http">HTTP</option>
-                </select>
-                <input className={inputCls + ' sm:col-span-2'} placeholder="Proxy host"
-                  value={proxyHost} onChange={(e) => setProxyHost(e.target.value)} />
-                <input className={inputCls} placeholder="Port" value={proxyPort} inputMode="numeric"
-                  onChange={(e) => setProxyPort(e.target.value)} />
-                <input className={inputCls} placeholder="User (optional)" value={proxyUser}
-                  onChange={(e) => setProxyUser(e.target.value)} />
-                <input className={inputCls + ' sm:col-span-4 sm:col-start-1'} type="password"
-                  placeholder="Proxy password (optional)" value={proxyPass}
-                  onChange={(e) => setProxyPass(e.target.value)} />
-              </div>
+              {manualProxy && (
+                <div className="grid gap-2 sm:grid-cols-5">
+                  <select className={inputCls} value={proxyType}
+                    onChange={(e) => setProxyType(e.target.value)}>
+                    <option value="socks5">SOCKS5</option>
+                    <option value="socks4">SOCKS4</option>
+                    <option value="http">HTTP</option>
+                  </select>
+                  <input className={inputCls + ' sm:col-span-2'} placeholder="Proxy host"
+                    value={proxyHost} onChange={(e) => setProxyHost(e.target.value)} />
+                  <input className={inputCls} placeholder="Port" value={proxyPort} inputMode="numeric"
+                    onChange={(e) => setProxyPort(e.target.value)} />
+                  <input className={inputCls} placeholder="User (optional)" value={proxyUser}
+                    onChange={(e) => setProxyUser(e.target.value)} />
+                  <input className={inputCls + ' sm:col-span-4 sm:col-start-1'} type="password"
+                    placeholder="Proxy password (optional)" value={proxyPass}
+                    onChange={(e) => setProxyPass(e.target.value)} />
+                  <button className={ghostBtnCls} disabled={busy || !proxyHost || !proxyPort}
+                    onClick={() => void testProxy()}>
+                    Test proxy
+                  </button>
+                </div>
+              )}
               {proxyNote && <p className="mt-2 text-xs text-sc-muted">{proxyNote}</p>}
             </div>
             <div className="sm:col-span-3">
@@ -451,6 +515,60 @@ export function UserbotsSection() {
             </button>
           </div>
         )}
+      </section>
+
+      <section className="card-glass rounded-xl border border-surface-border p-5">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold text-sc-text">Proxy pool</h3>
+          <button className={ghostBtnCls} disabled={busy || pool.length === 0}
+            onClick={() => void testAllProxies()}>
+            <Activity className="h-3.5 w-3.5" /> Test all
+          </button>
+        </div>
+        <p className="mb-3 text-xs text-sc-muted">
+          The login auto-rotates through these (Philippines proxies keep a +63 session looking local,
+          which reduces Telegram revoking fresh helper sessions). Dead entries are skipped
+          automatically. Add more as <code>host:port</code> or <code>type://host:port</code>.
+        </p>
+        <div className="mb-3 flex gap-2">
+          <input className={inputCls + ' max-w-sm'} placeholder="http://host:port"
+            value={newProxy} onChange={(e) => setNewProxy(e.target.value)} />
+          <button className={btnCls} disabled={busy || !newProxy.trim()}
+            onClick={() => void addProxy()}>
+            <Plus className="h-4 w-4" /> Add
+          </button>
+        </div>
+        <div className="max-h-56 overflow-y-auto">
+          <table className="w-full text-left text-sm">
+            <tbody>
+              {pool.map((p) => {
+                const label = `${p.type}://${p.host}:${p.port}`;
+                const probe = probeResults[label];
+                return (
+                  <tr key={label} className="border-b border-surface-border/60">
+                    <td className="py-1.5 pr-4 font-mono text-xs text-sc-text">{label}</td>
+                    <td className="py-1.5 pr-4">
+                      {probe && (
+                        <span className={probe.ok ? 'text-emerald-400' : 'text-red-400'}>
+                          {probe.ok ? `live ${probe.latencyMs}ms` : 'dead'}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-1.5 text-right">
+                      <button className={ghostBtnCls} disabled={busy}
+                        onClick={() => void removeProxy(p)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {pool.length === 0 && (
+                <tr><td className="py-3 text-center text-sc-muted">Pool empty - logins go direct.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {defaults && (

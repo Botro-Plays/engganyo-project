@@ -421,31 +421,123 @@ async def _prune_pending() -> None:
                      (int(now - PENDING_TTL),))
 
 
-async def cmd_proxy_test(params: dict) -> dict:
-    """Probe a proxy without burning a login attempt: open one socket through
-    it to a Telegram DC and report reachability + latency."""
-    proxy = _proxy_from_params(params)
-    if not proxy:
-        raise ValueError("proxyHost and proxyPort are required")
-    try:
-        from python_socks.async_.asyncio import Proxy
-        from python_socks import ProxyType
-    except Exception:  # noqa: BLE001
-        raise ValueError("python-socks is not installed on the bot")
+# ------------------------------------------------------------------ proxy pool
+# Built-in, owner-editable pool of Philippines proxies. The login auto-rotates
+# through these so the helper session always presents a PH IP. Free entries
+# churn, so the pool is probed live before each login and kept in kv where the
+# admin panel can add/remove entries any time.
+PROXY_PRESETS = [
+    {"type": "http", "host": "180.191.16.9", "port": 8085},
+    {"type": "http", "host": "119.93.120.93", "port": 8081},
+    {"type": "http", "host": "122.52.107.138", "port": 8082},
+    {"type": "http", "host": "124.217.33.148", "port": 8082},
+    {"type": "http", "host": "112.205.51.224", "port": 3128},
+    {"type": "http", "host": "222.127.76.123", "port": 8082},
+    {"type": "http", "host": "222.127.54.16", "port": 8080},
+    {"type": "http", "host": "126.209.53.149", "port": 8181},
+    {"type": "http", "host": "180.191.136.92", "port": 8082},
+    {"type": "http", "host": "124.105.20.100", "port": 8082},
+    {"type": "http", "host": "122.52.110.142", "port": 5050},
+    {"type": "http", "host": "210.213.119.28", "port": 3128},
+    {"type": "http", "host": "120.28.117.92", "port": 8081},
+    {"type": "http", "host": "124.105.110.243", "port": 8181},
+    {"type": "http", "host": "180.195.99.168", "port": 8081},
+    {"type": "http", "host": "161.49.229.3", "port": 3128},
+]
+PROXY_POOL_MAX_TRY = 12   # how many pool entries a single login may probe
+
+
+def proxy_pool() -> list:
+    saved = database.get().kv_get("userbot:proxies", None)
+    if isinstance(saved, list) and saved:
+        return saved
+    return list(PROXY_PRESETS)
+
+
+def set_proxy_pool(entries: list) -> list:
+    clean = []
+    for e in entries[:200]:
+        if not isinstance(e, dict) or not e.get("host") or not e.get("port"):
+            continue
+        t = str(e.get("type") or "http").lower()
+        if t not in ("socks5", "socks4", "http"):
+            t = "http"
+        clean.append({"type": t, "host": str(e["host"])[:255], "port": int(e["port"]),
+                      "user": e.get("user") or None, "pass": e.get("pass") or None})
+    database.get().kv_set("userbot:proxies", clean)
+    return clean
+
+
+async def _probe_proxy(proxy: dict, timeout: float = CONNECT_TIMEOUT) -> dict:
+    """Open one socket through the proxy to a Telegram DC; report ok+latency."""
+    from python_socks.async_.asyncio import Proxy
+    from python_socks import ProxyType
     ptype = {"socks5": ProxyType.SOCKS5, "socks4": ProxyType.SOCKS4,
              "http": ProxyType.HTTP}[proxy["type"]]
+    label = f"{proxy['type']}://{proxy['host']}:{proxy['port']}"
     t0 = time.time()
     try:
         p = Proxy.create(ptype, proxy["host"], proxy["port"],
                          username=proxy.get("user"), password=proxy.get("pass"))
         sock = await asyncio.wait_for(
-            p.connect(dest_host="149.154.167.51", dest_port=443), CONNECT_TIMEOUT)
+            p.connect(dest_host="149.154.167.51", dest_port=443), timeout)
         sock.close()
-        return {"ok": True, "latencyMs": int((time.time() - t0) * 1000),
-                "proxy": f"{proxy['type']}://{proxy['host']}:{proxy['port']}"}
+        return {"ok": True, "latencyMs": int((time.time() - t0) * 1000), "proxy": label}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "latencyMs": int((time.time() - t0) * 1000),
-                "error": f"{type(e).__name__}: {e}"}
+                "proxy": label, "error": f"{type(e).__name__}: {e}"}
+
+
+async def _pick_proxy() -> dict | None:
+    """Rotate through the pool and return the fastest reachable entry, or None
+    when the whole pool is dead (login then runs direct)."""
+    pool = proxy_pool()
+    if not pool:
+        return None
+    cur = database.get().kv_get("userbot:proxy_cursor", 0) or 0
+    order = [pool[(cur + i) % len(pool)] for i in range(min(len(pool), PROXY_POOL_MAX_TRY))]
+    results = await asyncio.gather(*[_probe_proxy(p, timeout=6) for p in order],
+                                   return_exceptions=True)
+    best = None
+    for p, r in zip(order, results):
+        if isinstance(r, dict) and r.get("ok") and (best is None or r["latencyMs"] < best[1]):
+            best = (p, r["latencyMs"])
+    database.get().kv_set("userbot:proxy_cursor", (cur + 1) % max(len(pool), 1))
+    return best[0] if best else None
+
+
+async def cmd_proxy_test(params: dict) -> dict:
+    """Probe proxies without burning a login attempt. With all=true every pool
+    entry is probed concurrently and results come back sorted by latency."""
+    if params.get("all"):
+        pool = proxy_pool()
+        results = await asyncio.gather(*[_probe_proxy(p, timeout=8) for p in pool],
+                                       return_exceptions=True)
+        out = [r if isinstance(r, dict) else {"ok": False, "error": str(r)}
+               for r in results]
+        out.sort(key=lambda r: (not r.get("ok"), r.get("latencyMs") or 0))
+        return {"results": out}
+    proxy = _proxy_from_params(params)
+    if not proxy:
+        raise ValueError("proxyHost and proxyPort are required")
+    try:
+        import python_socks  # noqa: F401
+    except Exception:  # noqa: BLE001
+        raise ValueError("python-socks is not installed on the bot")
+    return await _probe_proxy(proxy)
+
+
+async def cmd_proxies_get(params: dict) -> dict:
+    return {"proxies": [
+        {k: v for k, v in p.items() if k != "pass"} for p in proxy_pool()]}
+
+
+async def cmd_proxies_set(params: dict) -> dict:
+    entries = params.get("proxies")
+    if not isinstance(entries, list):
+        raise ValueError("proxies must be a list of {type, host, port, user?, pass?}")
+    return {"proxies": [
+        {k: v for k, v in p.items() if k != "pass"} for p in set_proxy_pool(entries)]}
 
 
 async def cmd_start_login(params: dict) -> dict:
@@ -485,6 +577,9 @@ async def cmd_start_login(params: dict) -> dict:
             except Exception:
                 pass
     proxy = _proxy_from_params(params)
+    auto = proxy is None and params.get("autoProxy", True)
+    if auto:
+        proxy = await _pick_proxy()
     cli = _new_client(api_id, api_hash, proxy=proxy)
     try:
         await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
@@ -497,7 +592,8 @@ async def cmd_start_login(params: dict) -> dict:
         nice = _friendly_login_error(e)
         if proxy and ("proxy" in nice.lower() or "timed out" in nice.lower()
                       or "connect" in nice.lower() or "refused" in nice.lower()):
-            nice = (f"The proxy {proxy['host']}:{proxy['port']} could not connect ({nice}). "
+            tag = "auto-picked " if auto else ""
+            nice = (f"The {tag}proxy {proxy['host']}:{proxy['port']} could not connect ({nice}). "
                     "Check the proxy or leave the proxy fields empty.")
         raise ValueError(nice)
     pending_id = _secrets.token_hex(12)
@@ -505,7 +601,8 @@ async def cmd_start_login(params: dict) -> dict:
             "created": time.time(), "phone_code_hash": sent.phone_code_hash, "proxy": proxy}
     _pending[pending_id] = pend
     _pending_save(pending_id, pend)
-    return {"pendingId": pending_id, "codeSent": True, "codeType": type(sent.type).__name__}
+    return {"pendingId": pending_id, "codeSent": True, "codeType": type(sent.type).__name__,
+            "proxy": f"{proxy['type']}://{proxy['host']}:{proxy['port']}" if proxy else ""}
 
 
 async def cmd_submit_code(params: dict) -> dict:

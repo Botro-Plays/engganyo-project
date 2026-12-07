@@ -286,10 +286,36 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
       validateProxyParams(params);
       if (params.force !== undefined && typeof params.force !== 'boolean')
         throw new BadRequestException('force must be a boolean');
+      if (params.autoProxy !== undefined && typeof params.autoProxy !== 'boolean')
+        throw new BadRequestException('autoProxy must be a boolean');
       break;
     case 'USERBOT_PROXY_TEST':
+      if (params.all === true) break;
       validateProxyParams(params, true);
       break;
+    case 'USERBOT_PROXIES_GET':
+      break;
+    case 'USERBOT_PROXIES_SET': {
+      if (!Array.isArray(params.proxies) || params.proxies.length > 200)
+        throw new BadRequestException('proxies must be a list of at most 200 entries');
+      for (const e of params.proxies) {
+        if (typeof e !== 'object' || e === null)
+          throw new BadRequestException('proxy entries must be objects');
+        const ep = e as Record<string, unknown>;
+        if (typeof ep.host !== 'string' || ep.host.length > 255 || !ep.host)
+          throw new BadRequestException('proxy host must be a string up to 255 chars');
+        const pp = numericParam(ep.port);
+        if (!Number.isSafeInteger(pp) || pp <= 0 || pp > 65535)
+          throw new BadRequestException('proxy port must be a valid port');
+        if (ep.type !== undefined && !['socks5', 'socks4', 'http'].includes(String(ep.type)))
+          throw new BadRequestException('proxy type must be socks5, socks4 or http');
+        if (ep.user !== undefined && typeof ep.user !== 'string')
+          throw new BadRequestException('proxy user must be a string');
+        if (ep.pass !== undefined && typeof ep.pass !== 'string')
+          throw new BadRequestException('proxy pass must be a string');
+      }
+      break;
+    }
     case 'USERBOT_SUBMIT_CODE':
       boundedString(params, 'pendingId', 40);
       boundedString(params, 'code', 16);

@@ -124,21 +124,22 @@ if ! docker run -d --name "$BOT_CONTAINER" --restart unless-stopped \
 fi
 
 verify() {
-  local i
+  # One log snapshot per try, checked for every requirement: separate
+  # `docker logs` calls race each other (the json driver batches lines), so
+  # the same check could pass one read and fail the next.
+  local i logs
   for i in $(seq 1 "$VERIFY_TRIES"); do
-    docker logs "$BOT_CONTAINER" 2>&1 | grep -q 'Application started' && break
+    logs="$(docker logs "$BOT_CONTAINER" 2>&1 || true)"
+    grep -q 'Application started' <<<"$logs" \
+      && grep -q 'verified bot identity' <<<"$logs" && break
     sleep "$VERIFY_SLEEP_S"
   done
-  docker logs "$BOT_CONTAINER" 2>&1 | grep -q 'Application started' \
-    || { echo 'verify: no Application started'; docker logs --tail 60 "$BOT_CONTAINER" 2>&1 || true; return 1; }
-  for i in $(seq 1 "$VERIFY_TRIES"); do
-    docker logs "$BOT_CONTAINER" 2>&1 | grep -q 'verified bot identity' && break
-    sleep "$VERIFY_SLEEP_S"
-  done
-  docker logs "$BOT_CONTAINER" 2>&1 | grep -q 'verified bot identity' \
-    || { echo 'verify: platform identity check missing'; docker logs --tail 60 "$BOT_CONTAINER" 2>&1 || true; return 1; }
-  if docker logs "$BOT_CONTAINER" 2>&1 | grep -qE 'Conflict: terminated by other|Traceback|CRITICAL'; then
-    echo 'verify: error/polling conflict in logs'; docker logs --tail 60 "$BOT_CONTAINER" 2>&1 || true; return 1
+  grep -q 'Application started' <<<"$logs" \
+    || { echo 'verify: no Application started'; printf '%s\n' "$logs" | tail -60; return 1; }
+  grep -q 'verified bot identity' <<<"$logs" \
+    || { echo 'verify: platform identity check missing'; printf '%s\n' "$logs" | tail -60; return 1; }
+  if grep -qE 'Conflict: terminated by other|Traceback|CRITICAL' <<<"$logs"; then
+    echo 'verify: error/polling conflict in logs'; printf '%s\n' "$logs" | tail -60; return 1
   fi
   sleep "$SUSTAIN_S"  # sustained startup, not a momentary boot
   [ "$(docker inspect "$BOT_CONTAINER" --format '{{.State.Running}}')" = 'true' ] \
