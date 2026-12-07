@@ -180,11 +180,14 @@ def _proxy_decode(proxy) -> dict | None:
         return None
     if not isinstance(proxy, dict):
         raise ValueError("Stored proxy settings are invalid; configure the proxy again")
-    return _proxy_from_params({
+    decoded = _proxy_from_params({
         "proxyType": proxy.get("type"), "proxyHost": proxy.get("host"),
         "proxyPort": proxy.get("port"), "proxyUser": proxy.get("user"),
         "proxyPass": proxy.get("pass"),
     })
+    if decoded is None:
+        raise ValueError("Stored proxy settings are incomplete; configure the proxy again")
+    return decoded
 
 
 def _proxy_label(proxy) -> str:

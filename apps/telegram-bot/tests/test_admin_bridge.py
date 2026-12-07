@@ -706,12 +706,13 @@ with tempfile.TemporaryDirectory() as tmp:
               public["proxies"][0]["host"] == p1["host"] and public["proxies"][0]["accountIds"] == [aid]
               and public["proxies"][0]["inPool"] is False)
         check("pool edits do not change a saved account proxy", userbot._row(aid)["proxy"] == row["proxy"])
-        try:
-            userbot._proxy_tuple('"broken"')
-            invalid_stopped = False
-        except (ValueError, TypeError):
-            invalid_stopped = True
-        check("corrupt proxy settings cannot fall back to direct", invalid_stopped)
+        rejected = 0
+        for invalid in ('"broken"', {}, {"type": "http"}):
+            try:
+                userbot._proxy_tuple(invalid)
+            except (ValueError, TypeError):
+                rejected += 1
+        check("corrupt or incomplete proxy settings cannot fall back to direct", rejected == 3)
 
         new_client = SimpleNamespace(session=SimpleNamespace(save=lambda: "replacement-session"),
                                      connect=AsyncMock(), disconnect=AsyncMock(),
