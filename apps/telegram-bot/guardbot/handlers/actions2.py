@@ -199,16 +199,24 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
     except Exception as e:  # noqa: BLE001 - report, never die silently
         err = e
         log.warning("wipe %s failed: %s", cid, e)
+    ub_hint = {  # why the Helper could not wipe the old messages itself
+        "not_admin": "DELETE_ALL_UB_NOTADMIN",
+        "not_member": "DELETE_ALL_UB_ABSENT",
+        "no_helper": "DELETE_ALL_UB_ABSENT",
+        "offline": "DELETE_ALL_UB_OFFLINE",
+    }.get((ub or {}).get("reason") if isinstance(ub, dict) else None)
     try:
         d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
         d.kv_set(f"delete_all:{cid}", now())
         await PU.log_event(ctx, cid, f"🗑 Delete all messages by {mention(who.id, who.full_name)} · {n} removed", "delete")
+        done_txt = (tr(cid, "DELETE_ALL_FAILED", err=str(err)[:200]) if err
+                    else tr(cid, "DELETE_ALL_DONE", n=n))
+        if ub_hint:
+            done_txt += "\n" + tr(cid, ub_hint)
         if status:
-            await status.edit_text(tr(cid, "DELETE_ALL_FAILED", err=str(err)[:200]) if err else
-                                   tr(cid, "DELETE_ALL_DONE", n=n))
+            await status.edit_text(done_txt)
         else:
-            await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_FAILED", err=str(err)[:200]) if err else
-                                       tr(cid, "DELETE_ALL_DONE", n=n))
+            await ctx.bot.send_message(where, done_txt)
     except TelegramError:
         pass
     if err:

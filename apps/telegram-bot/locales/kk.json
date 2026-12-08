@@ -242,7 +242,10 @@
   "CHANNEL_NEED_ADMIN": "ℹ️ I was added to <b>{title}</b> but I'm not an administrator there.\nPromote me to admin (posts + delete rights) and I'll take it from there.",
   "DELETE_TOO_OLD": "Telegram never lets bots delete messages older than about 48 hours.",
   "DELETE_ALL_UBDONE": "Full cleanup done. Engganyo Helper wiped the entire history, including old messages.",
-  "DELETE_ALL_UBDONE_N": "Full cleanup done. Engganyo Helper wiped {n} messages, including old ones."
+  "DELETE_ALL_UBDONE_N": "Full cleanup done. Engganyo Helper wiped {n} messages, including old ones.",  "DELETE_ALL_UB_ABSENT": "💡 <i>Add an Engganyo Helper account to this group (as admin) - it removes old messages too, not only recent ones.</i>",
+  "DELETE_ALL_UB_NOTADMIN": "💡 <i>The Helper account is in this group but needs admin rights - only an admin can wipe every message.</i>",
+  "DELETE_ALL_UB_OFFLINE": "💡 <i>Reconnect the Helper account (Re-login in the admin panel) - then it can remove old messages too.</i>"
+
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Ағымдағы:</b> <code>{}</code>",

@@ -351,6 +351,10 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
       positiveInt(params, 'accountId');
       booleanParam(params, 'logout');
       break;
+    case 'USERBOT_ACCOUNT_UPDATE':
+      positiveInt(params, 'accountId');
+      if (params.label !== undefined) boundedString(params, 'label', 64);
+      break;
     case 'USERBOT_SYNC_PROFILE':
       positiveInt(params, 'accountId');
       if (params.name !== undefined) boundedString(params, 'name', 128);

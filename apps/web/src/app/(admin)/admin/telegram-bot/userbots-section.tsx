@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  Check,
   CheckCircle2,
   KeyRound,
   Loader2,
+  Pencil,
   Phone,
   Plus,
   RefreshCw,
@@ -33,6 +35,7 @@ interface UserbotAccount {
   username: string;
   firstName: string;
   status: string;
+  slot?: number | null;
   proxy?: string;
 }
 
@@ -135,6 +138,9 @@ export function UserbotsSection() {
   const [code, setCode] = useState('');
   const [needPassword, setNeedPassword] = useState(false);
   const [password, setPassword] = useState('');
+  const [focusProxy, setFocusProxy] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
 
   const mounted = useRef(true);
   const busyRef = useRef(false);
@@ -276,7 +282,8 @@ export function UserbotsSection() {
 
   const savePool = async (entries: ProxyEntry[]) => {
     const res = await run('USERBOT_PROXIES_SET', { proxies: entries.filter((p) => p.inPool !== false).map(
-      ({ type, host, port, user, pass }) => ({ type, host, port, user, pass }),
+      ({ type, host, port, user, pass, countryCode, countryName }) =>
+        ({ type, host, port, user, pass, countryCode, countryName }),
     ) });
     if (res?.proxies) {
       setPool(res.proxies);
@@ -288,7 +295,7 @@ export function UserbotsSection() {
   const addProxy = async () => {
     const m = newProxy.trim().match(/^(?:(socks5|socks4|http):\/\/)?([^:\s]+):(\d{1,5})$/i);
     if (!m) {
-      setProxyNote('Use host:port or type://host:port, e.g. http://180.191.16.9:8085');
+      setError('Use host:port or type://host:port, e.g. http://180.191.16.9:8085');
       return;
     }
     const entry = { type: (m[1] || 'http').toLowerCase(), host: m[2], port: Number(m[3]),
@@ -298,13 +305,23 @@ export function UserbotsSection() {
       proxyUser: entry.user, proxyPass: entry.pass,
     });
     if (!checked?.ok || checked.verification !== 'telegram' || checked.latencyMs > 5000) {
-      setProxyNote('This proxy did not pass the Telegram check. It was not added.');
+      setError(`This proxy did not pass the Telegram check${checked?.error ? ` (${checked.error})` : ''}. It was not added.`);
       return;
     }
-    if (await savePool([...pool.filter((p) => proxyLabel(p) !== proxyLabel(entry)), entry])) {
+    const label = proxyLabel(entry);
+    const saved = await savePool([
+      ...pool.filter((p) => proxyLabel(p) !== label),
+      { ...entry, countryCode: checked.countryCode, countryName: checked.countryName },
+    ]);
+    if (saved) {
       setNewProxy('');
       setNewProxyUser('');
       setNewProxyPass('');
+      // Guarantee the fresh row is visible even under a country/status filter.
+      setFocusProxy(label);
+      setShowUnavailable(true);
+      setCountryFilter('ALL');
+      setNotice(`Saved ${label} - it responded in ${checked.latencyMs}ms.`);
       await testPoolProxy(entry);
     }
   };
@@ -363,6 +380,20 @@ export function UserbotsSection() {
     document.getElementById('helper-login')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const STATUS_LABELS: Record<string, { text: string; ok: boolean }> = {
+    ok: { text: 'Connected', ok: true },
+    active: { text: 'Connected', ok: true },
+    offline: { text: 'Offline', ok: false },
+    restricted: { text: 'Restricted', ok: true },
+    reconnecting: { text: 'Re-login Pending', ok: false },
+    proxy_required: { text: 'Reconnect Needed', ok: false },
+    revoked: { text: 'Logged Out', ok: false },
+    banned: { text: 'Banned', ok: false },
+    deleted: { text: 'Deleted', ok: false },
+    dead: { text: 'Dead Session', ok: false },
+  };
+  const statusLabel = (raw: string) => STATUS_LABELS[raw] ?? { text: raw, ok: false };
+
   const proxyLabel = (p: ProxyEntry) => `${p.type}://${p.host}:${p.port}`;
   const proxyCheck = (p: ProxyEntry) => probeResults[proxyLabel(p)] || p.check;
   const proxyCountry = (p: ProxyEntry) =>
@@ -382,10 +413,13 @@ export function UserbotsSection() {
   const proxyReady = (p: ProxyEntry) => proxyStatus(p) === 'Working';
   const proxyCurrent = (p: ProxyEntry) => accounts.filter((a) => a.proxy === proxyLabel(p));
   const sortedPool = pool.filter((p) => (countryMatch(p) || proxyCurrent(p).length > 0
-    || pendingProxy === proxyLabel(p) || route === `proxy:${proxyLabel(p)}`)
+    || pendingProxy === proxyLabel(p) || route === `proxy:${proxyLabel(p)}`
+    || focusProxy === proxyLabel(p))
     && (showUnavailable || proxyReady(p) || proxyCurrent(p).length > 0
-    || pendingProxy === proxyLabel(p) || route === `proxy:${proxyLabel(p)}`)).sort((a, b) =>
+    || pendingProxy === proxyLabel(p) || route === `proxy:${proxyLabel(p)}`
+    || focusProxy === proxyLabel(p))).sort((a, b) =>
     Number(proxyCurrent(b).length > 0) - Number(proxyCurrent(a).length > 0) ||
+    Number(focusProxy === proxyLabel(b)) - Number(focusProxy === proxyLabel(a)) ||
     Number(pendingProxy === proxyLabel(b)) - Number(pendingProxy === proxyLabel(a)) ||
     Number(route === `proxy:${proxyLabel(b)}`) - Number(route === `proxy:${proxyLabel(a)}`) ||
     Number(!!proxyCheck(b)?.ok) - Number(!!proxyCheck(a)?.ok) ||
@@ -421,7 +455,18 @@ export function UserbotsSection() {
   const removeAccount = async (accountId: number) => {
     const res = await run('USERBOT_REMOVE', { accountId, logout: false });
     if (res) {
-      setNotice('Account removed.');
+      setNotice('Account removed. Its Helper number is freed for the next account.');
+      await refresh();
+    }
+  };
+
+  const saveName = async (account: UserbotAccount) => {
+    const label = editName.trim();
+    setEditingId(null);
+    if (!label || label === account.label) return;
+    const res = await run('USERBOT_ACCOUNT_UPDATE', { accountId: account.accountId, label });
+    if (res?.account) {
+      setNotice(`Renamed to ${res.account.label}. The Telegram profile name was updated too.`);
       await refresh();
     }
   };
@@ -435,8 +480,10 @@ export function UserbotsSection() {
         </div>
         <p className="mb-4 text-sm text-sc-muted">
           Regular Telegram accounts that lift Bot API limits: a real member list for Tag Everyone and
-          full history wipes including messages older than 48 hours. Sessions stay logged in across
-          restarts. Telegram may still restrict or revoke sessions. A proxy cannot guarantee account safety.
+          full history wipes including messages older than 48 hours. Add each Helper to your groups
+          (as a member; as an admin for cleanups) so the bot can use it there. A proxy is spent only
+          when a new login code is requested - group work never consumes proxy data. Sessions stay
+          logged in across restarts. Telegram may still restrict or revoke sessions.
         </p>
         {error && (
           <div role="alert" className="mb-3 flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
@@ -468,34 +515,64 @@ export function UserbotsSection() {
               <tr className="border-b border-surface-border text-xs uppercase tracking-wide text-sc-muted">
                 <th className="py-2 pr-4">Account</th>
                 <th className="py-2 pr-4">Phone</th>
-                <th className="py-2 pr-4">Current Connection</th>
+                <th className="py-2 pr-4">Next Login Route</th>
                 <th className="py-2 pr-4">Status</th>
                 <th className="py-2 pr-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {accounts.map((a) => (
+              {accounts.map((a) => {
+                const st = statusLabel(health[a.accountId]?.status ?? a.status);
+                return (
                 <tr key={a.accountId} className="border-b border-surface-border/60">
                   <td className="py-2.5 pr-4 font-medium text-sc-text">
-                    {a.firstName || 'Helper'}{' '}
-                    <span className="text-sc-muted">{a.username ? `@${a.username}` : `#${a.userId ?? a.accountId}`}</span>
+                    {editingId === a.accountId ? (
+                      <span className="flex items-center gap-1">
+                        <input
+                          className={inputCls + ' max-w-[180px] !min-h-8 py-1'}
+                          value={editName}
+                          autoFocus
+                          maxLength={64}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void saveName(a);
+                            if (e.key === 'Escape') setEditingId(null);
+                          }}
+                        />
+                        <button className={ghostBtnCls} disabled={busy} onClick={() => void saveName(a)}
+                          aria-label="Save name">
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    ) : (
+                      <>
+                        {a.label || a.firstName || 'Helper'}{' '}
+                        <button
+                          className="inline text-sc-dim transition hover:text-sc-text"
+                          aria-label={`Rename ${a.label || 'account'}`}
+                          onClick={() => { setEditingId(a.accountId); setEditName(a.label || a.firstName || ''); }}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>{' '}
+                        <span className="text-sc-muted">{a.username ? `@${a.username}` : `#${a.userId ?? a.accountId}`}</span>
+                      </>
+                    )}
                   </td>
                   <td className="py-2.5 pr-4 text-sc-muted">
                     {a.phone}
                   </td>
                   <td className="py-2.5 pr-4 text-sc-muted">
-                    <span className="mr-2 rounded bg-brand-500/15 px-2 py-1 text-xs text-brand-400">Current</span>
-                    <span className="font-mono text-xs">{a.proxy || 'Blocked: Proxy Required'}</span>
+                    <span className="font-mono text-xs">{a.proxy || 'Auto Pick'}</span>
                   </td>
                   <td className="py-2.5 pr-4">
                     <span
                       className={
-                        ['ok', 'active'].includes(health[a.accountId]?.status ?? a.status)
-                          ? 'text-emerald-400'
-                          : 'text-red-400'
+                        st.ok
+                          ? 'inline-block rounded bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300'
+                          : 'inline-block rounded bg-red-500/15 px-2 py-0.5 text-xs text-red-300'
                       }
                     >
-                      {health[a.accountId]?.status ?? a.status}
+                      {st.text}
                     </span>
                     {health[a.accountId]?.restricted && (
                       <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
@@ -532,14 +609,15 @@ export function UserbotsSection() {
                         className={ghostBtnCls}
                         disabled={busy}
                         onClick={() => void removeAccount(a.accountId)}
-                        title="Remove account (session stays valid until revoked)"
+                        title="Remove account - its Helper number is freed for the next one"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Remove
                       </button>
                     </div>
                   </td>
                 </tr>
-              ))}
+              );
+              })}
               {accounts.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-4 text-center text-sc-muted">
@@ -588,9 +666,11 @@ export function UserbotsSection() {
               </label>
               <p className="mb-3 text-xs text-sc-muted">
                 Auto reads the phone country code (for example +63 selects a Philippines exit),
-                picks the fastest verified proxy before a new login, then pins it to that session.
-                No working matching proxy means login stops. Direct VPS connections are disabled.
-                Existing sessions never rotate automatically.
+                picks the fastest verified proxy, and uses it only to complete the login.
+                After that the proxy is released - group work never spends proxy data -
+                so paid and free proxies last. No working matching proxy means the login
+                stops rather than using a foreign exit. If nothing qualifies, a fresh
+                public-list scan runs automatically during the login attempt.
               </p>
               {route === 'manual' && (
                 <div className="grid gap-2 sm:grid-cols-5">
@@ -688,10 +768,11 @@ export function UserbotsSection() {
           </div>
         </div>
         <p className="mb-3 text-xs text-sc-muted">
-          Current connections appear first. Auto rotates among verified {countryFilter !== 'ALL' ? `${countryFilter} ` : ''}exits
-          with a Telegram response under 5 seconds before a new login. The pool rechecks itself in the background. Public-list residential status is unverified.
+          These proxies are only used when a login or re-login requests a code - day-to-day
+          group work runs direct so your proxies last. Auto rotates among verified {countryFilter !== 'ALL' ? `${countryFilter} ` : ''}exits
+          with a Telegram response under 5 seconds; a login with no qualifying exit scans
+          fresh public lists on the spot. Public-list residential status is unverified.
           For a stable address, add a trusted static proxy with optional credentials.
-          Selecting Next Login does not change a connected account.
         </p>
         <div className="mb-3 grid gap-2 sm:grid-cols-4">
           <label className="text-xs text-sc-muted">Proxy Address

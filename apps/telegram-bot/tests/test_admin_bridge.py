@@ -766,10 +766,36 @@ with tempfile.TemporaryDirectory() as tmp:
         row = userbot._row(aid)
         check("first login actually inserts account into SQLite", row["user_id"] == me.id and row["first_name"] == "Helper")
         check("account proxy retains optional credentials", json.loads(row["proxy"])["pass"] == "fixture-pass")
+        check("first helper is named after its slot",
+              row["slot"] == 1 and row["label"] == "Engganyo Helper 1")
         pend["account_id"] = aid
         again = await userbot._persist_login(pend, me)
         check("re-login updates the same row without deleting account", again["accountId"] == aid and
               len(d.q("SELECT id FROM userbot_accounts WHERE user_id=?", (me.id,))) == 1)
+        second = await userbot._persist_login(
+            dict(pend, account_id=None, phone="+15550000990",
+                 client=SimpleNamespace(session=SimpleNamespace(save=lambda: "s2"))),
+            SimpleNamespace(id=800002, first_name="Two", username="two"))
+        check("the next helper takes the next number",
+              userbot._row(second["accountId"])["slot"] == 2
+              and userbot._row(second["accountId"])["label"] == "Engganyo Helper 2")
+        await userbot.cmd_remove({"accountId": second["accountId"]})
+        third = await userbot._persist_login(
+            dict(pend, account_id=None, phone="+15550000991",
+                 client=SimpleNamespace(session=SimpleNamespace(save=lambda: "s3"))),
+            SimpleNamespace(id=800003, first_name="Three", username="three"))
+        check("a removed helper's number is filled by the next login",
+              userbot._row(third["accountId"])["slot"] == 2)
+        d.x("UPDATE userbot_accounts SET status='banned' WHERE id=?", (third["accountId"],))
+        fourth = await userbot._persist_login(
+            dict(pend, account_id=None, phone="+15550000992",
+                 client=SimpleNamespace(session=SimpleNamespace(save=lambda: "s4"))),
+            SimpleNamespace(id=800004, first_name="Four", username="four"))
+        check("a banned account releases its number for the next helper",
+              userbot._row(fourth["accountId"])["slot"] == 2)
+        renamed = await userbot.cmd_account_update({"accountId": aid, "label": "Main Helper"})
+        check("rename keeps the account row and updates the label",
+              renamed["account"]["accountId"] == aid and renamed["account"]["label"] == "Main Helper")
         # Reproduce the old JSON-inside-JSON pending row, then restore it.
         userbot._pending_save("fixture-pending", pend)
         d.x("UPDATE userbot_pending SET proxy=? WHERE id=?", (json.dumps(json.dumps(p1)), "fixture-pending"))
@@ -795,7 +821,7 @@ with tempfile.TemporaryDirectory() as tmp:
         userbot.set_proxy_pool([p2])
         public = await userbot.cmd_proxies_get({})
         check("current proxy appears first even after removal from pool",
-              public["proxies"][0]["host"] == p1["host"] and public["proxies"][0]["accountIds"] == [aid]
+              public["proxies"][0]["host"] == p1["host"] and aid in public["proxies"][0]["accountIds"]
               and public["proxies"][0]["inPool"] is False)
         check("pool edits do not change a saved account proxy", userbot._row(aid)["proxy"] == row["proxy"])
         rejected = 0
@@ -808,6 +834,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
         new_client = SimpleNamespace(session=SimpleNamespace(save=lambda: "replacement-session"),
                                      connect=AsyncMock(), disconnect=AsyncMock(),
+                                     is_user_authorized=AsyncMock(return_value=True),
+                                     get_me=AsyncMock(return_value=None),
                                      send_code_request=AsyncMock(return_value=SimpleNamespace(phone_code_hash="new-hash", type=object())))
         # Reproduce a remotely revoked session whose Telethon auth flag is
         # still cached as true. get_me() returns None for unauthorized clients.
@@ -818,7 +846,7 @@ with tempfile.TemporaryDirectory() as tmp:
             reused = await userbot.cmd_start_login({"accountId": aid, "keepProxy": True})
         check("revoked account can re-login using stored credentials", started["pendingId"] and started["proxy"] == label1)
         check("cached authorization cannot falsely complete re-login",
-              not started.get("connected") and client.disconnect.await_count >= 1)
+              not started.get("connected") and new_client.disconnect.await_count >= 1)
         check("repeated start resumes pending login instead of requesting another code",
               reused["pendingId"] == started["pendingId"] and new_client.send_code_request.await_count == 1)
         check("re-login does not delete saved account while waiting for code", userbot._row(aid) is not None)
@@ -840,6 +868,18 @@ with tempfile.TemporaryDirectory() as tmp:
         check("connection failure rotates before requesting a code", failover["proxy"] == label2
               and not failing.send_code_request.called and new_client.send_code_request.await_count == 1)
         new_client.send_code_request.reset_mock()
+        lazy_discoveries, pick_calls = [], []
+        async def pick_seq(exclude=(), recheck=True, country=None):
+            pick_calls.append(country)
+            return None if len(pick_calls) == 1 else p1
+        with patch.object(userbot, "_pick_proxy", side_effect=pick_seq), \
+                patch.object(userbot, "cmd_proxies_set",
+                             side_effect=lambda p: (lazy_discoveries.append(p), {"proxies": []})[1]), \
+                patch.object(userbot, "_new_client", return_value=new_client):
+            lazy = await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000042"})
+        check("a login without an eligible proxy rescans fresh lists on the spot",
+              bool(lazy.get("pendingId"))
+              and lazy_discoveries == [{"discover": True, "country": "US"}])
         captured = {}
         async def pick_capture(exclude=(), recheck=True, country=None):
             captured["country"] = country
@@ -871,34 +911,24 @@ with tempfile.TemporaryDirectory() as tmp:
             userbot._proxy_label(p_dead): {"ok": False, "fails": 5, "checkedAt": int(time.time())},
         })
 
-        async def maint_probe(p, timeout=0):
-            ok = p["host"] != "dead2.example"
-            result = {"ok": ok, "proxy": userbot._proxy_label(p), "latencyMs": 100,
-                      "verification": "telegram", "checkedAt": int(time.time())}
-            stats = d.kv_get("userbot:proxy_checks", {}) or {}
-            prev = stats.get(result["proxy"]) or {}
-            result["fails"] = 0 if ok else prev.get("fails", 0) + 1
-            stats[result["proxy"]] = result
-            d.kv_set("userbot:proxy_checks", stats)
-            return result
-
-        discoveries = []
+        probes, discoveries = [], []
+        async def banned_probe(p, timeout=0):
+            probes.append(p)
+            return {"ok": False}
         async def fake_discover(params):
             discoveries.append(params)
             return {"proxies": []}
 
         with patch.object(userbot, "_geo_lookup", new=AsyncMock()), \
-                patch.object(userbot, "_probe_proxy", side_effect=maint_probe), \
+                patch.object(userbot, "_probe_proxy", side_effect=banned_probe), \
                 patch.object(userbot, "cmd_proxies_set", side_effect=fake_discover):
             await userbot._maintenance_once()
         check("maintenance evicts persistently dead unbound proxies",
               all(p["host"] != "dead2.example" for p in userbot.proxy_pool()))
-        check("maintenance tops up when no PH exit is working",
-              discoveries and discoveries[0].get("country") == "PH")
-        check("maintenance tops up countries from account phones",
-              any(d.get("country") == "US" for d in discoveries))
-        check("maintenance also tops up a thin pool in general",
-              any("country" not in d for d in discoveries))
+        check("maintenance spends no proxy data between logins",
+              not probes and not discoveries)
+        check("untested pool entries are kept for login-time checks",
+              any(p["host"] == p1["host"] for p in userbot.proxy_pool()))
         userbot.set_proxy_pool([p1, p2])
         new_client.send_code_request.reset_mock()
         with patch.object(userbot, "_new_client", return_value=new_client), patch.object(userbot, "_probe_proxy", side_effect=probe):
@@ -976,11 +1006,19 @@ with tempfile.TemporaryDirectory() as tmp:
             rejected_direct = True
         check("legacy direct pending sessions cannot resume code or password submission", rejected_direct)
         d.x("UPDATE userbot_accounts SET proxy=NULL,status='active' WHERE id=?", (aid,))
-        userbot._clients[aid] = client
-        with patch.object(userbot, "_new_client") as factory:
-            blocked = await userbot._connect(aid)
-        check("legacy direct accounts are disconnected and blocked before any reconnect",
-              blocked is None and not factory.called and userbot._row(aid)["status"] == "proxy_required")
+        userbot._clients.pop(aid, None)
+        userbot._connect_last.pop(aid, None)
+        client.is_connected = lambda: False
+        client.is_user_authorized.return_value = True
+        with patch.object(userbot, "_new_client", return_value=client) as factory:
+            connected = await userbot._connect(aid)
+        check("established sessions reconnect directly without spending proxy data",
+              connected is client and factory.called
+              and userbot._row(aid)["status"] == "active")
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=None)):
+            roster_res = await userbot.member_roster(-100999)
+        check("roster reports why no helper could read the group",
+              roster_res["members"] is None and roster_res["reason"] == "offline")
         userbot._pending.clear()
         userbot._clients.clear()
         userbot._account_locks.clear()

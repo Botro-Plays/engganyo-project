@@ -133,7 +133,9 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
             pass
         try:
             from ..userbot import member_roster
-            roster = await member_roster(chat.id)
+            res = await member_roster(chat.id)
+            ctx.bot_data[f"tagall_ub:{chat.id}"] = (res or {}).get("reason")
+            roster = (res or {}).get("members") if res else None
             if roster:  # an Engganyo Helper account sees the real roster a bot never gets
                 d.con.executemany(  # one batched write, not N round-trips, even on huge chats
                     "INSERT INTO users(user_id,first_name,username,is_bot) VALUES(?,?,?,0) "
@@ -154,6 +156,15 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
             continue
         people.append({"id": uid, "name": (u["first_name"] if u else "") or "member", "username": u["username"] if u else None})
     return people
+
+
+UB_REASON_HINT = {
+    "not_member": "Add the Helper account to this group as a member to tag everyone.",
+    "not_admin": "Give the Helper account admin rights in this group to reach everyone.",
+    "offline": "Reconnect the Helper account (Re-login in the admin panel).",
+    "no_helper": "Link an Engganyo Helper account in the admin panel.",
+    "error": "The Helper account hit an error reading this group - try again later.",
+}
 
 
 def render(person: dict) -> str:
@@ -196,8 +207,11 @@ async def run_tag(update, ctx, scope: str, note: str = "", explicit: bool = Fals
         store[chat.id] = time.time()
     thread = thread_of(update)
     people = await collect(ctx, chat, thread if scope == "thread" else None, user.id)
+    ub_reason = ctx.bot_data.pop(f"tagall_ub:{chat.id}", None)
     if not people:
-        await msg.reply_text("📣 <b>Nobody to tag yet</b>\n<i>I learn people as they write, react, join or press a button.</i>")
+        ub_hint = UB_REASON_HINT.get(ub_reason, "")
+        await msg.reply_text("📣 <b>Nobody to tag yet</b>\n<i>I learn people as they write, react, join or press a button.</i>"
+                             + (f"\n<i>{esc(ub_hint)}</i>" if ub_hint else ""))
         if scope == "all" and perms.level >= 2:  # the announcement still posts even when nobody can be tagged yet
             try:
                 from . import announcements
@@ -232,9 +246,11 @@ async def run_tag(update, ctx, scope: str, note: str = "", explicit: bool = Fals
     try:
         total = await ctx.bot.get_chat_member_count(chat.id)
         if scope == "all" and total and len(people) < total * 0.9 and perms.level >= 2:
+            ub_hint = UB_REASON_HINT.get(ub_reason, "")
             m = await ctx.bot.send_message(chat.id, f"ℹ️ <b>I tagged {len(people)} of {total} members</b>\n"
                                            "Telegram doesn't let bots list members, so I recognise people when they write, react, join or press a button. "
-                                           "The list grows by itself.")
+                                           "The list grows by itself."
+                                           + (f"\n<i>{esc(ub_hint)}</i>" if ub_hint else ""))
             ctx.application.create_task(_forget(ctx, chat.id, m.message_id, 20))
     except TelegramError:
         pass
