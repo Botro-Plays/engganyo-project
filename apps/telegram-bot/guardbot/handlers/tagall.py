@@ -132,8 +132,13 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
         except TelegramError:
             pass
         try:
-            from ..userbot import member_roster
-            res = await member_roster(chat.id)
+            from .. import userbot
+            res = await userbot.member_roster(chat.id)
+            if res and (res.get("reason") == "not_admin" or res.get("partial")) and res.get("userId"):
+                # member helper without admin rights gets a capped roster - promote it and retry once
+                if await userbot.promote_in_chat(ctx.bot, chat.id, res["userId"]):
+                    P.invalidate_admins(ctx, chat.id)
+                    res = await userbot.member_roster(chat.id)
             ctx.bot_data[f"tagall_ub:{chat.id}"] = (res or {}).get("reason") or (
                 "partial" if (res or {}).get("partial") else None)
             roster = (res or {}).get("members") if res else None

@@ -149,6 +149,15 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
     except Exception as e:  # noqa: BLE001
         log.info("userbot wipe skipped: %s", e)
         ub = None
+    if ub and not ub.get("wiped") and ub.get("reason") == "not_admin" and ub.get("userId"):
+        # the Helper is a member but lacks delete rights - promote it and retry once
+        if await userbot.promote_in_chat(ctx.bot, cid, ub["userId"]):
+            P.invalidate_admins(ctx, cid)
+            try:
+                ub = await userbot.wipe_chat(cid, progress=_ub_progress)
+            except Exception as e:  # noqa: BLE001
+                log.info("userbot wipe retry skipped: %s", e)
+                ub = None
     if ub and ub.get("wiped"):
         try:
             d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
