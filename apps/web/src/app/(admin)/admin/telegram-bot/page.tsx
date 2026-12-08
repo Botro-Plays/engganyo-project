@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AudienceSelectionProvider } from './audience-directory';
 import {
@@ -164,6 +164,17 @@ function CommandLogSection() {
 export default function TelegramBotAdminPage() {
   const { user } = useAuthStore();
   const [section, setSection] = useState<SectionKey>('announcements');
+  // Keep the selected tab in the URL so a refresh returns to the same section.
+  useEffect(() => {
+    const key = new URLSearchParams(window.location.search).get('section') as SectionKey | null;
+    if (key && sections.some((s) => s.key === key)) setSection(key);
+  }, []);
+  const selectSection = (key: SectionKey) => {
+    setSection(key);
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', key);
+    window.history.replaceState(null, '', url);
+  };
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
   if (!isSuperAdmin) {
@@ -203,7 +214,7 @@ export default function TelegramBotAdminPage() {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setSection(item.key)}
+              onClick={() => selectSection(item.key)}
               className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 ${
                 active
                   ? 'border-brand-500/30 bg-brand-500/15 text-brand-200'

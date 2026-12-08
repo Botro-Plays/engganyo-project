@@ -644,7 +644,46 @@ with tempfile.TemporaryDirectory() as tmp:
         userbot.set_proxy_pool([p1, p2])
 
         async def probe(p, timeout=0):
-            return {"ok": True, "proxy": userbot._proxy_label(p), "latencyMs": 100 if p["host"] == p1["host"] else 200}
+            return {"ok": True, "proxy": userbot._proxy_label(p), "latencyMs": 100 if p["host"] == p1["host"] else 200,
+                    "verification": "telegram", "checkedAt": int(time.time())}
+
+        async def discovery_probe(p, timeout=0):
+            result = await probe(p)
+            stats = d.kv_get("userbot:proxy_checks", {}) or {}
+            stats[result["proxy"]] = result
+            d.kv_set("userbot:proxy_checks", stats)
+            return result
+
+        async def candidate_probe(p, timeout=0):
+            if p["host"] == "dead.example":
+                return None
+            return {"proxy": p, "latencyMs": 100}
+
+        userbot.set_proxy_pool([p1])
+        dead = {"type": "http", "host": "dead.example", "port": 8080}
+        with patch.object(userbot, "_fetch_proxy_candidates",
+                          new=AsyncMock(return_value=[p2, dead])), \
+                patch.object(userbot, "_probe_candidate", side_effect=candidate_probe), \
+                patch.object(userbot, "_probe_proxy", side_effect=discovery_probe):
+            imported = await userbot.cmd_proxies_set({"discover": True})
+        check("discovery imports only freshly verified working proxies",
+              imported["added"] == 1 and imported["working"] == 2 and len(userbot.proxy_pool()) == 2)
+        check("discovery preserves existing private proxy credentials", userbot.proxy_pool()[0]["pass"] == "fixture-pass")
+        check("verified discovery result survives pool persistence",
+              userbot._proxy_ready(next(p["check"] for p in imported["proxies"] if p["host"] == p2["host"])))
+        check("discovery reports fetched list size", imported["fetched"] == 2)
+        with patch.object(userbot, "_fetch_proxy_candidates", new=AsyncMock(return_value=[p2])), \
+                patch.object(userbot, "_probe_candidate", side_effect=candidate_probe), \
+                patch.object(userbot, "_probe_proxy", side_effect=discovery_probe):
+            existing = await userbot.cmd_proxies_set({"discover": True})
+        check("discovery rechecks pool entries without duplicating them",
+              existing["added"] == 0 and existing["working"] == 2 and len(userbot.proxy_pool()) == 2)
+        with patch.object(userbot, "_fetch_proxy_candidates", new=AsyncMock(return_value=[])), \
+                patch.object(userbot, "_probe_candidate", side_effect=candidate_probe), \
+                patch.object(userbot, "_probe_proxy", side_effect=discovery_probe):
+            empty_fetch = await userbot.cmd_proxies_set({"discover": True})
+        check("a dead fetch source still rechecks the existing pool",
+              empty_fetch["fetched"] == 0 and empty_fetch["working"] == 2)
 
         with patch.object(userbot, "_probe_proxy", side_effect=probe):
             d.kv_set("userbot:last_proxy", label1)
@@ -721,7 +760,7 @@ with tempfile.TemporaryDirectory() as tmp:
         # still cached as true. get_me() returns None for unauthorized clients.
         client.is_user_authorized.return_value = True
         client.get_me.return_value = None
-        with patch.object(userbot, "_new_client", return_value=new_client):
+        with patch.object(userbot, "_new_client", return_value=new_client), patch.object(userbot, "_probe_proxy", side_effect=probe):
             started = await userbot.cmd_start_login({"accountId": aid, "keepProxy": True})
             reused = await userbot.cmd_start_login({"accountId": aid, "keepProxy": True})
         check("revoked account can re-login using stored credentials", started["pendingId"] and started["proxy"] == label1)
@@ -731,9 +770,9 @@ with tempfile.TemporaryDirectory() as tmp:
               reused["pendingId"] == started["pendingId"] and new_client.send_code_request.await_count == 1)
         check("re-login does not delete saved account while waiting for code", userbot._row(aid) is not None)
         new_client.send_code_request.side_effect = FloodWaitError(request=None, capture=120)
-        with patch.object(userbot, "_new_client", return_value=new_client):
+        with patch.object(userbot, "_new_client", return_value=new_client), patch.object(userbot, "_probe_proxy", side_effect=probe):
             try:
-                await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000003", "autoProxy": False})
+                await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000003", "proxyKey": label2})
             except ValueError:
                 pass
         check("Telegram login FloodWait persists across restarts",
@@ -748,10 +787,10 @@ with tempfile.TemporaryDirectory() as tmp:
         check("connection failure rotates before requesting a code", failover["proxy"] == label2
               and not failing.send_code_request.called and new_client.send_code_request.await_count == 1)
         new_client.send_code_request.reset_mock()
-        with patch.object(userbot, "_new_client", return_value=new_client):
+        with patch.object(userbot, "_new_client", return_value=new_client), patch.object(userbot, "_probe_proxy", side_effect=probe):
             parallel = await asyncio.gather(*[
                 userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture",
-                                         "phone": "+15550000005", "autoProxy": False})
+                                         "phone": "+15550000005", "proxyKey": label2})
                 for _ in range(2)])
         check("simultaneous login clicks request exactly one code",
               parallel[0]["pendingId"] == parallel[1]["pendingId"] and
@@ -768,12 +807,66 @@ with tempfile.TemporaryDirectory() as tmp:
               userbot._auth_status(type("AuthKeyUnregisteredError", (Exception,), {})()) == "revoked")
         socket = SimpleNamespace(close=lambda: None)
         fake_proxy = SimpleNamespace(connect=AsyncMock(return_value=socket))
-        with patch("python_socks.async_.asyncio.Proxy.create", return_value=fake_proxy):
+        with patch("python_socks.async_.asyncio.Proxy.create", return_value=fake_proxy), \
+                patch.object(userbot, "_telegram_proxy_challenge", new=AsyncMock()):
             result = await userbot._probe_proxy(p1)
         check("proxy test persists timestamped results without credentials",
               result["ok"] and result["checkedAt"] and
               d.kv_get("userbot:proxy_checks", {})[label1] == result and
               "fixture-" not in json.dumps(result))
+        try:
+            userbot._new_client(123, "fixture")
+            no_direct = False
+        except ValueError:
+            no_direct = True
+        check("client factory blocks all proxy-less Helper sessions", no_direct)
+        with patch.object(userbot, "_new_client") as factory:
+            try:
+                await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture",
+                                               "phone": "+15550000006", "autoProxy": False})
+                no_direct = False
+            except ValueError:
+                no_direct = True
+        check("explicit direct login cannot create a client or send a code", no_direct and not factory.called)
+        import socket as socket_module
+        import struct
+
+        async def challenge_fixture(matches):
+            async def respond(reader, writer):
+                request = await reader.readexactly(42)
+                nonce = request[26:42] if matches else b"x" * 16
+                body = struct.pack("<I", 0x05162463) + nonce + b"\0" * 40
+                packet = struct.pack("<QQI", 0, 1, len(body)) + body
+                writer.write(bytes([len(packet) // 4]) + packet)
+                await writer.drain()
+                writer.close()
+            server = await asyncio.start_server(respond, "127.0.0.1", 0)
+            async with server:
+                sock = socket_module.socket()
+                sock.setblocking(False)
+                await asyncio.get_running_loop().sock_connect(sock, server.sockets[0].getsockname())
+                proxy = SimpleNamespace(connect=AsyncMock(return_value=sock))
+                try:
+                    await asyncio.wait_for(userbot._telegram_proxy_challenge(proxy), 1)
+                    return True
+                except ValueError:
+                    return False
+        check("protocol probe accepts a matching Telegram nonce response", await challenge_fixture(True))
+        check("an opened tunnel with an invalid Telegram response fails the probe", not await challenge_fixture(False))
+        old_direct = dict(pend, proxy=None)
+        userbot._pending["legacy-direct"] = old_direct
+        try:
+            await userbot._pending_get("legacy-direct")
+            rejected_direct = False
+        except ValueError:
+            rejected_direct = True
+        check("legacy direct pending sessions cannot resume code or password submission", rejected_direct)
+        d.x("UPDATE userbot_accounts SET proxy=NULL,status='active' WHERE id=?", (aid,))
+        userbot._clients[aid] = client
+        with patch.object(userbot, "_new_client") as factory:
+            blocked = await userbot._connect(aid)
+        check("legacy direct accounts are disconnected and blocked before any reconnect",
+              blocked is None and not factory.called and userbot._row(aid)["status"] == "proxy_required")
         userbot._pending.clear()
         userbot._clients.clear()
         userbot._account_locks.clear()

@@ -32,6 +32,14 @@ describe('telegram bot admin validation - no database required', () => {
   const service = new TelegramAdminService({} as PrismaService, cfg());
   const fakeTelegramToken = ['123456', 'abcdefghijklmnopqrstuvwxyz'].join(':');
 
+  it('rejects explicit direct Helper login before storing a command', async () => {
+    await expect(service.createCommand('admin', {
+      type: 'USERBOT_START_LOGIN',
+      params: { apiId: 123, apiHash: 'fixture', phone: '+15550000001', autoProxy: false },
+      requestKey: 'no-direct',
+    })).rejects.toThrow('Direct Helper login is disabled');
+  });
+
   it('seals 2FA and proxy credentials before persistence and supports stored-account re-login', async () => {
     const saved: Record<string, unknown>[] = [];
     const tx = {
@@ -69,6 +77,9 @@ describe('telegram bot admin validation - no database required', () => {
       requestKey: 'pool',
     });
     expect(JSON.stringify(saved)).not.toContain('fixture-proxy-password');
+    await expect(sealed.createCommand('admin', {
+      type: 'USERBOT_PROXIES_SET', params: { discover: true }, requestKey: 'discover-proxies',
+    })).resolves.toHaveProperty('command.id');
     await expect(sealed.createCommand('admin', {
       type: 'USERBOT_START_LOGIN',
       params: { accountId: 42, proxyPort: 1080 }, requestKey: 'incomplete-proxy',
