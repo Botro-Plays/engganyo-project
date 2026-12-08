@@ -92,27 +92,50 @@ _ops = asyncio.Semaphore(2)            # max concurrent heavy ops so the bot nev
 _wipe_locks: dict[int, asyncio.Lock] = {}
 CONNECT_TIMEOUT = 12                   # seconds: never let a dead DC stall a command
 MAX_ROSTER = 2000                      # cap per fetch: huge chats still stay fast
+OPERABLE_STATUSES = ("active", "offline", "restricted", "proxy_required")
 
 
 # ------------------------------------------------------------------ schema / helpers
 def _table():
-    database.get().x(
+    d = database.get()
+    d.x(
         """CREATE TABLE IF NOT EXISTS userbot_accounts(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             label TEXT, phone TEXT, api_id INTEGER, api_hash TEXT, session TEXT,
             user_id INTEGER, username TEXT, first_name TEXT,
             status TEXT DEFAULT 'active',
             created INTEGER, updated INTEGER, proxy TEXT)""")
-    database.get().x(
+    d.x(
         """CREATE TABLE IF NOT EXISTS userbot_pending(
             id TEXT PRIMARY KEY, api_id INTEGER, api_hash TEXT, phone TEXT,
             phone_code_hash TEXT, session TEXT, needs_password INTEGER DEFAULT 0,
             created INTEGER, proxy TEXT)""")
     for tbl in ("userbot_accounts", "userbot_pending"):
-        if "proxy" not in {r["name"] for r in database.get().q(f"PRAGMA table_info({tbl})")}:
-            database.get().x(f"ALTER TABLE {tbl} ADD COLUMN proxy TEXT")
-    if "account_id" not in {r["name"] for r in database.get().q("PRAGMA table_info(userbot_pending)")}:
-        database.get().x("ALTER TABLE userbot_pending ADD COLUMN account_id INTEGER")
+        if "proxy" not in {r["name"] for r in d.q(f"PRAGMA table_info({tbl})")}:
+            d.x(f"ALTER TABLE {tbl} ADD COLUMN proxy TEXT")
+    if "account_id" not in {r["name"] for r in d.q("PRAGMA table_info(userbot_pending)")}:
+        d.x("ALTER TABLE userbot_pending ADD COLUMN account_id INTEGER")
+    acct_cols = {r["name"] for r in d.q("PRAGMA table_info(userbot_accounts)")}
+    if "slot" not in acct_cols:
+        d.x("ALTER TABLE userbot_accounts ADD COLUMN slot INTEGER")
+        # Existing rows keep their order: oldest is Helper 1.
+        d.x("UPDATE userbot_accounts SET slot=("
+            "SELECT COUNT(*) FROM userbot_accounts older WHERE older.id<userbot_accounts.id"
+            ")+1 WHERE slot IS NULL")
+        d.x("UPDATE userbot_accounts SET label=?||' '||slot WHERE label IS NULL OR label=''",
+            (DEFAULTS["name"],))
+
+
+def _next_slot(d) -> int:
+    """Lowest free Helper number. Removing an account frees its slot; banned and
+    deleted accounts release theirs so a replacement fills the gap."""
+    used = {r["slot"] for r in d.q(
+        "SELECT slot FROM userbot_accounts WHERE slot IS NOT NULL "
+        "AND status NOT IN ('banned','deleted')")}
+    n = 1
+    while n in used:
+        n += 1
+    return n
 
 
 def defaults() -> dict:
@@ -144,6 +167,7 @@ def _public_account(row) -> dict:
         "accountId": row["id"], "label": row["label"] or "", "phone": row["phone"] or "",
         "userId": row["user_id"], "username": row["username"] or "", "firstName": row["first_name"] or "",
         "status": row["status"], "created": row["created"], "updated": row["updated"],
+        "slot": row["slot"] if "slot" in row.keys() else None,
         "proxy": proxy_label,
     }
 
@@ -246,8 +270,8 @@ def _proxy_json(proxy) -> str | None:
 
 
 # ------------------------------------------------------------------ client management
-def _new_client(api_id: int, api_hash: str, session: str = "", proxy=None):
-    if _proxy_decode(proxy) is None:
+def _new_client(api_id: int, api_hash: str, session: str = "", proxy=None, allow_direct: bool = False):
+    if _proxy_decode(proxy) is None and not allow_direct:
         raise ValueError("A working proxy is required. Direct Helper connections are disabled.")
     from telethon import TelegramClient
     from telethon.sessions import StringSession
@@ -276,17 +300,15 @@ def _account_lock(account_id: int) -> asyncio.Lock:
 
 
 async def _connect(account_id: int):
-    """Return a live client for the account (connecting lazily), or None."""
+    """Return a live client for the account (connecting lazily), or None.
+
+    Day-to-day work (rosters, wipes, health, profile sync) connects DIRECTLY.
+    The saved proxy is only spent at login and re-login so a paid proxy is
+    never exhausted by background traffic."""
     row = _row(account_id)
-    if not row or row["status"] not in ("active", "offline", "restricted") or not row["session"]:
+    if not row or row["status"] not in OPERABLE_STATUSES or not row["session"]:
         return None
     cli = _clients.get(account_id)
-    if _proxy_decode(row["proxy"]) is None:
-        if cli is not None:
-            await cli.disconnect()
-            _clients.pop(account_id, None)
-        database.get().x("UPDATE userbot_accounts SET status='proxy_required' WHERE id=?", (account_id,))
-        return None
     try:
         if cli is not None and cli.is_connected():
             return cli
@@ -297,7 +319,8 @@ async def _connect(account_id: int):
             return None
         _connect_last[account_id] = time.time()
         if cli is None:
-            cli = _new_client(row["api_id"], row["api_hash"], row["session"], row["proxy"])
+            cli = _new_client(row["api_id"], row["api_hash"], row["session"],
+                              None, allow_direct=True)
             _clients[account_id] = cli
         await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
         if not await asyncio.wait_for(cli.is_user_authorized(), CONNECT_TIMEOUT):
@@ -307,6 +330,9 @@ async def _connect(account_id: int):
             _clients.pop(account_id, None)
             return None
         _save_session(cli, account_id)
+        if row["status"] == "proxy_required":  # legacy state from the proxy-everywhere policy
+            database.get().x("UPDATE userbot_accounts SET status='active', updated=? WHERE id=?",
+                             (int(time.time()), account_id))
         return cli
     except Exception as e:  # noqa: BLE001
         log.warning("userbot %s connect failed: %s", account_id, type(e).__name__)
@@ -319,10 +345,17 @@ async def _connect(account_id: int):
         return None
 
 
+def _operable_rows():
+    _table()
+    placeholders = ",".join("?" for _ in OPERABLE_STATUSES)
+    return database.get().q(
+        f"SELECT * FROM userbot_accounts WHERE status IN ({placeholders}) ORDER BY id",
+        OPERABLE_STATUSES)
+
+
 async def any_client():
     """First connected account client, or None."""
-    _table()
-    for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
+    for row in _operable_rows():
         cli = await _connect(row["id"])
         if cli is not None:
             return cli
@@ -333,10 +366,13 @@ def _resolve_about(text: str) -> str:
     return text.replace("{bot}", config.ENGGANYO_BOT_USERNAME or "EngganyoBot")[:MAX_ABOUT]
 
 
-async def sync_profile(cli, values: dict | None = None) -> dict:
-    """Apply the Engganyo Helper profile (name, bio, logo) to the account."""
+async def sync_profile(cli, values: dict | None = None, label: str | None = None) -> dict:
+    """Apply the Engganyo Helper profile (name, bio, logo) to the account.
+    The account's own label (Engganyo Helper 2, ...) wins over the global name."""
     from telethon import functions
     cfg = {**defaults(), **(values or {})}
+    if label:
+        cfg["name"] = label
     applied = {}
     try:
         await cli(functions.account.UpdateProfileRequest(
@@ -379,11 +415,14 @@ async def _persist_login(pend: dict, me) -> dict:
              proxy_json, me.username or "", me.first_name or "", now_ts, existing["id"]))
         account_id = existing["id"]
     else:
+        slot = _next_slot(d)
+        label = f"{defaults()['name']} {slot}".strip()[:64]
         cur = d.x("INSERT INTO userbot_accounts(phone, api_id, api_hash, session, proxy, "
-                  "user_id, username, first_name, status, created, updated) "
-                  "VALUES(?,?,?,?,?,?,?,?,'active',?,?)",
+                  "user_id, username, first_name, status, created, updated, slot, label) "
+                  "VALUES(?,?,?,?,?,?,?,?,'active',?,?,?,?)",
                   (pend["phone"], pend["api_id"], pend["api_hash"], pend["client"].session.save(),
-                   proxy_json, me.id, me.username or "", me.first_name or "", now_ts, now_ts))
+                   proxy_json, me.id, me.username or "", me.first_name or "", now_ts, now_ts,
+                   slot, label))
         account_id = cur.lastrowid if hasattr(cur, "lastrowid") else d.one(
             "SELECT id FROM userbot_accounts WHERE user_id=?", (me.id,))["id"]
     old = _clients.get(account_id)
@@ -967,9 +1006,10 @@ _proxy_maintenance_lock = asyncio.Lock()
 
 
 async def proxy_maintenance_job(_ctx=None) -> None:
-    """Scheduled pool hygiene. Rechecks entries, drops persistently dead ones,
-    and tops up countries that currently have no working exit (PH first).
-    Never sends a login code and never touches a pinned account route."""
+    """Scheduled pool hygiene. Proxy data is only spent at login and re-login,
+    so this job never probes: it restores presets when the pool empties and
+    drops entries whose recorded checks failed 4+ times. Fresh discovery runs
+    lazily inside a login that finds no eligible proxy."""
     if _proxy_maintenance_lock.locked():
         return
     async with _proxy_maintenance_lock:
@@ -985,10 +1025,6 @@ async def _maintenance_once() -> None:
     if not pool:
         pool = list(PROXY_PRESETS)
         database.get().kv_set("userbot:proxies", pool)
-    await _geo_lookup([p["host"] for p in pool])
-    checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
-    stale = [p for p in pool if not _proxy_ready(checks.get(_proxy_label(p)))]
-    await asyncio.gather(*[_probe_proxy(p) for p in stale])
     checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
     bound = set()
     for row in database.get().q("SELECT proxy FROM userbot_accounts WHERE proxy IS NOT NULL"):
@@ -1000,8 +1036,7 @@ async def _maintenance_once() -> None:
     evicted = 0
     for p in pool:
         check = checks.get(_proxy_label(p)) or {}
-        dead = (check and not check.get("ok") and check.get("fails", 0) >= 4
-                or not check and not p.get("countryCode"))
+        dead = bool(check) and not check.get("ok") and check.get("fails", 0) >= 4
         if dead and _proxy_label(p) not in bound:
             evicted += 1
             continue
@@ -1011,20 +1046,6 @@ async def _maintenance_once() -> None:
         keep_labels = {_proxy_label(p) for p in keep}
         checks = {k: v for k, v in checks.items() if k in keep_labels or k in bound}
         database.get().kv_set("userbot:proxy_checks", checks)
-    working = [_proxy_label(p) for p in keep if _proxy_ready(checks.get(_proxy_label(p)))]
-    working_any = len(working)
-    # Countries are needed wherever an account phone lives (plus PH priority).
-    needed = {"PH"}
-    for row in database.get().q("SELECT phone FROM userbot_accounts"):
-        cc = _phone_country(row["phone"] or "")
-        if cc:
-            needed.add(cc)
-    for cc in sorted(needed):
-        if not any(_proxy_country_of(p) == cc for p in keep
-                   if _proxy_label(p) in working):
-            await cmd_proxies_set({"discover": True, "country": cc})
-    if working_any < 3:
-        await cmd_proxies_set({"discover": True})
 
 
 def _serialized_login(fn):
@@ -1074,14 +1095,11 @@ async def cmd_start_login(params: dict) -> dict:
         account_id = account_row["id"]
         async with _account_lock(account_id):
             cli = _clients.get(account_id)
-            saved_proxy = _proxy_decode(account_row["proxy"])
-            if saved_proxy is None and cli is not None:
-                await cli.disconnect()
-                _clients.pop(account_id, None)
-                cli = None
-            if saved_proxy is not None and cli is None and account_row["session"] and account_row["status"] not in ("revoked", "banned", "deleted", "reconnecting"):
+            if cli is None and account_row["session"] and account_row["status"] not in ("revoked", "banned", "deleted", "reconnecting"):
+                # Checking a saved session spends no proxy data: the proxy is only
+                # needed when a brand-new login code must be requested.
                 cli = _new_client(account_row["api_id"], account_row["api_hash"],
-                                  account_row["session"], account_row["proxy"])
+                                  account_row["session"], None, allow_direct=True)
                 _clients[account_id] = cli
             if cli:
                 authorized = False
@@ -1104,7 +1122,7 @@ async def cmd_start_login(params: dict) -> dict:
                 except Exception as e:
                     authorized = False
                     if not _auth_dead(e) and not (params.get("accountId") and params.get("keepProxy") is False):
-                        raise ValueError("The saved session could not be checked. Test its current proxy "
+                        raise ValueError("The saved session could not be checked. Check connectivity "
                                          "and retry; no new login was requested.") from None
                 finally:
                     # Keep an authorized client in use; disconnect failures and
@@ -1151,6 +1169,14 @@ async def cmd_start_login(params: dict) -> dict:
         country = _phone_country(phone)
     if auto:
         proxy = await _pick_proxy(country=country)
+        if proxy is None:
+            # Login-time top-up: pull fresh public lists for this country, verify
+            # them right now, then pick again. Discovery only runs at login time.
+            try:
+                await cmd_proxies_set({"discover": True, "country": country})
+            except Exception:  # noqa: BLE001
+                pass
+            proxy = await _pick_proxy(country=country, recheck=False)
         if proxy is None:
             if country:
                 raise ValueError(
@@ -1284,11 +1310,22 @@ async def _finish_login(pending_id, pend, me):
         account = await _persist_login(pend, me)
     # Profile updates must not turn a successful authentication into a retry.
     _pending_drop(pending_id)
+    _row_ = _row(account["accountId"])
+    label = _row_["label"] if _row_ and "label" in _row_.keys() else None
     try:
         async with _account_lock(account["accountId"]):
-            applied = await asyncio.wait_for(sync_profile(pend["client"]), 20)
+            applied = await asyncio.wait_for(
+                sync_profile(pend["client"], label=label), 20)
     except Exception:
         applied = {"error": "Connected; profile update failed. Use Sync Profile to retry."}
+    # The login route is only for login: drop the proxied client so later work
+    # (rosters, wipes, health) reconnects directly and never spends proxy data.
+    try:
+        await pend["client"].disconnect()
+    except Exception:  # noqa: BLE001
+        pass
+    _clients.pop(account["accountId"], None)
+    _connect_last.pop(account["accountId"], None)
     return {"connected": True, "account": account, "profileApplied": applied}
 
 
@@ -1315,12 +1352,41 @@ async def cmd_sync(params: dict) -> dict:
         cli = await _connect(account_id)
         if cli is None:
             raise ValueError("account is not connected")
+        row = _row(account_id)
         overrides = {k: params[k] for k in ("name", "about", "description", "username") if params.get(k)}
-        applied = await sync_profile(cli, overrides or None)
+        applied = await sync_profile(cli, overrides or None,
+                                     label=(row["label"] or None) if row else None)
         if overrides:
             set_defaults(overrides)
         _save_session(cli, account_id)
     return {"accountId": account_id, "profileApplied": applied}
+
+
+async def cmd_account_update(params: dict) -> dict:
+    """Per-account edits: the Helper name. Other profile fields stay global."""
+    account_id = int(params.get("accountId") or 0)
+    row = _row(account_id)
+    if not row:
+        raise ValueError("Account not found")
+    label = str(params.get("label") or "").strip()
+    if label:
+        database.get().x("UPDATE userbot_accounts SET label=?, updated=? WHERE id=?",
+                         (label[:64], int(time.time()), account_id))
+        applied = None
+        async with _account_lock(account_id):
+            cli = await _connect(account_id)
+            if cli is not None:
+                try:  # make the Telegram profile itself show the new name
+                    from telethon import functions
+                    await asyncio.wait_for(cli(functions.account.UpdateProfileRequest(
+                        first_name=label[:64])), CONNECT_TIMEOUT)
+                    applied = True
+                except Exception as e:  # noqa: BLE001
+                    applied = str(e)[:200]
+            if cli is not None:
+                _save_session(cli, account_id)
+        return {"account": _public_account(_row(account_id)), "profileNameApplied": applied}
+    return {"account": _public_account(row)}
 
 
 async def _health_one(row) -> dict:
@@ -1413,28 +1479,38 @@ def _mark_revoked(account_id: int) -> None:
 
 async def wipe_chat(chat_id: int, progress=None) -> dict | None:
     """Delete EVERYTHING a bot can't: full history incl. >48h messages.
-    Returns stats when a connected account admin in that chat handled it, else None.
-    Runs under a global semaphore and a per-chat lock so a huge history can never
-    stall the bot or double-run."""
+    Returns {"wiped": True, ...} on success, {"wiped": False, "reason": ...}
+    telling exactly why no Helper could do it, or None while one is running."""
     lock = _wipe_locks.setdefault(chat_id, asyncio.Lock())
     if lock.locked():
-        return None
+        return {"wiped": False, "reason": "busy"}
     async with lock, _ops:
         return await _wipe_chat_now(chat_id, progress)
 
 
-async def _wipe_chat_now(chat_id: int, progress=None) -> dict | None:
-    _table()
-    for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
+_REASON_RANK = {"no_helper": 0, "offline": 1, "error": 2, "not_member": 3, "not_admin": 4}
+
+
+def _reason_rank(reason: str, candidate: str) -> str:
+    """Keep the most actionable failure reason across several helper accounts."""
+    return candidate if _REASON_RANK.get(candidate, 0) > _REASON_RANK.get(reason, 0) else reason
+
+
+async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
+    reason = "no_helper"
+    for row in _operable_rows():
         async with _account_lock(row["id"]):
             cli = await _connect(row["id"])
             if cli is None:
+                reason = _reason_rank(reason, "offline")
                 continue
             try:
                 entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
             except Exception:
-                continue  # the account is not in this chat (or the DC is unreachable)
+                reason = _reason_rank(reason, "not_member")
+                continue
             if not await _admin_in(cli, entity):
+                reason = _reason_rank(reason, "not_admin")
                 continue
             from telethon import functions
             from telethon.tl import types
@@ -1452,7 +1528,7 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict | None:
                     except Exception as e:  # noqa: BLE001
                         if _auth_dead(e):
                             _mark_revoked(row["id"])
-                            return None
+                            return {"wiped": False, "reason": "offline"}
                         log.info("userbot DeleteHistory failed (%s), falling back to sweep", e)
                 # basic groups (or fallback): paced sweep of every message id.
                 # pacing is deliberately gentle + jittered - a fresh account bulk-deleting
@@ -1477,24 +1553,30 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict | None:
             except Exception as e:  # noqa: BLE001
                 if _auth_dead(e):
                     _mark_revoked(row["id"])
-                    return None
+                    return {"wiped": False, "reason": "offline"}
+                reason = _reason_rank(reason, "error")
                 log.warning("userbot sweep failed: %s", e)
                 continue
-    return None
+    return {"wiped": False, "reason": reason}
 
 
-async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> list[dict] | None:
-    """The real member list a bot can never get: id/name/username per member.
+async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
+    """The real member list a bot can never get: {"members": [...]|None, "reason": str}.
     Capped and time-boxed so tag-all never stalls the bot on huge chats."""
-    _table()
     limit = min(int(limit or MAX_ROSTER), MAX_ROSTER)
-    for row in database.get().q("SELECT id FROM userbot_accounts WHERE status='active' ORDER BY id"):
+    reason = "no_helper"
+    for row in _operable_rows():
         try:
             async with _account_lock(row["id"]), _ops:
                 cli = await _connect(row["id"])
                 if cli is None:
+                    reason = _reason_rank(reason, "offline")
                     continue
-                entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
+                try:
+                    entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
+                except Exception:  # noqa: BLE001
+                    reason = _reason_rank(reason, "not_member")
+                    continue
                 out = []
                 async for u in cli.iter_participants(entity, limit=limit):
                     if getattr(u, "bot", False):
@@ -1502,13 +1584,14 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> list[dict] | N
                     out.append({"id": u.id, "name": (u.first_name or "") or "member",
                                 "username": u.username or None})
                 _save_session(cli, row["id"])
-            return out
+            return {"members": out, "reason": None}
         except Exception as e:  # noqa: BLE001
             if _auth_dead(e):
                 _mark_revoked(row["id"])
-                return None
+                return {"members": None, "reason": "offline"}
+            reason = _reason_rank(reason, "error")
             continue
-    return None
+    return {"members": None, "reason": reason}
 
 
 async def shutdown() -> None:

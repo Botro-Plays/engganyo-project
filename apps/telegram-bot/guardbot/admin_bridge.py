@@ -26,6 +26,7 @@ USERBOT_HANDLERS = {
     "USERBOT_SUBMIT_CODE": userbot.cmd_submit_code,
     "USERBOT_SUBMIT_PASSWORD": userbot.cmd_submit_password,
     "USERBOT_REMOVE": userbot.cmd_remove,
+    "USERBOT_ACCOUNT_UPDATE": userbot.cmd_account_update,
     "USERBOT_SYNC_PROFILE": userbot.cmd_sync,
     "USERBOT_HEALTH": userbot.cmd_health,
     "USERBOT_PROXY_TEST": userbot.cmd_proxy_test,
@@ -126,7 +127,7 @@ HANDLERS = {
 MUTATION_TYPES = set(MUTATION_HANDLERS) | set(ANNOUNCEMENT_MUTATIONS) | {
     "USERBOT_START_LOGIN", "USERBOT_SUBMIT_CODE", "USERBOT_SUBMIT_PASSWORD",
     "USERBOT_REMOVE", "USERBOT_SYNC_PROFILE", "USERBOT_DEFAULTS_SET",
-    "USERBOT_PROXIES_SET",
+    "USERBOT_PROXIES_SET", "USERBOT_ACCOUNT_UPDATE",
 }
 
 
