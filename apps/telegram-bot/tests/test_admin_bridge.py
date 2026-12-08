@@ -742,7 +742,7 @@ with tempfile.TemporaryDirectory() as tmp:
             check("automatic selection rotates among fast candidates", userbot._proxy_label(picked) == label2)
         with patch.object(userbot, "_probe_candidate", side_effect=candidate_probe), \
                 patch.object(userbot, "_geo_lookup", new=AsyncMock()), \
-                patch.object(userbot, "_probe_proxy", new=AsyncMock(return_value={"ok": True, "latencyMs": 4000})):
+                patch.object(userbot, "_probe_proxy", new=AsyncMock(return_value={"ok": True, "latencyMs": 6000})):
             check("automatic selection rejects slow proxies", await userbot._pick_proxy() is None)
         with patch.object(userbot, "_pick_proxy", new=AsyncMock(return_value=None)), patch.object(userbot, "_new_client") as factory:
             try:
@@ -865,6 +865,40 @@ with tempfile.TemporaryDirectory() as tmp:
                 mismatched = True
             check("explicit country filter rejects a foreign exit before any client",
                   mismatched and not factory.called)
+        p_dead = {"type": "http", "host": "dead2.example", "port": 8080}
+        userbot.set_proxy_pool([p1, p_dead])
+        d.kv_set("userbot:proxy_checks", {
+            userbot._proxy_label(p_dead): {"ok": False, "fails": 5, "checkedAt": int(time.time())},
+        })
+
+        async def maint_probe(p, timeout=0):
+            ok = p["host"] != "dead2.example"
+            result = {"ok": ok, "proxy": userbot._proxy_label(p), "latencyMs": 100,
+                      "verification": "telegram", "checkedAt": int(time.time())}
+            stats = d.kv_get("userbot:proxy_checks", {}) or {}
+            prev = stats.get(result["proxy"]) or {}
+            result["fails"] = 0 if ok else prev.get("fails", 0) + 1
+            stats[result["proxy"]] = result
+            d.kv_set("userbot:proxy_checks", stats)
+            return result
+
+        discoveries = []
+        async def fake_discover(params):
+            discoveries.append(params)
+            return {"proxies": []}
+
+        with patch.object(userbot, "_geo_lookup", new=AsyncMock()), \
+                patch.object(userbot, "_probe_proxy", side_effect=maint_probe), \
+                patch.object(userbot, "cmd_proxies_set", side_effect=fake_discover):
+            await userbot._maintenance_once()
+        check("maintenance evicts persistently dead unbound proxies",
+              all(p["host"] != "dead2.example" for p in userbot.proxy_pool()))
+        check("maintenance tops up when no PH exit is working",
+              discoveries and discoveries[0].get("country") == "PH")
+        check("maintenance tops up countries from account phones",
+              any(d.get("country") == "US" for d in discoveries))
+        check("maintenance also tops up a thin pool in general",
+              any("country" not in d for d in discoveries))
         userbot.set_proxy_pool([p1, p2])
         new_client.send_code_request.reset_mock()
         with patch.object(userbot, "_new_client", return_value=new_client), patch.object(userbot, "_probe_proxy", side_effect=probe):

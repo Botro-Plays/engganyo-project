@@ -556,17 +556,23 @@ PROXY_FETCH_SOURCES = [
     ("socks5", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt"),
     ("http",   "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt"),
 ]
-# Extra per-country sources (denser hit rate for that region).
-PROXY_COUNTRY_SOURCES = {
-    "PH": [
-        ("http",   "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&country=PH&timeout=3000"),
-        ("socks4", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&country=PH&timeout=3000"),
-        ("socks5", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&country=PH&timeout=3000"),
-        ("any",    "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/PH/data.txt"),
-    ],
-}
+def _country_sources(country: str) -> list:
+    """Per-country directories for any ISO code, denser than the global lists."""
+    cc = country.upper()
+    return [
+        ("http",   f"https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&country={cc}&timeout=3000"),
+        ("socks4", f"https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&country={cc}&timeout=3000"),
+        ("socks5", f"https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&country={cc}&timeout=3000"),
+        ("any",    f"https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/{cc}/data.txt"),
+        ("any",    f"https://proxylist.geonode.com/api/proxy-list?limit=400&page=1&sort_by=lastChecked&sort_type=desc&country={cc}"),
+    ]
+
+
 PROXY_DISCOVER_LIMIT = 500  # max fetched candidates probed in one discover run
 PROXY_POOL_MAX_TRY = 12   # how many pool entries a single login may probe
+PROXY_PROBE_TIMEOUT = 5   # seconds allowed for a Telegram response through the proxy
+PROXY_READY_MS = 5000     # proxies faster than this may be selected
+MAINTENANCE_INTERVAL_S = 600  # background pool refresh/top-up cadence
 GEO_TTL = 30 * 86400      # countries barely change; cache a month
 GEO_FAIL_TTL = 3600       # failed lookups retry after an hour
 
@@ -699,7 +705,7 @@ async def _telegram_proxy_challenge(p):
             sock.close()
 
 
-async def _probe_proxy(proxy: dict, timeout: float = 3) -> dict:
+async def _probe_proxy(proxy: dict, timeout: float = PROXY_PROBE_TIMEOUT) -> dict:
     """Check the proxy and a Telegram protocol response without requesting a code."""
     from python_socks.async_.asyncio import Proxy
     from python_socks import ProxyType
@@ -723,6 +729,8 @@ async def _probe_proxy(proxy: dict, timeout: float = 3) -> dict:
     result["countryName"] = geo.get("name") or proxy.get("countryName") or ""
     result["checkedAt"] = int(time.time())
     stats = database.get().kv_get("userbot:proxy_checks", {}) or {}
+    prev = stats.get(label) or {}
+    result["fails"] = 0 if result.get("ok") else prev.get("fails", 0) + 1
     stats[label] = result
     database.get().kv_set("userbot:proxy_checks", stats)
     return result
@@ -730,7 +738,7 @@ async def _probe_proxy(proxy: dict, timeout: float = 3) -> dict:
 
 def _proxy_ready(check):
     return bool(check and check.get("ok") and check.get("verification") == "telegram"
-                and check.get("latencyMs", 999999) <= 3000
+                and check.get("latencyMs", 999999) <= PROXY_READY_MS
                 and time.time() - check.get("checkedAt", 0) < 300)
 
 
@@ -749,9 +757,9 @@ async def _pick_proxy(exclude=(), recheck=True, country=None) -> dict | None:
     if recheck:
         # Bulk-filter at 64-wide first, then persist real checks for passers.
         # One parallel round keeps selection near a single 3s timeout.
-        hits = await asyncio.gather(*[_probe_candidate(p, timeout=3) for p in order])
+        hits = await asyncio.gather(*[_probe_candidate(p) for p in order])
         passers = [h["proxy"] for h in hits if h]
-        results = await asyncio.gather(*[_probe_proxy(p, timeout=3) for p in passers])
+        results = await asyncio.gather(*[_probe_proxy(p) for p in passers])
         by_label = {_proxy_label(p): r for p, r in zip(passers, results) if isinstance(r, dict)}
     else:
         checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
@@ -775,7 +783,7 @@ async def cmd_proxy_test(params: dict) -> dict:
     if params.get("all"):
         pool = proxy_pool()
         await _geo_lookup([p["host"] for p in pool])
-        results = await asyncio.gather(*[_probe_proxy(p, timeout=3) for p in pool],
+        results = await asyncio.gather(*[_probe_proxy(p) for p in pool],
                                        return_exceptions=True)
         out = [r if isinstance(r, dict) else {"ok": False, "error": str(r)}
                for r in results]
@@ -837,9 +845,30 @@ async def _fetch_proxy_candidates(country: str | None = None) -> list:
     With country set, denser country-specific lists are fetched as well."""
     import httpx
     sources = list(PROXY_FETCH_SOURCES)
-    if country:
-        sources = list(PROXY_COUNTRY_SOURCES.get(country.upper(), [])) + sources
+    for extra in {str(country or "").upper(), "PH"}:
+        sources = list(_country_sources(extra)) + sources
     out, seen = [], set()
+
+    def add(ptype, host, port) -> bool:
+        t = (ptype or "").lower()
+        t = {"https": "http"}.get(t, t)
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            return False
+        if t not in ("http", "socks4", "socks5") or not host or not 0 < port < 65536:
+            return False
+        if (t, host, port) in seen:
+            return False
+        try:
+            if not ipaddress.ip_address(host).is_global:
+                return False
+        except ValueError:
+            return False
+        seen.add((t, host, port))
+        out.append({"type": t, "host": host, "port": port})
+        return len(out) >= PROXY_DISCOVER_LIMIT
+
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as http:
             for ptype, url in sources:
@@ -847,29 +876,28 @@ async def _fetch_proxy_candidates(country: str | None = None) -> list:
                     text = (await http.get(url)).text
                 except Exception:  # noqa: BLE001
                     continue
-                for m in re.finditer(r"(?:(socks4|socks5|https?)://)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", text):
-                    host, port = m.group(2), int(m.group(3))
-                    t = (m.group(1) or ptype or "").lower()
-                    t = {"https": "http"}.get(t, t)
-                    if t not in ("http", "socks4", "socks5"):
-                        continue
-                    if not 0 < port < 65536 or (t, host, port) in seen:
-                        continue
-                    try:
-                        if not ipaddress.ip_address(host).is_global:
+                try:
+                    data = json.loads(text)
+                except ValueError:
+                    data = None
+                if isinstance(data, dict) and isinstance(data.get("data"), list):
+                    # geonode-style rows: {ip, port, protocols:[...]}
+                    for row in data["data"]:
+                        if not isinstance(row, dict):
                             continue
-                    except ValueError:
-                        continue
-                    seen.add((t, host, port))
-                    out.append({"type": t, "host": host, "port": port})
-                    if len(out) >= PROXY_DISCOVER_LIMIT:
+                        for proto in row.get("protocols") or [ptype]:
+                            if add(proto, row.get("ip"), row.get("port")):
+                                return out
+                    continue
+                for m in re.finditer(r"(?:(socks4|socks5|https?)://)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", text):
+                    if add(m.group(1) or ptype, m.group(2), int(m.group(3))):
                         return out
     except Exception:  # noqa: BLE001
         pass
     return out
 
 
-async def _probe_candidate(proxy: dict, timeout: float = 3) -> dict | None:
+async def _probe_candidate(proxy: dict, timeout: float = PROXY_PROBE_TIMEOUT) -> dict | None:
     """Fast unrecorded probe used to filter bulk discovery results."""
     try:
         from python_socks.async_.asyncio import Proxy
@@ -933,6 +961,70 @@ async def cmd_proxies_set(params: dict) -> dict:
         raise ValueError("proxies must be a list of {type, host, port, user?, pass?}")
     set_proxy_pool(entries)
     return await cmd_proxies_get({})
+
+
+_proxy_maintenance_lock = asyncio.Lock()
+
+
+async def proxy_maintenance_job(_ctx=None) -> None:
+    """Scheduled pool hygiene. Rechecks entries, drops persistently dead ones,
+    and tops up countries that currently have no working exit (PH first).
+    Never sends a login code and never touches a pinned account route."""
+    if _proxy_maintenance_lock.locked():
+        return
+    async with _proxy_maintenance_lock:
+        try:
+            await _maintenance_once()
+        except Exception as e:  # noqa: BLE001 - the recurring job must survive
+            log.warning("proxy maintenance failed: %s", e)
+
+
+async def _maintenance_once() -> None:
+    _table()
+    pool = proxy_pool()
+    if not pool:
+        pool = list(PROXY_PRESETS)
+        database.get().kv_set("userbot:proxies", pool)
+    await _geo_lookup([p["host"] for p in pool])
+    checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
+    stale = [p for p in pool if not _proxy_ready(checks.get(_proxy_label(p)))]
+    await asyncio.gather(*[_probe_proxy(p) for p in stale])
+    checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
+    bound = set()
+    for row in database.get().q("SELECT proxy FROM userbot_accounts WHERE proxy IS NOT NULL"):
+        try:
+            bound.add(_proxy_label(row["proxy"]))
+        except Exception:  # noqa: BLE001
+            pass
+    keep = []
+    evicted = 0
+    for p in pool:
+        check = checks.get(_proxy_label(p)) or {}
+        dead = (check and not check.get("ok") and check.get("fails", 0) >= 4
+                or not check and not p.get("countryCode"))
+        if dead and _proxy_label(p) not in bound:
+            evicted += 1
+            continue
+        keep.append(p)
+    if evicted:
+        database.get().kv_set("userbot:proxies", keep)
+        keep_labels = {_proxy_label(p) for p in keep}
+        checks = {k: v for k, v in checks.items() if k in keep_labels or k in bound}
+        database.get().kv_set("userbot:proxy_checks", checks)
+    working = [_proxy_label(p) for p in keep if _proxy_ready(checks.get(_proxy_label(p)))]
+    working_any = len(working)
+    # Countries are needed wherever an account phone lives (plus PH priority).
+    needed = {"PH"}
+    for row in database.get().q("SELECT phone FROM userbot_accounts"):
+        cc = _phone_country(row["phone"] or "")
+        if cc:
+            needed.add(cc)
+    for cc in sorted(needed):
+        if not any(_proxy_country_of(p) == cc for p in keep
+                   if _proxy_label(p) in working):
+            await cmd_proxies_set({"discover": True, "country": cc})
+    if working_any < 3:
+        await cmd_proxies_set({"discover": True})
 
 
 def _serialized_login(fn):
@@ -1065,7 +1157,7 @@ async def cmd_start_login(params: dict) -> dict:
                     f"No verified proxy exits in {country} for this phone's country. "
                     "Run Find Working for that country or add one manually. "
                     "No login code was requested and the VPS IP was not used.")
-            raise ValueError("No pool proxy passed the 3-second connection limit. "
+            raise ValueError("No pool proxy passed the 5-second connection limit. "
                              "Test the pool or add a reliable proxy. No login code was requested.")
     if proxy is None:
         raise ValueError("A working proxy is required. Direct Helper connections are disabled.")
@@ -1078,7 +1170,7 @@ async def cmd_start_login(params: dict) -> dict:
                              f"Pick a {country} proxy or clear the filter. "
                              "No login code was requested.")
     if not auto:
-        check = await _probe_proxy(proxy, timeout=3)
+        check = await _probe_proxy(proxy)
         if not _proxy_ready(check):
             raise ValueError("The selected proxy failed its fresh check or was too slow. No login code was requested.")
     attempted = set()

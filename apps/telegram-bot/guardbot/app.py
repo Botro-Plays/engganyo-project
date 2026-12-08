@@ -167,6 +167,9 @@ async def run():
             admin_bridge.poll_job, interval=admin_bridge.POLL_INTERVAL_S, first=3, name="engganyo_admin_bridge")
         main_app.job_queue.run_repeating(
             directory_sync.directory_job, interval=directory_sync.CHECK_INTERVAL_S, first=8, name="engganyo_directory")
+        main_app.job_queue.run_repeating(
+            userbot.proxy_maintenance_job, interval=userbot.MAINTENANCE_INTERVAL_S,
+            first=45, name="engganyo_proxy_maintenance")
     if config.WEBHOOK_URL:
         await main_app.updater.start_webhook(listen="0.0.0.0", port=config.WEBHOOK_PORT, url_path=config.BOT_TOKEN,
                                              webhook_url=f"{config.WEBHOOK_URL.rstrip('/')}/{config.BOT_TOKEN}",

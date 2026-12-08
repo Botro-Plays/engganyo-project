@@ -297,7 +297,7 @@ export function UserbotsSection() {
       proxyType: entry.type, proxyHost: entry.host, proxyPort: entry.port,
       proxyUser: entry.user, proxyPass: entry.pass,
     });
-    if (!checked?.ok || checked.verification !== 'telegram' || checked.latencyMs > 3000) {
+    if (!checked?.ok || checked.verification !== 'telegram' || checked.latencyMs > 5000) {
       setProxyNote('This proxy did not pass the Telegram check. It was not added.');
       return;
     }
@@ -367,14 +367,17 @@ export function UserbotsSection() {
   const proxyCheck = (p: ProxyEntry) => probeResults[proxyLabel(p)] || p.check;
   const proxyCountry = (p: ProxyEntry) =>
     (p.countryCode || p.check?.countryCode || '').toUpperCase();
-  const countries = ['ALL', 'PH', ...[...new Set(pool.map(proxyCountry).filter((c) => c && c !== 'PH'))].sort()];
+  const countries = ['ALL', 'PH',
+    ...[...new Set([...pool.map(proxyCountry),
+      'US', 'GB', 'DE', 'NL', 'FR', 'JP', 'SG', 'AU', 'IN', 'BR', 'CA', 'ID', 'MY', 'VN', 'TH', 'KR', 'HK',
+    ].filter((c) => c && c !== 'PH'))].sort()];
   const countryMatch = (p: ProxyEntry) => countryFilter === 'ALL' || proxyCountry(p) === countryFilter;
   const proxyStatus = (p: ProxyEntry) => {
     const check = proxyCheck(p);
     if (!check || check.verification !== 'telegram') return 'Not Tested';
     if (clock / 1000 - (check.checkedAt || 0) >= 300) return 'Stale';
     if (!check.ok) return 'Failed';
-    return (check.latencyMs ?? Infinity) > 3000 ? 'Slow' : 'Working';
+    return (check.latencyMs ?? Infinity) > 5000 ? 'Slow' : 'Working';
   };
   const proxyReady = (p: ProxyEntry) => proxyStatus(p) === 'Working';
   const proxyCurrent = (p: ProxyEntry) => accounts.filter((a) => a.proxy === proxyLabel(p));
@@ -686,7 +689,7 @@ export function UserbotsSection() {
         </div>
         <p className="mb-3 text-xs text-sc-muted">
           Current connections appear first. Auto rotates among verified {countryFilter !== 'ALL' ? `${countryFilter} ` : ''}exits
-          with a Telegram response under 3 seconds before a new login. Public-list residential status is unverified.
+          with a Telegram response under 5 seconds before a new login. The pool rechecks itself in the background. Public-list residential status is unverified.
           For a stable address, add a trusted static proxy with optional credentials.
           Selecting Next Login does not change a connected account.
         </p>
