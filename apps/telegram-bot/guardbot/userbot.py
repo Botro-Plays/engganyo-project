@@ -556,15 +556,18 @@ PROXY_FETCH_SOURCES = [
     ("socks5", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt"),
     ("http",   "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt"),
 ]
-# Extra per-country sources (denser hit rate for that region).
-PROXY_COUNTRY_SOURCES = {
-    "PH": [
-        ("http",   "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&country=PH&timeout=3000"),
-        ("socks4", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&country=PH&timeout=3000"),
-        ("socks5", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&country=PH&timeout=3000"),
-        ("any",    "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/PH/data.txt"),
-    ],
-}
+def _country_sources(country: str) -> list:
+    """Per-country directories for any ISO code, denser than the global lists."""
+    cc = country.upper()
+    return [
+        ("http",   f"https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&country={cc}&timeout=3000"),
+        ("socks4", f"https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&country={cc}&timeout=3000"),
+        ("socks5", f"https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&country={cc}&timeout=3000"),
+        ("any",    f"https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/{cc}/data.txt"),
+        ("any",    f"https://proxylist.geonode.com/api/proxy-list?limit=400&page=1&sort_by=lastChecked&sort_type=desc&country={cc}"),
+    ]
+
+
 PROXY_DISCOVER_LIMIT = 500  # max fetched candidates probed in one discover run
 PROXY_POOL_MAX_TRY = 12   # how many pool entries a single login may probe
 PROXY_PROBE_TIMEOUT = 5   # seconds allowed for a Telegram response through the proxy
@@ -843,8 +846,29 @@ async def _fetch_proxy_candidates(country: str | None = None) -> list:
     import httpx
     sources = list(PROXY_FETCH_SOURCES)
     for extra in {str(country or "").upper(), "PH"}:
-        sources = list(PROXY_COUNTRY_SOURCES.get(extra, [])) + sources
+        sources = list(_country_sources(extra)) + sources
     out, seen = [], set()
+
+    def add(ptype, host, port) -> bool:
+        t = (ptype or "").lower()
+        t = {"https": "http"}.get(t, t)
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            return False
+        if t not in ("http", "socks4", "socks5") or not host or not 0 < port < 65536:
+            return False
+        if (t, host, port) in seen:
+            return False
+        try:
+            if not ipaddress.ip_address(host).is_global:
+                return False
+        except ValueError:
+            return False
+        seen.add((t, host, port))
+        out.append({"type": t, "host": host, "port": port})
+        return len(out) >= PROXY_DISCOVER_LIMIT
+
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as http:
             for ptype, url in sources:
@@ -852,22 +876,21 @@ async def _fetch_proxy_candidates(country: str | None = None) -> list:
                     text = (await http.get(url)).text
                 except Exception:  # noqa: BLE001
                     continue
-                for m in re.finditer(r"(?:(socks4|socks5|https?)://)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", text):
-                    host, port = m.group(2), int(m.group(3))
-                    t = (m.group(1) or ptype or "").lower()
-                    t = {"https": "http"}.get(t, t)
-                    if t not in ("http", "socks4", "socks5"):
-                        continue
-                    if not 0 < port < 65536 or (t, host, port) in seen:
-                        continue
-                    try:
-                        if not ipaddress.ip_address(host).is_global:
+                try:
+                    data = json.loads(text)
+                except ValueError:
+                    data = None
+                if isinstance(data, dict) and isinstance(data.get("data"), list):
+                    # geonode-style rows: {ip, port, protocols:[...]}
+                    for row in data["data"]:
+                        if not isinstance(row, dict):
                             continue
-                    except ValueError:
-                        continue
-                    seen.add((t, host, port))
-                    out.append({"type": t, "host": host, "port": port})
-                    if len(out) >= PROXY_DISCOVER_LIMIT:
+                        for proto in row.get("protocols") or [ptype]:
+                            if add(proto, row.get("ip"), row.get("port")):
+                                return out
+                    continue
+                for m in re.finditer(r"(?:(socks4|socks5|https?)://)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", text):
+                    if add(m.group(1) or ptype, m.group(2), int(m.group(3))):
                         return out
     except Exception:  # noqa: BLE001
         pass
@@ -988,11 +1011,18 @@ async def _maintenance_once() -> None:
         keep_labels = {_proxy_label(p) for p in keep}
         checks = {k: v for k, v in checks.items() if k in keep_labels or k in bound}
         database.get().kv_set("userbot:proxy_checks", checks)
-    working_ph = sum(1 for p in keep if _proxy_ready(checks.get(_proxy_label(p)))
-                     and _proxy_country_of(p) == "PH")
-    working_any = sum(1 for p in keep if _proxy_ready(checks.get(_proxy_label(p))))
-    if working_ph == 0:
-        await cmd_proxies_set({"discover": True, "country": "PH"})
+    working = [_proxy_label(p) for p in keep if _proxy_ready(checks.get(_proxy_label(p)))]
+    working_any = len(working)
+    # Countries are needed wherever an account phone lives (plus PH priority).
+    needed = {"PH"}
+    for row in database.get().q("SELECT phone FROM userbot_accounts"):
+        cc = _phone_country(row["phone"] or "")
+        if cc:
+            needed.add(cc)
+    for cc in sorted(needed):
+        if not any(_proxy_country_of(p) == cc for p in keep
+                   if _proxy_label(p) in working):
+            await cmd_proxies_set({"discover": True, "country": cc})
     if working_any < 3:
         await cmd_proxies_set({"discover": True})
 

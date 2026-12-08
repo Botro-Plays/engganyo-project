@@ -367,7 +367,10 @@ export function UserbotsSection() {
   const proxyCheck = (p: ProxyEntry) => probeResults[proxyLabel(p)] || p.check;
   const proxyCountry = (p: ProxyEntry) =>
     (p.countryCode || p.check?.countryCode || '').toUpperCase();
-  const countries = ['ALL', 'PH', ...[...new Set(pool.map(proxyCountry).filter((c) => c && c !== 'PH'))].sort()];
+  const countries = ['ALL', 'PH',
+    ...[...new Set([...pool.map(proxyCountry),
+      'US', 'GB', 'DE', 'NL', 'FR', 'JP', 'SG', 'AU', 'IN', 'BR', 'CA', 'ID', 'MY', 'VN', 'TH', 'KR', 'HK',
+    ].filter((c) => c && c !== 'PH'))].sort()];
   const countryMatch = (p: ProxyEntry) => countryFilter === 'ALL' || proxyCountry(p) === countryFilter;
   const proxyStatus = (p: ProxyEntry) => {
     const check = proxyCheck(p);

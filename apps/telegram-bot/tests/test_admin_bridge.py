@@ -895,8 +895,10 @@ with tempfile.TemporaryDirectory() as tmp:
               all(p["host"] != "dead2.example" for p in userbot.proxy_pool()))
         check("maintenance tops up when no PH exit is working",
               discoveries and discoveries[0].get("country") == "PH")
+        check("maintenance tops up countries from account phones",
+              any(d.get("country") == "US" for d in discoveries))
         check("maintenance also tops up a thin pool in general",
-              len(discoveries) == 2 and "country" not in discoveries[1])
+              any("country" not in d for d in discoveries))
         userbot.set_proxy_pool([p1, p2])
         new_client.send_code_request.reset_mock()
         with patch.object(userbot, "_new_client", return_value=new_client), patch.object(userbot, "_probe_proxy", side_effect=probe):
