@@ -134,7 +134,8 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
         try:
             from ..userbot import member_roster
             res = await member_roster(chat.id)
-            ctx.bot_data[f"tagall_ub:{chat.id}"] = (res or {}).get("reason")
+            ctx.bot_data[f"tagall_ub:{chat.id}"] = (res or {}).get("reason") or (
+                "partial" if (res or {}).get("partial") else None)
             roster = (res or {}).get("members") if res else None
             if roster:  # an Engganyo Helper account sees the real roster a bot never gets
                 d.con.executemany(  # one batched write, not N round-trips, even on huge chats
@@ -163,6 +164,7 @@ UB_REASON_HINT = {
     "not_admin": "Give the Helper account admin rights in this group to reach everyone.",
     "offline": "Reconnect the Helper account (Re-login in the admin panel).",
     "no_helper": "Link an Engganyo Helper account in the admin panel.",
+    "partial": "Give the Helper account admin rights - Telegram limits member lists for regular members in big groups.",
     "error": "The Helper account hit an error reading this group - try again later.",
 }
 

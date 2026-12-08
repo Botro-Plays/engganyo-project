@@ -37,6 +37,8 @@ interface UserbotAccount {
   status: string;
   slot?: number | null;
   proxy?: string;
+  profilePending?: boolean;
+  updated?: number;
 }
 
 interface UserbotDefaults {
@@ -114,6 +116,7 @@ export function UserbotsSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [health, setHealth] = useState<Record<number, { status: string; restricted: boolean; detail?: string }>>({});
+  const [checking, setChecking] = useState<Record<number, boolean>>({});
 
   // add-account wizard state
   const [apiId, setApiId] = useState('');
@@ -151,7 +154,10 @@ export function UserbotsSection() {
 
   const run = useCallback(
     async (type: string, params: Record<string, unknown> = {}) => {
-      if (busyRef.current) return null;
+      if (busyRef.current) {
+        setNotice('Still working on the previous action - one moment.');
+        return null;
+      }
       busyRef.current = true;
       setBusy(true);
       setError(null);
@@ -191,7 +197,13 @@ export function UserbotsSection() {
     if (!defaults) return;
     const res = await run('USERBOT_DEFAULTS_SET', { ...defaults });
     if (res?.defaults) setDefaults(res.defaults);
-    if (res) setNotice('Defaults saved.');
+    if (!res) return;
+    const applied = Number(res.appliedTo ?? 0);
+    const pending = Number(res.pending ?? 0);
+    setNotice(
+      `Defaults saved - applied to Telegram on ${applied} account${applied === 1 ? '' : 's'}` +
+      (pending ? `; ${pending} will update when they reconnect.` : '.'),
+    );
   };
 
   const proxyParams = () =>
@@ -431,24 +443,30 @@ export function UserbotsSection() {
   };
 
   const checkHealth = async (accountId?: number) => {
-    const res = await run('USERBOT_HEALTH', accountId ? { accountId } : {});
-    if (res?.checks) {
-      const next = { ...health };
-      for (const c of res.checks) {
-        next[c.accountId] = {
-          status: c.status,
-          restricted: !!c.restricted,
-          detail: c.detail || (c.restrictionReasons?.[0]?.text ?? ''),
-        };
+    if (accountId) setChecking((s) => ({ ...s, [accountId]: true }));
+    else setChecking(Object.fromEntries(accounts.map((a) => [a.accountId, true])));
+    try {
+      const res = await run('USERBOT_HEALTH', accountId ? { accountId } : {});
+      if (res?.checks) {
+        const next = { ...health };
+        for (const c of res.checks) {
+          next[c.accountId] = {
+            status: c.status,
+            restricted: !!c.restricted,
+            detail: c.detail || (c.restrictionReasons?.[0]?.text ?? ''),
+          };
+        }
+        setHealth(next);
+        const bad = res.checks.find((c: any) => c.status !== 'ok');
+        setNotice(
+          bad
+            ? `Attention: account ${bad.accountId} is ${bad.status}${bad.detail ? ` (${bad.detail})` : ''}.`
+            : 'All accounts healthy.',
+        );
+        await refresh();
       }
-      setHealth(next);
-      const bad = res.checks.find((c: any) => c.status !== 'ok');
-      setNotice(
-        bad
-          ? `Attention: account ${bad.accountId} is ${bad.status}${bad.detail ? ` (${bad.detail})` : ''}.`
-          : 'All accounts healthy.',
-      );
-      await refresh();
+    } finally {
+      setChecking({});
     }
   };
 
@@ -466,7 +484,14 @@ export function UserbotsSection() {
     if (!label || label === account.label) return;
     const res = await run('USERBOT_ACCOUNT_UPDATE', { accountId: account.accountId, label });
     if (res?.account) {
-      setNotice(`Renamed to ${res.account.label}. The Telegram profile name was updated too.`);
+      const applied = res.profileNameApplied;
+      setNotice(
+        applied === true
+          ? `Renamed to ${res.account.label} - the Telegram profile shows the new name.`
+          : applied === 'offline' || applied === 'pending'
+            ? `Renamed to ${res.account.label}. The account is offline - the Telegram name updates when it reconnects.`
+            : `Renamed to ${res.account.label}, but Telegram could not be updated: ${applied || 'unknown error'}`,
+      );
       await refresh();
     }
   };
@@ -574,6 +599,15 @@ export function UserbotsSection() {
                     >
                       {st.text}
                     </span>
+                    {checking[a.accountId] && (
+                      <Loader2 className="ml-2 inline h-3.5 w-3.5 animate-spin text-sc-muted" aria-label="Checking" />
+                    )}
+                    {a.profilePending && (
+                      <span className="ml-2 rounded bg-brand-500/15 px-1.5 py-0.5 text-[10px] text-brand-300"
+                        title="The saved name/profile will be pushed to Telegram on the next connect">
+                        pending
+                      </span>
+                    )}
                     {health[a.accountId]?.restricted && (
                       <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
                         restricted
@@ -581,6 +615,11 @@ export function UserbotsSection() {
                     )}
                     {health[a.accountId]?.detail && (
                       <span className="ml-2 text-xs text-sc-muted">{health[a.accountId]?.detail}</span>
+                    )}
+                    {!!a.updated && a.updated > 0 && (
+                      <span className="mt-1 block text-[10px] text-sc-dim">
+                        last check {Math.max(1, Math.round((clock / 1000 - a.updated) / 60))}m ago
+                      </span>
                     )}
                   </td>
                   <td className="py-2.5 pr-4">
@@ -891,7 +930,9 @@ export function UserbotsSection() {
                 onChange={(e) => setDefaults({ ...defaults, about: e.target.value })} />
             </label>
             <label className="block sm:col-span-2">
-              <span className="mb-1 block text-xs text-sc-muted">Short description</span>
+              <span className="mb-1 block text-xs text-sc-muted">
+                Short description (shows after the name on the Telegram profile, up to 64 chars)
+              </span>
               <textarea className={inputCls} rows={2} value={defaults.description}
                 onChange={(e) => setDefaults({ ...defaults, description: e.target.value })} />
             </label>
