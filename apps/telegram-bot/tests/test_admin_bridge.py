@@ -796,6 +796,36 @@ with tempfile.TemporaryDirectory() as tmp:
         renamed = await userbot.cmd_account_update({"accountId": aid, "label": "Main Helper"})
         check("rename keeps the account row and updates the label",
               renamed["account"]["accountId"] == aid and renamed["account"]["label"] == "Main Helper")
+        check("an offline rename queues the profile push instead of lying",
+              renamed["profileNameApplied"] in ("offline", "pending")
+              and userbot._row(aid)["profile_pending"] == 1)
+
+        # The pending profile applies the moment a session actually connects.
+        apply_client = SimpleNamespace(
+            session=SimpleNamespace(save=lambda: "fixture-session"),
+            is_connected=lambda: True,
+            connect=AsyncMock(), disconnect=AsyncMock(),
+            is_user_authorized=AsyncMock(return_value=True),
+            get_me=AsyncMock(return_value=SimpleNamespace(id=76543, restricted=False,
+                                                          deleted=False, username="helper",
+                                                          first_name="Main Helper",
+                                                          restriction_reason=None)))
+        with patch.object(userbot, "sync_profile", new=AsyncMock(return_value={"name": "Main Helper"})):
+            userbot._clients[aid] = apply_client
+            again = await userbot._connect(aid)
+        check("a pending profile applies on the next successful connect",
+              again is apply_client and userbot._row(aid)["profile_pending"] == 0
+              and userbot._row(aid)["first_name"] == "Main Helper")
+
+        with patch.object(userbot, "_new_client", return_value=apply_client):
+            defaults_res = await userbot.cmd_defaults_set({"about": "fixture bio"})
+            health_res = await userbot.cmd_health({})
+        check("saving defaults marks operable accounts for a profile push",
+              defaults_res["defaults"]["about"] == "fixture bio"
+              and "appliedTo" in defaults_res and "pending" in defaults_res)
+        check("health probes every linked account in one round",
+              isinstance(health_res["checks"], list)
+              and len(health_res["checks"]) == len(d.q("SELECT id FROM userbot_accounts")))
         # Reproduce the old JSON-inside-JSON pending row, then restore it.
         userbot._pending_save("fixture-pending", pend)
         d.x("UPDATE userbot_pending SET proxy=? WHERE id=?", (json.dumps(json.dumps(p1)), "fixture-pending"))

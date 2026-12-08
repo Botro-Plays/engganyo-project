@@ -91,7 +91,7 @@ def _phone_country(phone: str) -> str | None:
 _ops = asyncio.Semaphore(2)            # max concurrent heavy ops so the bot never stalls
 _wipe_locks: dict[int, asyncio.Lock] = {}
 CONNECT_TIMEOUT = 12                   # seconds: never let a dead DC stall a command
-MAX_ROSTER = 2000                      # cap per fetch: huge chats still stay fast
+MAX_ROSTER = 10000                     # cap per fetch: huge chats still stay fast
 OPERABLE_STATUSES = ("active", "offline", "restricted", "proxy_required")
 
 
@@ -124,6 +124,8 @@ def _table():
             ")+1 WHERE slot IS NULL")
         d.x("UPDATE userbot_accounts SET label=?||' '||slot WHERE label IS NULL OR label=''",
             (DEFAULTS["name"],))
+    if "profile_pending" not in acct_cols:
+        d.x("ALTER TABLE userbot_accounts ADD COLUMN profile_pending INTEGER DEFAULT 0")
 
 
 def _next_slot(d) -> int:
@@ -169,6 +171,7 @@ def _public_account(row) -> dict:
         "status": row["status"], "created": row["created"], "updated": row["updated"],
         "slot": row["slot"] if "slot" in row.keys() else None,
         "proxy": proxy_label,
+        "profilePending": bool(row["profile_pending"]) if "profile_pending" in row.keys() else False,
     }
 
 
@@ -310,29 +313,42 @@ async def _connect(account_id: int):
         return None
     cli = _clients.get(account_id)
     try:
-        if cli is not None and cli.is_connected():
-            return cli
-        # cooldown: rapid reconnect storms of one session look like key
-        # duplication to Telegram and can get the session revoked
-        last = _connect_last.get(account_id, 0.0)
-        if time.time() - last < CONNECT_COOLDOWN:
-            return None
-        _connect_last[account_id] = time.time()
-        if cli is None:
-            cli = _new_client(row["api_id"], row["api_hash"], row["session"],
-                              None, allow_direct=True)
-            _clients[account_id] = cli
-        await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
-        if not await asyncio.wait_for(cli.is_user_authorized(), CONNECT_TIMEOUT):
-            database.get().x("UPDATE userbot_accounts SET status='revoked', updated=? WHERE id=?",
-                             (int(time.time()), account_id))
-            await cli.disconnect()
-            _clients.pop(account_id, None)
-            return None
-        _save_session(cli, account_id)
-        if row["status"] == "proxy_required":  # legacy state from the proxy-everywhere policy
-            database.get().x("UPDATE userbot_accounts SET status='active', updated=? WHERE id=?",
-                             (int(time.time()), account_id))
+        if cli is None or not cli.is_connected():
+            # cooldown: rapid reconnect storms of one session look like key
+            # duplication to Telegram and can get the session revoked
+            last = _connect_last.get(account_id, 0.0)
+            if time.time() - last < CONNECT_COOLDOWN:
+                return None
+            _connect_last[account_id] = time.time()
+            if cli is None:
+                cli = _new_client(row["api_id"], row["api_hash"], row["session"],
+                                  None, allow_direct=True)
+                _clients[account_id] = cli
+            await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
+            if not await asyncio.wait_for(cli.is_user_authorized(), CONNECT_TIMEOUT):
+                database.get().x("UPDATE userbot_accounts SET status='revoked', updated=? WHERE id=?",
+                                 (int(time.time()), account_id))
+                await cli.disconnect()
+                _clients.pop(account_id, None)
+                return None
+            _save_session(cli, account_id)
+            if row["status"] == "proxy_required":  # legacy state from the proxy-everywhere policy
+                database.get().x("UPDATE userbot_accounts SET status='active', updated=? WHERE id=?",
+                                 (int(time.time()), account_id))
+        if "profile_pending" in row.keys() and row["profile_pending"]:
+            # A rename/defaults change was saved while the account was offline:
+            # push the pending profile to Telegram now that the session is live.
+            try:
+                applied = await sync_profile(cli, label=row["label"] or None)
+                if "profileError" not in applied:
+                    database.get().x(
+                        "UPDATE userbot_accounts SET profile_pending=0, first_name=?, updated=? WHERE id=?",
+                        (row["label"] or applied.get("name") or "", int(time.time()), account_id))
+                else:
+                    log.warning("userbot %s pending profile apply failed: %s",
+                                account_id, applied["profileError"])
+            except Exception as e:  # noqa: BLE001 - keep the flag so a later connect retries
+                log.warning("userbot %s pending profile apply failed: %s", account_id, e)
         return cli
     except Exception as e:  # noqa: BLE001
         log.warning("userbot %s connect failed: %s", account_id, type(e).__name__)
@@ -366,6 +382,15 @@ def _resolve_about(text: str) -> str:
     return text.replace("{bot}", config.ENGGANYO_BOT_USERNAME or "EngganyoBot")[:MAX_ABOUT]
 
 
+def _clip(text: str, limit: int) -> str:
+    """Truncate at a word boundary so a long value never ends mid-word."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0]
+    return cut or text[:limit]
+
+
 async def sync_profile(cli, values: dict | None = None, label: str | None = None) -> dict:
     """Apply the Engganyo Helper profile (name, bio, logo) to the account.
     The account's own label (Engganyo Helper 2, ...) wins over the global name."""
@@ -376,7 +401,8 @@ async def sync_profile(cli, values: dict | None = None, label: str | None = None
     applied = {}
     try:
         await cli(functions.account.UpdateProfileRequest(
-            first_name=cfg["name"][:64], last_name=cfg.get("last_name") or "",
+            first_name=cfg["name"][:64],
+            last_name=_clip(cfg.get("description") or cfg.get("last_name") or "", 64),
             about=_resolve_about(cfg["about"])))
         applied["name"] = cfg["name"]
     except Exception as e:  # noqa: BLE001
@@ -452,7 +478,29 @@ def _safe_defaults() -> dict:
 
 async def cmd_defaults_set(params: dict) -> dict:
     set_defaults(params)
-    return {"defaults": _safe_defaults()}
+    # Push the new global profile to every operable account right away. Accounts
+    # that cannot connect keep profile_pending and apply on their next session.
+    rows = _operable_rows()
+    if rows:
+        ph = ",".join("?" for _ in rows)
+        database.get().x(
+            f"UPDATE userbot_accounts SET profile_pending=1 WHERE id IN ({ph})",
+            tuple(r["id"] for r in rows))
+    sem = asyncio.Semaphore(3)
+
+    async def apply_one(row):
+        async with sem:
+            async with _account_lock(row["id"]):
+                cli = await _connect(row["id"])  # applies the pending profile itself
+                if cli is not None:
+                    _save_session(cli, row["id"])
+                    return _row(row["id"])["profile_pending"] == 0
+                return False
+
+    outcomes = await asyncio.gather(*(apply_one(r) for r in rows))
+    applied = sum(1 for ok in outcomes if ok)
+    return {"defaults": _safe_defaults(), "appliedTo": applied,
+            "pending": len(outcomes) - applied}
 
 
 def _friendly_login_error(e: Exception) -> str:
@@ -1316,8 +1364,13 @@ async def _finish_login(pending_id, pend, me):
         async with _account_lock(account["accountId"]):
             applied = await asyncio.wait_for(
                 sync_profile(pend["client"], label=label), 20)
+        failed = not isinstance(applied, dict) or "profileError" in applied or "error" in applied
+        database.get().x("UPDATE userbot_accounts SET profile_pending=? WHERE id=?",
+                         (1 if failed else 0, account["accountId"]))
     except Exception:
         applied = {"error": "Connected; profile update failed. Use Sync Profile to retry."}
+        database.get().x("UPDATE userbot_accounts SET profile_pending=1 WHERE id=?",
+                         (account["accountId"],))
     # The login route is only for login: drop the proxied client so later work
     # (rosters, wipes, health) reconnects directly and never spends proxy data.
     try:
@@ -1358,6 +1411,11 @@ async def cmd_sync(params: dict) -> dict:
                                      label=(row["label"] or None) if row else None)
         if overrides:
             set_defaults(overrides)
+        if "profileError" not in applied:
+            database.get().x(
+                "UPDATE userbot_accounts SET profile_pending=0, first_name=?, updated=? WHERE id=?",
+                ((row["label"] if row and row["label"] else applied.get("name") or ""),
+                 int(time.time()), account_id))
         _save_session(cli, account_id)
     return {"accountId": account_id, "profileApplied": applied}
 
@@ -1370,21 +1428,14 @@ async def cmd_account_update(params: dict) -> dict:
         raise ValueError("Account not found")
     label = str(params.get("label") or "").strip()
     if label:
-        database.get().x("UPDATE userbot_accounts SET label=?, updated=? WHERE id=?",
+        database.get().x("UPDATE userbot_accounts SET label=?, profile_pending=1, updated=? WHERE id=?",
                          (label[:64], int(time.time()), account_id))
-        applied = None
+        applied = "offline"
         async with _account_lock(account_id):
-            cli = await _connect(account_id)
-            if cli is not None:
-                try:  # make the Telegram profile itself show the new name
-                    from telethon import functions
-                    await asyncio.wait_for(cli(functions.account.UpdateProfileRequest(
-                        first_name=label[:64])), CONNECT_TIMEOUT)
-                    applied = True
-                except Exception as e:  # noqa: BLE001
-                    applied = str(e)[:200]
+            cli = await _connect(account_id)  # applies the pending profile itself
             if cli is not None:
                 _save_session(cli, account_id)
+                applied = True if not _row(account_id)["profile_pending"] else "pending"
         return {"account": _public_account(_row(account_id)), "profileNameApplied": applied}
     return {"account": _public_account(row)}
 
@@ -1443,20 +1494,39 @@ async def cmd_health(params: dict) -> dict:
         rows = [r for r in [_row(int(params["accountId"]))] if r]
     else:
         rows = database.get().q("SELECT * FROM userbot_accounts ORDER BY id")
-    checks = []
-    for row in rows:  # sequential on purpose: probes are I/O, no need to burst the DC
-        checks.append(await _health_one(row))
+    # Bounded parallelism: serial probes can overrun the API command lease when
+    # several accounts are dead (each connect can take tens of seconds).
+    sem = asyncio.Semaphore(4)
+
+    async def probe(row):
+        async with sem:
+            return await _health_one(row)
+
+    checks = await asyncio.gather(*(probe(r) for r in rows))
     return {"checks": checks}
 
 
 # ------------------------------------------------------------------ powers used by bot features
-async def _admin_in(cli, entity) -> bool:
+async def _can_delete_all(cli, entity, me=None) -> bool:
+    """True only when the helper can actually delete OTHER people's messages here.
+    An admin rank alone is not enough - the "delete messages" right is required."""
     try:
+        from telethon import functions
         from telethon.tl import types
-        perms = await cli.get_permissions(entity, "me")
-        return bool(perms.is_admin or perms.is_creator)
+        if isinstance(entity, types.Channel):
+            perms = await cli.get_permissions(entity, "me")
+            return bool(perms.is_creator or (perms.is_admin and perms.delete_messages))
+        if isinstance(entity, types.Chat):  # basic group: only admins/creator can purge others' messages
+            if me is None:
+                me = await cli.get_me()
+            full = await cli(functions.messages.GetFullChatRequest(entity.id))
+            for p in full.full_chat.participants.participants:
+                if p.user_id == me.id:
+                    return isinstance(p, (types.ChatParticipantAdmin, types.ChatParticipantCreator))
+            return False
     except Exception:  # noqa: BLE001
         return False
+    return False
 
 
 def _auth_dead(e: Exception) -> bool:
@@ -1509,12 +1579,18 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
             except Exception:
                 reason = _reason_rank(reason, "not_member")
                 continue
-            if not await _admin_in(cli, entity):
-                reason = _reason_rank(reason, "not_admin")
-                continue
             from telethon import functions
             from telethon.tl import types
+            me = None
+            try:
+                me = await asyncio.wait_for(cli.get_me(), CONNECT_TIMEOUT)
+            except Exception:  # noqa: BLE001
+                pass
+            if not await _can_delete_all(cli, entity, me=me):
+                reason = _reason_rank(reason, "not_admin")
+                continue
             removed = 0
+            processed = 0
             try:
                 # channels/supergroups: one-shot history wipe (admin right required)
                 if isinstance(entity, types.Channel):
@@ -1537,17 +1613,23 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                 async for m in cli.iter_messages(entity):
                     batch.append(m.id)
                     if len(batch) >= 100:
-                        await cli.delete_messages(entity, batch, revoke=True)
-                        removed += len(batch)
+                        res = await cli.delete_messages(entity, batch, revoke=True)
+                        removed += getattr(res, "pts_count", None) or 0
+                        processed += len(batch)
                         batch = []
                         if progress:
                             await progress(removed)
                         await asyncio.sleep(2.0 + _secrets.randbelow(20) / 10.0)  # 2.0-3.9s
                 if batch:
-                    await cli.delete_messages(entity, batch, revoke=True)
-                    removed += len(batch)
+                    res = await cli.delete_messages(entity, batch, revoke=True)
+                    removed += getattr(res, "pts_count", None) or 0
+                    processed += len(batch)
                     if progress:
                         await progress(removed)
+                if processed > 0 and removed == 0:
+                    # Telegram accepted the calls but deleted nothing: the rank is not enough.
+                    reason = _reason_rank(reason, "not_admin")
+                    continue
                 _save_session(cli, row["id"])
                 return {"wiped": True, "accountId": row["id"], "removed": removed}
             except Exception as e:  # noqa: BLE001
@@ -1583,8 +1665,22 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
                         continue
                     out.append({"id": u.id, "name": (u.first_name or "") or "member",
                                 "username": u.username or None})
+                partial = len(out) >= limit
+                try:
+                    # compare with the real member count: non-admin helpers in big
+                    # groups get a server-capped list - flag it so callers can warn.
+                    # margin covers the bots we filtered out plus admin stragglers.
+                    from telethon import functions as _fn
+                    from telethon.tl import types as _t
+                    if isinstance(entity, _t.Channel):
+                        full = await cli(_fn.channels.GetFullChannelRequest(channel=entity))
+                        total = getattr(full.full_chat, "participants_count", None)
+                        if total and len(out) < total * 0.8:
+                            partial = True
+                except Exception:  # noqa: BLE001
+                    pass
                 _save_session(cli, row["id"])
-            return {"members": out, "reason": None}
+            return {"members": out, "reason": None, "partial": partial}
         except Exception as e:  # noqa: BLE001
             if _auth_dead(e):
                 _mark_revoked(row["id"])
