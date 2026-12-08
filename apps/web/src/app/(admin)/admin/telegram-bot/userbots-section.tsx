@@ -54,6 +54,8 @@ interface ProxyEntry {
   inPool?: boolean;
   accountIds?: number[];
   check?: ProxyProbe;
+  countryCode?: string;
+  countryName?: string;
   network?: string;
 }
 
@@ -64,6 +66,8 @@ interface ProxyProbe {
   error?: string;
   checkedAt?: number;
   verification?: string;
+  countryCode?: string;
+  countryName?: string;
 }
 
 async function runBotCommand(
@@ -122,6 +126,7 @@ export function UserbotsSection() {
   const [reloginAccount, setReloginAccount] = useState<UserbotAccount | null>(null);
   const [pendingProxy, setPendingProxy] = useState<string | null>(null);
   const [pool, setPool] = useState<ProxyEntry[]>([]);
+  const [countryFilter, setCountryFilter] = useState('PH');
   const [probeResults, setProbeResults] = useState<Record<string, ProxyProbe>>({});
   const [newProxy, setNewProxy] = useState('');
   const [newProxyUser, setNewProxyUser] = useState('');
@@ -202,6 +207,7 @@ export function UserbotsSection() {
       ...proxyParams(),
       autoProxy: route === 'auto',
       keepProxy: route === 'current',
+      ...(countryFilter !== 'ALL' && route !== 'current' ? { country: countryFilter } : {}),
       ...(route.startsWith('proxy:') ? { proxyKey: route.slice(6) } : {}),
       ...(force ? { force: true } : {}),
     });
@@ -254,15 +260,18 @@ export function UserbotsSection() {
   };
 
   const findWorkingProxies = async () => {
-    setProxyNote('Checking public candidates from the bot server...');
-    const res = await run('USERBOT_PROXIES_SET', { discover: true });
+    setProxyNote(`Fetching fresh public lists and verifying ${countryFilter !== 'ALL' ? `${countryFilter} ` : ''}exits on the bot server...`);
+    const res = await run('USERBOT_PROXIES_SET', {
+      discover: true,
+      ...(countryFilter !== 'ALL' ? { country: countryFilter } : {}),
+    });
     if (!res) {
       setProxyNote('Could not check candidates. See the error above.');
       return;
     }
     setPool(res.proxies ?? []);
     setProbeResults({});
-    setProxyNote(`${res.working} working proxies verified; ${res.added} added. Public availability can change.`);
+    setProxyNote(`${res.working} working ${res.country ? `${res.country} ` : ''}proxies verified; ${res.added} added. Public availability can change.`);
   };
 
   const savePool = async (entries: ProxyEntry[]) => {
@@ -356,6 +365,10 @@ export function UserbotsSection() {
 
   const proxyLabel = (p: ProxyEntry) => `${p.type}://${p.host}:${p.port}`;
   const proxyCheck = (p: ProxyEntry) => probeResults[proxyLabel(p)] || p.check;
+  const proxyCountry = (p: ProxyEntry) =>
+    (p.countryCode || p.check?.countryCode || '').toUpperCase();
+  const countries = ['ALL', 'PH', ...[...new Set(pool.map(proxyCountry).filter((c) => c && c !== 'PH'))].sort()];
+  const countryMatch = (p: ProxyEntry) => countryFilter === 'ALL' || proxyCountry(p) === countryFilter;
   const proxyStatus = (p: ProxyEntry) => {
     const check = proxyCheck(p);
     if (!check || check.verification !== 'telegram') return 'Not Tested';
@@ -365,8 +378,10 @@ export function UserbotsSection() {
   };
   const proxyReady = (p: ProxyEntry) => proxyStatus(p) === 'Working';
   const proxyCurrent = (p: ProxyEntry) => accounts.filter((a) => a.proxy === proxyLabel(p));
-  const sortedPool = pool.filter((p) => showUnavailable || proxyReady(p) || proxyCurrent(p).length > 0
-    || pendingProxy === proxyLabel(p) || route === `proxy:${proxyLabel(p)}`).sort((a, b) =>
+  const sortedPool = pool.filter((p) => (countryMatch(p) || proxyCurrent(p).length > 0
+    || pendingProxy === proxyLabel(p) || route === `proxy:${proxyLabel(p)}`)
+    && (showUnavailable || proxyReady(p) || proxyCurrent(p).length > 0
+    || pendingProxy === proxyLabel(p) || route === `proxy:${proxyLabel(p)}`)).sort((a, b) =>
     Number(proxyCurrent(b).length > 0) - Number(proxyCurrent(a).length > 0) ||
     Number(pendingProxy === proxyLabel(b)) - Number(pendingProxy === proxyLabel(a)) ||
     Number(route === `proxy:${proxyLabel(b)}`) - Number(route === `proxy:${proxyLabel(a)}`) ||
@@ -561,15 +576,17 @@ export function UserbotsSection() {
                 <select className={inputCls + ' mt-1'} value={route} disabled={busy}
                   onChange={(e) => setRoute(e.target.value)}>
                   {reloginAccount?.proxy && <option value="current">Keep Current: {reloginAccount.proxy}</option>}
-                  <option value="auto">Auto: Rotate Among Fast Proxies</option>
+                  <option value="auto">Auto: Fastest Verified Proxy Matching The Phone Country</option>
                   <option value="manual">Manual Proxy</option>
-                  {pool.filter((p) => p.inPool !== false && (proxyReady(p) || route === `proxy:${proxyLabel(p)}`)).map((p) =>
-                    <option key={proxyLabel(p)} disabled={!proxyReady(p)} value={`proxy:${proxyLabel(p)}`}>{proxyLabel(p)}{!proxyReady(p) ? ' (Test Again)' : ''}</option>)}
+                  {pool.filter((p) => p.inPool !== false && countryMatch(p)
+                    && (proxyReady(p) || route === `proxy:${proxyLabel(p)}`)).map((p) =>
+                    <option key={proxyLabel(p)} disabled={!proxyReady(p)} value={`proxy:${proxyLabel(p)}`}>{proxyLabel(p)}{proxyCountry(p) ? ` [${proxyCountry(p)}]` : ''}{!proxyReady(p) ? ' (Test Again)' : ''}</option>)}
                 </select>
               </label>
               <p className="mb-3 text-xs text-sc-muted">
-                Auto selects a tested proxy before a new login, then pins it to that session.
-                No working proxy means login stops. Direct VPS connections are disabled for Helpers.
+                Auto reads the phone country code (for example +63 selects a Philippines exit),
+                picks the fastest verified proxy before a new login, then pins it to that session.
+                No working matching proxy means login stops. Direct VPS connections are disabled.
                 Existing sessions never rotate automatically.
               </p>
               {route === 'manual' && (
@@ -650,7 +667,14 @@ export function UserbotsSection() {
       <section className="card-glass rounded-xl border border-surface-border p-5">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-sc-text">Proxy Pool</h3>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-sc-muted">
+            Country
+            <select aria-label="Country filter" className={ghostBtnCls} value={countryFilter} disabled={busy}
+              onChange={(e) => setCountryFilter(e.target.value)}>
+              {countries.map((c) => <option key={c} value={c}>{c === 'ALL' ? 'All Countries' : c}</option>)}
+            </select>
+          </label>
           <button className={ghostBtnCls} disabled={busy} onClick={() => void findWorkingProxies()}>
             <Plus className="h-3.5 w-3.5" /> Find Working
           </button>
@@ -661,8 +685,8 @@ export function UserbotsSection() {
           </div>
         </div>
         <p className="mb-3 text-xs text-sc-muted">
-          Current connections appear first. Auto rotates among candidates with a Telegram response under 3 seconds
-          before a new login. Public-list locations and residential status are unverified.
+          Current connections appear first. Auto rotates among verified {countryFilter !== 'ALL' ? `${countryFilter} ` : ''}exits
+          with a Telegram response under 3 seconds before a new login. Public-list residential status is unverified.
           For a stable address, add a trusted static proxy with optional credentials.
           Selecting Next Login does not change a connected account.
         </p>
@@ -731,7 +755,9 @@ export function UserbotsSection() {
                     <td className="p-2 text-xs text-sc-muted">
                       {probe?.checkedAt ? new Date(probe.checkedAt * 1000).toLocaleString() : 'Never'}
                     </td>
-                    <td className="p-2 text-xs text-sc-muted">Unverified / {p.hasAuth ? 'Credentials Saved' : 'No Auth'}</td>
+                    <td className="p-2 text-xs text-sc-muted">
+                      {p.countryName || p.countryCode || 'Unknown'} / {p.hasAuth ? 'Credentials Saved' : 'No Auth'}
+                    </td>
                     <td className="p-2">
                       <div className="flex gap-2">
                       <button className={ghostBtnCls} disabled={busy}

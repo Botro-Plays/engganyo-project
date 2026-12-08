@@ -56,8 +56,38 @@ _connect_last: dict[int, float] = {}   # account_id -> last connect attempt (coo
 CONNECT_COOLDOWN = 15.0                # min seconds between reconnects of one session
 _pending: dict[str, dict] = {}         # pendingId -> login scratch (in-memory only)
 _login_lock = asyncio.Lock()          # serialize login/re-login and code submissions
-_probe_slots = asyncio.Semaphore(4)
+_probe_slots = asyncio.Semaphore(8)
 _discover_slots = asyncio.Semaphore(64)
+
+# Dial code to ISO country, longest-prefix match. Used to prefer a proxy that
+# exits in the same country as the phone being logged in.
+DIAL_CODES = {
+    "1": "US", "7": "RU", "20": "EG", "27": "ZA", "30": "GR", "31": "NL",
+    "32": "BE", "33": "FR", "34": "ES", "36": "HU", "39": "IT", "40": "RO",
+    "41": "CH", "43": "AT", "44": "GB", "45": "DK", "46": "SE", "47": "NO",
+    "48": "PL", "49": "DE", "51": "PE", "52": "MX", "54": "AR", "55": "BR",
+    "56": "CL", "57": "CO", "58": "VE", "60": "MY", "61": "AU", "62": "ID",
+    "63": "PH", "64": "NZ", "65": "SG", "66": "TH", "81": "JP", "82": "KR",
+    "84": "VN", "86": "CN", "90": "TR", "91": "IN", "92": "PK", "93": "AF",
+    "94": "LK", "95": "MM", "98": "IR", "212": "MA", "213": "DZ", "216": "TN",
+    "233": "GH", "234": "NG", "251": "ET", "254": "KE", "255": "TZ", "256": "UG",
+    "351": "PT", "353": "IE", "358": "FI", "359": "BG", "370": "LT", "371": "LV",
+    "372": "EE", "374": "AM", "375": "BY", "380": "UA", "381": "RS", "385": "HR",
+    "420": "CZ", "502": "GT", "503": "SV", "504": "HN", "505": "NI", "506": "CR",
+    "507": "PA", "509": "HT", "591": "BO", "593": "EC", "595": "PY", "598": "UY",
+    "852": "HK", "853": "MO", "855": "KH", "856": "LA", "880": "BD", "886": "TW",
+    "962": "JO", "964": "IQ", "965": "KW", "968": "OM", "971": "AE", "972": "IL",
+    "973": "BH", "974": "QA", "966": "SA", "992": "TJ", "994": "AZ", "995": "GE",
+    "996": "KG", "998": "UZ",
+}
+
+
+def _phone_country(phone: str) -> str | None:
+    digits = re.sub(r"\D", "", phone or "")
+    for size in (4, 3, 2, 1):
+        if len(digits) > size and digits[:size] in DIAL_CODES:
+            return DIAL_CODES[digits[:size]]
+    return None
 _ops = asyncio.Semaphore(2)            # max concurrent heavy ops so the bot never stalls
 _wipe_locks: dict[int, asyncio.Lock] = {}
 CONNECT_TIMEOUT = 12                   # seconds: never let a dead DC stall a command
@@ -190,6 +220,9 @@ def _proxy_decode(proxy) -> dict | None:
     })
     if decoded is None:
         raise ValueError("Stored proxy settings are incomplete; configure the proxy again")
+    for field in ("countryCode", "countryName"):
+        if proxy.get(field):
+            decoded[field] = proxy[field]
     return decoded
 
 
@@ -481,20 +514,36 @@ async def _prune_pending() -> None:
 # unverified. They are always re-checked on the bot server before a login;
 # the selected endpoint stays fixed for the lifetime of the Telegram session.
 PROXY_PRESETS = [
-    {"type": "http",   "host": "20.98.234.24",   "port": 8080},
-    {"type": "socks5", "host": "5.255.117.250",  "port": 1080},
-    {"type": "socks5", "host": "5.255.99.75",    "port": 1080},
-    {"type": "socks5", "host": "107.174.30.94",  "port": 1080},
-    {"type": "socks5", "host": "183.60.148.6",   "port": 20000},
-    {"type": "socks5", "host": "107.174.30.93",  "port": 1080},
-    {"type": "http",   "host": "20.235.56.94",   "port": 8080},
-    {"type": "socks5", "host": "47.245.165.201", "port": 1080},
-    {"type": "socks5", "host": "43.250.173.32",  "port": 1080},
-    {"type": "socks5", "host": "8.218.48.35",    "port": 8099},
-    {"type": "socks5", "host": "101.36.104.46",  "port": 10808},
-    {"type": "socks5", "host": "91.107.179.68",  "port": 10809},
-    {"type": "socks5", "host": "65.21.252.66",   "port": 10805},
-    {"type": "socks5", "host": "116.202.32.250", "port": 1083},
+    {"type": "http",   "host": "112.203.116.237", "port": 8082,
+     "countryCode": "PH", "countryName": "Philippines"},
+    {"type": "http",   "host": "20.98.234.24",   "port": 8080,
+     "countryCode": "US", "countryName": "United States"},
+    {"type": "socks5", "host": "5.255.117.250",  "port": 1080,
+     "countryCode": "NL", "countryName": "The Netherlands"},
+    {"type": "socks5", "host": "5.255.99.75",    "port": 1080,
+     "countryCode": "NL", "countryName": "The Netherlands"},
+    {"type": "socks5", "host": "107.174.30.94",  "port": 1080,
+     "countryCode": "US", "countryName": "United States"},
+    {"type": "socks5", "host": "183.60.148.6",   "port": 20000,
+     "countryCode": "CN", "countryName": "China"},
+    {"type": "socks5", "host": "107.174.30.93",  "port": 1080,
+     "countryCode": "US", "countryName": "United States"},
+    {"type": "http",   "host": "20.235.56.94",   "port": 8080,
+     "countryCode": "IN", "countryName": "India"},
+    {"type": "socks5", "host": "47.245.165.201", "port": 1080,
+     "countryCode": "DE", "countryName": "Germany"},
+    {"type": "socks5", "host": "43.250.173.32",  "port": 1080,
+     "countryCode": "HK", "countryName": "Hong Kong"},
+    {"type": "socks5", "host": "8.218.48.35",    "port": 8099,
+     "countryCode": "HK", "countryName": "Hong Kong"},
+    {"type": "socks5", "host": "101.36.104.46",  "port": 10808,
+     "countryCode": "JP", "countryName": "Japan"},
+    {"type": "socks5", "host": "91.107.179.68",  "port": 10809,
+     "countryCode": "DE", "countryName": "Germany"},
+    {"type": "socks5", "host": "65.21.252.66",   "port": 10805,
+     "countryCode": "FI", "countryName": "Finland"},
+    {"type": "socks5", "host": "116.202.32.250", "port": 1083,
+     "countryCode": "DE", "countryName": "Germany"},
 ]
 # Fresh public lists for the Find Working action. Candidates from these are
 # never trusted until they pass the Telegram-response check on the bot server.
@@ -507,8 +556,81 @@ PROXY_FETCH_SOURCES = [
     ("socks5", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt"),
     ("http",   "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt"),
 ]
+# Extra per-country sources (denser hit rate for that region).
+PROXY_COUNTRY_SOURCES = {
+    "PH": [
+        ("http",   "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&country=PH&timeout=3000"),
+        ("socks4", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&country=PH&timeout=3000"),
+        ("socks5", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&country=PH&timeout=3000"),
+        ("any",    "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/PH/data.txt"),
+    ],
+}
 PROXY_DISCOVER_LIMIT = 500  # max fetched candidates probed in one discover run
 PROXY_POOL_MAX_TRY = 12   # how many pool entries a single login may probe
+GEO_TTL = 30 * 86400      # countries barely change; cache a month
+GEO_FAIL_TTL = 3600       # failed lookups retry after an hour
+
+
+def _geo_cached(host: str) -> dict | None:
+    """kv-cached geolocation {"cc","name","ts"} for an IP, or None if missing/stale."""
+    entry = (database.get().kv_get("userbot:geo", {}) or {}).get(host)
+    if not entry:
+        return None
+    ttl = GEO_TTL if entry.get("cc") else GEO_FAIL_TTL
+    return entry if time.time() - entry.get("ts", 0) < ttl else None
+
+
+async def _geo_lookup(hosts: list) -> None:
+    """Batch-geolocate IPs (ip-api free tier, 100 per call) into the kv cache."""
+    _table()
+    missing = []
+    for h in dict.fromkeys(hosts):
+        if _geo_cached(h):
+            continue
+        try:
+            if ipaddress.ip_address(h).is_global:
+                missing.append(h)
+        except ValueError:
+            continue  # domain names cannot be batch-geolocated
+    if not missing:
+        return
+    found = {}
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=8) as http:
+            for i in range(0, len(missing), 100):
+                chunk = missing[i:i + 100]
+                try:
+                    resp = await http.post(
+                        "http://ip-api.com/batch",
+                        json=[{"query": h, "fields": "status,country,countryCode"} for h in chunk])
+                    rows = resp.json()
+                except Exception:  # noqa: BLE001
+                    rows = []
+                for h, row in zip(chunk, rows):
+                    if isinstance(row, dict) and row.get("status") == "success":
+                        found[h] = {"cc": row.get("countryCode") or "",
+                                    "name": row.get("country") or ""}
+    except Exception:  # noqa: BLE001
+        pass
+    geo = database.get().kv_get("userbot:geo", {}) or {}
+    now = int(time.time())
+    for h in missing:
+        entry = found.get(h) or {"cc": "", "name": ""}
+        entry["ts"] = now
+        geo[h] = entry
+    database.get().kv_set("userbot:geo", geo)
+
+
+def _proxy_country_of(p: dict) -> str:
+    """ISO country code for a proxy from its entry, last check, or geo cache."""
+    if p.get("countryCode"):
+        return str(p["countryCode"]).upper()
+    checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
+    cc = (checks.get(_proxy_label(p)) or {}).get("countryCode")
+    if cc:
+        return str(cc).upper()
+    return ((_geo_cached(p["host"]) or {}).get("cc") or "").upper()
 
 
 def proxy_pool() -> list:
@@ -533,6 +655,12 @@ def set_proxy_pool(entries: list) -> list:
         for field in ("user", "pass"):
             if field not in e:
                 p[field] = old.get(field)
+        for field in ("countryCode", "countryName"):
+            if field in e:
+                if e[field]:
+                    p[field] = e[field]
+            elif old.get(field):
+                p[field] = old[field]
         if key not in {_proxy_label(item) for item in clean}:
             clean.append(p)
     database.get().kv_set("userbot:proxies", clean)
@@ -590,6 +718,9 @@ async def _probe_proxy(proxy: dict, timeout: float = 3) -> dict:
     except Exception as e:  # noqa: BLE001
         result = {"ok": False, "latencyMs": int((time.monotonic() - t0) * 1000),
                   "proxy": label, "error": type(e).__name__, "verification": "telegram"}
+    geo = _geo_cached(proxy["host"]) or {}
+    result["countryCode"] = (geo.get("cc") or proxy.get("countryCode") or "").upper()
+    result["countryName"] = geo.get("name") or proxy.get("countryName") or ""
     result["checkedAt"] = int(time.time())
     stats = database.get().kv_get("userbot:proxy_checks", {}) or {}
     stats[label] = result
@@ -603,24 +734,33 @@ def _proxy_ready(check):
                 and time.time() - check.get("checkedAt", 0) < 300)
 
 
-async def _pick_proxy(exclude=(), recheck=True) -> dict | None:
-    """Rotate among responsive candidates before login, never a live session."""
+async def _pick_proxy(exclude=(), recheck=True, country=None) -> dict | None:
+    """Rotate among responsive candidates before login, never a live session.
+    With country set, only proxies verified to exit in that country qualify."""
+    _table()
     pool = [p for p in proxy_pool() if _proxy_label(p) not in exclude]
+    if country:
+        await _geo_lookup([p["host"] for p in pool])
+        pool = [p for p in pool if _proxy_country_of(p) == country.upper()]
     if not pool:
         return None
     cur = database.get().kv_get("userbot:proxy_cursor", 0) or 0
     order = [pool[(cur + i) % len(pool)] for i in range(min(len(pool), PROXY_POOL_MAX_TRY))]
     if recheck:
-        results = await asyncio.gather(*[_probe_proxy(p, timeout=3) for p in order],
-                                       return_exceptions=True)
+        # Bulk-filter at 64-wide first, then persist real checks for passers.
+        # One parallel round keeps selection near a single 3s timeout.
+        hits = await asyncio.gather(*[_probe_candidate(p, timeout=3) for p in order])
+        passers = [h["proxy"] for h in hits if h]
+        results = await asyncio.gather(*[_probe_proxy(p, timeout=3) for p in passers])
+        by_label = {_proxy_label(p): r for p, r in zip(passers, results) if isinstance(r, dict)}
     else:
         checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
-        results = [checks.get(_proxy_label(p), {}) for p in order]
-        results = [r if time.time() - r.get("checkedAt", 0) < 60 else {} for r in results]
-    live = []
-    for p, r in zip(order, results):
-        if isinstance(r, dict) and _proxy_ready(r):
-            live.append((p, r["latencyMs"]))
+        by_label = {}
+        for p in order:
+            r = checks.get(_proxy_label(p), {})
+            by_label[_proxy_label(p)] = r if time.time() - r.get("checkedAt", 0) < 60 else {}
+    live = [(p, by_label[_proxy_label(p)]["latencyMs"]) for p in order
+            if _proxy_ready(by_label.get(_proxy_label(p)))]
     # Rotate among fast candidates, preferring a different endpoint from the
     # previous new login. The established session keeps its saved endpoint.
     last = database.get().kv_get("userbot:last_proxy", "")
@@ -634,6 +774,7 @@ async def cmd_proxy_test(params: dict) -> dict:
     entry is probed concurrently and results come back sorted by latency."""
     if params.get("all"):
         pool = proxy_pool()
+        await _geo_lookup([p["host"] for p in pool])
         results = await asyncio.gather(*[_probe_proxy(p, timeout=3) for p in pool],
                                        return_exceptions=True)
         out = [r if isinstance(r, dict) else {"ok": False, "error": str(r)}
@@ -656,6 +797,7 @@ async def cmd_proxy_test(params: dict) -> dict:
         import python_socks  # noqa: F401
     except Exception:  # noqa: BLE001
         raise ValueError("python-socks is not installed on the bot")
+    await _geo_lookup([proxy["host"]])
     return await _probe_proxy(proxy)
 
 
@@ -671,12 +813,17 @@ async def cmd_proxies_get(params: dict) -> dict:
             if label not in {_proxy_label(p) for p in pool} and label != "Invalid saved proxy":
                 pool = [*pool, _proxy_decode(row["proxy"])]
     pool_keys = {_proxy_label(p) for p in proxy_pool()}
+    await _geo_lookup([p["host"] for p in pool])
     out = []
     for p in pool:
         label = _proxy_label(p)
+        check = checks.get(label) or {}
+        geo = _geo_cached(p["host"]) or {}
         out.append({"type": p["type"], "host": p["host"], "port": p["port"],
                     "hasAuth": bool(p.get("user") or p.get("pass")),
                     "inPool": label in pool_keys, "accountIds": bindings.get(label, []),
+                    "countryCode": p.get("countryCode") or check.get("countryCode") or geo.get("cc") or "",
+                    "countryName": p.get("countryName") or check.get("countryName") or geo.get("name") or "",
                     "check": checks.get(label), "network": "Unverified"})
     out.sort(key=lambda p: (not bool(p["accountIds"]),
                            not bool((p["check"] or {}).get("ok")),
@@ -684,29 +831,37 @@ async def cmd_proxies_get(params: dict) -> dict:
     return {"proxies": out}
 
 
-async def _fetch_proxy_candidates() -> list:
+async def _fetch_proxy_candidates(country: str | None = None) -> list:
     """Download fresh public proxy lists. Best-effort: never raises, so a dead
-    source or unreachable network simply yields an empty candidate list."""
+    source or unreachable network simply yields an empty candidate list.
+    With country set, denser country-specific lists are fetched as well."""
     import httpx
+    sources = list(PROXY_FETCH_SOURCES)
+    if country:
+        sources = list(PROXY_COUNTRY_SOURCES.get(country.upper(), [])) + sources
     out, seen = [], set()
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as http:
-            for ptype, url in PROXY_FETCH_SOURCES:
+            for ptype, url in sources:
                 try:
                     text = (await http.get(url)).text
                 except Exception:  # noqa: BLE001
                     continue
-                for m in re.finditer(r"(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", text):
-                    host, port = m.group(1), int(m.group(2))
-                    if not 0 < port < 65536 or (ptype, host, port) in seen:
+                for m in re.finditer(r"(?:(socks4|socks5|https?)://)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", text):
+                    host, port = m.group(2), int(m.group(3))
+                    t = (m.group(1) or ptype or "").lower()
+                    t = {"https": "http"}.get(t, t)
+                    if t not in ("http", "socks4", "socks5"):
+                        continue
+                    if not 0 < port < 65536 or (t, host, port) in seen:
                         continue
                     try:
                         if not ipaddress.ip_address(host).is_global:
                             continue
                     except ValueError:
                         continue
-                    seen.add((ptype, host, port))
-                    out.append({"type": ptype, "host": host, "port": port})
+                    seen.add((t, host, port))
+                    out.append({"type": t, "host": host, "port": port})
                     if len(out) >= PROXY_DISCOVER_LIMIT:
                         return out
     except Exception:  # noqa: BLE001
@@ -739,21 +894,39 @@ async def cmd_proxies_set(params: dict) -> dict:
         # Fetch fresh lists, fast-filter them, then persist only entries that
         # pass the recorded Telegram-response check. Pool edits never touch an
         # existing account's pinned route or credentials.
+        country = str(params.get("country") or "").strip().upper()[:2] or None
         pool = proxy_pool()
         known = {_proxy_label(p): p for p in pool}
-        candidates = await _fetch_proxy_candidates()
+        candidates = await _fetch_proxy_candidates(country)
         fetched = len(candidates)
+        if country:
+            # Geolocate the batch first and probe only matching exits. This is
+            # much faster than probing every foreign endpoint in the lists.
+            await _geo_lookup([c["host"] for c in candidates])
+            candidates = [c for c in candidates
+                          if (_geo_cached(c["host"]) or {}).get("cc") == country]
         labels = {_proxy_label(c) for c in candidates}
         candidates += [p for p in pool if _proxy_label(p) not in labels]
         hits = await asyncio.gather(*[_probe_candidate(p) for p in candidates])
-        passers = [h["proxy"] for h in hits if h]
+        await _geo_lookup([h["proxy"]["host"] for h in hits if h])
+        passers = []
+        for h in hits:
+            if not h:
+                continue
+            p = dict(h["proxy"])  # tag a copy; never mutate caller/pool dicts
+            geo = _geo_cached(p["host"]) or {}
+            if geo.get("cc"):
+                p["countryCode"], p["countryName"] = geo["cc"], geo.get("name") or ""
+            passers.append(p)
         results = await asyncio.gather(*[_probe_proxy(p) for p in passers])
         good = [p for p, r in zip(passers, results) if _proxy_ready(r)]
+        if country:
+            good = [p for p in good if (p.get("countryCode") or "").upper() == country]
         added = [p for p in good if _proxy_label(p) not in known][:max(0, 40 - len(pool))]
         saved_checks = database.get().kv_get("userbot:proxy_checks", {}) or {}
         set_proxy_pool([*pool, *added])
         database.get().kv_set("userbot:proxy_checks", saved_checks)
-        return {**(await cmd_proxies_get({})), "added": len(added),
+        return {**(await cmd_proxies_get({})), "added": len(added), "country": country or "",
                 "working": len(good), "tested": len(candidates), "fetched": fetched}
     entries = params.get("proxies")
     if not isinstance(entries, list):
@@ -878,14 +1051,32 @@ async def cmd_start_login(params: dict) -> dict:
     keep_proxy = bool(account_row and account_row["proxy"] and params.get("keepProxy", True))
     if keep_proxy:
         proxy = _proxy_decode(account_row["proxy"])
+    country = str(params.get("country") or "").strip().upper()[:2] or None
     auto = proxy is None and not keep_proxy and params.get("autoProxy", True)
+    if country is None and auto:
+        # Match the proxy exit country to the phone's dial code when we can,
+        # so a +63 number logs in through a Philippines exit by default.
+        country = _phone_country(phone)
     if auto:
-        proxy = await _pick_proxy()
+        proxy = await _pick_proxy(country=country)
         if proxy is None:
+            if country:
+                raise ValueError(
+                    f"No verified proxy exits in {country} for this phone's country. "
+                    "Run Find Working for that country or add one manually. "
+                    "No login code was requested and the VPS IP was not used.")
             raise ValueError("No pool proxy passed the 3-second connection limit. "
                              "Test the pool or add a reliable proxy. No login code was requested.")
     if proxy is None:
         raise ValueError("A working proxy is required. Direct Helper connections are disabled.")
+    if country and not auto:
+        # An explicitly filtered selection must not silently exit elsewhere.
+        await _geo_lookup([proxy["host"]])
+        cc = _proxy_country_of(proxy)
+        if cc and cc != country:
+            raise ValueError(f"The selected proxy exits in {cc}, not {country}. "
+                             f"Pick a {country} proxy or clear the filter. "
+                             "No login code was requested.")
     if not auto:
         check = await _probe_proxy(proxy, timeout=3)
         if not _proxy_ready(check):
@@ -904,7 +1095,7 @@ async def cmd_start_login(params: dict) -> dict:
             attempted.add(_proxy_label(proxy))
             if not auto or attempt == 1:
                 raise ValueError("Could not connect using the selected route. No login code was requested.") from None
-            proxy = await _pick_proxy(exclude=attempted, recheck=False)
+            proxy = await _pick_proxy(exclude=attempted, recheck=False, country=country)
             if proxy is None:
                 raise ValueError("No other fast proxy is reachable. No login code was requested.") from None
     database.get().kv_set(retry_key, int(time.time()) + 60)
