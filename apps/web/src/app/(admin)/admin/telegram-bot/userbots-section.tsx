@@ -15,6 +15,7 @@ import {
   Smartphone,
   Trash2,
   UserCog,
+  X,
 } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 
@@ -554,10 +555,11 @@ export function UserbotsSection() {
                     {editingId === a.accountId ? (
                       <span className="flex items-center gap-1">
                         <input
-                          className={inputCls + ' max-w-[180px] !min-h-8 py-1'}
+                          className={inputCls + ' w-44 !min-h-8 py-1'}
                           value={editName}
                           autoFocus
                           maxLength={64}
+                          placeholder="Helper name"
                           onChange={(e) => setEditName(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') void saveName(a);
@@ -565,19 +567,24 @@ export function UserbotsSection() {
                           }}
                         />
                         <button className={ghostBtnCls} disabled={busy} onClick={() => void saveName(a)}
-                          aria-label="Save name">
+                          aria-label="Save name" title="Save name">
                           <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button className={ghostBtnCls} disabled={busy} onClick={() => setEditingId(null)}
+                          aria-label="Cancel rename" title="Cancel">
+                          <X className="h-3.5 w-3.5" />
                         </button>
                       </span>
                     ) : (
                       <>
                         {a.label || a.firstName || 'Helper'}{' '}
                         <button
-                          className="inline text-sc-dim transition hover:text-sc-text"
+                          className="inline p-0.5 text-sc-dim transition hover:text-sc-text"
                           aria-label={`Rename ${a.label || 'account'}`}
+                          title={`Rename ${a.label || 'account'}`}
                           onClick={() => { setEditingId(a.accountId); setEditName(a.label || a.firstName || ''); }}
                         >
-                          <Pencil className="h-3 w-3" />
+                          <Pencil className="h-3.5 w-3.5" />
                         </button>{' '}
                         <span className="text-sc-muted">{a.username ? `@${a.username}` : `#${a.userId ?? a.accountId}`}</span>
                       </>
