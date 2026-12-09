@@ -21,6 +21,7 @@ setup_fixture() {
   T="$(mktemp -d)"
   export T MOCK_DIR="$T/mock" CALL_LOG="$T/calls.log"
   export DEPLOY_SHA="$NEW_SHA" DEPLOY_DISK_MIN_FREE_KB="$MIN_KB"
+  unset MOCK_BUILDER_OK MOCK_RMI_OK MOCK_IMG_BYTES
   mkdir -p "$MOCK_DIR" "$T/bin" && cd "$T"
   printf '%s\n' "$NEW_SHA" > .release-history
   : > "$CALL_LOG"
@@ -116,6 +117,27 @@ setup_fixture
 printf '%s\n' 5000000 5000000 5000000 > "$MOCK_DIR/df_seq"
 CACHE_POST_PASS=0 record_release_and_prune >/dev/null 2>&1
 expect "post: skipped when disabled"          $(no_call 'builder prune'; echo $?)
+
+# ─── 7. Bot release images share the same retention ────────────
+# deploy-bot.sh has no pruning of its own; its ghcr tags and legacy
+# pre-automation engganyo-bot:<sha7> locals are reclaimed here.
+setup_fixture
+BOT_REF="ghcr.io/botro-plays/engganyo-project/telegram-bot:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+LEGACY_BOT_REF="engganyo-bot:deadbee"
+printf '%s\n' "$BOT_REF" "$LEGACY_BOT_REF" > "$MOCK_DIR/images"
+printf '%s\n' 1000000 1000000 1000000 5000000 > "$MOCK_DIR/df_seq"
+storage_preflight >/dev/null 2>&1
+expect "bot: ghcr telegram-bot tag pruned"   $(has_call "docker rmi $BOT_REF"; echo $?)
+expect "bot: legacy engganyo-bot tag pruned" $(has_call "docker rmi $LEGACY_BOT_REF"; echo $?)
+
+# ─── 8. Protected SHAs still shield bot images ─────────────────
+# NEW_SHA sits in .release-history, so its bot tag must be kept.
+setup_fixture
+BOT_KEEP="ghcr.io/botro-plays/engganyo-project/telegram-bot:$NEW_SHA"
+printf '%s\n' "$BOT_KEEP" > "$MOCK_DIR/images"
+printf '%s\n' 1000000 1000000 1000000 5000000 > "$MOCK_DIR/df_seq"
+storage_preflight >/dev/null 2>&1
+expect "bot: current-sha bot tag kept"       $(no_call "docker rmi $BOT_KEEP"; echo $?)
 
 echo "──────────────────────────────"
 echo "deploy-release regressions: $PASS passed, $FAILT failed"
