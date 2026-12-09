@@ -111,6 +111,7 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
             pass
         await PU.log_event(ctx, cid, f"🧹 Cleanup refused for {mention(who.id, who.full_name)} - bot lacks delete rights", "delete")
         return
+    probe = None
     try:
         probe = await ctx.bot.send_message(cid, "🧹 Cleaning up…")
         top = probe.message_id
@@ -132,7 +133,12 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
         return
     status = None
     try:
-        status = await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_PROGRESS", done=0, top=top, n=0))
+        progress_txt = tr(cid, "DELETE_ALL_PROGRESS", done=0, top=top, n=0)
+        if probe is not None and where == cid:  # reuse the probe instead of a second message
+            await probe.edit_text(progress_txt)
+            status = probe
+        else:
+            status = await ctx.bot.send_message(where, progress_txt)
     except TelegramError:
         pass
 
@@ -150,18 +156,17 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
         log.info("userbot wipe skipped: %s", e)
         ub = None
     helper_borrowed = False  # we pulled the helper in or promoted it for this op
-    if ub and not ub.get("wiped") and ub.get("reason") == "not_member" and ub.get("accountId"):
-        # the Helper is not in the chat - invite it in itself, like the cleaner bots do
-        try:
-            link = await ctx.bot.create_chat_invite_link(cid, member_limit=1, name="Engganyo Helper")
-            if await userbot.join_chat(ub["accountId"], link.invite_link):
-                helper_borrowed = True
-                ub = await userbot.wipe_chat(cid, progress=_ub_progress)
-        except Exception as e:  # noqa: BLE001
-            log.info("helper invite skipped: %s", e)
-    if ub and not ub.get("wiped") and ub.get("reason") == "not_admin" and ub.get("userId"):
-        # the Helper is a member but lacks delete rights - promote it and retry once
-        if await userbot.promote_in_chat(ctx.bot, cid, ub["userId"]):
+    if ub and not ub.get("wiped") and ub.get("reason") in ("not_member", "not_admin") \
+            and ub.get("accountId") and ub.get("userId"):
+        ready = ub["reason"] == "not_admin"
+        if not ready:  # the Helper is not in the chat - invite it in itself, like the cleaner bots do
+            try:
+                link = await ctx.bot.create_chat_invite_link(cid, member_limit=1, name="Engganyo Helper")
+                ready = await userbot.join_chat(ub["accountId"], link.invite_link)
+            except Exception as e:  # noqa: BLE001
+                log.info("helper invite skipped: %s", e)
+        # joined or already a member: promote it in the same pass, then retry once
+        if ready and await userbot.promote_in_chat(ctx.bot, cid, ub["userId"]):
             helper_borrowed = True
             P.invalidate_admins(ctx, cid)
             try:
@@ -169,9 +174,11 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
             except Exception as e:  # noqa: BLE001
                 log.info("userbot wipe retry skipped: %s", e)
                 ub = None
-    if ub and ub.get("wiped") and helper_borrowed and ub.get("accountId"):
-        # job done - a borrowed Helper leaves again instead of lingering as a visible admin
-        await userbot.leave_chat(ub["accountId"], cid)
+    if ub and ub.get("wiped") and helper_borrowed and ub.get("userId"):
+        # job done - the bot strips the rights again so the account never lingers
+        # as a visible admin and never churns joins/leaves (what gets users limited)
+        if await userbot.demote_in_chat(ctx.bot, cid, ub["userId"]):
+            P.invalidate_admins(ctx, cid)
     if ub and ub.get("wiped"):
         try:
             d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
