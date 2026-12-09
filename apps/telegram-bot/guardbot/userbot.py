@@ -1568,7 +1568,7 @@ def _reason_rank(reason: str, candidate: str) -> str:
 
 async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
     reason = "no_helper"
-    candidate = None  # member helper lacking delete rights - the bot can promote it
+    candidate = None  # connectable helper - the bot can invite it or promote it
     for row in _operable_rows():
         async with _account_lock(row["id"]):
             cli = await _connect(row["id"])
@@ -1579,6 +1579,8 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                 entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
             except Exception:
                 reason = _reason_rank(reason, "not_member")
+                if candidate is None and row["user_id"]:
+                    candidate = (row["id"], row["user_id"])
                 continue
             from telethon import functions
             from telethon.tl import types
@@ -1590,7 +1592,7 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
             if not await _can_delete_all(cli, entity, me=me):
                 reason = _reason_rank(reason, "not_admin")
                 if candidate is None and row["user_id"]:
-                    candidate = row["user_id"]
+                    candidate = (row["id"], row["user_id"])
                 continue
             removed = 0
             processed = 0
@@ -1603,7 +1605,8 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                         _save_session(cli, row["id"])
                         if progress:
                             await progress(-1)
-                        return {"wiped": True, "accountId": row["id"], "removed": -1}
+                        return {"wiped": True, "accountId": row["id"],
+                                "userId": row["user_id"], "removed": -1}
                     except Exception as e:  # noqa: BLE001
                         if _auth_dead(e):
                             _mark_revoked(row["id"])
@@ -1633,10 +1636,11 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                     # Telegram accepted the calls but deleted nothing: the rank is not enough.
                     reason = _reason_rank(reason, "not_admin")
                     if candidate is None and row["user_id"]:
-                        candidate = row["user_id"]
+                        candidate = (row["id"], row["user_id"])
                     continue
                 _save_session(cli, row["id"])
-                return {"wiped": True, "accountId": row["id"], "removed": removed}
+                return {"wiped": True, "accountId": row["id"],
+                        "userId": row["user_id"], "removed": removed}
             except Exception as e:  # noqa: BLE001
                 if _auth_dead(e):
                     _mark_revoked(row["id"])
@@ -1646,7 +1650,7 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                 continue
     out = {"wiped": False, "reason": reason}
     if candidate:
-        out["userId"] = candidate
+        out["accountId"], out["userId"] = candidate
     return out
 
 
@@ -1667,6 +1671,8 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
                     entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
                 except Exception:  # noqa: BLE001
                     reason = _reason_rank(reason, "not_member")
+                    if candidate is None and row["user_id"]:
+                        candidate = (row["id"], row["user_id"])
                     continue
                 out = []
                 async for u in cli.iter_participants(entity, limit=limit):
@@ -1690,7 +1696,7 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
                     pass
                 _save_session(cli, row["id"])
             return {"members": out, "reason": None, "partial": partial,
-                    "userId": row["user_id"] or None}
+                    "accountId": row["id"], "userId": row["user_id"] or None}
         except Exception as e:  # noqa: BLE001
             if _auth_dead(e):
                 _mark_revoked(row["id"])
@@ -1698,14 +1704,60 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
             if type(e).__name__ == "ChatAdminRequiredError":
                 reason = _reason_rank(reason, "not_admin")
                 if candidate is None and row["user_id"]:
-                    candidate = row["user_id"]
+                    candidate = (row["id"], row["user_id"])
             else:
                 reason = _reason_rank(reason, "error")
             continue
     out = {"members": None, "reason": reason}
     if candidate:
-        out["userId"] = candidate
+        out["accountId"], out["userId"] = candidate
     return out
+
+
+async def join_chat(account_id: int, invite_link: str) -> bool:
+    """Join a chat through a one-use invite link the bot just minted - the helper
+    adds itself, nobody has to invite it by hand."""
+    try:
+        cli = await _connect(account_id)
+        if cli is None:
+            return False
+        from telethon import functions
+        token = invite_link.rstrip("/").rsplit("/", 1)[-1].lstrip("+")
+        async with _account_lock(account_id):
+            try:
+                await asyncio.wait_for(cli(functions.messages.ImportChatInviteRequest(token)),
+                                       CONNECT_TIMEOUT)
+            except Exception as e:  # noqa: BLE001
+                if type(e).__name__ != "UserAlreadyParticipantError":
+                    raise
+        _save_session(cli, account_id)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.info("helper join via invite failed: %s", e)
+        return False
+
+
+async def leave_chat(account_id: int, chat_id: int) -> bool:
+    """Remove the helper from the chat after an op - same as the cleaner accounts
+    other bots drop once the job is done, so it never lingers as a visible admin."""
+    try:
+        cli = await _connect(account_id)
+        if cli is None:
+            return False
+        from telethon import functions
+        from telethon.tl import types
+        async with _account_lock(account_id):
+            entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
+            if isinstance(entity, types.Channel):
+                await cli(functions.channels.LeaveChannelRequest(entity))
+            elif isinstance(entity, types.Chat):
+                me = await cli.get_me()
+                await cli(functions.messages.DeleteChatUserRequest(entity.id, me.id))
+        _save_session(cli, account_id)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.info("helper leave from %s failed: %s", chat_id, e)
+        return False
 
 
 async def promote_in_chat(bot, chat_id: int, user_id: int) -> bool:

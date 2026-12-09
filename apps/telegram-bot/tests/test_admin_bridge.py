@@ -1067,6 +1067,22 @@ with tempfile.TemporaryDirectory() as tmp:
         promoted.promote_chat_member = AsyncMock(side_effect=RuntimeError("not enough rights"))
         check("promote failure is reported not raised",
               await userbot.promote_in_chat(promoted, -100999, 76543) is False)
+
+        join_calls = []
+
+        class _CallableCli:
+            async def __call__(self, req):
+                join_calls.append(type(req).__name__)
+                return SimpleNamespace()
+
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_CallableCli())):
+            check("helper joins a chat through a bot invite link",
+                  await userbot.join_chat(aid, "https://t.me/+abcdef")
+                  and join_calls == ["ImportChatInviteRequest"])
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=None)):
+            check("offline helper cannot join or leave",
+                  not await userbot.join_chat(aid, "https://t.me/+x")
+                  and not await userbot.leave_chat(aid, -100999))
         userbot._pending.clear()
         userbot._clients.clear()
         userbot._account_locks.clear()
