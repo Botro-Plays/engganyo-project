@@ -1654,6 +1654,40 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
     return out
 
 
+async def _fetch_participants(cli, entity, limit: int):
+    """(users, total) fast member pull: one request for basic groups, parallel
+    200-sized segments for channels - serial iteration was the slow part."""
+    from telethon import functions
+    from telethon.tl import types
+    if isinstance(entity, types.Chat):  # basic groups fit in one response
+        full = await cli(functions.messages.GetFullChatRequest(entity.id))
+        parts = getattr(getattr(full, "full_chat", None), "participants", None)
+        return list(getattr(full, "users", [])), len(getattr(parts, "participants", []) or []) or None
+    total = None
+    try:
+        full = await cli(functions.channels.GetFullChannelRequest(channel=entity))
+        total = getattr(full.full_chat, "participants_count", None)
+    except Exception:  # noqa: BLE001 - count is best-effort, the pull below still works
+        pass
+    want = limit if not total else min(limit, total)
+    sem = asyncio.Semaphore(6)
+
+    async def _seg(offset):
+        async with sem:
+            res = await cli(functions.channels.GetParticipantsRequest(
+                entity, types.ChannelParticipantsSearch(""), offset=offset, limit=200, hash=0))
+            return getattr(res, "users", [])
+
+    pages = await asyncio.gather(*(_seg(o) for o in range(0, want, 200)))
+    seen, users = set(), []
+    for page in pages:
+        for u in page:
+            if u.id not in seen:
+                seen.add(u.id)
+                users.append(u)
+    return users, total
+
+
 async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
     """The real member list a bot can never get: {"members": [...]|None, "reason": str}.
     Capped and time-boxed so tag-all never stalls the bot on huge chats."""
@@ -1674,26 +1708,12 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
                     if candidate is None and row["user_id"]:
                         candidate = (row["id"], row["user_id"])
                     continue
-                out = []
-                async for u in cli.iter_participants(entity, limit=limit):
-                    if getattr(u, "bot", False):
-                        continue
-                    out.append({"id": u.id, "name": (u.first_name or "") or "member",
-                                "username": u.username or None})
-                partial = len(out) >= limit
-                try:
-                    # compare with the real member count: non-admin helpers in big
-                    # groups get a server-capped list - flag it so callers can warn.
-                    # margin covers the bots we filtered out plus admin stragglers.
-                    from telethon import functions as _fn
-                    from telethon.tl import types as _t
-                    if isinstance(entity, _t.Channel):
-                        full = await cli(_fn.channels.GetFullChannelRequest(channel=entity))
-                        total = getattr(full.full_chat, "participants_count", None)
-                        if total and len(out) < total * 0.8:
-                            partial = True
-                except Exception:  # noqa: BLE001
-                    pass
+                users, total = await _fetch_participants(cli, entity, limit)
+                out = [{"id": u.id, "name": (u.first_name or "") or "member",
+                        "username": u.username or None}
+                       for u in users if not getattr(u, "bot", False)]
+                # capped pull, or a non-admin roster far short of the real count
+                partial = len(out) >= limit or bool(total and len(out) < total * 0.8)
                 _save_session(cli, row["id"])
             return {"members": out, "reason": None, "partial": partial,
                     "accountId": row["id"], "userId": row["user_id"] or None}
@@ -1737,26 +1757,18 @@ async def join_chat(account_id: int, invite_link: str) -> bool:
         return False
 
 
-async def leave_chat(account_id: int, chat_id: int) -> bool:
-    """Remove the helper from the chat after an op - same as the cleaner accounts
-    other bots drop once the job is done, so it never lingers as a visible admin."""
+async def demote_in_chat(bot, chat_id: int, user_id: int) -> bool:
+    """Strip a borrowed helper's admin rights after an op - it stays a member so
+    it never churns joins/leaves, which is what gets user accounts limited."""
     try:
-        cli = await _connect(account_id)
-        if cli is None:
-            return False
-        from telethon import functions
-        from telethon.tl import types
-        async with _account_lock(account_id):
-            entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
-            if isinstance(entity, types.Channel):
-                await cli(functions.channels.LeaveChannelRequest(entity))
-            elif isinstance(entity, types.Chat):
-                me = await cli.get_me()
-                await cli(functions.messages.DeleteChatUserRequest(entity.id, me.id))
-        _save_session(cli, account_id)
+        await bot.promote_chat_member(chat_id, int(user_id), can_manage_chat=False,
+                                      can_delete_messages=False, can_restrict_members=False,
+                                      can_pin_messages=False, can_promote_members=False,
+                                      can_invite_users=False, can_change_info=False,
+                                      can_manage_video_chats=False)
         return True
     except Exception as e:  # noqa: BLE001
-        log.info("helper leave from %s failed: %s", chat_id, e)
+        log.info("helper demote in %s failed: %s", chat_id, e)
         return False
 
 

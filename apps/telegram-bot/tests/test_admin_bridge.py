@@ -1080,9 +1080,14 @@ with tempfile.TemporaryDirectory() as tmp:
                   await userbot.join_chat(aid, "https://t.me/+abcdef")
                   and join_calls == ["ImportChatInviteRequest"])
         with patch.object(userbot, "_connect", new=AsyncMock(return_value=None)):
-            check("offline helper cannot join or leave",
-                  not await userbot.join_chat(aid, "https://t.me/+x")
-                  and not await userbot.leave_chat(aid, -100999))
+            check("offline helper cannot join a chat", not await userbot.join_chat(aid, "https://t.me/+x"))
+        demoted = SimpleNamespace(promote_chat_member=AsyncMock(return_value=True))
+        check("bot can demote a borrowed helper after ops",
+              await userbot.demote_in_chat(demoted, -100999, 76543) is True
+              and demoted.promote_chat_member.called)
+        demoted.promote_chat_member = AsyncMock(side_effect=RuntimeError("nope"))
+        check("demote failure is reported not raised",
+              await userbot.demote_in_chat(demoted, -100999, 76543) is False)
         userbot._pending.clear()
         userbot._clients.clear()
         userbot._account_locks.clear()
