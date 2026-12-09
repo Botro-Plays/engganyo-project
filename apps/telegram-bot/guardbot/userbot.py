@@ -1568,6 +1568,7 @@ def _reason_rank(reason: str, candidate: str) -> str:
 
 async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
     reason = "no_helper"
+    candidate = None  # member helper lacking delete rights - the bot can promote it
     for row in _operable_rows():
         async with _account_lock(row["id"]):
             cli = await _connect(row["id"])
@@ -1588,6 +1589,8 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                 pass
             if not await _can_delete_all(cli, entity, me=me):
                 reason = _reason_rank(reason, "not_admin")
+                if candidate is None and row["user_id"]:
+                    candidate = row["user_id"]
                 continue
             removed = 0
             processed = 0
@@ -1629,6 +1632,8 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                 if processed > 0 and removed == 0:
                     # Telegram accepted the calls but deleted nothing: the rank is not enough.
                     reason = _reason_rank(reason, "not_admin")
+                    if candidate is None and row["user_id"]:
+                        candidate = row["user_id"]
                     continue
                 _save_session(cli, row["id"])
                 return {"wiped": True, "accountId": row["id"], "removed": removed}
@@ -1639,7 +1644,10 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                 reason = _reason_rank(reason, "error")
                 log.warning("userbot sweep failed: %s", e)
                 continue
-    return {"wiped": False, "reason": reason}
+    out = {"wiped": False, "reason": reason}
+    if candidate:
+        out["userId"] = candidate
+    return out
 
 
 async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
@@ -1647,6 +1655,7 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
     Capped and time-boxed so tag-all never stalls the bot on huge chats."""
     limit = min(int(limit or MAX_ROSTER), MAX_ROSTER)
     reason = "no_helper"
+    candidate = None  # member helper lacking admin rights - the bot can promote it
     for row in _operable_rows():
         try:
             async with _account_lock(row["id"]), _ops:
@@ -1680,14 +1689,34 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
                 except Exception:  # noqa: BLE001
                     pass
                 _save_session(cli, row["id"])
-            return {"members": out, "reason": None, "partial": partial}
+            return {"members": out, "reason": None, "partial": partial,
+                    "userId": row["user_id"] or None}
         except Exception as e:  # noqa: BLE001
             if _auth_dead(e):
                 _mark_revoked(row["id"])
                 return {"members": None, "reason": "offline"}
-            reason = _reason_rank(reason, "error")
+            if type(e).__name__ == "ChatAdminRequiredError":
+                reason = _reason_rank(reason, "not_admin")
+                if candidate is None and row["user_id"]:
+                    candidate = row["user_id"]
+            else:
+                reason = _reason_rank(reason, "error")
             continue
-    return {"members": None, "reason": reason}
+    out = {"members": None, "reason": reason}
+    if candidate:
+        out["userId"] = candidate
+    return out
+
+
+async def promote_in_chat(bot, chat_id: int, user_id: int) -> bool:
+    """Give a Helper account the admin rights ops need: delete for wipe-all and the
+    full member list for tag-all. Only works when the bot itself can add admins."""
+    try:
+        await bot.promote_chat_member(chat_id, int(user_id), can_delete_messages=True)
+        return True
+    except Exception as e:  # noqa: BLE001 - basic groups and missing rights land here
+        log.info("helper promote in %s failed: %s", chat_id, e)
+        return False
 
 
 async def shutdown() -> None:

@@ -1049,6 +1049,24 @@ with tempfile.TemporaryDirectory() as tmp:
             roster_res = await userbot.member_roster(-100999)
         check("roster reports why no helper could read the group",
               roster_res["members"] is None and roster_res["reason"] == "offline")
+
+        member_client = SimpleNamespace(
+            get_entity=AsyncMock(return_value=SimpleNamespace()),
+            get_me=AsyncMock(return_value=SimpleNamespace(id=row["user_id"])))
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=member_client)), \
+                patch.object(userbot, "_can_delete_all", new=AsyncMock(return_value=False)):
+            wipe_res = await userbot._wipe_chat_now(-100999)
+        check("wipe surfaces a promotable member helper",
+              wipe_res["wiped"] is False and wipe_res["reason"] == "not_admin"
+              and wipe_res.get("userId") in {r["user_id"] for r in d.q("SELECT user_id FROM userbot_accounts")})
+
+        promoted = SimpleNamespace(promote_chat_member=AsyncMock(return_value=True))
+        check("bot can promote the helper for ops",
+              await userbot.promote_in_chat(promoted, -100999, 76543) is True
+              and promoted.promote_chat_member.called)
+        promoted.promote_chat_member = AsyncMock(side_effect=RuntimeError("not enough rights"))
+        check("promote failure is reported not raised",
+              await userbot.promote_in_chat(promoted, -100999, 76543) is False)
         userbot._pending.clear()
         userbot._clients.clear()
         userbot._account_locks.clear()
