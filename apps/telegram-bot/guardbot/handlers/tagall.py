@@ -133,12 +133,27 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
             pass
         try:
             from .. import userbot
+            helper_borrowed = False  # we pulled the helper in or promoted it for this read
             res = await userbot.member_roster(chat.id)
+            if res and res.get("reason") == "not_member" and res.get("accountId"):
+                # not in the chat - invite the helper in itself, like the cleaner bots do
+                try:
+                    link = await ctx.bot.create_chat_invite_link(chat.id, member_limit=1,
+                                                                 name="Engganyo Helper")
+                    if await userbot.join_chat(res["accountId"], link.invite_link):
+                        helper_borrowed = True
+                        res = await userbot.member_roster(chat.id)
+                except TelegramError:
+                    pass
             if res and (res.get("reason") == "not_admin" or res.get("partial")) and res.get("userId"):
                 # member helper without admin rights gets a capped roster - promote it and retry once
                 if await userbot.promote_in_chat(ctx.bot, chat.id, res["userId"]):
+                    helper_borrowed = True
                     P.invalidate_admins(ctx, chat.id)
                     res = await userbot.member_roster(chat.id)
+            if res and res.get("members") and helper_borrowed and res.get("accountId"):
+                # roster read - a borrowed helper leaves again instead of lingering
+                await userbot.leave_chat(res["accountId"], chat.id)
             ctx.bot_data[f"tagall_ub:{chat.id}"] = (res or {}).get("reason") or (
                 "partial" if (res or {}).get("partial") else None)
             roster = (res or {}).get("members") if res else None

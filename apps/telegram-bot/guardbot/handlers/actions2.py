@@ -149,15 +149,29 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
     except Exception as e:  # noqa: BLE001
         log.info("userbot wipe skipped: %s", e)
         ub = None
+    helper_borrowed = False  # we pulled the helper in or promoted it for this op
+    if ub and not ub.get("wiped") and ub.get("reason") == "not_member" and ub.get("accountId"):
+        # the Helper is not in the chat - invite it in itself, like the cleaner bots do
+        try:
+            link = await ctx.bot.create_chat_invite_link(cid, member_limit=1, name="Engganyo Helper")
+            if await userbot.join_chat(ub["accountId"], link.invite_link):
+                helper_borrowed = True
+                ub = await userbot.wipe_chat(cid, progress=_ub_progress)
+        except Exception as e:  # noqa: BLE001
+            log.info("helper invite skipped: %s", e)
     if ub and not ub.get("wiped") and ub.get("reason") == "not_admin" and ub.get("userId"):
         # the Helper is a member but lacks delete rights - promote it and retry once
         if await userbot.promote_in_chat(ctx.bot, cid, ub["userId"]):
+            helper_borrowed = True
             P.invalidate_admins(ctx, cid)
             try:
                 ub = await userbot.wipe_chat(cid, progress=_ub_progress)
             except Exception as e:  # noqa: BLE001
                 log.info("userbot wipe retry skipped: %s", e)
                 ub = None
+    if ub and ub.get("wiped") and helper_borrowed and ub.get("accountId"):
+        # job done - a borrowed Helper leaves again instead of lingering as a visible admin
+        await userbot.leave_chat(ub["accountId"], cid)
     if ub and ub.get("wiped"):
         try:
             d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
