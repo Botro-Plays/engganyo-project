@@ -306,8 +306,7 @@ function TasksPageInner() {
     tabParam === 'mine' ? 'mine' : tabParam === 'challenges' ? 'challenges' : 'browse';
   const [platformFilter, setPlatformFilter] = useState<string>('ALL');
   const [myPage, setMyPage] = useState(1);
-  const [myView, setMyView] = useState<'active' | 'history'>('active');
-  const [myFilter, setMyFilter] = useState<'all' | 'pending' | 'done'>('all');
+  const [myView, setMyView] = useState<'all' | 'pending' | 'done' | 'history'>('all');
   const [viewingProof, setViewingProof] = useState<MyTask | null>(null);
   const [submitting, setSubmitting] = useState<MyTask | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -526,7 +525,7 @@ function TasksPageInner() {
     queryFn: async () => {
       try {
         const res = await apiClient.get<ApiResponse<PaginatedResponse<MyTask>>>(
-          `tasks/my?page=${myPage}&limit=12&scope=${myView}`,
+          `tasks/my?page=${myPage}&limit=12&scope=${myView === 'history' ? 'history' : 'active'}`,
         );
         const data = res.data.data;
         // Ensure items is always an array
@@ -657,10 +656,12 @@ function TasksPageInner() {
   });
 
   const submitMutation = useMutation({
-    mutationFn: ({ campaignId, data }: { campaignId: string; data: ProofFormData }) =>
+    mutationFn: ({ campaignId, data, proofUrl, proofHash }: {
+      campaignId: string; data: ProofFormData; proofUrl?: string | null; proofHash?: string | null;
+    }) =>
       apiClient.post(`tasks/${campaignId}/submit`, {
-        proofUrl: uploadedProofUrl || data.proofUrl || undefined,
-        proofHash: uploadedProofHash || undefined,
+        proofUrl: proofUrl || data.proofUrl || undefined,
+        proofHash: proofHash || undefined,
         notes: data.notes || undefined,
       }),
     onSuccess: (_res, vars) => {
@@ -748,18 +749,13 @@ function TasksPageInner() {
     setUploadedProofUrl(null);
     setUploadedProofHash(null);
 
-    // Create preview
+    // Create preview, then upload right away - no separate upload step to trip on
     const reader = new FileReader();
     reader.onloadend = () => {
       setFilePreview(reader.result as string);
     };
     reader.readAsDataURL(file);
-  };
-
-  // Upload file handler
-  const handleUploadFile = async () => {
-    if (!selectedFile) return;
-    await uploadMutation.mutateAsync(selectedFile);
+    uploadMutation.mutate(file);
   };
 
   return (
@@ -1300,22 +1296,21 @@ function TasksPageInner() {
             </div>
           )}
 
-          {/* View switcher: actionable work first, expired records in History */}
-          <div className="flex gap-2 mb-4" role="tablist" aria-label="My tasks view">
-            {(['active', 'history'] as const).map((v) => (
+          {/* One segmented row: All / Pending / Done / History - full width, nothing nested */}
+          <div className="grid grid-cols-4 gap-1 p-1 mb-4 bg-surface-hover rounded-lg" role="tablist" aria-label="My tasks view">
+            {(['all', 'pending', 'done', 'history'] as const).map((v) => (
               <button
                 key={v}
                 role="tab"
                 aria-selected={myView === v}
                 onClick={() => { setMyView(v); setMyPage(1); }}
-                className={`px-3 py-2 min-h-11 rounded-md text-xs font-medium transition-all ${
+                className={`px-2 py-2.5 min-h-11 rounded-md text-xs font-medium transition-all ${
                   myView === v
                     ? 'bg-brand-500 text-sc-text'
-                    : 'bg-surface-hover text-sc-muted hover:text-sc-text border border-surface-border'
+                    : 'text-sc-muted hover:text-sc-text'
                 }`}
               >
-                {v === 'active'
-                  ? 'Active'
+                {v === 'all' ? 'All' : v === 'pending' ? 'Pending' : v === 'done' ? 'Done'
                   : `History${mySummary?.expired ? ` (${mySummary.expired})` : ''}`}
               </button>
             ))}
@@ -1328,25 +1323,6 @@ function TasksPageInner() {
             </p>
           )}
 
-          {/* Filter buttons (active view only) */}
-          {myView === 'active' && (
-            <div className="flex gap-2 mb-4">
-              {(['all', 'pending', 'done'] as const).map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setMyFilter(f)}
-                  className={`px-3 py-2 min-h-11 rounded-md text-xs font-medium transition-all ${
-                    myFilter === f
-                      ? 'bg-brand-500 text-sc-text'
-                      : 'bg-surface-hover text-sc-muted hover:text-sc-text border border-surface-border'
-                  }`}
-                >
-                  {f === 'all' ? 'All' : f === 'pending' ? 'Pending' : 'Done'}
-                </button>
-              ))}
-            </div>
-          )}
-
           {myLoading ? (
             <div className="space-y-2">
               {Array.from({ length: 4 }).map((_, i) => (
@@ -1357,6 +1333,10 @@ function TasksPageInner() {
             <div className="card-glass rounded-2xl p-16 text-center">
               {myView === 'history' ? (
                 <p className="text-sc-text text-sm">No expired tasks.</p>
+              ) : myView === 'pending' ? (
+                <p className="text-sc-text text-sm">Nothing pending.</p>
+              ) : myView === 'done' ? (
+                <p className="text-sc-text text-sm">Nothing finished yet.</p>
               ) : (
                 <>
                   <p className="text-sc-text text-sm">No tasks yet.</p>
@@ -1369,11 +1349,10 @@ function TasksPageInner() {
               <div className="space-y-2">
                 {myData.items
                   .filter((task) => {
-                    if (myView === 'history') return true;
+                    if (myView === 'history' || myView === 'all') return true;
                     const eff = myEffectiveStatus(task);
-                    if (myFilter === 'pending') return ['ASSIGNED', 'IN_PROGRESS', 'SUBMITTED'].includes(eff);
-                    if (myFilter === 'done') return ['VERIFIED', 'REJECTED'].includes(eff);
-                    return true;
+                    if (myView === 'pending') return ['ASSIGNED', 'IN_PROGRESS', 'SUBMITTED'].includes(eff);
+                    return ['VERIFIED', 'REJECTED'].includes(eff);
                   })
                   // Server already orders actionable-first before pagination;
                   // effective status only affects display, filters, and controls.
@@ -1391,8 +1370,8 @@ function TasksPageInner() {
                         {TASK_TYPE_LABELS[offer.taskType]?.split(' · ')[0] ?? platform}
                       </span>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-medium text-sc-text truncate">{offer.title}</p>
+                        <div className="flex items-start gap-2">
+                          <p className="text-sm font-medium text-sc-text min-w-0 break-words">{offer.title}</p>
                           <span className="text-xs font-semibold text-green-400 shrink-0">+{formatCredits(offer.creditPerTask)}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -1683,9 +1662,20 @@ function TasksPageInner() {
             ) : (
               // Other tasks: Show proof upload form
               <form
-                onSubmit={proofForm.handleSubmit((d) =>
-                  submitMutation.mutate({ campaignId: submitOffer.id, data: d }),
-                )}
+                onSubmit={proofForm.handleSubmit(async (d) => {
+                  try {
+                    let proofUrl = uploadedProofUrl;
+                    let proofHash = uploadedProofHash;
+                    if (submitOffer.requiresProof && selectedFile && !proofUrl) {
+                      const up = await uploadMutation.mutateAsync(selectedFile);
+                      proofUrl = up.proofUrl;
+                      proofHash = up.proofHash ?? null;
+                    }
+                    submitMutation.mutate({ campaignId: submitOffer.id, data: d, proofUrl, proofHash });
+                  } catch (err) {
+                    setSubmitError(getApiErrorMessage(err));
+                  }
+                })}
                 className="space-y-3"
               >
                 {submitOffer.requiresProof && (
@@ -1735,15 +1725,6 @@ function TasksPageInner() {
                         {uploadError && (
                           <p className="text-xs text-red-400 mt-1">{uploadError}</p>
                         )}
-                        {!uploadedProofUrl && !uploadMutation.isPending && (
-                          <button
-                            type="button"
-                            onClick={handleUploadFile}
-                            className="w-full py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-sm font-medium transition-colors"
-                          >
-                            Upload Screenshot
-                          </button>
-                        )}
                         {uploadMutation.isPending && (
                           <div className="flex items-center justify-center gap-2 py-2 text-sm text-sc-muted">
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -1771,10 +1752,13 @@ function TasksPageInner() {
                 </div>
                 <button
                   type="submit"
-                  disabled={submitMutation.isPending || (submitOffer.requiresProof && !uploadedProofUrl)}
-                  className="flex-1 flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-sc-text text-sm font-medium px-4 py-2 rounded-lg transition-all"
+                  disabled={submitMutation.isPending || uploadMutation.isPending ||
+                    (submitOffer.requiresProof && !selectedFile && !uploadedProofUrl)}
+                  className="w-full flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-sc-text text-sm font-medium px-4 py-3 min-h-11 rounded-lg transition-all"
                 >
-                  {submitMutation.isPending ? (
+                  {uploadMutation.isPending ? (
+                    <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Uploading screenshot...</>
+                  ) : submitMutation.isPending ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <>Submit & earn +{formatCredits(submitOffer.creditPerTask)} {creditLabel(submitOffer.creditPerTask)}</>
