@@ -305,9 +305,11 @@ def _account_lock(account_id: int) -> asyncio.Lock:
 async def _connect(account_id: int):
     """Return a live client for the account (connecting lazily), or None.
 
-    Day-to-day work (rosters, wipes, health, profile sync) connects DIRECTLY.
-    The saved proxy is only spent at login and re-login so a paid proxy is
-    never exhausted by background traffic."""
+    Every connection rides the session's saved proxy so the auth key always
+    sees the same exit IP it logged in from. A session that teleports between
+    a residential proxy at login and this server's datacenter IP for every
+    op is exactly the pattern Telegram flags and logs out, so falling back
+    to direct is never allowed once a proxy is on the row."""
     row = _row(account_id)
     if not row or row["status"] not in OPERABLE_STATUSES or not row["session"]:
         return None
@@ -321,8 +323,9 @@ async def _connect(account_id: int):
                 return None
             _connect_last[account_id] = time.time()
             if cli is None:
+                saved_proxy = row["proxy"] if "proxy" in row.keys() else None
                 cli = _new_client(row["api_id"], row["api_hash"], row["session"],
-                                  None, allow_direct=True)
+                                  saved_proxy, allow_direct=saved_proxy is None)
                 _clients[account_id] = cli
             await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
             if not await asyncio.wait_for(cli.is_user_authorized(), CONNECT_TIMEOUT):
@@ -1547,15 +1550,17 @@ def _mark_revoked(account_id: int) -> None:
                      (int(time.time()), account_id))
 
 
-async def wipe_chat(chat_id: int, progress=None) -> dict | None:
+async def wipe_chat(chat_id: int, progress=None, keep_ids=None) -> dict | None:
     """Delete EVERYTHING a bot can't: full history incl. >48h messages.
-    Returns {"wiped": True, ...} on success, {"wiped": False, "reason": ...}
-    telling exactly why no Helper could do it, or None while one is running."""
+    `keep_ids` are message ids that must survive the wipe (the bot's own
+    progress message). Returns {"wiped": True, ...} on success, {"wiped":
+    False, "reason": ...} telling exactly why no Helper could do it, or None
+    while one is running."""
     lock = _wipe_locks.setdefault(chat_id, asyncio.Lock())
     if lock.locked():
         return {"wiped": False, "reason": "busy"}
     async with lock, _ops:
-        return await _wipe_chat_now(chat_id, progress)
+        return await _wipe_chat_now(chat_id, progress, keep_ids)
 
 
 _REASON_RANK = {"no_helper": 0, "offline": 1, "error": 2, "not_member": 3, "not_admin": 4}
@@ -1566,9 +1571,32 @@ def _reason_rank(reason: str, candidate: str) -> str:
     return candidate if _REASON_RANK.get(candidate, 0) > _REASON_RANK.get(reason, 0) else reason
 
 
-async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
+async def _sweep_remaining(cli, entity, min_id: int, keep: set) -> int:
+    """Delete every message above min_id except keep - the helper's join notice
+    and anything posted while the one-shot history wipe ran."""
+    removed = 0
+    batch = []
+    async for m in cli.iter_messages(entity, min_id=min_id):
+        if m.id in keep:
+            continue
+        batch.append(m.id)
+        if len(batch) >= 100:
+            res = await cli.delete_messages(entity, batch, revoke=True)
+            got = getattr(res, "pts_count", None)
+            removed += got if got is not None else len(batch)
+            batch = []
+    if batch:
+        res = await cli.delete_messages(entity, batch, revoke=True)
+        got = getattr(res, "pts_count", None)
+        removed += got if got is not None else len(batch)
+    return removed
+
+
+async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
     reason = "no_helper"
     candidate = None  # connectable helper - the bot can invite it or promote it
+    keep = set(keep_ids or ())
+    keep_floor = min(keep) - 1 if keep else 0
     for row in _operable_rows():
         async with _account_lock(row["id"]):
             cli = await _connect(row["id"])
@@ -1597,11 +1625,16 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
             removed = 0
             processed = 0
             try:
-                # channels/supergroups: one-shot history wipe (admin right required)
+                # channels/supergroups: one-shot history wipe (admin right required).
+                # max_id stops just under the kept message, then the tail above it
+                # (join notices, posts that landed during the wipe) is swept too.
                 if isinstance(entity, types.Channel):
                     try:
                         await asyncio.wait_for(
-                            cli(functions.channels.DeleteHistoryRequest(channel=entity, max_id=0)), 60)
+                            cli(functions.channels.DeleteHistoryRequest(
+                                channel=entity, max_id=keep_floor)), 60)
+                        if keep:
+                            await _sweep_remaining(cli, entity, keep_floor, keep)
                         _save_session(cli, row["id"])
                         if progress:
                             await progress(-1)
@@ -1614,24 +1647,37 @@ async def _wipe_chat_now(chat_id: int, progress=None) -> dict:
                         log.info("userbot DeleteHistory failed (%s), falling back to sweep", e)
                 # basic groups (or fallback): paced sweep of every message id.
                 # pacing is deliberately gentle + jittered - a fresh account bulk-deleting
-                # fast is exactly what Telegram anti-abuse flags and logs out.
-                batch = []
-                async for m in cli.iter_messages(entity):
-                    batch.append(m.id)
-                    if len(batch) >= 100:
+                # fast is exactly what Telegram anti-abuse flags and logs out. Extra
+                # passes catch messages that arrived while an earlier pass was running
+                # and the helper's own join notice, so nothing visible is left behind.
+                for _pass in range(4):
+                    found = deleted_pass = 0
+                    batch = []
+                    async for m in cli.iter_messages(entity):
+                        if m.id in keep:
+                            continue
+                        found += 1
+                        batch.append(m.id)
+                        if len(batch) >= 100:
+                            res = await cli.delete_messages(entity, batch, revoke=True)
+                            got = getattr(res, "pts_count", None)
+                            deleted_pass += got if got is not None else len(batch)
+                            processed += len(batch)
+                            batch = []
+                            if progress:
+                                await progress(removed + deleted_pass)
+                            await asyncio.sleep(2.0 + _secrets.randbelow(20) / 10.0)  # 2.0-3.9s
+                    if batch:
                         res = await cli.delete_messages(entity, batch, revoke=True)
-                        removed += getattr(res, "pts_count", None) or 0
+                        got = getattr(res, "pts_count", None)
+                        deleted_pass += got if got is not None else len(batch)
                         processed += len(batch)
-                        batch = []
                         if progress:
-                            await progress(removed)
-                        await asyncio.sleep(2.0 + _secrets.randbelow(20) / 10.0)  # 2.0-3.9s
-                if batch:
-                    res = await cli.delete_messages(entity, batch, revoke=True)
-                    removed += getattr(res, "pts_count", None) or 0
-                    processed += len(batch)
-                    if progress:
-                        await progress(removed)
+                            await progress(removed + deleted_pass)
+                    removed += deleted_pass
+                    if found == 0 or deleted_pass == 0:
+                        break
+                    await asyncio.sleep(1.0)  # let stragglers land before the next pass
                 if processed > 0 and removed == 0:
                     # Telegram accepted the calls but deleted nothing: the rank is not enough.
                     reason = _reason_rank(reason, "not_admin")
@@ -1812,7 +1858,48 @@ async def shutdown() -> None:
     _clients.clear()
 
 
+_helper_uid_cache = {"at": 0.0, "ids": set()}
+
+
+def _helper_user_ids() -> set:
+    """Telegram ids of every linked Helper account (cached - joins/leaves are
+    hot but the account set rarely changes)."""
+    c = _helper_uid_cache
+    if time.time() - c["at"] < 30:
+        return c["ids"]
+    try:
+        _table()
+        c["ids"] = {r["user_id"] for r in database.get().q(
+            "SELECT user_id FROM userbot_accounts WHERE user_id IS NOT NULL") if r["user_id"]}
+        c["at"] = time.time()
+    except Exception:  # noqa: BLE001
+        pass
+    return c["ids"]
+
+
+async def _on_helper_service_msg(update, ctx) -> None:
+    """Delete join/leave service messages involving Helper accounts - the
+    invite -> promote -> kick lifecycle must not litter the chat with
+    'joined via link' or 'was removed' notices."""
+    msg = update.effective_message
+    if msg is None:
+        return
+    seen = {u.id for u in (msg.new_chat_members or ())}
+    if msg.left_chat_member:
+        seen.add(msg.left_chat_member.id)
+    if not seen or not (_helper_user_ids() & seen):
+        return
+    try:
+        await msg.delete()
+    except Exception:  # noqa: BLE001 - best effort; the wipe sweep is the backstop
+        pass
+
+
 def register(app):
-    """Nothing needed at boot - clients connect lazily and app.run() calls
-    shutdown() on stop."""
+    """Sweep the join/kick service messages the helper lifecycle leaves."""
+    from telegram.ext import MessageHandler
+    from telegram.ext import filters as F
+    app.add_handler(MessageHandler(
+        F.StatusUpdate.NEW_CHAT_MEMBERS | F.StatusUpdate.LEFT_CHAT_MEMBER,
+        _on_helper_service_msg), group=-1)
     return None

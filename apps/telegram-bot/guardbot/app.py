@@ -110,7 +110,7 @@ def build_application(token: str, is_clone: bool = False) -> Application:
     app.bot_data["is_clone"] = is_clone
     # order matters only through handler *groups* (see each module); register everything
     for mod in (menu, filters, members, dispatch, moderation, roles, custom, misc, actions, actions2, extras, extra_cmds, clones,
-                announce, helpmenu, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, engganyo):
+                announce, helpmenu, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, engganyo, userbot):
         reg = getattr(mod, "register", None)
         if reg:
             reg(app)
