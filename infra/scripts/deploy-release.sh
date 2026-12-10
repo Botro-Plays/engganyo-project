@@ -9,7 +9,10 @@ set -euo pipefail
 #  - Preflight: refuse to pull when free space is below MIN_FREE_KB —
 #    after one safe prune pass — and fail BEFORE any release metadata is
 #    written. A full disk can therefore never report a successful deploy.
-#  - Retention: only ghcr release tags for THIS repo are ever removed.
+#  - Retention: only ghcr release tags for THIS repo are ever removed
+#    (api, web, and telegram-bot images — the bot deploy script has no
+#    pruning of its own, so its tags are reclaimed here), plus legacy
+#    pre-automation engganyo-bot:<sha7> local tags.
 #    Protected = images referenced by any container (running or stopped)
 #    + the current DEPLOY_SHA + the last KEEP_RELEASES entries of
 #    .release-history (the rollback set). Base images (postgres, redis,
@@ -19,7 +22,7 @@ set -euo pipefail
 #    (captured by the Actions log).
 KEEP_RELEASES="${DEPLOY_KEEP_RELEASES:-2}"
 MIN_FREE_KB="${DEPLOY_DISK_MIN_FREE_KB:-4194304}"   # 4 GiB — ~2 release pairs fit with margin
-RELEASE_IMAGE_RE='^ghcr\.io/botro-plays/engganyo-project/(api|web):[0-9a-f]{40}$'
+RELEASE_IMAGE_RE='^(ghcr\.io/botro-plays/engganyo-project/(api|web|telegram-bot):[0-9a-f]{40}|engganyo-bot:[0-9a-f]{7,40})$'
 HISTORY_FILE=.release-history
 STORAGE_LOG=.deploy-storage.log
 CACHE_MAX_AGE="${DEPLOY_BUILD_CACHE_MAX_AGE:-96h}"   # validated: cache >96h was unreferenced
@@ -105,6 +108,7 @@ storage_preflight() {
     if [ "$free_kb" -lt "$MIN_FREE_KB" ]; then
       echo "ERROR: insufficient disk for release $DEPLOY_SHA (${free_kb}KB < ${MIN_FREE_KB}KB)." >&2
       echo "capacity report: ${free_kb}KB available, ${MIN_FREE_KB}KB required; permitted cleanup (unused build cache >${CACHE_MAX_AGE}, unprotected release images) was insufficient." >&2
+      docker system df 2>&1 | sed 's/^/docker-df: /' >&2 || true
       echo "Deployment aborted BEFORE pulling images; no release metadata written." >&2
       exit 1
     fi
@@ -135,6 +139,7 @@ record_release_and_prune() {
   if [ "$free_kb" -lt "$MIN_FREE_KB" ]; then
     echo "ERROR: deploy $DEPLOY_SHA is healthy but only ${free_kb}KB free (< ${MIN_FREE_KB}KB)." >&2
     echo "Refusing to mark release metadata successful on a nearly-full disk." >&2
+    docker system df 2>&1 | sed 's/^/docker-df: /' >&2 || true
     exit 1
   fi
 }
