@@ -35,3 +35,46 @@ test('no internal link or canonical still points at the old path', async ({
     );
   }
 });
+
+// ── /bot/*.html -> clean /bot/* permanent redirects ────────────────────
+// The docs pages exist on disk as .html files and via clean-URL rewrites;
+// without redirects both copies were live duplicates. Next.js permanent
+// redirects are 308s (same semantics as 301 for crawlers).
+test('bot doc .html URLs permanently redirect to the clean path', async ({
+  page,
+}) => {
+  for (const [from, to] of [
+    ['/bot/index.html', '/bot'],
+    ['/bot/portal.html', '/bot/portal'],
+    ['/bot/start.html', '/bot/start'],
+  ]) {
+    const resp = await page.request.get(from, { maxRedirects: 0 });
+    expect(resp.status(), `${from} should redirect permanently`).toBe(308);
+    expect(resp.headers()['location']).toBe(to);
+  }
+});
+
+test('bot docs serve at clean URLs with self-canonicals', async ({ page }) => {
+  for (const p of ['/bot', '/bot/portal', '/bot/verify']) {
+    const resp = await page.request.get(p);
+    expect(resp.status(), `${p} should serve`).toBe(200);
+    const html = await resp.text();
+    expect(html, `${p} needs a canonical`).toContain(
+      `rel="canonical" href="https://engganyo.com${p}"`,
+    );
+  }
+});
+
+test('sitemap lists bot docs at clean paths only', async ({ page }) => {
+  const sitemap = await (await page.request.get('/sitemap.xml')).text();
+  for (const p of ['/bot', '/bot/portal', '/bot/verify', '/bot/start']) {
+    expect(sitemap).toContain(`<loc>https://engganyo.com${p}</loc>`);
+  }
+  expect(sitemap).not.toMatch(/<loc>[^<]*\.html<\/loc>/);
+});
+
+test('main-site footer links crawlers to the bot docs', async ({ page }) => {
+  const resp = await page.request.get('/');
+  const html = await resp.text();
+  expect(html).toMatch(/href="\/bot"/);
+});

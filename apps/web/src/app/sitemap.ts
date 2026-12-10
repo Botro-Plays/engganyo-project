@@ -28,11 +28,35 @@ const PAGES: Array<{ path: string; lastModified: string }> = [
   { path: '/blog', lastModified: '2026-11-22' },
 ];
 
+// Bot documentation (static pages under public/bot). Last substantively
+// changed 2026-12-05 (docs site launch + pixel restyle, commits 13bad1c
+// and 2efe930). Update when page content actually changes.
+const BOT_PAGES: Array<{ path: string; lastModified: string }> = [
+  { path: '/bot', lastModified: '2026-12-05' },
+  { path: '/bot/announce', lastModified: '2026-12-05' },
+  { path: '/bot/antispam', lastModified: '2026-12-05' },
+  { path: '/bot/contest', lastModified: '2026-12-05' },
+  { path: '/bot/faq', lastModified: '2026-12-05' },
+  { path: '/bot/filters', lastModified: '2026-12-05' },
+  { path: '/bot/greetings', lastModified: '2026-12-05' },
+  { path: '/bot/guide', lastModified: '2026-12-05' },
+  { path: '/bot/linking', lastModified: '2026-12-05' },
+  { path: '/bot/moderation', lastModified: '2026-12-05' },
+  { path: '/bot/mybots', lastModified: '2026-12-05' },
+  { path: '/bot/portal', lastModified: '2026-12-05' },
+  { path: '/bot/settings', lastModified: '2026-12-05' },
+  { path: '/bot/staff', lastModified: '2026-12-05' },
+  { path: '/bot/start', lastModified: '2026-12-05' },
+  { path: '/bot/verify', lastModified: '2026-12-05' },
+];
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const staticEntries: MetadataRoute.Sitemap = PAGES.map(({ path, lastModified }) => ({
-    url: `${BASE_URL}${path}`,
-    lastModified: new Date(lastModified),
-  }));
+  const staticEntries: MetadataRoute.Sitemap = [...PAGES, ...BOT_PAGES].map(
+    ({ path, lastModified }) => ({
+      url: `${BASE_URL}${path}`,
+      lastModified: new Date(lastModified),
+    }),
+  );
 
   // Pages through every published post; a >50-post catalog is never
   // silently truncated out of the sitemap. At request time a fetch

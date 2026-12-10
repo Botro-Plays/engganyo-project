@@ -157,6 +157,7 @@ export function PublicFooter() {
             <li><Link href="/pricing" className={FOOTER_LINK_CLS}>Pricing</Link></li>
             <li><Link href="/safety" className={FOOTER_LINK_CLS}>Safety</Link></li>
             <li><Link href="/blog" className={FOOTER_LINK_CLS}>Blog</Link></li>
+            <li><a href="/bot" className={FOOTER_LINK_CLS}>Bot Docs</a></li>
             <li><Link href="/about" className={FOOTER_LINK_CLS}>About</Link></li>
             <li><Link href="/faq" className={FOOTER_LINK_CLS}>FAQ</Link></li>
             <li><Link href="/contact" className={FOOTER_LINK_CLS}>Contact</Link></li>
