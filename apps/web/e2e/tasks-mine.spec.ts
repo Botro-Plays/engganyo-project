@@ -277,7 +277,7 @@ test.describe('My tasks - proof viewer held-response lifecycle', () => {
 
     // Parent state change behind the overlay: dispatchEvent bypasses hit
     // testing so the filter click reaches React and rerenders the page.
-    await page.getByRole('button', { name: 'Pending' }).dispatchEvent('click');
+    await page.getByRole('tab', { name: 'Pending' }).dispatchEvent('click');
 
     await expect(dialog).toBeVisible();
     const focusInside = await page.evaluate(() =>
