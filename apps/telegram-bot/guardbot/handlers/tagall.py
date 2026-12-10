@@ -151,8 +151,9 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
                     P.invalidate_admins(ctx, chat.id)
                     res = await userbot.member_roster(chat.id)
             if res and res.get("members") and helper_borrowed and res.get("userId"):
-                # rights stripped again - the helper stays a member, no join/leave churn
-                if await userbot.demote_in_chat(ctx.bot, chat.id, res["userId"]):
+                # job done - the bot kicks the helper back out (ban+unban):
+                # nothing lingers, no join/leave traffic on the account
+                if await userbot.kick_from_chat(ctx.bot, chat.id, res["userId"]):
                     P.invalidate_admins(ctx, chat.id)
             ctx.bot_data[f"tagall_ub:{chat.id}"] = (res or {}).get("reason") or (
                 "partial" if (res or {}).get("partial") else None)

@@ -1757,26 +1757,42 @@ async def join_chat(account_id: int, invite_link: str) -> bool:
         return False
 
 
-async def demote_in_chat(bot, chat_id: int, user_id: int) -> bool:
-    """Strip a borrowed helper's admin rights after an op - it stays a member so
-    it never churns joins/leaves, which is what gets user accounts limited."""
+_ADMIN_RIGHT_FIELDS = (
+    "is_anonymous", "can_manage_chat", "can_post_messages", "can_edit_messages",
+    "can_delete_messages", "can_manage_video_chats", "can_restrict_members",
+    "can_promote_members", "can_change_info", "can_invite_users",
+    "can_pin_messages", "can_manage_topics", "can_post_stories",
+    "can_edit_stories", "can_delete_stories", "can_manage_direct_messages",
+    "can_manage_tags",
+)
+
+
+async def kick_from_chat(bot, chat_id: int, user_id: int) -> bool:
+    """Remove a borrowed helper from the chat after an op: ban + unban, the
+    classic kick that leaves no ban and no lingering member record. The bot
+    performs it, so the helper account itself never sends join/leave traffic."""
     try:
-        await bot.promote_chat_member(chat_id, int(user_id), can_manage_chat=False,
-                                      can_delete_messages=False, can_restrict_members=False,
-                                      can_pin_messages=False, can_promote_members=False,
-                                      can_invite_users=False, can_change_info=False,
-                                      can_manage_video_chats=False)
+        await bot.ban_chat_member(chat_id, int(user_id))
+        await bot.unban_chat_member(chat_id, int(user_id), only_if_banned=True)
         return True
     except Exception as e:  # noqa: BLE001
-        log.info("helper demote in %s failed: %s", chat_id, e)
+        log.info("helper kick in %s failed: %s", chat_id, e)
         return False
 
 
 async def promote_in_chat(bot, chat_id: int, user_id: int) -> bool:
-    """Give a Helper account the admin rights ops need: delete for wipe-all and the
-    full member list for tag-all. Only works when the bot itself can add admins."""
+    """Give a Helper account the same admin rights the bot itself holds in
+    this chat - Telegram only lets a promoter hand out rights it has, so
+    mirroring the bot's own set always works when the bot can add admins."""
     try:
-        await bot.promote_chat_member(chat_id, int(user_id), can_delete_messages=True)
+        me = await bot.get_chat_member(chat_id, bot.id)
+        if getattr(me, "status", "") == "administrator":
+            rights = {f: getattr(me, f) for f in _ADMIN_RIGHT_FIELDS
+                      if getattr(me, f, None) is not None}
+        else:  # creator (or an unknown status) - grant the full menu
+            rights = {f: True for f in _ADMIN_RIGHT_FIELDS if f != "is_anonymous"}
+            rights["is_anonymous"] = bool(getattr(me, "is_anonymous", False))
+        await bot.promote_chat_member(chat_id, int(user_id), **rights)
         return True
     except Exception as e:  # noqa: BLE001 - basic groups and missing rights land here
         log.info("helper promote in %s failed: %s", chat_id, e)

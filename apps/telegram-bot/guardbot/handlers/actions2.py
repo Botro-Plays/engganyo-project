@@ -175,9 +175,9 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
                 log.info("userbot wipe retry skipped: %s", e)
                 ub = None
     if ub and ub.get("wiped") and helper_borrowed and ub.get("userId"):
-        # job done - the bot strips the rights again so the account never lingers
-        # as a visible admin and never churns joins/leaves (what gets users limited)
-        if await userbot.demote_in_chat(ctx.bot, cid, ub["userId"]):
+        # job done - the bot kicks the helper back out (ban+unban): nothing
+        # lingers and the account itself never sends join/leave traffic
+        if await userbot.kick_from_chat(ctx.bot, cid, ub["userId"]):
             P.invalidate_admins(ctx, cid)
     if ub and ub.get("wiped"):
         try:
