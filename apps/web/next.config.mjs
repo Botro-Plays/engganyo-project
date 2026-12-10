@@ -13,6 +13,15 @@ const nextConfig = {
     domains: ['localhost', 'engganyo.com', 'www.engganyo.com', 'avatars.githubusercontent.com'],
     formats: ['image/avif', 'image/webp'],
   },
+  async redirects() {
+    return [
+      // The bot docs exist on disk as .html files AND via the clean-URL
+      // rewrites below, which used to give Google two live copies of
+      // every page. 301 the file URLs onto the canonical clean ones.
+      { source: '/bot/index.html', destination: '/bot', permanent: true },
+      { source: '/bot/:slug.html', destination: '/bot/:slug', permanent: true },
+    ];
+  },
   async rewrites() {
     // The bot docs live as static files in public/bot; map the clean URL
     // onto the index page so /bot and /bot/ resolve instead of 404ing.
