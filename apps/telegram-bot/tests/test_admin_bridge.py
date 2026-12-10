@@ -1060,10 +1060,24 @@ with tempfile.TemporaryDirectory() as tmp:
               wipe_res["wiped"] is False and wipe_res["reason"] == "not_admin"
               and wipe_res.get("userId") in {r["user_id"] for r in d.q("SELECT user_id FROM userbot_accounts")})
 
-        promoted = SimpleNamespace(promote_chat_member=AsyncMock(return_value=True))
-        check("bot can promote the helper for ops",
+        admin_me = SimpleNamespace(
+            status="administrator",
+            can_delete_messages=True, can_manage_chat=True, can_invite_users=True,
+            can_promote_members=False, can_restrict_members=False,
+            can_pin_messages=False, can_change_info=False,
+            can_manage_video_chats=False)
+        promoted = SimpleNamespace(
+            id=555000111,
+            get_chat_member=AsyncMock(return_value=admin_me),
+            promote_chat_member=AsyncMock(return_value=True))
+        check("bot promotes the helper with its own rights",
               await userbot.promote_in_chat(promoted, -100999, 76543) is True
-              and promoted.promote_chat_member.called)
+              and promoted.promote_chat_member.call_args.kwargs.get("can_delete_messages") is True
+              and promoted.promote_chat_member.call_args.kwargs.get("can_manage_chat") is True)
+        promoted.get_chat_member = AsyncMock(return_value=SimpleNamespace(status="creator"))
+        check("creator-owned chat promotes the helper to full admin",
+              await userbot.promote_in_chat(promoted, -100999, 76543) is True
+              and promoted.promote_chat_member.call_args.kwargs.get("can_promote_members") is True)
         promoted.promote_chat_member = AsyncMock(side_effect=RuntimeError("not enough rights"))
         check("promote failure is reported not raised",
               await userbot.promote_in_chat(promoted, -100999, 76543) is False)
@@ -1081,13 +1095,15 @@ with tempfile.TemporaryDirectory() as tmp:
                   and join_calls == ["ImportChatInviteRequest"])
         with patch.object(userbot, "_connect", new=AsyncMock(return_value=None)):
             check("offline helper cannot join a chat", not await userbot.join_chat(aid, "https://t.me/+x"))
-        demoted = SimpleNamespace(promote_chat_member=AsyncMock(return_value=True))
-        check("bot can demote a borrowed helper after ops",
-              await userbot.demote_in_chat(demoted, -100999, 76543) is True
-              and demoted.promote_chat_member.called)
-        demoted.promote_chat_member = AsyncMock(side_effect=RuntimeError("nope"))
-        check("demote failure is reported not raised",
-              await userbot.demote_in_chat(demoted, -100999, 76543) is False)
+        kicked = SimpleNamespace(
+            ban_chat_member=AsyncMock(return_value=True),
+            unban_chat_member=AsyncMock(return_value=True))
+        check("bot kicks a borrowed helper out after ops",
+              await userbot.kick_from_chat(kicked, -100999, 76543) is True
+              and kicked.ban_chat_member.called and kicked.unban_chat_member.called)
+        kicked.ban_chat_member = AsyncMock(side_effect=RuntimeError("nope"))
+        check("kick failure is reported not raised",
+              await userbot.kick_from_chat(kicked, -100999, 76543) is False)
         userbot._pending.clear()
         userbot._clients.clear()
         userbot._account_locks.clear()
