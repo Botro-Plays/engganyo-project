@@ -1042,9 +1042,21 @@ with tempfile.TemporaryDirectory() as tmp:
         client.is_user_authorized.return_value = True
         with patch.object(userbot, "_new_client", return_value=client) as factory:
             connected = await userbot._connect(aid)
-        check("established sessions reconnect directly without spending proxy data",
+        check("proxy-less legacy sessions still reconnect directly",
               connected is client and factory.called
+              and factory.call_args.args[3] is None
+              and factory.call_args.kwargs.get("allow_direct") is True
               and userbot._row(aid)["status"] == "active")
+        saved = {"type": "socks5", "host": "sticky.example", "port": 1080}
+        d.x("UPDATE userbot_accounts SET proxy=? WHERE id=?", (json.dumps(saved), aid))
+        userbot._clients.pop(aid, None)
+        userbot._connect_last.pop(aid, None)
+        with patch.object(userbot, "_new_client", return_value=client) as factory:
+            connected = await userbot._connect(aid)
+        check("ops reconnect through the session's saved proxy, never direct",
+              connected is client and factory.called
+              and json.loads(factory.call_args.args[3]) == saved
+              and factory.call_args.kwargs.get("allow_direct") is False)
         with patch.object(userbot, "_connect", new=AsyncMock(return_value=None)):
             roster_res = await userbot.member_roster(-100999)
         check("roster reports why no helper could read the group",
@@ -1104,6 +1116,73 @@ with tempfile.TemporaryDirectory() as tmp:
         kicked.ban_chat_member = AsyncMock(side_effect=RuntimeError("nope"))
         check("kick failure is reported not raised",
               await userbot.kick_from_chat(kicked, -100999, 76543) is False)
+
+        deleted_batches = []
+        live_ids = set(range(1, 8))
+
+        class _SweepCli:
+            async def get_entity(self, cid):
+                return SimpleNamespace()  # basic group -> sweep path
+
+            async def get_me(self):
+                return SimpleNamespace(id=row["user_id"])
+
+            def iter_messages(self, entity, min_id=0):
+                async def gen():
+                    for mid in sorted(live_ids, reverse=True):
+                        yield SimpleNamespace(id=mid)
+                return gen()
+
+            async def delete_messages(self, entity, ids, revoke=True):
+                deleted_batches.append(list(ids))
+                live_ids.difference_update(ids)
+                return SimpleNamespace(pts_count=len(ids))
+
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_SweepCli())), \
+                patch.object(userbot, "_can_delete_all", new=AsyncMock(return_value=True)), \
+                patch.object(userbot, "_save_session"):
+            sweep_res = await userbot._wipe_chat_now(-100999, keep_ids={5})
+        check("wipe keeps the progress message and deletes every other id",
+              sweep_res["wiped"] is True
+              and all(5 not in b for b in deleted_batches)
+              and set().union(*deleted_batches) == {1, 2, 3, 4, 6, 7})
+
+        class _ChanCli(_SweepCli):
+            async def get_entity(self, cid):
+                from telethon.tl import types
+                return types.Channel(id=1, title="c", photo=None, date=None)
+
+            async def __call__(self, req):
+                from telethon import functions
+                if isinstance(req, functions.channels.DeleteHistoryRequest):
+                    deleted_batches.append(("history", req.max_id))
+                return SimpleNamespace()
+
+        deleted_batches.clear()
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_ChanCli())), \
+                patch.object(userbot, "_can_delete_all", new=AsyncMock(return_value=True)), \
+                patch.object(userbot, "_save_session"):
+            chan_res = await userbot._wipe_chat_now(-100999, keep_ids={5})
+        check("channel wipe pauses history just under the kept message",
+              chan_res["wiped"] is True
+              and ("history", 4) in deleted_batches
+              and all(5 not in b for b in deleted_batches if isinstance(b[0], int)))
+
+        userbot._helper_uid_cache["at"] = 0.0
+        helper_id = row["user_id"]
+        svc = SimpleNamespace(
+            new_chat_members=[SimpleNamespace(id=helper_id)],
+            left_chat_member=None,
+            delete=AsyncMock())
+        await userbot._on_helper_service_msg(SimpleNamespace(effective_message=svc), None)
+        check("helper join notice is swept", svc.delete.called)
+        svc2 = SimpleNamespace(
+            new_chat_members=[],
+            left_chat_member=SimpleNamespace(id=helper_id + 4242),
+            delete=AsyncMock())
+        await userbot._on_helper_service_msg(SimpleNamespace(effective_message=svc2), None)
+        check("unrelated member notices are left alone", not svc2.delete.called)
+
         userbot._pending.clear()
         userbot._clients.clear()
         userbot._account_locks.clear()

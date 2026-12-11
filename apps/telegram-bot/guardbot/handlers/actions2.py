@@ -150,8 +150,9 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
                 await status.edit_text(tr(cid, "DELETE_ALL_PROGRESS", done=max(removed, 0), top=top, n=max(removed, 0)))
             except TelegramError:
                 pass
+    keep_ids = {status.message_id} if status else None
     try:
-        ub = await userbot.wipe_chat(cid, progress=_ub_progress)
+        ub = await userbot.wipe_chat(cid, progress=_ub_progress, keep_ids=keep_ids)
     except Exception as e:  # noqa: BLE001
         log.info("userbot wipe skipped: %s", e)
         ub = None
@@ -170,7 +171,7 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
             helper_borrowed = True
             P.invalidate_admins(ctx, cid)
             try:
-                ub = await userbot.wipe_chat(cid, progress=_ub_progress)
+                ub = await userbot.wipe_chat(cid, progress=_ub_progress, keep_ids=keep_ids)
             except Exception as e:  # noqa: BLE001
                 log.info("userbot wipe retry skipped: %s", e)
                 ub = None
@@ -186,18 +187,26 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
             total_txt = tr(cid, "DELETE_ALL_UBDONE") if ub.get("removed", 0) < 0 else \
                 tr(cid, "DELETE_ALL_UBDONE_N", n=ub["removed"])
             await PU.log_event(ctx, cid, f"🗑 Full history wipe by Engganyo Helper (acct {ub['accountId']}) for {mention(who.id, who.full_name)}", "delete")
+            delivered = False
             if status:
-                await status.edit_text(total_txt)
-            else:
+                try:
+                    await status.edit_text(total_txt)
+                    delivered = True
+                except TelegramError:
+                    pass  # the progress message was swept too - post the result fresh
+            if not delivered:
                 await ctx.bot.send_message(where, total_txt)
         except TelegramError:
             pass
         return
 
     n, dead, last_edit, err = 0, 0, 0.0, None
+    status_id = status.message_id if status else 0
     try:
         for hi in range(top, 0, -100):
-            chunk = list(range(hi, max(hi - 100, 0), -1))
+            chunk = [mid for mid in range(hi, max(hi - 100, 0), -1) if mid != status_id]
+            if not chunk:
+                continue
             try:
                 await ctx.bot.delete_messages(cid, chunk)
                 n += len(chunk)
@@ -243,9 +252,14 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
                     else tr(cid, "DELETE_ALL_DONE", n=n))
         if ub_hint:
             done_txt += "\n" + tr(cid, ub_hint)
+        delivered = False
         if status:
-            await status.edit_text(done_txt)
-        else:
+            try:
+                await status.edit_text(done_txt)
+                delivered = True
+            except TelegramError:
+                pass
+        if not delivered:
             await ctx.bot.send_message(where, done_txt)
     except TelegramError:
         pass
