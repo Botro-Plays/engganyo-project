@@ -1129,6 +1129,98 @@ with tempfile.TemporaryDirectory() as tmp:
         check("kick failure is reported not raised",
               await userbot.kick_from_chat(kicked, -100999, 76543) is False)
 
+        from telethon.tl import types as _tl_types
+
+        tag_members = [SimpleNamespace(id=2000 + i, first_name=f"U{i}", username=None, bot=False)
+                       for i in range(5)]
+        chat_entity = _tl_types.Chat(id=1, title="g", photo=None, date=None,
+                                     participants_count=5, version=1)
+
+        class _RosterCli:
+            entity = chat_entity
+
+            async def get_entity(self, cid):
+                return self.entity
+
+            async def __call__(self, req):
+                from telethon import functions
+                if isinstance(req, functions.messages.GetFullChatRequest):
+                    return SimpleNamespace(
+                        users=tag_members,
+                        full_chat=SimpleNamespace(participants=SimpleNamespace(
+                            participants=[object()] * len(tag_members))))
+                if isinstance(req, functions.messages.ImportChatInviteRequest):
+                    return SimpleNamespace()
+                return SimpleNamespace()
+
+        tag_bot = SimpleNamespace(
+            id=555000111,
+            get_chat_member_count=AsyncMock(return_value=5),
+            create_chat_invite_link=AsyncMock(),
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="creator")),
+            promote_chat_member=AsyncMock(return_value=True))
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_RosterCli())), \
+                patch.object(userbot, "_save_session"):
+            tag_res = await userbot.tag_roster(tag_bot, -100999)
+        check("tag roster returns the real member list",
+              len(tag_res["members"]) == 5 and tag_res["reason"] is None
+              and not tag_bot.create_chat_invite_link.called
+              and not tag_bot.promote_chat_member.called)
+
+        tag_bot2 = SimpleNamespace(
+            id=555000111,
+            get_chat_member_count=AsyncMock(return_value=100),
+            create_chat_invite_link=AsyncMock(),
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="creator")),
+            promote_chat_member=AsyncMock(return_value=True))
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_RosterCli())), \
+                patch.object(userbot, "_save_session"):
+            tag_res2 = await userbot.tag_roster(tag_bot2, -100999)
+        check("short roster triggers promote then a re-fetch",
+              len(tag_res2["members"]) == 5 and tag_res2["partial"] is True
+              and tag_res2["promoted"] is True and tag_bot2.promote_chat_member.called)
+
+        class _JoinFirstCli(_RosterCli):
+            def __init__(self):
+                self.seen = 0
+
+            async def get_entity(self, cid):
+                self.seen += 1
+                if self.seen == 1:
+                    raise ValueError("no peer")
+                return self.entity
+
+        tag_bot3 = SimpleNamespace(
+            id=555000111,
+            get_chat_member_count=AsyncMock(return_value=5),
+            create_chat_invite_link=AsyncMock(
+                return_value=SimpleNamespace(invite_link="https://t.me/+zz9")),
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="creator")),
+            promote_chat_member=AsyncMock(return_value=True))
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_JoinFirstCli())), \
+                patch.object(userbot, "_save_session"):
+            tag_res3 = await userbot.tag_roster(tag_bot3, -100999)
+        check("helper not in the group is pulled in via bot invite",
+              len(tag_res3["members"]) == 5 and tag_res3["invited"] is True
+              and tag_bot3.create_chat_invite_link.called)
+
+        class _NoPeerCli(_RosterCli):
+            async def get_entity(self, cid):
+                raise ValueError("no peer")
+
+        tag_bot4 = SimpleNamespace(
+            id=555000111,
+            get_chat_member_count=AsyncMock(return_value=100),
+            create_chat_invite_link=AsyncMock(
+                side_effect=RuntimeError("not enough rights to create link")),
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="creator")),
+            promote_chat_member=AsyncMock(return_value=True))
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_NoPeerCli())), \
+                patch.object(userbot, "_save_session"):
+            tag_res4 = await userbot.tag_roster(tag_bot4, -100999)
+        check("bot without invite rights is surfaced",
+              tag_res4["members"] is None and tag_res4["reason"] == "no_invite")
+
         deleted_batches = []
         live_ids = set(range(1, 8))
 
