@@ -1204,6 +1204,35 @@ with tempfile.TemporaryDirectory() as tmp:
               len(tag_res3["members"]) == 5 and tag_res3["invited"] is True
               and tag_bot3.create_chat_invite_link.called)
 
+        class _StaleCli(_RosterCli):
+            """Entity resolves from cache but the read is refused: the account
+            is not really inside. Only joining makes the fetch work."""
+            joined = False
+
+            async def __call__(self, req):
+                from telethon import functions
+                if isinstance(req, functions.messages.ImportChatInviteRequest):
+                    self.joined = True
+                    return SimpleNamespace()
+                if isinstance(req, functions.messages.GetFullChatRequest):
+                    if not self.joined:
+                        raise ValueError("UserNotParticipant")
+                return await super().__call__(req)
+
+        tag_bot5 = SimpleNamespace(
+            id=555000111,
+            get_chat_member_count=AsyncMock(return_value=5),
+            create_chat_invite_link=AsyncMock(
+                return_value=SimpleNamespace(invite_link="https://t.me/+st1")),
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="creator")),
+            promote_chat_member=AsyncMock(return_value=True))
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_StaleCli())), \
+                patch.object(userbot, "_save_session"):
+            tag_res5 = await userbot.tag_roster(tag_bot5, -100999)
+        check("resolvable-but-not-member helper rejoins and reads the roster",
+              len(tag_res5["members"]) == 5 and tag_res5["invited"] is True
+              and tag_bot5.create_chat_invite_link.called)
+
         class _NoPeerCli(_RosterCli):
             async def get_entity(self, cid):
                 raise ValueError("no peer")
