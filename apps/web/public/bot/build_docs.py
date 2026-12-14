@@ -1,6 +1,6 @@
 # Generates the Engganyo bot docs pages inside apps/web/public/bot/
 # Run once: python build_docs.py   (output files are committed, not this script)
-import os, html
+import os, html, json
 
 class Tpl(str):
     def __mod__(self, a):
@@ -292,7 +292,43 @@ def pager(active):
     out.append('</div>')
     return "".join(out)
 
+def page_schema(active, title, desc):
+    canon = "https://engganyo.com/bot" if active == "index" else "https://engganyo.com/bot/" + active
+    if active == "index":
+        return {
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            "name": "Engganyo Bot Docs",
+            "description": desc,
+            "url": canon,
+            "isPartOf": {"@type": "WebSite", "url": "https://engganyo.com", "name": "Engganyo"},
+            "mainEntity": {"@type": "ItemList", "itemListElement": [
+                {"@type": "ListItem", "position": i, "name": t,
+                 "url": "https://engganyo.com/bot" if s == "index" else "https://engganyo.com/bot/" + s}
+                for i, (s, t, _) in enumerate((it for _, its in NAV for it in its), 1)]},
+        }
+    return {
+        "@context": "https://schema.org",
+        "@graph": [
+            {"@type": "TechArticle",
+             "headline": title,
+             "description": desc,
+             "url": canon,
+             "inLanguage": "en",
+             "isPartOf": {"@id": "https://engganyo.com/bot"},
+             "publisher": {"@type": "Organization", "name": "Engganyo",
+                           "url": "https://engganyo.com"}},
+            {"@type": "BreadcrumbList",
+             "itemListElement": [
+                 {"@type": "ListItem", "position": 1, "name": "Bot Docs",
+                  "item": "https://engganyo.com/bot"},
+                 {"@type": "ListItem", "position": 2, "name": title, "item": canon}]},
+        ],
+    }
+
+
 def page(active, title, icon, body, desc):
+    canon = "https://engganyo.com/bot" if active == "index" else "https://engganyo.com/bot/" + active
     return Tpl("""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -306,6 +342,8 @@ def page(active, title, icon, body, desc):
 <link rel="preload" href="/bot/assets/fonts/DotGothic16-subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/bot/assets/fonts/VT323-subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/bot/assets/docs.css">
+<link rel="canonical" href="%s">
+<script type="application/ld+json">%s</script>
 </head>
 <body>
 <header class="topbar">
@@ -327,7 +365,9 @@ def page(active, title, icon, body, desc):
 </div>
 <script src="/bot/assets/docs.js"></script>
 </body>
-</html>""") % (html.escape(title), html.escape(desc), ICONS["menu"], html.escape(title),
+</html>""") % (html.escape(title), html.escape(desc), canon,
+             json.dumps(page_schema(active, title, desc), separators=(",", ":")),
+             ICONS["menu"], html.escape(title),
              ICONS["ext"], nav_html(active), body, pager(active))
 
 def fig(src, cap, wide=False):
