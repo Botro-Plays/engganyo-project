@@ -138,18 +138,26 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
             if res and (res.get("reason") in ("not_member", "not_admin") or res.get("partial")) \
                     and res.get("accountId") and res.get("userId"):
                 ready = res.get("reason") != "not_member"
+                invited = False  # we pulled it in for this read - kick it back out if unusable
                 if not ready:  # not in the chat - invite the helper in itself first
                     try:
                         link = await ctx.bot.create_chat_invite_link(
                             chat.id, member_limit=1, name="Engganyo Helper")
-                        ready = await userbot.join_chat(res["accountId"], link.invite_link)
+                        ready = invited = await userbot.join_chat(res["accountId"], link.invite_link)
                     except TelegramError:
                         ready = False
                 # joined or already a member: promote it in the same pass, then re-read once
-                if ready and await userbot.promote_in_chat(ctx.bot, chat.id, res["userId"]):
+                promo = await userbot.promote_in_chat(ctx.bot, chat.id, res["userId"]) if ready else None
+                if promo is True:
                     helper_borrowed = True
                     P.invalidate_admins(ctx, chat.id)
                     res = await userbot.member_roster(chat.id)
+                else:
+                    if promo == "no_rights":  # the bot cannot hand out admin rights here
+                        res["reason"] = "bot_no_rights"
+                    if invited:  # invited in but unusable - do not leave it lingering
+                        if await userbot.kick_from_chat(ctx.bot, chat.id, res["userId"]):
+                            P.invalidate_admins(ctx, chat.id)
             if res and res.get("members") and helper_borrowed and res.get("userId"):
                 # job done - the bot kicks the helper back out (ban+unban):
                 # nothing lingers, no join/leave traffic on the account
@@ -183,6 +191,7 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
 UB_REASON_HINT = {
     "not_member": "Add the Helper account to this group as a member to tag everyone.",
     "not_admin": "Give the Helper account admin rights in this group to reach everyone.",
+    "bot_no_rights": "Give me the 'Add admins' right so I can promote the Helper myself - or make the Helper an admin.",
     "offline": "Reconnect the Helper account (Re-login in the admin panel).",
     "no_helper": "Link an Engganyo Helper account in the admin panel.",
     "partial": "Give the Helper account admin rights - Telegram limits member lists for regular members in big groups.",

@@ -1517,12 +1517,13 @@ async def _can_delete_all(cli, entity, me=None) -> bool:
         from telethon import functions
         from telethon.tl import types
         if isinstance(entity, types.Channel):
-            perms = await cli.get_permissions(entity, "me")
+            perms = await asyncio.wait_for(cli.get_permissions(entity, "me"), CONNECT_TIMEOUT)
             return bool(perms.is_creator or (perms.is_admin and perms.delete_messages))
         if isinstance(entity, types.Chat):  # basic group: only admins/creator can purge others' messages
             if me is None:
                 me = await cli.get_me()
-            full = await cli(functions.messages.GetFullChatRequest(entity.id))
+            full = await asyncio.wait_for(
+                cli(functions.messages.GetFullChatRequest(entity.id)), CONNECT_TIMEOUT)
             for p in full.full_chat.participants.participants:
                 if p.user_id == me.id:
                     return isinstance(p, (types.ChatParticipantAdmin, types.ChatParticipantCreator))
@@ -1571,6 +1572,32 @@ def _reason_rank(reason: str, candidate: str) -> str:
     return candidate if _REASON_RANK.get(candidate, 0) > _REASON_RANK.get(reason, 0) else reason
 
 
+async def _delete_batch(cli, entity, ids: list) -> int:
+    """Delete ids, return how many really vanished - never raises on one bad
+    id. A single undeletable message (service notice, too-old pinned) fails a
+    whole Telegram batch call, so on error we retry id by id. Basic groups
+    return no usable pts count, so when Telegram reports nothing deleted we
+    verify against the ids that are still fetchable instead of trusting it."""
+    try:
+        res = await cli.delete_messages(entity, ids, revoke=True)
+        got = getattr(res, "pts_count", None)
+        if got:
+            return got
+        live = await asyncio.wait_for(cli.get_messages(entity, ids=ids), CONNECT_TIMEOUT)
+        return sum(1 for m in live
+                   if m is None or getattr(m, "id", None) is None
+                   or type(m).__name__ == "MessageEmpty")
+    except Exception:  # noqa: BLE001 - one bad id fails the batch: retry one by one
+        n = 0
+        for mid in ids:
+            try:
+                await cli.delete_messages(entity, [mid], revoke=True)
+                n += 1
+            except Exception:  # noqa: BLE001
+                pass
+        return n
+
+
 async def _sweep_remaining(cli, entity, min_id: int, keep: set) -> int:
     """Delete every message above min_id except keep - the helper's join notice
     and anything posted while the one-shot history wipe ran."""
@@ -1581,14 +1608,10 @@ async def _sweep_remaining(cli, entity, min_id: int, keep: set) -> int:
             continue
         batch.append(m.id)
         if len(batch) >= 100:
-            res = await cli.delete_messages(entity, batch, revoke=True)
-            got = getattr(res, "pts_count", None)
-            removed += got if got is not None else len(batch)
+            removed += await _delete_batch(cli, entity, batch)
             batch = []
     if batch:
-        res = await cli.delete_messages(entity, batch, revoke=True)
-        got = getattr(res, "pts_count", None)
-        removed += got if got is not None else len(batch)
+        removed += await _delete_batch(cli, entity, batch)
     return removed
 
 
@@ -1637,7 +1660,7 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
                             await _sweep_remaining(cli, entity, keep_floor, keep)
                         _save_session(cli, row["id"])
                         if progress:
-                            await progress(-1)
+                            await progress(-1, -1)
                         return {"wiped": True, "accountId": row["id"],
                                 "userId": row["user_id"], "removed": -1}
                     except Exception as e:  # noqa: BLE001
@@ -1650,6 +1673,7 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
                 # fast is exactly what Telegram anti-abuse flags and logs out. Extra
                 # passes catch messages that arrived while an earlier pass was running
                 # and the helper's own join notice, so nothing visible is left behind.
+                scanned = 0
                 for _pass in range(4):
                     found = deleted_pass = 0
                     batch = []
@@ -1659,21 +1683,19 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
                         found += 1
                         batch.append(m.id)
                         if len(batch) >= 100:
-                            res = await cli.delete_messages(entity, batch, revoke=True)
-                            got = getattr(res, "pts_count", None)
-                            deleted_pass += got if got is not None else len(batch)
+                            deleted_pass += await _delete_batch(cli, entity, batch)
+                            scanned += len(batch)
                             processed += len(batch)
                             batch = []
                             if progress:
-                                await progress(removed + deleted_pass)
+                                await progress(scanned, removed + deleted_pass)
                             await asyncio.sleep(2.0 + _secrets.randbelow(20) / 10.0)  # 2.0-3.9s
                     if batch:
-                        res = await cli.delete_messages(entity, batch, revoke=True)
-                        got = getattr(res, "pts_count", None)
-                        deleted_pass += got if got is not None else len(batch)
+                        deleted_pass += await _delete_batch(cli, entity, batch)
+                        scanned += len(batch)
                         processed += len(batch)
                         if progress:
-                            await progress(removed + deleted_pass)
+                            await progress(scanned, removed + deleted_pass)
                     removed += deleted_pass
                     if found == 0 or deleted_pass == 0:
                         break
@@ -1826,13 +1848,19 @@ async def kick_from_chat(bot, chat_id: int, user_id: int) -> bool:
         return False
 
 
-async def promote_in_chat(bot, chat_id: int, user_id: int) -> bool:
+async def promote_in_chat(bot, chat_id: int, user_id: int):
     """Give a Helper account the same admin rights the bot itself holds in
     this chat - Telegram only lets a promoter hand out rights it has, so
-    mirroring the bot's own set always works when the bot can add admins."""
+    mirroring the bot's own set always works when the bot can add admins.
+    Returns True on success, "no_rights" when the bot itself lacks the
+    Add admins right (the one failure the owner fixes in group settings),
+    False on every other error."""
     try:
         me = await bot.get_chat_member(chat_id, bot.id)
         if getattr(me, "status", "") == "administrator":
+            if getattr(me, "can_promote_members", False) is not True:
+                log.info("helper promote in %s skipped: bot lacks Add admins", chat_id)
+                return "no_rights"
             rights = {f: getattr(me, f) for f in _ADMIN_RIGHT_FIELDS
                       if getattr(me, f, None) is not None}
         else:  # creator (or an unknown status) - grant the full menu
@@ -1842,6 +1870,8 @@ async def promote_in_chat(bot, chat_id: int, user_id: int) -> bool:
         return True
     except Exception as e:  # noqa: BLE001 - basic groups and missing rights land here
         log.info("helper promote in %s failed: %s", chat_id, e)
+        if "enough rights" in str(e).lower() or "promote" in str(e).lower():
+            return "no_rights"
         return False
 
 
