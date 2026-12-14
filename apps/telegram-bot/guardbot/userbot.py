@@ -372,6 +372,13 @@ def _operable_rows():
         OPERABLE_STATUSES)
 
 
+def linked_user_ids() -> set:
+    """Telegram user ids of every linked Helper account - staff, never audience."""
+    _table()
+    return {r["user_id"] for r in database.get().q(
+        "SELECT user_id FROM userbot_accounts WHERE user_id IS NOT NULL") if r["user_id"]}
+
+
 async def any_client():
     """First connected account client, or None."""
     for row in _operable_rows():
@@ -1564,7 +1571,8 @@ async def wipe_chat(chat_id: int, progress=None, keep_ids=None) -> dict | None:
         return await _wipe_chat_now(chat_id, progress, keep_ids)
 
 
-_REASON_RANK = {"no_helper": 0, "offline": 1, "error": 2, "not_member": 3, "not_admin": 4}
+_REASON_RANK = {"no_helper": 0, "offline": 1, "error": 2, "not_member": 3,
+                "not_admin": 4, "no_invite": 4, "bot_no_rights": 5}
 
 
 def _reason_rank(reason: str, candidate: str) -> str:
@@ -1800,6 +1808,112 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
     if candidate:
         out["accountId"], out["userId"] = candidate
     return out
+
+
+async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
+    """The real member list for @all - the same borrow cycle the wipe uses, but
+    WITHOUT kicking the helper back out: a helper that stays is what makes the
+    next tag instant, and join/promote/kick churn on every tag is exactly the
+    traffic that flags userbot sessions (and burns admin-change rate limits).
+    Tries every helper account until one yields the roster.
+    {"members": [...]|None, "reason": str, "partial": bool, "promoted": bool}"""
+    limit = min(int(limit or MAX_ROSTER), MAX_ROSTER)
+    total = None
+    try:
+        total = await bot.get_chat_member_count(chat_id)
+    except Exception:  # noqa: BLE001 - count is best-effort, the pull still works
+        pass
+    reason = "no_helper"
+    for row in _operable_rows():
+        try:
+            async with _ops:
+                invited = False
+                async with _account_lock(row["id"]):
+                    cli = await _connect(row["id"])
+                    entity = None
+                    if cli is not None:
+                        try:
+                            entity = await asyncio.wait_for(
+                                cli.get_entity(chat_id), CONNECT_TIMEOUT)
+                        except Exception:  # noqa: BLE001 - not a member (or not resolvable)
+                            pass
+                if cli is None:
+                    reason = _reason_rank(reason, "offline")
+                    continue
+                if entity is None:
+                    # pull it in: the bot mints a single-use link, the helper joins itself
+                    try:
+                        link = await bot.create_chat_invite_link(
+                            chat_id, member_limit=1, name="Engganyo Helper")
+                        ok = await join_chat(row["id"], link.invite_link)
+                    except Exception as e:  # noqa: BLE001
+                        reason = _reason_rank(
+                            reason, "no_invite" if "right" in str(e).lower() else "not_member")
+                        continue
+                    if not ok:
+                        reason = _reason_rank(reason, "not_member")
+                        continue
+                    invited = True
+                    async with _account_lock(row["id"]):
+                        try:
+                            await asyncio.sleep(0.5)  # let the join land before resolving
+                            entity = await asyncio.wait_for(
+                                cli.get_entity(chat_id), CONNECT_TIMEOUT)
+                        except Exception:  # noqa: BLE001
+                            entity = None
+                    if entity is None:
+                        reason = _reason_rank(reason, "not_member")
+                        continue
+                users = None
+                try:
+                    async with _account_lock(row["id"]):
+                        users, t = await _fetch_participants(cli, entity, limit)
+                    if not total and t:
+                        total = t
+                except Exception as e:  # noqa: BLE001
+                    if type(e).__name__ != "ChatAdminRequiredError":
+                        raise
+                # short roster (or outright refused): a non-admin member often
+                # only sees a slice - the bot hands it the admin rights it needs
+                short = users is None or len(users) >= limit or bool(
+                    total and len(users) < total * 0.8)
+                promoted, blocked = False, None
+                if short and row["user_id"]:
+                    promo = await promote_in_chat(bot, chat_id, row["user_id"])
+                    if promo is True:
+                        promoted = True
+                        await asyncio.sleep(0.5)  # let the rights land
+                        async with _account_lock(row["id"]):
+                            try:
+                                users, t = await _fetch_participants(cli, entity, limit)
+                                if not total and t:
+                                    total = t
+                            except Exception as e:  # noqa: BLE001
+                                if type(e).__name__ != "ChatAdminRequiredError":
+                                    raise
+                    elif promo == "no_rights":
+                        blocked = "bot_no_rights"
+                if users is None:
+                    reason = _reason_rank(reason, blocked or "not_admin")
+                    continue
+                out = [{"id": u.id, "name": (u.first_name or "") or "member",
+                        "username": u.username or None}
+                       for u in users if not getattr(u, "bot", False)]
+                if not out:
+                    reason = _reason_rank(reason, "not_admin")
+                    continue
+                partial = len(out) >= limit or bool(total and len(out) < total * 0.8)
+                _save_session(cli, row["id"])
+                return {"members": out, "reason": blocked,
+                        "partial": partial, "promoted": promoted, "invited": invited,
+                        "accountId": row["id"], "userId": row["user_id"] or None}
+        except Exception as e:  # noqa: BLE001
+            if _auth_dead(e):
+                _mark_revoked(row["id"])
+                return {"members": None, "reason": "offline"}
+            reason = _reason_rank(reason, "error")
+            continue
+    return {"members": None, "reason": reason}
 
 
 async def join_chat(account_id: int, invite_link: str) -> bool:
