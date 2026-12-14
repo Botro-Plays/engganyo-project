@@ -144,10 +144,10 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
 
     # Preferred path: an Engganyo Helper userbot account that is admin here can wipe the
     # ENTIRE history, including the >48h messages the Bot API always refuses.
-    async def _ub_progress(removed: int):
+    async def _ub_progress(done: int, removed: int):
         if status:
             try:
-                await status.edit_text(tr(cid, "DELETE_ALL_PROGRESS", done=max(removed, 0), top=top, n=max(removed, 0)))
+                await status.edit_text(tr(cid, "DELETE_ALL_PROGRESS", done=max(done, 0), top=top, n=max(removed, 0)))
             except TelegramError:
                 pass
     keep_ids = {status.message_id} if status else None
@@ -160,14 +160,16 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
     if ub and not ub.get("wiped") and ub.get("reason") in ("not_member", "not_admin") \
             and ub.get("accountId") and ub.get("userId"):
         ready = ub["reason"] == "not_admin"
+        invited = False  # we pulled it in for this op - kick it out again if it cannot help
         if not ready:  # the Helper is not in the chat - invite it in itself, like the cleaner bots do
             try:
                 link = await ctx.bot.create_chat_invite_link(cid, member_limit=1, name="Engganyo Helper")
-                ready = await userbot.join_chat(ub["accountId"], link.invite_link)
+                ready = invited = await userbot.join_chat(ub["accountId"], link.invite_link)
             except Exception as e:  # noqa: BLE001
                 log.info("helper invite skipped: %s", e)
         # joined or already a member: promote it in the same pass, then retry once
-        if ready and await userbot.promote_in_chat(ctx.bot, cid, ub["userId"]):
+        promo = await userbot.promote_in_chat(ctx.bot, cid, ub["userId"]) if ready else None
+        if promo is True:
             helper_borrowed = True
             P.invalidate_admins(ctx, cid)
             try:
@@ -175,6 +177,12 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
             except Exception as e:  # noqa: BLE001
                 log.info("userbot wipe retry skipped: %s", e)
                 ub = None
+        else:
+            if promo == "no_rights":  # the bot cannot hand out admin rights here
+                ub["reason"] = "bot_no_rights"
+            if invited:  # invited in but unusable - do not leave it lingering as a member
+                if await userbot.kick_from_chat(ctx.bot, cid, ub["userId"]):
+                    P.invalidate_admins(ctx, cid)
     if ub and ub.get("wiped") and helper_borrowed and ub.get("userId"):
         # job done - the bot kicks the helper back out (ban+unban): nothing
         # lingers and the account itself never sends join/leave traffic
@@ -225,6 +233,14 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
                         await ctx.bot.delete_message(cid, mid)
                         n += 1
                         dead = 0
+                    except RetryAfter as e2:
+                        await asyncio.sleep(min(e2.retry_after + 1, 60))
+                        try:
+                            await ctx.bot.delete_message(cid, mid)
+                            n += 1
+                            dead = 0
+                        except TelegramError:
+                            dead += 1
                     except TelegramError:
                         dead += 1
             if status and _time.monotonic() - last_edit >= 1.5:
@@ -240,6 +256,7 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
         log.warning("wipe %s failed: %s", cid, e)
     ub_hint = {  # why the Helper could not wipe the old messages itself
         "not_admin": "DELETE_ALL_UB_NOTADMIN",
+        "bot_no_rights": "DELETE_ALL_UB_BOTRIGHTS",
         "not_member": "DELETE_ALL_UB_ABSENT",
         "no_helper": "DELETE_ALL_UB_ABSENT",
         "offline": "DELETE_ALL_UB_OFFLINE",

@@ -1075,7 +1075,7 @@ with tempfile.TemporaryDirectory() as tmp:
         admin_me = SimpleNamespace(
             status="administrator",
             can_delete_messages=True, can_manage_chat=True, can_invite_users=True,
-            can_promote_members=False, can_restrict_members=False,
+            can_promote_members=True, can_restrict_members=False,
             can_pin_messages=False, can_change_info=False,
             can_manage_video_chats=False)
         promoted = SimpleNamespace(
@@ -1090,8 +1090,20 @@ with tempfile.TemporaryDirectory() as tmp:
         check("creator-owned chat promotes the helper to full admin",
               await userbot.promote_in_chat(promoted, -100999, 76543) is True
               and promoted.promote_chat_member.call_args.kwargs.get("can_promote_members") is True)
+        no_promote_me = SimpleNamespace(
+            status="administrator", can_promote_members=False,
+            can_delete_messages=True)
+        promoted.get_chat_member = AsyncMock(return_value=no_promote_me)
+        promoted.promote_chat_member = AsyncMock(return_value=True)
+        check("bot without Add admins is surfaced, not attempted",
+              await userbot.promote_in_chat(promoted, -100999, 76543) == "no_rights"
+              and not promoted.promote_chat_member.called)
+        promoted.get_chat_member = AsyncMock(return_value=SimpleNamespace(status="creator"))
         promoted.promote_chat_member = AsyncMock(side_effect=RuntimeError("not enough rights"))
-        check("promote failure is reported not raised",
+        check("rights rejection is surfaced as no_rights",
+              await userbot.promote_in_chat(promoted, -100999, 76543) == "no_rights")
+        promoted.promote_chat_member = AsyncMock(side_effect=RuntimeError("peer id invalid"))
+        check("other promote failure is reported not raised",
               await userbot.promote_in_chat(promoted, -100999, 76543) is False)
 
         join_calls = []

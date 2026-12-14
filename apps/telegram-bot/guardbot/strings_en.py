@@ -147,6 +147,7 @@ STRINGS = {
     "DELETE_ALL_UBDONE_N": "✅ <b>Full cleanup done</b>\nEngganyo Helper wiped <b>{n}</b> messages, including old ones.",
     "DELETE_ALL_UB_ABSENT": "💡 <i>Add an Engganyo Helper account to this group (as admin) - it removes old messages too, not only recent ones.</i>",
     "DELETE_ALL_UB_NOTADMIN": "💡 <i>The Helper account is in this group but needs admin rights - only an admin can wipe every message.</i>",
+    "DELETE_ALL_UB_BOTRIGHTS": "💡 <i>I cannot promote the Helper myself - give me the 'Add admins' right in this group, or make the Helper an admin directly.</i>",
     "DELETE_ALL_UB_OFFLINE": "💡 <i>Reconnect the Helper account (Re-login in the admin panel) - then it can remove old messages too.</i>",
     "DELETE_ALL_EMPTY": "ℹ️ Nothing to delete here.",
     "DELETE_ALL_FAILED": "⚠️ <b>Cleanup stopped</b>\n<code>{err}</code>",
