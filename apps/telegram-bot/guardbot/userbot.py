@@ -1835,17 +1835,32 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                         try:
                             entity = await asyncio.wait_for(
                                 cli.get_entity(chat_id), CONNECT_TIMEOUT)
-                        except Exception:  # noqa: BLE001 - not a member (or not resolvable)
+                        except Exception:  # noqa: BLE001 - not resolvable
                             pass
                 if cli is None:
                     reason = _reason_rank(reason, "offline")
                     continue
-                if entity is None:
-                    # pull it in: the bot mints a single-use link, the helper joins itself
+
+                async def _join():
+                    """Pull the helper in through a bot-minted one-use link.
+                    Idempotent: ImportChatInvite just confirms an existing
+                    member, so it is safe even when membership is unclear."""
+                    link = await bot.create_chat_invite_link(
+                        chat_id, member_limit=1, name="Engganyo Helper")
+                    return await join_chat(row["id"], link.invite_link)
+
+                async def _fetch():
+                    """(users, total) or (None, None) on ANY refusal - never raises."""
                     try:
-                        link = await bot.create_chat_invite_link(
-                            chat_id, member_limit=1, name="Engganyo Helper")
-                        ok = await join_chat(row["id"], link.invite_link)
+                        return await _fetch_participants(cli, entity, limit)
+                    except Exception as e:  # noqa: BLE001
+                        if _auth_dead(e):
+                            raise
+                        return None, None
+
+                if entity is None:
+                    try:
+                        ok = await _join()
                     except Exception as e:  # noqa: BLE001
                         reason = _reason_rank(
                             reason, "no_invite" if "right" in str(e).lower() else "not_member")
@@ -1864,15 +1879,26 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                     if entity is None:
                         reason = _reason_rank(reason, "not_member")
                         continue
-                users = None
-                try:
-                    async with _account_lock(row["id"]):
-                        users, t = await _fetch_participants(cli, entity, limit)
-                    if not total and t:
-                        total = t
-                except Exception as e:  # noqa: BLE001
-                    if type(e).__name__ != "ChatAdminRequiredError":
-                        raise
+
+                async with _account_lock(row["id"]):
+                    users, t = await _fetch()
+                if not total and t:
+                    total = t
+                if users is None and not invited:
+                    # The entity resolved but the read was refused: the account may
+                    # have been kicked earlier (Telethon's cache still resolves it)
+                    # or the member list is hidden. Pull it in for real and retry.
+                    try:
+                        joined = await _join()
+                    except Exception:  # noqa: BLE001
+                        joined = False
+                    if joined:
+                        invited = True
+                        await asyncio.sleep(0.5)
+                        async with _account_lock(row["id"]):
+                            users, t = await _fetch()
+                            if not total and t:
+                                total = t
                 # short roster (or outright refused): a non-admin member often
                 # only sees a slice - the bot hands it the admin rights it needs
                 short = users is None or len(users) >= limit or bool(
@@ -1882,15 +1908,14 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                     promo = await promote_in_chat(bot, chat_id, row["user_id"])
                     if promo is True:
                         promoted = True
-                        await asyncio.sleep(0.5)  # let the rights land
-                        async with _account_lock(row["id"]):
-                            try:
-                                users, t = await _fetch_participants(cli, entity, limit)
-                                if not total and t:
-                                    total = t
-                            except Exception as e:  # noqa: BLE001
-                                if type(e).__name__ != "ChatAdminRequiredError":
-                                    raise
+                        for _ in range(3):  # rights take a moment to propagate
+                            await asyncio.sleep(1.2)
+                            async with _account_lock(row["id"]):
+                                users, t = await _fetch()
+                            if not total and t:
+                                total = t
+                            if users is not None:
+                                break
                     elif promo == "no_rights":
                         blocked = "bot_no_rights"
                 if users is None:
