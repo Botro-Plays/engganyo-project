@@ -1568,8 +1568,22 @@ async def wipe_chat(chat_id: int, progress=None, keep_ids=None) -> dict | None:
     lock = _wipe_locks.setdefault(chat_id, asyncio.Lock())
     if lock.locked():
         return {"wiped": False, "reason": "busy"}
-    async with lock, _ops:
-        return await _wipe_chat_now(chat_id, progress, keep_ids)
+    try:
+        await asyncio.wait_for(_ops.acquire(), OPS_WAIT * 4)
+    except TimeoutError:
+        # a hung op holding the slots must not freeze the wipe forever - fall
+        # back to the bot-side sweep so the progress message still finishes
+        return {"wiped": False, "reason": "busy"}
+    try:
+        async with lock:
+            # hard ceiling: a stalled request must release the locks back to
+            # the bot sweep instead of sitting at "Cleaning up 0" forever
+            return await asyncio.wait_for(
+                _wipe_chat_now(chat_id, progress, keep_ids), WIPE_TIMEOUT)
+    except TimeoutError:
+        return {"wiped": False, "reason": "busy"}
+    finally:
+        _ops.release()
 
 
 _REASON_RANK = {"no_helper": 0, "offline": 1, "error": 2, "busy": 2, "not_member": 3,
@@ -1577,6 +1591,7 @@ _REASON_RANK = {"no_helper": 0, "offline": 1, "error": 2, "busy": 2, "not_member
 
 LOCK_WAIT = 8     # seconds to wait for an account lock before skipping - a wipe holds it for hours
 OPS_WAIT = 25     # seconds to wait for a heavy-op slot before giving up instead of freezing silently
+WIPE_TIMEOUT = 1200  # a full wipe can take a while, but 20 min means it is hung, not slow
 
 
 class _Busy(Exception):
@@ -1610,7 +1625,8 @@ async def _delete_batch(cli, entity, ids: list) -> int:
     return no usable pts count, so when Telegram reports nothing deleted we
     verify against the ids that are still fetchable instead of trusting it."""
     try:
-        res = await cli.delete_messages(entity, ids, revoke=True)
+        res = await asyncio.wait_for(
+            cli.delete_messages(entity, ids, revoke=True), CONNECT_TIMEOUT * 3)
         got = getattr(res, "pts_count", None)
         if got:
             return got
@@ -1622,7 +1638,8 @@ async def _delete_batch(cli, entity, ids: list) -> int:
         n = 0
         for mid in ids:
             try:
-                await cli.delete_messages(entity, [mid], revoke=True)
+                await asyncio.wait_for(
+                    cli.delete_messages(entity, [mid], revoke=True), CONNECT_TIMEOUT)
                 n += 1
             except Exception:  # noqa: BLE001
                 pass
@@ -1631,12 +1648,22 @@ async def _delete_batch(cli, entity, ids: list) -> int:
 
 async def _sweep_remaining(cli, entity, min_id: int, keep: set) -> int:
     """Delete every message above min_id except keep - the helper's join notice
-    and anything posted while the one-shot history wipe ran."""
+    and anything posted while the one-shot history wipe ran. Pinned messages
+    are unpinned one by one on the way down: unpinAll can fail silently and a
+    still-pinned message may refuse deletion, so each pin is cleared with the
+    per-message request before its id goes into a delete batch."""
+    from telethon import functions
     removed = 0
     batch = []
     async for m in cli.iter_messages(entity, min_id=min_id):
         if m.id in keep:
             continue
+        if getattr(m, "pinned", False):
+            try:
+                await asyncio.wait_for(cli(functions.messages.UpdatePinnedMessageRequest(
+                    peer=entity, id=m.id, unpin=True)), CONNECT_TIMEOUT)
+            except Exception:  # noqa: BLE001 - no pin right: try deleting anyway
+                pass
         batch.append(m.id)
         if len(batch) >= 100:
             removed += await _delete_batch(cli, entity, batch)
@@ -1652,7 +1679,15 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
     keep = set(keep_ids or ())
     keep_floor = min(keep) - 1 if keep else 0
     for row in _operable_rows():
-        async with _account_lock(row["id"]):
+        lock = _account_lock(row["id"])
+        try:
+            await asyncio.wait_for(lock.acquire(), LOCK_WAIT)
+        except TimeoutError:
+            # another op is holding this account - skip it instead of
+            # freezing the whole wipe on one stuck helper
+            reason = _reason_rank(reason, "busy")
+            continue
+        try:
             cli = await _connect(row["id"])
             if cli is None:
                 reason = _reason_rank(reason, "offline")
@@ -1685,8 +1720,8 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
                 try:
                     await asyncio.wait_for(
                         cli(functions.messages.UnpinAllMessagesRequest(peer=entity)), 30)
-                except Exception:  # noqa: BLE001 - no pin right or nothing pinned
-                    pass
+                except Exception as ue:  # noqa: BLE001 - no pin right or nothing pinned
+                    log.info("userbot unpin-all failed (%r); the sweep unpins as it goes", ue)
                 # channels/supergroups: one-shot history wipe (admin right required).
                 # max_id stops just under the kept message, then the tail above it
                 # (join notices, posts that landed during the wipe) is swept too.
@@ -1757,6 +1792,8 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
                 reason = _reason_rank(reason, "error")
                 log.warning("userbot sweep failed: %s", e)
                 continue
+        finally:
+            lock.release()
     out = {"wiped": False, "reason": reason}
     if candidate:
         out["accountId"], out["userId"] = candidate
@@ -1769,12 +1806,14 @@ async def _fetch_participants(cli, entity, limit: int):
     from telethon import functions
     from telethon.tl import types
     if isinstance(entity, types.Chat):  # basic groups fit in one response
-        full = await cli(functions.messages.GetFullChatRequest(entity.id))
+        full = await asyncio.wait_for(
+            cli(functions.messages.GetFullChatRequest(entity.id)), CONNECT_TIMEOUT)
         parts = getattr(getattr(full, "full_chat", None), "participants", None)
         return list(getattr(full, "users", [])), len(getattr(parts, "participants", []) or []) or None
     total = None
     try:
-        full = await cli(functions.channels.GetFullChannelRequest(channel=entity))
+        full = await asyncio.wait_for(
+            cli(functions.channels.GetFullChannelRequest(channel=entity)), CONNECT_TIMEOUT)
         total = getattr(full.full_chat, "participants_count", None)
     except Exception:  # noqa: BLE001 - count is best-effort, the pull below still works
         pass
@@ -1783,8 +1822,11 @@ async def _fetch_participants(cli, entity, limit: int):
 
     async def _seg(offset):
         async with sem:
-            res = await cli(functions.channels.GetParticipantsRequest(
-                entity, types.ChannelParticipantsSearch(""), offset=offset, limit=200, hash=0))
+            # a request can stall on a dead mtproto link - bound it so the op
+            # lock and heavy-op slot are never held forever
+            res = await asyncio.wait_for(cli(functions.channels.GetParticipantsRequest(
+                entity, types.ChannelParticipantsSearch(""), offset=offset, limit=200, hash=0)),
+                CONNECT_TIMEOUT * 3)
             return getattr(res, "users", [])
 
     pages = await asyncio.gather(*(_seg(o) for o in range(0, want, 200)))
@@ -1805,7 +1847,7 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
     candidate = None  # member helper lacking admin rights - the bot can promote it
     for row in _operable_rows():
         try:
-            async with _account_lock(row["id"]), _ops:
+            async with _account_lock_try(row["id"]), _ops:
                 cli = await _connect(row["id"])
                 if cli is None:
                     reason = _reason_rank(reason, "offline")
