@@ -163,7 +163,8 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
         u = d.one("SELECT first_name,username,is_bot FROM users WHERE user_id=?", (uid,))
         if u and u["is_bot"]:
             continue
-        people.append({"id": uid, "name": (u["first_name"] if u else "") or "member", "username": u["username"] if u else None})
+        people.append({"id": uid, "name": (u["first_name"] if u else "") or (u["username"] if u else "") or "member",
+                       "username": u["username"] if u else None})
     return people
 
 
@@ -176,6 +177,7 @@ UB_REASON_HINT = {
     "no_helper": "Link an Engganyo Helper account in the admin panel.",
     "partial": "Give the Helper account admin rights - Telegram limits member lists for regular members in big groups.",
     "error": "The Helper account hit an error reading this group - try again later.",
+    "busy": "A cleanup is still running - tagging unlocks when it finishes. Try again in a few minutes.",
 }
 
 
