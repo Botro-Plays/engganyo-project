@@ -1695,8 +1695,10 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
                         await asyncio.wait_for(
                             cli(functions.channels.DeleteHistoryRequest(
                                 channel=entity, max_id=keep_floor)), 60)
-                        if keep:
-                            await _sweep_remaining(cli, entity, keep_floor, keep)
+                        # verify the full range: DeleteHistory can leave
+                        # stragglers behind (formerly pinned ones, posts that
+                        # landed mid-wipe) - sweep whatever is left except keep
+                        await _sweep_remaining(cli, entity, 0, keep)
                         _save_session(cli, row["id"])
                         if progress:
                             await progress(-1, -1)
