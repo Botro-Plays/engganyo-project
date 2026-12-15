@@ -1641,8 +1641,10 @@ async def _delete_batch(cli, entity, ids: list) -> int:
                 await asyncio.wait_for(
                     cli.delete_messages(entity, [mid], revoke=True), CONNECT_TIMEOUT)
                 n += 1
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as de:  # noqa: BLE001
+                # surfaced for diagnosis: channel-authored and service notices
+                # refuse deletion even for admins - we need to see which
+                log.info("userbot delete id %s refused: %r", mid, de)
         return n
 
 
