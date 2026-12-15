@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from contextlib import asynccontextmanager
 import hashlib
 import ipaddress
 import json
@@ -1571,8 +1572,30 @@ async def wipe_chat(chat_id: int, progress=None, keep_ids=None) -> dict | None:
         return await _wipe_chat_now(chat_id, progress, keep_ids)
 
 
-_REASON_RANK = {"no_helper": 0, "offline": 1, "error": 2, "not_member": 3,
+_REASON_RANK = {"no_helper": 0, "offline": 1, "error": 2, "busy": 2, "not_member": 3,
                 "not_admin": 4, "no_invite": 4, "bot_no_rights": 5}
+
+LOCK_WAIT = 8     # seconds to wait for an account lock before skipping - a wipe holds it for hours
+OPS_WAIT = 25     # seconds to wait for a heavy-op slot before giving up instead of freezing silently
+
+
+class _Busy(Exception):
+    """Raised when an account lock is held by a long-running op."""
+
+
+@asynccontextmanager
+async def _account_lock_try(account_id: int, timeout: float = LOCK_WAIT):
+    """Account lock that never waits forever: a wipe can hold one account for
+    hours, and tagging must skip a busy helper instead of freezing the @all."""
+    lock = _account_lock(account_id)
+    try:
+        await asyncio.wait_for(lock.acquire(), timeout)
+    except TimeoutError:
+        raise _Busy()
+    try:
+        yield lock
+    finally:
+        lock.release()
 
 
 def _reason_rank(reason: str, candidate: str) -> str:
@@ -1785,9 +1808,17 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
                         candidate = (row["id"], row["user_id"])
                     continue
                 users, total = await _fetch_participants(cli, entity, limit)
-                out = [{"id": u.id, "name": (u.first_name or "") or "member",
-                        "username": u.username or None}
-                       for u in users if not getattr(u, "bot", False)]
+                out = []
+                for u in users:
+                    if getattr(u, "bot", False):
+                        continue
+                    first = getattr(u, "first_name", None) or ""
+                    last = getattr(u, "last_name", None) or ""
+                    uname = getattr(u, "username", None) or None
+                    name = (first + " " + last).strip() or (uname or "")
+                    if not name:
+                        continue  # deleted/empty account - a bare "member" mention is noise
+                    out.append({"id": u.id, "name": name, "username": uname})
                 # capped pull, or a non-admin roster far short of the real count
                 partial = len(out) >= limit or bool(total and len(out) < total * 0.8)
                 _save_session(cli, row["id"])
@@ -1819,16 +1850,27 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
     {"members": [...]|None, "reason": str, "partial": bool, "promoted": bool}"""
     limit = min(int(limit or MAX_ROSTER), MAX_ROSTER)
     total = None
+    username = None
     try:
         total = await bot.get_chat_member_count(chat_id)
     except Exception:  # noqa: BLE001 - count is best-effort, the pull still works
         pass
+    try:
+        username = getattr(await bot.get_chat(chat_id), "username", None) or None
+    except Exception:  # noqa: BLE001 - private groups simply have none
+        pass
     reason = "no_helper"
     for row in _operable_rows():
         try:
-            async with _ops:
+            try:
+                await asyncio.wait_for(_ops.acquire(), OPS_WAIT)
+            except TimeoutError:
+                # a wipe monopolises the heavy-op slots for hours; report it
+                # instead of freezing the @all in silence forever
+                return {"members": None, "reason": "busy"}
+            try:
                 invited = False
-                async with _account_lock(row["id"]):
+                async with _account_lock_try(row["id"]):
                     cli = await _connect(row["id"])
                     entity = None
                     if cli is not None:
@@ -1842,11 +1884,18 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                     continue
 
                 async def _join():
-                    """Pull the helper in through a bot-minted one-use link.
-                    Idempotent: ImportChatInvite just confirms an existing
-                    member, so it is safe even when membership is unclear."""
-                    link = await bot.create_chat_invite_link(
-                        chat_id, member_limit=1, name="Engganyo Helper")
+                    """Pull the helper in. First through a bot-minted one-use
+                    link; when the bot cannot mint links, a public group needs
+                    no invite at all - the helper just walks in by username.
+                    ImportChatInvite is idempotent, so both paths are safe even
+                    when membership is unclear."""
+                    try:
+                        link = await bot.create_chat_invite_link(
+                            chat_id, member_limit=1, name="Engganyo Helper")
+                    except Exception:  # noqa: BLE001 - no invite right on the bot
+                        if username:
+                            return await join_public(row["id"], username)
+                        raise
                     return await join_chat(row["id"], link.invite_link)
 
                 async def _fetch():
@@ -1860,7 +1909,7 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
 
                 if entity is None:
                     try:
-                        ok = await _join()
+                        ok = await asyncio.wait_for(_join(), CONNECT_TIMEOUT + LOCK_WAIT)
                     except Exception as e:  # noqa: BLE001
                         reason = _reason_rank(
                             reason, "no_invite" if "right" in str(e).lower() else "not_member")
@@ -1869,7 +1918,7 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                         reason = _reason_rank(reason, "not_member")
                         continue
                     invited = True
-                    async with _account_lock(row["id"]):
+                    async with _account_lock_try(row["id"]):
                         try:
                             await asyncio.sleep(0.5)  # let the join land before resolving
                             entity = await asyncio.wait_for(
@@ -1880,7 +1929,7 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                         reason = _reason_rank(reason, "not_member")
                         continue
 
-                async with _account_lock(row["id"]):
+                async with _account_lock_try(row["id"]):
                     users, t = await _fetch()
                 if not total and t:
                     total = t
@@ -1889,13 +1938,13 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                     # have been kicked earlier (Telethon's cache still resolves it)
                     # or the member list is hidden. Pull it in for real and retry.
                     try:
-                        joined = await _join()
+                        joined = await asyncio.wait_for(_join(), CONNECT_TIMEOUT + LOCK_WAIT)
                     except Exception:  # noqa: BLE001
                         joined = False
                     if joined:
                         invited = True
                         await asyncio.sleep(0.5)
-                        async with _account_lock(row["id"]):
+                        async with _account_lock_try(row["id"]):
                             users, t = await _fetch()
                             if not total and t:
                                 total = t
@@ -1910,7 +1959,7 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                         promoted = True
                         for _ in range(3):  # rights take a moment to propagate
                             await asyncio.sleep(1.2)
-                            async with _account_lock(row["id"]):
+                            async with _account_lock_try(row["id"]):
                                 users, t = await _fetch()
                             if not total and t:
                                 total = t
@@ -1932,6 +1981,13 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                 return {"members": out, "reason": blocked,
                         "partial": partial, "promoted": promoted, "invited": invited,
                         "accountId": row["id"], "userId": row["user_id"] or None}
+            finally:
+                _ops.release()
+        except _Busy:
+            # another long op (usually a wipe) owns this account right now;
+            # try the next helper instead of freezing the mention-all
+            reason = _reason_rank(reason, "busy")
+            continue
         except Exception as e:  # noqa: BLE001
             if _auth_dead(e):
                 _mark_revoked(row["id"])
@@ -1961,6 +2017,29 @@ async def join_chat(account_id: int, invite_link: str) -> bool:
         return True
     except Exception as e:  # noqa: BLE001
         log.info("helper join via invite failed: %s", e)
+        return False
+
+
+async def join_public(account_id: int, username: str) -> bool:
+    """Join a public group by its @username - no invite link and no bot
+    rights needed, which is exactly the old-group case: the bot cannot mint
+    links there but a public door is open to everyone."""
+    try:
+        cli = await _connect(account_id)
+        if cli is None:
+            return False
+        from telethon import functions
+        async with _account_lock(account_id):
+            try:
+                await asyncio.wait_for(
+                    cli(functions.channels.JoinChannelRequest(username)), CONNECT_TIMEOUT)
+            except Exception as e:  # noqa: BLE001
+                if type(e).__name__ != "UserAlreadyParticipantError":
+                    raise
+        _save_session(cli, account_id)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.info("helper join public %s failed: %s", username, e)
         return False
 
 
