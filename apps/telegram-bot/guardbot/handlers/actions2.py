@@ -220,11 +220,16 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
                 n += len(chunk)
                 dead = 0
             except RetryAfter as e:
-                await asyncio.sleep(e.retry_after + 1)
+                # flood waits on mass deletes can run 30+ minutes - sleeping the
+                # whole span freezes the progress and holds the heavy-op slot,
+                # so cap the wait and let the per-id path grind through instead
+                await asyncio.sleep(min(e.retry_after + 1, 60))
                 try:
                     await ctx.bot.delete_messages(cid, chunk)
                     n += len(chunk)
                     dead = 0
+                except RetryAfter:
+                    dead += len(chunk)
                 except TelegramError:
                     dead += len(chunk)
             except TelegramError:
