@@ -1679,6 +1679,14 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
             removed = 0
             processed = 0
             try:
+                # A pinned message stays pinned after "everything" is wiped - it
+                # refuses deletion while pinned and the pin bar survives on top of
+                # an empty chat. Clear every pin first so the sweep can take it.
+                try:
+                    await asyncio.wait_for(
+                        cli(functions.messages.UnpinAllMessagesRequest(peer=entity)), 30)
+                except Exception:  # noqa: BLE001 - no pin right or nothing pinned
+                    pass
                 # channels/supergroups: one-shot history wipe (admin right required).
                 # max_id stops just under the kept message, then the tail above it
                 # (join notices, posts that landed during the wipe) is swept too.
@@ -1953,18 +1961,33 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                 short = users is None or len(users) >= limit or bool(
                     total and len(users) < total * 0.8)
                 promoted, blocked = False, None
-                if short and row["user_id"]:
+                # Even on a good pull the helper should end up promoted: a
+                # privileged helper has no limits now and is ready for the next
+                # wipe without another promote round. Basic groups have no admin
+                # ranks - a plain member there already reads and deletes all.
+                needs_promo = short
+                if not needs_promo and row["user_id"]:
+                    from telethon.tl import types as _tlt
+                    if not isinstance(entity, _tlt.Chat):
+                        try:
+                            mm = await bot.get_chat_member(chat_id, row["user_id"])
+                            needs_promo = getattr(mm, "status", "") not in (
+                                "administrator", "creator")
+                        except Exception:  # noqa: BLE001 - status check is best-effort
+                            pass
+                if needs_promo and row["user_id"]:
                     promo = await promote_in_chat(bot, chat_id, row["user_id"])
                     if promo is True:
                         promoted = True
-                        for _ in range(3):  # rights take a moment to propagate
-                            await asyncio.sleep(1.2)
-                            async with _account_lock_try(row["id"]):
-                                users, t = await _fetch()
-                            if not total and t:
-                                total = t
-                            if users is not None:
-                                break
+                        if short:
+                            for _ in range(3):  # rights take a moment to propagate
+                                await asyncio.sleep(1.2)
+                                async with _account_lock_try(row["id"]):
+                                    users, t = await _fetch()
+                                if not total and t:
+                                    total = t
+                                if users is not None:
+                                    break
                     elif promo == "no_rights":
                         blocked = "bot_no_rights"
                 if users is None:
