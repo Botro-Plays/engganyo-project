@@ -1233,6 +1233,33 @@ with tempfile.TemporaryDirectory() as tmp:
               len(tag_res5["members"]) == 5 and tag_res5["invited"] is True
               and tag_bot5.create_chat_invite_link.called)
 
+        chan_entity = _tl_types.Channel(id=1, title="c", photo=None, date=None)
+
+        class _ChanRosterCli(_RosterCli):
+            entity = chan_entity
+
+            async def __call__(self, req):
+                from telethon import functions
+                if isinstance(req, functions.channels.GetFullChannelRequest):
+                    return SimpleNamespace(full_chat=SimpleNamespace(participants_count=5))
+                if isinstance(req, functions.channels.GetParticipantsRequest):
+                    return SimpleNamespace(users=tag_members)
+                return SimpleNamespace()
+
+        tag_bot6 = SimpleNamespace(
+            id=555000111,
+            get_chat_member_count=AsyncMock(return_value=5),
+            create_chat_invite_link=AsyncMock(),
+            get_chat_member=AsyncMock(side_effect=lambda cid, uid: SimpleNamespace(
+                status="creator" if uid == tag_bot6.id else "member")),
+            promote_chat_member=AsyncMock(return_value=True))
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_ChanRosterCli())), \
+                patch.object(userbot, "_save_session"):
+            tag_res6 = await userbot.tag_roster(tag_bot6, -100999)
+        check("full roster still promotes a plain-member helper",
+              len(tag_res6["members"]) == 5 and tag_res6["promoted"] is True
+              and tag_bot6.promote_chat_member.called)
+
         class _NoPeerCli(_RosterCli):
             async def get_entity(self, cid):
                 raise ValueError("no peer")
@@ -1281,17 +1308,21 @@ with tempfile.TemporaryDirectory() as tmp:
               and set().union(*deleted_batches) == {1, 2, 3, 4, 6, 7})
 
         class _ChanCli(_SweepCli):
+            calls = []
+
             async def get_entity(self, cid):
                 from telethon.tl import types
                 return types.Channel(id=1, title="c", photo=None, date=None)
 
             async def __call__(self, req):
                 from telethon import functions
+                _ChanCli.calls.append(type(req).__name__)
                 if isinstance(req, functions.channels.DeleteHistoryRequest):
                     deleted_batches.append(("history", req.max_id))
                 return SimpleNamespace()
 
         deleted_batches.clear()
+        _ChanCli.calls.clear()
         with patch.object(userbot, "_connect", new=AsyncMock(return_value=_ChanCli())), \
                 patch.object(userbot, "_can_delete_all", new=AsyncMock(return_value=True)), \
                 patch.object(userbot, "_save_session"):
@@ -1300,6 +1331,8 @@ with tempfile.TemporaryDirectory() as tmp:
               chan_res["wiped"] is True
               and ("history", 4) in deleted_batches
               and all(5 not in b for b in deleted_batches if isinstance(b[0], int)))
+        check("wipe clears pinned messages so nothing survives pinned",
+              "UnpinAllMessagesRequest" in _ChanCli.calls)
 
         userbot._helper_uid_cache["at"] = 0.0
         helper_id = row["user_id"]
