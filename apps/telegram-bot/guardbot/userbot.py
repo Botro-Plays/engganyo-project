@@ -1559,6 +1559,67 @@ def _mark_revoked(account_id: int) -> None:
                      (int(time.time()), account_id))
 
 
+async def wipe_preflight(chat_id: int) -> dict:
+    """Bounded pre-wipe checks so the caller can tell the admin exactly what
+    will and will not work BEFORE anything runs - a missing right surfaces at
+    the confirm dialog, not halfway through a wipe. Never raises and never
+    queues on an account lock: a locked account counts as busy, not dead."""
+    out = {"blockers": [], "warnings": []}
+    rows = _operable_rows()
+    if not rows:
+        out["blockers"].append("no_helper")
+        return out
+    connected = member = admin = probed = False
+    for row in rows:
+        lock = _account_lock(row["id"])
+        try:
+            await asyncio.wait_for(lock.acquire(), LOCK_WAIT)
+        except TimeoutError:
+            continue  # another op is on this account - try the next one
+        try:
+            probed = True
+            cli = await _connect(row["id"])
+            if cli is None:
+                continue
+            connected = True
+            try:
+                entity = await asyncio.wait_for(cli.get_entity(chat_id), CONNECT_TIMEOUT)
+            except Exception:  # noqa: BLE001 - not a member or unreachable chat
+                continue
+            member = True
+            me = None
+            try:
+                me = await asyncio.wait_for(cli.get_me(), CONNECT_TIMEOUT)
+            except Exception:  # noqa: BLE001
+                pass
+            if await _can_delete_all(cli, entity, me=me):
+                admin = True
+            try:
+                from telethon import functions
+                full = await asyncio.wait_for(
+                    cli(functions.channels.GetFullChannelRequest(channel=entity)),
+                    CONNECT_TIMEOUT)
+                # a linked channel posts into the group as itself - only that
+                # channel's owner can delete them, never a group admin
+                if getattr(getattr(full, "full_chat", None), "linked_chat_id", None):
+                    out["warnings"].append("linked_channel")
+            except Exception:  # noqa: BLE001 - basic group or no full access
+                pass
+        finally:
+            lock.release()
+        if admin:
+            break  # the whole path is already proven - stop probing accounts
+    if not probed:
+        out["blockers"].append("busy")
+    elif not connected:
+        out["blockers"].append("offline")
+    elif not member:
+        out["warnings"].append("helper_absent")
+    elif not admin:
+        out["warnings"].append("helper_not_admin")
+    return out
+
+
 async def wipe_chat(chat_id: int, progress=None, keep_ids=None) -> dict | None:
     """Delete EVERYTHING a bot can't: full history incl. >48h messages.
     `keep_ids` are message ids that must survive the wipe (the bot's own
@@ -1648,31 +1709,61 @@ async def _delete_batch(cli, entity, ids: list) -> int:
         return n
 
 
-async def _sweep_remaining(cli, entity, min_id: int, keep: set) -> int:
+async def _sweep_remaining(cli, entity, min_id: int, keep: set) -> tuple:
     """Delete every message above min_id except keep - the helper's join notice
     and anything posted while the one-shot history wipe ran. Pinned messages
     are unpinned one by one on the way down: unpinAll can fail silently and a
     still-pinned message may refuse deletion, so each pin is cleared with the
-    per-message request before its id goes into a delete batch."""
+    per-message request before its id goes into a delete batch.
+
+    Returns (removed, leftover). The message iteration itself can die half-way
+    (a flood error the client cannot sleep off, a dead DC) and leave the older
+    half silently behind, so a broken pass resumes from the last seen id a few
+    times before giving up. A capped count pass at the end reports what is
+    genuinely still there - posts forwarded from the linked channel and service
+    notices are refused by Telegram no matter the rights."""
     from telethon import functions
     removed = 0
     batch = []
-    async for m in cli.iter_messages(entity, min_id=min_id):
-        if m.id in keep:
-            continue
-        if getattr(m, "pinned", False):
-            try:
-                await asyncio.wait_for(cli(functions.messages.UpdatePinnedMessageRequest(
-                    peer=entity, id=m.id, unpin=True)), CONNECT_TIMEOUT)
-            except Exception:  # noqa: BLE001 - no pin right: try deleting anyway
-                pass
-        batch.append(m.id)
-        if len(batch) >= 100:
-            removed += await _delete_batch(cli, entity, batch)
-            batch = []
+    seen = set()
+    last = 0
+    resumes = 0
+    while True:
+        try:
+            async for m in cli.iter_messages(entity, min_id=min_id, offset_id=last):
+                if m.id in keep or m.id in seen:
+                    continue
+                seen.add(m.id)
+                last = m.id
+                if getattr(m, "pinned", False):
+                    try:
+                        await asyncio.wait_for(cli(functions.messages.UpdatePinnedMessageRequest(
+                            peer=entity, id=m.id, unpin=True)), CONNECT_TIMEOUT)
+                    except Exception:  # noqa: BLE001 - no pin right: try deleting anyway
+                        pass
+                batch.append(m.id)
+                if len(batch) >= 100:
+                    removed += await _delete_batch(cli, entity, batch)
+                    batch = []
+            break
+        except Exception as ie:  # noqa: BLE001
+            resumes += 1
+            log.info("userbot sweep iteration stopped early (%r); resume %s from id %s",
+                     ie, resumes, last)
+            if resumes > 3 or not last:
+                break
+            await asyncio.sleep(2)
     if batch:
         removed += await _delete_batch(cli, entity, batch)
-    return removed
+    leftover = 0
+    try:
+        async for m in cli.iter_messages(entity, limit=200):
+            if m.id in keep:
+                continue
+            leftover += 1
+    except Exception:  # noqa: BLE001 - count is best-effort
+        pass
+    return removed, leftover
 
 
 async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
@@ -1735,12 +1826,13 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
                         # verify the full range: DeleteHistory can leave
                         # stragglers behind (formerly pinned ones, posts that
                         # landed mid-wipe) - sweep whatever is left except keep
-                        await _sweep_remaining(cli, entity, 0, keep)
+                        _sw, left = await _sweep_remaining(cli, entity, 0, keep)
                         _save_session(cli, row["id"])
                         if progress:
                             await progress(-1, -1)
                         return {"wiped": True, "accountId": row["id"],
-                                "userId": row["user_id"], "removed": -1}
+                                "userId": row["user_id"], "removed": -1,
+                                "leftover": left}
                     except Exception as e:  # noqa: BLE001
                         if _auth_dead(e):
                             _mark_revoked(row["id"])
@@ -1784,9 +1876,17 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
                     if candidate is None and row["user_id"]:
                         candidate = (row["id"], row["user_id"])
                     continue
+                left = 0
+                try:
+                    async for m in cli.iter_messages(entity, limit=200):
+                        if m.id not in keep:
+                            left += 1
+                except Exception:  # noqa: BLE001 - count is best-effort
+                    pass
                 _save_session(cli, row["id"])
                 return {"wiped": True, "accountId": row["id"],
-                        "userId": row["user_id"], "removed": removed}
+                        "userId": row["user_id"], "removed": removed,
+                        "leftover": left}
             except Exception as e:  # noqa: BLE001
                 if _auth_dead(e):
                     _mark_revoked(row["id"])
