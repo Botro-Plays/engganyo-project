@@ -54,6 +54,46 @@ function formatDate(iso: string): string {
   });
 }
 
+// Second-home articles hosted on Bear Blog. Permanent bridge links so both
+// readers and crawlers can walk between engganyo.com and engganyo.bearblog.dev.
+const BEAR_POSTS: { href: string; title: string; blurb: string }[] = [
+  {
+    href: 'https://engganyo.bearblog.dev/',
+    title: 'What is Engganyo?',
+    blurb: 'The word, where it comes from, and why it is the right name for the platform.',
+  },
+  {
+    href: 'https://engganyo.bearblog.dev/free-website-traffic/',
+    title: 'Free website traffic: what the numbers actually mean',
+    blurb: 'What a hit is really worth before you trade an hour for a thousand of them.',
+  },
+  {
+    href: 'https://engganyo.bearblog.dev/banner-exchange-free-ads/',
+    title: 'Banner exchanges and free ad swaps: still worth it?',
+    blurb: 'When a swap makes sense and when it just decorates someone else\'s page.',
+  },
+  {
+    href: 'https://engganyo.bearblog.dev/free-backlinks/',
+    title: 'Free backlinks that work, and the ones that waste your weekend',
+    blurb: 'The places a free link still counts, and the ones Google learned to ignore.',
+  },
+  {
+    href: 'https://engganyo.bearblog.dev/free-seo-tools/',
+    title: 'The free SEO tools worth using before you pay',
+    blurb: 'What the free tier of each tool actually gives you, no sign-up traps.',
+  },
+  {
+    href: 'https://engganyo.bearblog.dev/ab-testing-small-budget/',
+    title: 'A/B testing when you do not have a testing budget',
+    blurb: 'How to learn from small traffic without a testing platform subscription.',
+  },
+  {
+    href: 'https://engganyo.bearblog.dev/facebook-page-vs-competitors/',
+    title: 'Compare your Facebook page against competitors',
+    blurb: 'A plain method to see what the page next door is doing better than yours.',
+  },
+];
+
 export default async function BlogIndex({
   searchParams,
 }: {
@@ -136,6 +176,38 @@ export default async function BlogIndex({
             ))}
           </div>
         )}
+
+        <section className="mt-12" aria-labelledby="bear-guides">
+          <h2 id="bear-guides" className="text-xl font-semibold text-white mb-3">
+            More guides on our Bear Blog
+          </h2>
+          <p className="text-zinc-400 text-sm leading-relaxed mb-4">
+            A second home for longer reads, hosted at{' '}
+            <a
+              href="https://engganyo.bearblog.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
+            >
+              engganyo.bearblog.dev
+            </a>
+            .
+          </p>
+          <div className="space-y-4">
+            {BEAR_POSTS.map((p) => (
+              <a
+                key={p.href}
+                href={p.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block card-glass rounded-xl p-6 hover:border-brand-500/40 transition-colors"
+              >
+                <h3 className="text-lg font-semibold text-white mb-2">{p.title}</h3>
+                <p className="text-zinc-300 text-sm leading-relaxed">{p.blurb}</p>
+              </a>
+            ))}
+          </div>
+        </section>
 
         {totalPages > 1 && (
           <nav className="mt-8 flex items-center justify-between text-sm" aria-label="Blog pagination">
