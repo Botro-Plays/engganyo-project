@@ -70,8 +70,40 @@ async def act_global_silence(update, ctx, cid, q):
 async def act_delete_all(update, ctx, cid, q):
     if not await authorize(ctx, q.from_user.id, cid):
         return await q.answer(tr(cid, "NO_PERMISSION"), show_alert=True)
+    # Pre-flight checks: tell the admin exactly what will and will not work
+    # before the wipe runs - a missing right or an absent Helper surfaces on
+    # the confirm dialog, not halfway through a silently partial wipe.
+    try:
+        me = await ctx.bot.get_chat_member(cid, ctx.bot.id)
+        bot_del = me.status == "creator" or \
+            (me.status == "administrator" and bool(me.can_delete_messages))
+        bot_promote = me.status == "creator" or \
+            (me.status == "administrator" and bool(me.can_promote_members))
+    except TelegramError:
+        bot_del = bot_promote = False
+    pf = await userbot.wipe_preflight(cid)
+    blockers, warns = set(pf.get("blockers") or []), set(pf.get("warnings") or [])
+    helper_path = not (blockers & {"no_helper", "offline", "busy"})
+    if not bot_del and not helper_path:
+        return await q.answer(tr(cid, "DELETE_ALL_NOPERM"), show_alert=True)
+    notes = []
+    if not bot_del:
+        notes.append(tr(cid, "DELETE_ALL_NOPERM"))
+    if "no_helper" in blockers or "offline" in blockers:
+        notes.append(tr(cid, "DELETE_ALL_PF_NOHELPER"))
+    if "busy" in blockers:
+        notes.append(tr(cid, "DELETE_ALL_PF_BUSY"))
+    if "helper_not_admin" in warns and not bot_promote:
+        notes.append(tr(cid, "DELETE_ALL_PF_NOPROMOTE"))
+    if "helper_absent" in warns:
+        notes.append(tr(cid, "DELETE_ALL_PF_ABSENT"))
+    if "linked_channel" in warns:
+        notes.append(tr(cid, "DELETE_ALL_PF_LINKED"))
     await q.answer()
-    await q.edit_message_text(tr(cid, "DELETE_ALL_ASK"), reply_markup=InlineKeyboardMarkup(
+    ask = tr(cid, "DELETE_ALL_ASK")
+    if notes:
+        ask += "\n" + "\n".join(notes)
+    await q.edit_message_text(ask, reply_markup=InlineKeyboardMarkup(
         [[B("✅ Confirm", callback_data=f"da|{cid}|go"), B("❌ Cancel", callback_data=f"da|{cid}|no")]]))
 
 
@@ -194,6 +226,8 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
             d.kv_set(f"delete_all:{cid}", now())
             total_txt = tr(cid, "DELETE_ALL_UBDONE") if ub.get("removed", 0) < 0 else \
                 tr(cid, "DELETE_ALL_UBDONE_N", n=ub["removed"])
+            if ub.get("leftover", 0) > 0:
+                total_txt += "\n" + tr(cid, "DELETE_ALL_UB_LEFT", n=ub["leftover"])
             await PU.log_event(ctx, cid, f"🗑 Full history wipe by Engganyo Helper (acct {ub['accountId']}) for {mention(who.id, who.full_name)}", "delete")
             delivered = False
             if status:
