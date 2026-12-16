@@ -15,6 +15,41 @@ function formatDate(iso: string): string {
   });
 }
 
+// Permanent bridge: each post links its closest match on our Bear Blog so
+// readers and crawlers can walk the pair both ways.
+const BEAR_RELATED: Record<string, { href: string; title: string }[]> = {
+  freeinstagramfollowers: [
+    { href: 'https://engganyo.bearblog.dev/free-website-traffic/', title: 'Free website traffic: what the numbers actually mean' },
+  ],
+  freeinstagramlikes: [
+    { href: 'https://engganyo.bearblog.dev/free-website-traffic/', title: 'Free website traffic: what the numbers actually mean' },
+  ],
+  freetiktokfollowers: [
+    { href: 'https://engganyo.bearblog.dev/free-website-traffic/', title: 'Free website traffic: what the numbers actually mean' },
+  ],
+  likeforlike: [
+    { href: 'https://engganyo.bearblog.dev/banner-exchange-free-ads/', title: 'Banner exchanges and free ad swaps: still worth it?' },
+  ],
+  socialmediamarketing: [
+    { href: 'https://engganyo.bearblog.dev/banner-exchange-free-ads/', title: 'Banner exchanges and free ad swaps: still worth it?' },
+    { href: 'https://engganyo.bearblog.dev/free-backlinks/', title: 'Free backlinks that work, and the ones that waste your weekend' },
+  ],
+  socialmediamanagementtools: [
+    { href: 'https://engganyo.bearblog.dev/free-seo-tools/', title: 'The free SEO tools worth using before you pay' },
+    { href: 'https://engganyo.bearblog.dev/facebook-page-vs-competitors/', title: 'Compare your Facebook page against competitors' },
+  ],
+  instagramengagement: [
+    { href: 'https://engganyo.bearblog.dev/ab-testing-small-budget/', title: 'A/B testing when you do not have a testing budget' },
+    { href: 'https://engganyo.bearblog.dev/facebook-page-vs-competitors/', title: 'Compare your Facebook page against competitors' },
+  ],
+  besttimetopostonsocialmedia: [
+    { href: 'https://engganyo.bearblog.dev/ab-testing-small-budget/', title: 'A/B testing when you do not have a testing budget' },
+  ],
+  socialmediacontentideas: [
+    { href: 'https://engganyo.bearblog.dev/free-seo-tools/', title: 'The free SEO tools worth using before you pay' },
+  ],
+};
+
 export async function generateMetadata({
   params,
 }: {
@@ -139,6 +174,24 @@ export default async function BlogPostPage({
             and{' '}
             <Link href="/pricing" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">pricing</Link>.
           </p>
+          {(BEAR_RELATED[slug] ?? []).length > 0 && (
+            <p className="text-sm text-zinc-300 mt-3">
+              Related on our Bear Blog:{' '}
+              {BEAR_RELATED[slug].map((b, i) => (
+                <span key={b.href}>
+                  {i > 0 && ' · '}
+                  <a
+                    href={b.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
+                  >
+                    {b.title}
+                  </a>
+                </span>
+              ))}
+            </p>
+          )}
         </nav>
       </article>
       </main>
