@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException,
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { CampaignStatus, ChallengeStatus, CompletionStatus, DepositMethod, DepositStatus, NotificationType, Prisma, ReportStatus, SocialPlatform, TransactionType, UserRole, UserStatus, InventoryProvenance } from '@prisma/client';
+import { CampaignStatus, ChallengeStatus, CompletionStatus, DepositMethod, DepositStatus, NotificationType, Prisma, ReportReason, ReportStatus, SocialPlatform, TransactionType, UserRole, UserStatus, InventoryProvenance } from '@prisma/client';
 import type { CreatePlatformTaskDto } from './dto/create-platform-task.dto';
 import type { UpdatePlatformTaskDto } from './dto/update-platform-task.dto';
 import type { UpdateUserCampaignDto } from './dto/update-user-campaign.dto';
@@ -224,13 +224,33 @@ export class AdminService {
     return campaign;
   }
 
-  async listPlatformTasks(page = 1, limit = 20) {
+  private campaignOrderBy(sort?: string) {
+    switch (sort) {
+      case 'oldest': return { createdAt: 'asc' as const };
+      case 'slots': return { totalSlots: 'desc' as const };
+      case 'progress': return { completedSlots: 'desc' as const };
+      case 'credits': return { totalCost: 'desc' as const };
+      default: return { createdAt: 'desc' as const };
+    }
+  }
+
+  async listPlatformTasks(page = 1, limit = 20, search?: string, sort?: string) {
     const skip = (page - 1) * limit;
     const adminRoles = [UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MODERATOR];
+    const term = search?.trim();
     const where = {
       status: CampaignStatus.ACTIVE,
       isPlatformTask: true,
       user: { role: { in: adminRoles } },
+      ...(term
+        ? {
+            OR: [
+              { title: { contains: term, mode: 'insensitive' as const } },
+              { targetUrl: { contains: term, mode: 'insensitive' as const } },
+              { description: { contains: term, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.campaign.findMany({
@@ -242,7 +262,7 @@ export class AdminService {
           proofInstructions: true, status: true, createdAt: true,
           user: { select: { username: true, role: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: this.campaignOrderBy(sort),
         skip,
         take: limit,
       }),
@@ -251,11 +271,28 @@ export class AdminService {
     return { items, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
-  async listUserCampaigns(page = 1, limit = 20) {
+  async listUserCampaigns(page = 1, limit = 20, search?: string, sort?: string, status?: string) {
     const skip = (page - 1) * limit;
     // Show every status so an added campaign never silently disappears from
     // the admin list when it is paused, completed, or cancelled.
-    const where = { isPlatformTask: false };
+    const term = search?.trim();
+    const statusFilter = status && status !== 'ALL'
+      ? (Object.values(CampaignStatus) as string[]).includes(status) ? (status as CampaignStatus) : undefined
+      : undefined;
+    const where = {
+      isPlatformTask: false,
+      ...(statusFilter ? { status: statusFilter } : {}),
+      ...(term
+        ? {
+            OR: [
+              { title: { contains: term, mode: 'insensitive' as const } },
+              { targetUrl: { contains: term, mode: 'insensitive' as const } },
+              { description: { contains: term, mode: 'insensitive' as const } },
+              { user: { username: { contains: term, mode: 'insensitive' as const } } },
+            ],
+          }
+        : {}),
+    };
     const [items, total] = await Promise.all([
       this.prisma.campaign.findMany({
         where,
@@ -267,7 +304,7 @@ export class AdminService {
           targetCountries: true, targetLanguages: true,
           user: { select: { username: true, role: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: this.campaignOrderBy(sort),
         skip,
         take: limit,
       }),
@@ -642,16 +679,31 @@ export class AdminService {
 
   // ─── Proof Submissions (manual review) ───────────────────
 
-  async listPendingSubmissions(page = 1, limit = 20) {
+  async listPendingSubmissions(page = 1, limit = 20, search?: string, sort?: string) {
     const skip = (page - 1) * limit;
     const now = new Date();
+    const term = search?.trim();
     // Admin queue: ALL SUBMITTED completions from manual-review campaigns
     // plus every challenge claim awaiting review (escalation path).
     const where = {
       status: CompletionStatus.SUBMITTED,
-      OR: [
-        { campaign: { autoVerify: false } },
-        { challengeId: { not: null } },
+      AND: [
+        {
+          OR: [
+            { campaign: { autoVerify: false } },
+            { challengeId: { not: null } },
+          ],
+        },
+        ...(term
+          ? [
+              {
+                OR: [
+                  { campaign: { title: { contains: term, mode: 'insensitive' as const } } },
+                  { user: { username: { contains: term, mode: 'insensitive' as const } } },
+                ],
+              },
+            ]
+          : []),
       ],
     };
     const [items, total] = await Promise.all([
@@ -693,7 +745,7 @@ export class AdminService {
           },
           user: { select: { id: true, username: true } },
         },
-        orderBy: { submittedAt: 'asc' },
+        orderBy: sort === 'newest' ? { submittedAt: 'desc' as const } : { submittedAt: 'asc' as const },
         skip,
         take: limit,
       }),
@@ -1046,11 +1098,32 @@ export class AdminService {
 
   // ─── Reports ──────────────────────────────────────────────
 
-  async listReports(page = 1, limit = 20, status?: string) {
+  async listReports(page = 1, limit = 20, status?: string, search?: string) {
     const skip = (page - 1) * limit;
-    const where: Prisma.ReportWhereInput = status && status !== 'ALL'
-      ? { status: status as ReportStatus }
-      : {};
+    const term = search?.trim();
+    // Reason is an enum: map free-text ("fake", "spam") to matching enum values
+    const matchedReasons = term
+      ? (Object.values(ReportReason) as string[]).filter((r) =>
+          r.toLowerCase().includes(term.toLowerCase().replace(/\s+/g, '_')) ||
+          r.replace(/_/g, ' ').toLowerCase().includes(term.toLowerCase()))
+      : [];
+    const where: Prisma.ReportWhereInput = {
+      ...(status && status !== 'ALL' ? { status: status as ReportStatus } : {}),
+      ...(term
+        ? {
+            OR: [
+              ...(matchedReasons.length
+                ? [{ reason: { in: matchedReasons as ReportReason[] } }]
+                : []),
+              { description: { contains: term, mode: 'insensitive' } },
+              { submittedBy: { username: { contains: term, mode: 'insensitive' } } },
+              { targetUser: { username: { contains: term, mode: 'insensitive' } } },
+              { campaign: { title: { contains: term, mode: 'insensitive' } } },
+              { topic: { title: { contains: term, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
 
     const [items, total] = await Promise.all([
       this.prisma.report.findMany({
@@ -1217,11 +1290,19 @@ export class AdminService {
 
   // ─── Notifications ──────────────────────────────────────
 
-  async listAllNotifications(page = 1, limit = 50, type?: string, userId?: string) {
+  async listAllNotifications(page = 1, limit = 50, type?: string, userId?: string, search?: string) {
     const skip = (page - 1) * limit;
+    const term = search?.trim();
     const where: Prisma.NotificationWhereInput = {};
     if (type) where.type = type as Prisma.EnumNotificationTypeFilter;
     if (userId) where.userId = userId;
+    if (term) {
+      where.OR = [
+        { title: { contains: term, mode: 'insensitive' } },
+        { body: { contains: term, mode: 'insensitive' } },
+        { user: { username: { contains: term, mode: 'insensitive' } } },
+      ];
+    }
 
     const [items, total] = await Promise.all([
       this.prisma.notification.findMany({
@@ -1537,11 +1618,21 @@ export class AdminService {
 
   // ─── Audit log ────────────────────────────────────────────
 
-  async getAuditLog(page = 1, limit = 50, action?: string, entityType?: string) {
+  async getAuditLog(page = 1, limit = 50, action?: string, entityType?: string, search?: string) {
     const skip = (page - 1) * limit;
+    const term = search?.trim();
     const where = {
       ...(action && { action: { contains: action, mode: 'insensitive' as const } }),
       ...(entityType && { entityType }),
+      ...(term
+        ? {
+            OR: [
+              { user: { username: { contains: term, mode: 'insensitive' as const } } },
+              { entityId: { contains: term, mode: 'insensitive' as const } },
+              { action: { contains: term, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
     };
 
     const [items, total] = await Promise.all([

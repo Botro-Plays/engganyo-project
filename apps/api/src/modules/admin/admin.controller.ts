@@ -302,8 +302,10 @@ export class AdminController {
   listPlatformTasks(
     @Query('page') page = 1,
     @Query('limit') limit = 20,
+    @Query('search') search?: string,
+    @Query('sort') sort?: string,
   ) {
-    return this.adminService.listPlatformTasks(Number(page), Number(limit));
+    return this.adminService.listPlatformTasks(Number(page), Number(limit), search, sort);
   }
 
   @Post('tasks')
@@ -370,8 +372,13 @@ export class AdminController {
   @Get('submissions')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'List proof submissions awaiting manual review' })
-  listPendingSubmissions(@Query('page') page = 1, @Query('limit') limit = 20) {
-    return this.adminService.listPendingSubmissions(Number(page), Number(limit));
+  listPendingSubmissions(
+    @Query('page') page = 1,
+    @Query('limit') limit = 20,
+    @Query('search') search?: string,
+    @Query('sort') sort?: string,
+  ) {
+    return this.adminService.listPendingSubmissions(Number(page), Number(limit), search, sort);
   }
 
   @Patch('submissions/:id/review')
@@ -398,8 +405,14 @@ export class AdminController {
   @Get('campaigns/user')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'List user campaigns (not platform tasks), all statuses' })
-  listUserCampaigns(@Query('page') page = 1, @Query('limit') limit = 20) {
-    return this.adminService.listUserCampaigns(Number(page), Number(limit));
+  listUserCampaigns(
+    @Query('page') page = 1,
+    @Query('limit') limit = 20,
+    @Query('search') search?: string,
+    @Query('sort') sort?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.adminService.listUserCampaigns(Number(page), Number(limit), search, sort, status);
   }
 
   @Patch('campaigns/:id')
@@ -434,8 +447,9 @@ export class AdminController {
     @Query('page') page = 1,
     @Query('limit') limit = 20,
     @Query('status') status?: string,
+    @Query('search') search?: string,
   ) {
-    return this.adminService.listReports(Number(page), Number(limit), status);
+    return this.adminService.listReports(Number(page), Number(limit), status, search);
   }
 
   @Patch('reports/:id')
@@ -507,8 +521,9 @@ export class AdminController {
     @Query('limit') limit = 50,
     @Query('type') type?: string,
     @Query('userId') userId?: string,
+    @Query('search') search?: string,
   ) {
-    return this.adminService.listAllNotifications(Number(page), Number(limit), type, userId);
+    return this.adminService.listAllNotifications(Number(page), Number(limit), type, userId, search);
   }
 
   @Delete('notifications/:id')
@@ -538,8 +553,9 @@ export class AdminController {
     @Query('limit') limit = 50,
     @Query('action') action?: string,
     @Query('entityType') entityType?: string,
+    @Query('search') search?: string,
   ) {
-    return this.adminService.getAuditLog(Number(page), Number(limit), action, entityType);
+    return this.adminService.getAuditLog(Number(page), Number(limit), action, entityType, search);
   }
 
   // ─── Finances ─────────────────────────────────────────────

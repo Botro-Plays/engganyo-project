@@ -43,7 +43,7 @@ function formatNextClaim(iso: string | null): string {
 }
 
 export function DailyStreakCard({
-  gamStats, rewardLog, rewardResult, rewardError, isPending, onClaim,
+  gamStats, rewardResult, rewardError, isPending, onClaim,
 }: DailyStreakCardProps) {
   const { currentStreak, longestStreak, dailyRewardAvailable, nextClaimAt } = gamStats;
   const streakEnded = currentStreak === 0 && longestStreak > 0;
@@ -66,10 +66,10 @@ export function DailyStreakCard({
             <h2 className="font-semibold text-sc-text">Daily streak</h2>
             <p className="text-xs text-sc-dim">
               {streakEnded
-                ? `Streak ended - longest was ${longestStreak} days`
+                ? `Streak ended - claiming starts a new streak at Day 1 (best: ${longestStreak} days)`
                 : currentStreak > 0
-                  ? `Day ${currentStreak} · longest ${longestStreak}`
-                  : 'Start your streak today'}
+                  ? `Day ${currentStreak} of ${TRACK_DAYS} · best ${longestStreak}`
+                  : 'No streak yet - claim today to start Day 1'}
             </p>
           </div>
         </div>
@@ -86,7 +86,7 @@ export function DailyStreakCard({
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-sc-soft/15 text-sc-muted border border-sc-border/30">
-              <Loader2 className="w-3 h-3" /> On cooldown
+              <Check className="w-3 h-3" /> Claimed today
             </span>
           )}
         </div>
@@ -96,6 +96,12 @@ export function DailyStreakCard({
           px-2 keeps the edge nodes (D1 at 3%, D30 at 100%) and their labels
           inside the card instead of clipping at the track's edges. */}
       <div className="mt-5 px-2">
+        <div className="flex items-center justify-between mb-1.5 text-[10px] font-semibold">
+          <span className="text-sc-dim uppercase tracking-wide">Streak progress</span>
+          <span className={currentStreak > 0 ? 'text-orange-300' : 'text-sc-dim'}>
+            Day {currentStreak} / {TRACK_DAYS}
+          </span>
+        </div>
         <div className="relative h-2 rounded-full bg-sc-panel-2 overflow-visible">
           {/* completed fill */}
           <div
@@ -107,13 +113,12 @@ export function DailyStreakCard({
             const reached = currentStreak >= day;
             const isMilestone = STREAK_MILESTONES.includes(day as (typeof STREAK_MILESTONES)[number]);
             const pos = (day / TRACK_DAYS) * 100;
-            const logged = rewardLog?.some((r) => r.streakDay === day);
             return (
               <div
                 key={day}
                 className="absolute -top-[5px] flex flex-col items-center"
                 style={{ left: `${pos}%`, transform: 'translateX(-50%)' }}
-                title={`Day ${day}${isMilestone ? ' - milestone' : ''}`}
+                title={isMilestone ? `Day ${day} - Mystery Gift Box` : `Day ${day}`}
               >
                 <div
                   className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
@@ -128,8 +133,8 @@ export function DailyStreakCard({
                 <span className={`absolute top-5 text-[9px] font-semibold whitespace-nowrap ${
                   pos <= 10 ? 'left-0' : pos >= 90 ? 'right-0' : 'left-1/2 -translate-x-1/2'
                 } ${reached ? 'text-orange-300' : 'text-sc-dim'}`}>
-                  D{day}
-                  {logged ? ' ✓' : ''}
+                  Day {day}
+                  {isMilestone ? ' · Box' : ''}
                 </span>
               </div>
             );
@@ -148,8 +153,8 @@ export function DailyStreakCard({
 
         {/* Node captions */}
         <div className="flex justify-between mt-7 text-[10px] text-sc-dim">
-          <span>Day 1 · +50 credits</span>
-          <span className="hidden sm:inline">+10 credits each day · caps at 200/day · 20 XP</span>
+          <span>Starts at +50 credits</span>
+          <span className="hidden sm:inline">+10 credits per day claimed in a row · max 200/day · 20 XP daily</span>
           <span>Day 30 · Gift Box</span>
         </div>
       </div>
@@ -159,9 +164,13 @@ export function DailyStreakCard({
         <div className="mt-3 flex items-center gap-2 text-xs">
           <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <p className="text-sc-muted">
-            Next milestone <span className="text-sc-text font-medium">Day {nextMilestone}</span>
-            {daysToMilestone > 0 && <span className="text-sc-dim"> in {daysToMilestone} day{daysToMilestone === 1 ? '' : 's'}</span>}
-            {' '} - Mystery Gift Box{nextMilestone === 30 ? ' + 50 VP bonus' : ''}
+            Mystery Gift Box at <span className="text-sc-text font-medium">Day {nextMilestone}</span>
+            {daysToMilestone > 0 && (
+              <span className="text-sc-dim">
+                {' '} - claim {daysToMilestone} more day{daysToMilestone === 1 ? '' : 's'} in a row
+              </span>
+            )}
+            {nextMilestone === 30 ? ' (+ 50 VP bonus)' : ''}
           </p>
         </div>
       )}
@@ -197,9 +206,15 @@ export function DailyStreakCard({
             {isPending ? (
               <><Loader2 className="w-4 h-4 animate-spin" /> Claiming…</>
             ) : claimable ? (
-              <><Gift className="w-4 h-4" /> Claim Day {nextDay} · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
+              streakEnded ? (
+                <><Gift className="w-4 h-4" /> Restart streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
+              ) : currentStreak === 0 ? (
+                <><Gift className="w-4 h-4" /> Start streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
+              ) : (
+                <><Gift className="w-4 h-4" /> Claim today&apos;s reward: Day {nextDay} · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
+              )
             ) : (
-              <><Check className="w-4 h-4" /> {nextClaimAt ? `Next claim ${formatNextClaim(nextClaimAt)}` : 'On cooldown'}</>
+              <><Check className="w-4 h-4" /> {nextClaimAt ? `Claimed - next reward ${formatNextClaim(nextClaimAt)}` : 'Already claimed today'}</>
             )}
           </button>
           {rewardError && (

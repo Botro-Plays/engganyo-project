@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
@@ -65,19 +65,28 @@ export default function AdminNotificationsPage() {
   const [typeFilter, setTypeFilter] = useState('');
   const [userIdFilter, setUserIdFilter] = useState('');
   const [tempUserId, setTempUserId] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const limit = 25;
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+  useEffect(() => setPage(1), [debouncedSearch]);
 
   const params = new URLSearchParams();
   params.append('page', page.toString());
   params.append('limit', limit.toString());
   if (typeFilter) params.append('type', typeFilter);
   if (userIdFilter) params.append('userId', userIdFilter);
+  if (debouncedSearch) params.append('search', debouncedSearch);
 
   const { data, isLoading } = useQuery<NotificationsResponse>({
-    queryKey: ['admin', 'notifications', page, limit, typeFilter, userIdFilter],
+    queryKey: ['admin', 'notifications', page, limit, typeFilter, userIdFilter, debouncedSearch],
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<NotificationsResponse>>(
         `admin/notifications?${params.toString()}`,
@@ -153,6 +162,18 @@ export default function AdminNotificationsPage() {
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
+        </div>
+        <div className="flex items-center gap-2 flex-1 min-w-[200px] max-w-sm">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim" />
+            <input
+              type="text"
+              placeholder="Search title, body, @user..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-surface border border-surface-border text-sc-text text-sm placeholder-sc-dim focus:outline-none focus:border-brand-500 transition-colors"
+            />
+          </div>
         </div>
         <div className="flex items-center gap-2 flex-1 min-w-[200px] max-w-md">
           <div className="relative flex-1">
