@@ -264,13 +264,13 @@ function UserDetailPanel({ userId }: { userId: string }) {
       {/* Recent tasks this user did */}
       <div>
         <p className="text-xs text-sc-dim uppercase tracking-wide mb-2">
-          Recent Tasks Done <span className="text-sc-dim">(last {data.completions.length})</span>
+          Recent Tasks Done <span className="text-sc-dim">(last {(data.completions ?? []).length})</span>
         </p>
-        {data.completions.length === 0 ? (
+        {(data.completions ?? []).length === 0 ? (
           <p className="text-xs text-sc-muted">No task completions yet.</p>
         ) : (
           <div className="space-y-1">
-            {data.completions.map((c) => (
+            {(data.completions ?? []).map((c) => (
               <div key={c.id} className="flex items-center gap-3 text-xs flex-wrap">
                 <Link
                   href={`/campaigns/${c.campaign?.id}/analytics`}
@@ -291,13 +291,13 @@ function UserDetailPanel({ userId }: { userId: string }) {
       {/* Campaigns this user created */}
       <div>
         <p className="text-xs text-sc-dim uppercase tracking-wide mb-2">
-          Campaigns Created <span className="text-sc-dim">(last {data.campaigns.length})</span>
+          Campaigns Created <span className="text-sc-dim">(last {(data.campaigns ?? []).length})</span>
         </p>
-        {data.campaigns.length === 0 ? (
+        {(data.campaigns ?? []).length === 0 ? (
           <p className="text-xs text-sc-muted">No campaigns created.</p>
         ) : (
           <div className="space-y-1">
-            {data.campaigns.map((c) => (
+            {(data.campaigns ?? []).map((c) => (
               <div key={c.id} className="flex items-center gap-3 text-xs flex-wrap">
                 <Link
                   href={`/campaigns/${c.id}/analytics`}
