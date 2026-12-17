@@ -5,7 +5,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, ExternalLink, CheckCircle2, XCircle, Plus, X, Loader2, Clock, AlertTriangle, Eye, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, CheckCircle2, XCircle, Plus, X, Loader2, Clock, AlertTriangle, Eye, ChevronDown, ChevronUp, BarChart3 } from 'lucide-react';
+import Link from 'next/link';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { useSocketEvent } from '@/hooks/use-socket';
 import { formatCredits, creditLabel, formatDate, formatRelativeTime } from '@/lib/utils';
@@ -455,6 +456,12 @@ export default function AdminCampaignsPage() {
                       </a>
                     </div>
                     <div className="flex gap-2">
+                      <Link
+                        href={`/campaigns/${c.id}/analytics`}
+                        className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-hover text-sc-muted hover:text-sc-text text-xs font-medium transition-all"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" /> Analytics
+                      </Link>
                       {USER_CAMPAIGN_EDITABLE.has(c.status) && (
                         <button onClick={() => openUserCampaignEdit(c)}
                           className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 text-xs font-medium transition-all">
