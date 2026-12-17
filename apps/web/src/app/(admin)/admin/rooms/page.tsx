@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Swords, AlertTriangle, ChevronRight, Loader2, CheckCircle2, XCircle, MessageSquare, FileCheck } from 'lucide-react';
+import { Swords, AlertTriangle, ChevronRight, Loader2, CheckCircle2, XCircle, MessageSquare, FileCheck, Search } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { formatRelativeTime, formatCredits } from '@/lib/utils';
 import type { ApiResponse } from '@/types';
@@ -53,6 +53,8 @@ export default function AdminRoomsPage() {
   const [resolution, setResolution] = useState('');
   const [action, setAction] = useState<'resolve' | 'dismiss'>('resolve');
   const [error, setError] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest' | 'credits'>('newest');
 
   const disputesQuery = useQuery({
     queryKey: ['admin', 'room-disputes'],
@@ -86,6 +88,36 @@ export default function AdminRoomsPage() {
 
   const detail = detailQuery.data;
 
+  const term = searchTerm.trim().toLowerCase();
+  const filteredRooms = useMemo(() => {
+    let list = roomsQuery.data?.rooms ?? [];
+    if (term) {
+      list = list.filter((r) =>
+        r.title.toLowerCase().includes(term) ||
+        r.creator.username.toLowerCase().includes(term) ||
+        r.claimer?.username.toLowerCase().includes(term) ||
+        r.status.toLowerCase().includes(term));
+    }
+    const sorted = [...list];
+    if (sortOrder === 'oldest') sorted.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+    else if (sortOrder === 'credits') sorted.sort((a, b) => b.contributionCredits - a.contributionCredits);
+    else sorted.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+    return sorted;
+  }, [roomsQuery.data, term, sortOrder]);
+  const filteredDisputes = useMemo(() => {
+    let list = disputesQuery.data?.disputes ?? [];
+    if (term) {
+      list = list.filter((d) =>
+        d.room.title.toLowerCase().includes(term) ||
+        d.reason.toLowerCase().includes(term) ||
+        d.openedBy.username.toLowerCase().includes(term));
+    }
+    const sorted = [...list];
+    if (sortOrder === 'oldest') sorted.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+    else sorted.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+    return sorted;
+  }, [disputesQuery.data, term, sortOrder]);
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
       <div className="flex items-center justify-between">
@@ -97,23 +129,48 @@ export default function AdminRoomsPage() {
         </div>
         <div className="flex gap-1 rounded-lg border border-sc-line bg-sc-panel/50 p-1">
           {([['disputes', 'Disputes'], ['rooms', 'All rooms']] as const).map(([k, l]) => (
-            <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 text-sm font-medium ${tab === k ? 'bg-sc-panel-2 text-sc-text' : 'text-sc-dim'}`}>{l}</button>
+            <button key={k} onClick={() => { setTab(k); if (k === 'disputes' && sortOrder === 'credits') setSortOrder('newest'); }} className={`rounded-md px-3 py-1.5 text-sm font-medium ${tab === k ? 'bg-sc-panel-2 text-sc-text' : 'text-sc-dim'}`}>{l}</button>
           ))}
         </div>
       </div>
 
       {error && <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</p>}
 
+      {/* Search + sort toolbar */}
+      <div className="mt-4 flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+          <input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder={tab === 'disputes' ? 'Search room, reason, or @user...' : 'Search room title, @user, or status...'}
+            className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+        <select
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest' | 'credits')}
+          className="px-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+          aria-label="Sort list"
+        >
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          {tab === 'rooms' && <option value="credits">Highest stake</option>}
+        </select>
+      </div>
+
       <div className="mt-4 grid gap-4 lg:grid-cols-5">
         {/* List */}
         <div className="lg:col-span-2">
           {tab === 'disputes' ? (
             disputesQuery.isLoading ? <Loader2 className="mx-auto mt-12 h-6 w-6 animate-spin text-sc-dim" /> :
-            (disputesQuery.data?.disputes.length ?? 0) === 0 ? (
-              <p className="rounded-xl border border-dashed border-sc-line py-12 text-center text-sm text-sc-dim">No open disputes.</p>
+            filteredDisputes.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-sc-line py-12 text-center text-sm text-sc-dim">
+                {term ? 'No disputes match your search.' : 'No open disputes.'}
+              </p>
             ) : (
               <div className="space-y-2">
-                {disputesQuery.data!.disputes.map((d) => (
+                {filteredDisputes.map((d) => (
                   <button
                     key={d.id}
                     onClick={() => setResolveTarget(d)}
@@ -133,8 +190,13 @@ export default function AdminRoomsPage() {
             )
           ) : (
             roomsQuery.isLoading ? <Loader2 className="mx-auto mt-12 h-6 w-6 animate-spin text-sc-dim" /> :
+            filteredRooms.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-sc-line py-12 text-center text-sm text-sc-dim">
+                {term ? 'No rooms match your search.' : 'No rooms.'}
+              </p>
+            ) : (
             <div className="space-y-2">
-              {roomsQuery.data?.rooms.map((r) => (
+              {filteredRooms.map((r) => (
                 <button
                   key={r.id}
                   onClick={() => setSelectedRoom(r.id)}
@@ -150,6 +212,7 @@ export default function AdminRoomsPage() {
                 </button>
               ))}
             </div>
+            )
           )}
         </div>
 

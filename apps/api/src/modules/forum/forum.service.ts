@@ -108,8 +108,9 @@ export class ForumService {
   // ─── Topics ──────────────────────────────────────────────
 
   async listTopics(dto: ListTopicsDto, userRole?: string) {
-    const { page = 1, limit = 20, status } = dto;
+    const { page = 1, limit = 20, status, search, sort } = dto;
     const skip = (page - 1) * limit;
+    const term = search?.trim();
 
     // Build where clause
     const validStatuses: ForumTopicStatus[] = ['OPEN', 'LOCKED', 'PINNED', 'HIDDEN'];
@@ -123,11 +124,30 @@ export class ForumService {
       ? {}
       : { status: { in: [ForumTopicStatus.OPEN, ForumTopicStatus.PINNED, ForumTopicStatus.LOCKED] } };
 
-    const where = isValidStatus
-      ? { ...visibilityFilter, status: status as ForumTopicStatus }
-      : isAdmin
-        ? {}
-        : visibilityFilter;
+    const where = {
+      ...(isValidStatus
+        ? { ...visibilityFilter, status: status as ForumTopicStatus }
+        : isAdmin
+          ? {}
+          : visibilityFilter),
+      ...(term
+        ? {
+            OR: [
+              { title: { contains: term, mode: 'insensitive' as const } },
+              { content: { contains: term, mode: 'insensitive' as const } },
+              { author: { username: { contains: term, mode: 'insensitive' as const } } },
+            ],
+          }
+        : {}),
+    };
+
+    const orderBy = sort === 'oldest'
+      ? [{ isPinned: 'desc' as const }, { createdAt: 'asc' as const }]
+      : sort === 'most_replies'
+        ? [{ isPinned: 'desc' as const }, { replyCount: 'desc' as const }]
+        : sort === 'most_views'
+          ? [{ isPinned: 'desc' as const }, { viewCount: 'desc' as const }]
+          : [{ isPinned: 'desc' as const }, { createdAt: 'desc' as const }];
 
     const [items, total] = await Promise.all([
       this.prisma.forumTopic.findMany({
@@ -149,10 +169,7 @@ export class ForumService {
             select: { replies: true, reactions: true },
           },
         },
-        orderBy: [
-          { isPinned: 'desc' },
-          { createdAt: 'desc' },
-        ],
+        orderBy,
         skip,
         take: limit,
       }),

@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Lock, Pin, Eye, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Lock, Pin, Eye, Trash2, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/utils';
 import type { ApiResponse } from '@/types';
@@ -27,13 +27,26 @@ interface ForumTopic {
 export default function AdminForumPage() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [sort, setSort] = useState('latest');
   const [actionError, setActionError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+  useEffect(() => setPage(1), [debouncedSearch, statusFilter, sort]);
+
   const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'forum', page],
+    queryKey: ['admin', 'forum', page, debouncedSearch, statusFilter, sort],
     queryFn: async () => {
+      const params = new URLSearchParams({ page: String(page), limit: '20', sort });
+      if (debouncedSearch) params.set('search', debouncedSearch);
+      if (statusFilter !== 'ALL') params.set('status', statusFilter);
       const res = await apiClient.get<ApiResponse<{ items: ForumTopic[]; meta: { total: number; totalPages: number } }>>(
-        `forum/admin/topics?page=${page}&limit=20`,
+        `forum/admin/topics?${params}`,
       );
       return res.data.data;
     },
@@ -104,14 +117,58 @@ export default function AdminForumPage() {
         <div className="mb-4 px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">{actionError}</div>
       )}
 
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+          <input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search title, content, or @author..."
+            className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+          aria-label="Filter by status"
+        >
+          <option value="ALL">All statuses</option>
+          <option value="OPEN">Open</option>
+          <option value="PINNED">Pinned</option>
+          <option value="LOCKED">Locked</option>
+          <option value="HIDDEN">Hidden</option>
+        </select>
+        <select
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          className="px-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+          aria-label="Sort topics"
+        >
+          <option value="latest">Latest</option>
+          <option value="oldest">Oldest</option>
+          <option value="most_replies">Most replies</option>
+          <option value="most_views">Most views</option>
+        </select>
+      </div>
+
       {isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => <div key={i} className="card-glass rounded-xl p-5 animate-pulse h-28" />)}
         </div>
       ) : !data?.items.length ? (
         <div className="card-glass rounded-2xl p-12 text-center">
-          <p className="text-sc-text font-medium mb-1">No forum topics</p>
-          <p className="text-sc-dim text-sm">Forum is empty</p>
+          {debouncedSearch || statusFilter !== 'ALL' ? (
+            <>
+              <p className="text-sc-text font-medium mb-1">No topics match your filters.</p>
+              <p className="text-sc-dim text-sm">Try a different search or set filters to All.</p>
+            </>
+          ) : (
+            <>
+              <p className="text-sc-text font-medium mb-1">No forum topics</p>
+              <p className="text-sc-dim text-sm">Forum is empty</p>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
