@@ -20,6 +20,8 @@ const nextConfig = {
       // every page. 301 the file URLs onto the canonical clean ones.
       { source: '/bot/index.html', destination: '/bot', permanent: true },
       { source: '/bot/:slug.html', destination: '/bot/:slug', permanent: true },
+      { source: '/admin/telegram-bot', destination: '/admin/telegrambot', permanent: true },
+      { source: '/admin/telegram-bot/:path*', destination: '/admin/telegrambot/:path*', permanent: true },
     ];
   },
   async rewrites() {

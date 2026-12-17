@@ -175,9 +175,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 Server Config
               </Link>
               <Link
-                href="/admin/telegram-bot"
+                href="/admin/telegrambot"
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all ${
-                  pathname.startsWith('/admin/telegram-bot')
+                  pathname.startsWith('/admin/telegrambot')
                     ? 'bg-amber-500/15 text-amber-300 border border-amber-500/20'
                     : 'text-sc-muted hover:text-sc-text hover:bg-surface-hover'
                 }`}
@@ -307,10 +307,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     Server Config
                   </Link>
                   <Link
-                    href="/admin/telegram-bot"
+                    href="/admin/telegrambot"
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all ${
-                      pathname.startsWith('/admin/telegram-bot')
+                      pathname.startsWith('/admin/telegrambot')
                         ? 'bg-amber-500/15 text-amber-300 border border-amber-500/20'
                         : 'text-sc-muted hover:text-sc-text hover:bg-surface-hover'
                     }`}

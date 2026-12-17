@@ -135,7 +135,7 @@ export class TasksService {
 
   // ─── Assign task ───────────────────────────────────────────
 
-  async assignTask(userId: string, campaignId: string, userRole?: string, clientIp?: string) {
+  async assignTask(userId: string, campaignId: string, userRole?: string, clientIp?: string, clientCountry?: string) {
     const campaign = await this.prisma.campaign.findUnique({
       where: { id: campaignId },
       select: {
@@ -386,7 +386,7 @@ export class TasksService {
 
   // ─── Submit proof (+ auto-verify for Phase 5) ──────────────
 
-  async submitProof(userId: string, campaignId: string, dto: SubmitProofDto, clientIp?: string, userAgent?: string) {
+  async submitProof(userId: string, campaignId: string, dto: SubmitProofDto, clientIp?: string, userAgent?: string, clientCountry?: string) {
     const completion = await this.prisma.taskCompletion.findUnique({
       where: { campaignId_userId: { campaignId, userId } },
       select: {
@@ -437,7 +437,7 @@ export class TasksService {
         },
       });
       if (challengeCompletion?.challenge) {
-        return this.submitChallengeProof(userId, campaignId, challengeCompletion, dto, clientIp, userAgent);
+        return this.submitChallengeProof(userId, campaignId, challengeCompletion, dto, clientIp, userAgent, clientCountry);
       }
       throw new NotFoundException('Task not assigned to you');
     }
@@ -562,6 +562,7 @@ export class TasksService {
             verifiedBy: 'system',
             creditsEarned: campaign.creditPerTask,
             ...(clientIp && { ipAddress: clientIp }),
+            ...(clientCountry && { country: clientCountry }),
             ...(userAgent && { deviceFingerprint: userAgent }),
             completionSeconds,
           },
@@ -615,6 +616,7 @@ export class TasksService {
           submittedAt: now,
           reviewDeadline,
           ...(clientIp && { ipAddress: clientIp }),
+          ...(clientCountry && { country: clientCountry }),
           ...(userAgent && { deviceFingerprint: userAgent }),
           completionSeconds,
         },
@@ -663,6 +665,7 @@ export class TasksService {
     dto: SubmitProofDto,
     clientIp?: string,
     userAgent?: string,
+    clientCountry?: string,
   ) {
     const challenge = completion.challenge;
     if (!challenge) throw new NotFoundException('Challenge not found');
@@ -737,6 +740,7 @@ export class TasksService {
         submittedAt: now,
         reviewDeadline,
         ...(clientIp && { ipAddress: clientIp }),
+        ...(clientCountry && { country: clientCountry }),
         ...(userAgent && { deviceFingerprint: userAgent }),
         completionSeconds,
       },
@@ -1189,4 +1193,6 @@ export class TasksService {
     }
     return { expired, skipped, failed };
   }
+
+
 }

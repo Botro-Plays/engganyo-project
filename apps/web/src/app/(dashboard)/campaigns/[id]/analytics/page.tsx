@@ -10,11 +10,36 @@ import {
 import { ArrowLeft, CheckSquare, Clock, XCircle, TrendingUp } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 
+interface CompletionRow {
+  id: string;
+  userId: string;
+  username: string | null;
+  status: string;
+  country: string | null;
+  creditsEarned: number;
+  assignedAt: string;
+  submittedAt: string | null;
+  verifiedAt: string | null;
+}
+
 interface CampaignAnalyticsData {
   campaign: Record<string, unknown>;
   funnel: { assigned: number; submitted: number; verified: number; rejected: number; total: number; completionRate: number; creditsSpent: number; costPerAction: number };
   dailyCompletions: { day: string; count: number }[];
+  countries: { country: string; count: number }[];
+  completions: CompletionRow[];
 }
+
+const STATUS_STYLES: Record<string, string> = {
+  VERIFIED: 'text-emerald-400',
+  SUBMITTED: 'text-amber-400',
+  REJECTED: 'text-red-400',
+  ASSIGNED: 'text-sc-muted',
+  IN_PROGRESS: 'text-brand-400',
+  EXPIRED: 'text-sc-dim',
+  CANCELLED: 'text-sc-dim',
+  DISPUTED: 'text-orange-400',
+};
 
 const FUNNEL_COLORS = ['#1F62F0', '#f59e0b', '#22c55e', '#ef4444'];
 
@@ -43,7 +68,8 @@ export default function CampaignAnalyticsPage() {
     );
   }
 
-  const { campaign, funnel, dailyCompletions } = data;
+  const { campaign, funnel, dailyCompletions, countries = [], completions = [] } = data;
+  const maxCountryCount = countries.length > 0 ? Math.max(...countries.map((c) => c.count)) : 0;
 
   const funnelData = [
     { name: 'Assigned', value: funnel.assigned, icon: Clock },
@@ -132,6 +158,64 @@ export default function CampaignAnalyticsPage() {
           </ResponsiveContainer>
         </div>
       )}
+
+      {/* Completions by country */}
+      {countries.length > 0 && (
+        <div className="card-glass rounded-xl p-6">
+          <h2 className="text-sm font-semibold text-sc-text mb-4">Completions by Country</h2>
+          <div className="space-y-2">
+            {countries.map((row) => (
+              <div key={row.country} className="flex items-center gap-3">
+                <span className="w-10 shrink-0 text-xs font-medium text-sc-muted uppercase">{row.country}</span>
+                <div className="flex-1 h-2 rounded-full bg-surface-hover overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-brand-500"
+                    style={{ width: `${Math.max(4, Math.round((row.count / maxCountryCount) * 100))}%` }}
+                  />
+                </div>
+                <span className="w-10 shrink-0 text-right text-xs text-sc-text">{row.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recent completers */}
+      <div className="card-glass rounded-xl p-6">
+        <h2 className="text-sm font-semibold text-sc-text mb-4">Recent Task Activity</h2>
+        {completions.length === 0 ? (
+          <p className="text-sm text-sc-muted">No one has claimed this task yet.</p>
+        ) : (
+          <div className="overflow-x-auto -mx-2 px-2">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="text-left text-xs text-sc-dim border-b border-sc-border">
+                  <th className="py-2 pr-4 font-medium">User</th>
+                  <th className="py-2 pr-4 font-medium">Country</th>
+                  <th className="py-2 pr-4 font-medium">Status</th>
+                  <th className="py-2 pr-4 font-medium">Credits</th>
+                  <th className="py-2 font-medium">Latest activity</th>
+                </tr>
+              </thead>
+              <tbody>
+                {completions.map((row) => (
+                  <tr key={row.id} className="border-b border-sc-border/40 last:border-0">
+                    <td className="py-2.5 pr-4 text-sc-text">{row.username ?? row.userId.slice(0, 8)}</td>
+                    <td className="py-2.5 pr-4 text-sc-muted uppercase">{row.country ?? '—'}</td>
+                    <td className={`py-2.5 pr-4 font-medium ${STATUS_STYLES[row.status] ?? 'text-sc-muted'}`}>
+                      {row.status}
+                    </td>
+                    <td className="py-2.5 pr-4 text-sc-text">{row.creditsEarned}</td>
+                    <td className="py-2.5 text-sc-muted text-xs">
+                      {new Date(row.verifiedAt ?? row.submittedAt ?? row.assignedAt).toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
