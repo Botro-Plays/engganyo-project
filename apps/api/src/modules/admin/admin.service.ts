@@ -119,6 +119,23 @@ export class AdminService {
         referralCode: true,
         twoFactorTotpSecret: true, twoFactorEmailEnabled: true,
         _count: { select: { completions: true, campaigns: true, abuseFlags: true, reportsReceived: true, inventory: true, deposits: true, referralsGiven: true } },
+        completions: {
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+          select: {
+            id: true, status: true, country: true, creditsEarned: true,
+            assignedAt: true, submittedAt: true, verifiedAt: true,
+            campaign: { select: { id: true, title: true, taskType: true } },
+          },
+        },
+        campaigns: {
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            id: true, title: true, taskType: true, status: true,
+            totalSlots: true, completedSlots: true, targetCountries: true, createdAt: true,
+          },
+        },
         trustScore: { select: { score: true, level: true } },
         abuseFlags: { where: { isResolved: false }, select: { flagType: true, severity: true, createdAt: true }, take: 10 },
         ipRecords: { orderBy: { createdAt: 'desc' }, take: 5, select: { country: true, region: true, ipAddress: true, createdAt: true } },
@@ -247,6 +264,7 @@ export class AdminService {
           totalSlots: true, completedSlots: true, pendingSlots: true,
           creditPerTask: true, totalCost: true, status: true, createdAt: true,
           requiresProof: true, autoVerify: true, proofInstructions: true,
+          targetCountries: true, targetLanguages: true,
           user: { select: { username: true, role: true } },
         },
         orderBy: { createdAt: 'desc' },

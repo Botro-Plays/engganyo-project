@@ -73,6 +73,7 @@ interface UserCampaign {
   totalSlots: number; completedSlots: number; pendingSlots: number;
   creditPerTask: number; totalCost: number; status: string; createdAt: string;
   requiresProof: boolean; autoVerify: boolean; proofInstructions: string | null;
+  targetCountries: string[]; targetLanguages: string[];
   user: { username: string; role: string };
 }
 
@@ -448,6 +449,10 @@ export default function AdminCampaignsPage() {
                       </p>
                       <p className="text-xs text-sc-muted mt-0.5">
                         Status: {c.status} · Total budget: {formatCredits(c.totalCost)} {creditLabel(c.totalCost)}
+                      </p>
+                      <p className="text-xs text-sc-muted mt-0.5">
+                        Targeting: {c.targetCountries?.length ? c.targetCountries.join(', ') : 'Worldwide'}
+                        {c.targetLanguages?.length ? ` · ${c.targetLanguages.join(', ')}` : ''}
                       </p>
                       <a href={c.targetUrl} target="_blank" rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-xs text-sc-dim hover:text-brand-400 mt-1 transition-colors">
