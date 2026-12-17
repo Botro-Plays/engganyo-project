@@ -58,6 +58,65 @@ test.describe('Mobile layout @390px', () => {
     });
   }
 
+  test.describe('Tablet layout @768px', () => {
+    test.use({ viewport: { width: 768, height: 1024 } });
+    for (const pg of PAGES) {
+      test(`${pg.name} has no horizontal overflow`, async ({ page }) => {
+        await page.goto(pg.path);
+        await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
+        const overflow = await page.evaluate(() => {
+          const de = document.documentElement;
+          const offenders = Array.from(document.querySelectorAll('*'))
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.width > 0 && (r.right > de.clientWidth + 1 || r.left < -1);
+            })
+            .slice(0, 8)
+            .map((el) => {
+              const r = el.getBoundingClientRect();
+              const cls = typeof el.className === 'string' ? el.className.slice(0, 120) : '';
+              return `${el.tagName.toLowerCase()}.${cls} [${Math.round(r.left)},${Math.round(r.right)}]`;
+            });
+          return {
+            scrollW: de.scrollWidth,
+            clientW: de.clientWidth,
+            offenders,
+          };
+        });
+        expect(
+          overflow.scrollW,
+          `${pg.name}: scrollWidth ${overflow.scrollW} > clientWidth ${overflow.clientW}\nOffenders:\n${overflow.offenders.join('\n')}`,
+        ).toBeLessThanOrEqual(overflow.clientW + 1);
+      });
+    }
+  });
+
+  for (const vp of [{ width: 390, name: 'phone' }, { width: 768, name: 'tablet' }]) {
+    for (const pg of PAGES.slice(0, 6)) {
+      test(`${pg.name} @${vp.name} has no hard-clipped text`, async ({ page }) => {
+        await page.setViewportSize({ width: vp.width, height: vp.width === 390 ? 844 : 1024 });
+        await page.goto(pg.path);
+        await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
+        const clipped = await page.evaluate(() => {
+          return Array.from(document.querySelectorAll('h1,h2,h3,h4,p,span,a,button,td,th,li,label'))
+            .filter((el) => {
+              const cs = getComputedStyle(el);
+              if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+              if (cs.textOverflow === 'ellipsis') return false; // intentional truncation
+              if (cs.overflowX !== 'hidden' && cs.overflowX !== 'clip') return false;
+              return el.scrollWidth > el.clientWidth + 2 && (el.textContent || '').trim().length > 2;
+            })
+            .slice(0, 8)
+            .map((el) => {
+              const cls = typeof el.className === 'string' ? el.className.slice(0, 80) : '';
+              return `${el.tagName.toLowerCase()}.${cls}: ${(el.textContent || '').trim().slice(0, 40)}`;
+            });
+        });
+        expect(clipped, `${pg.name}: hard-clipped text\n${clipped.join('\n')}`).toEqual([]);
+      });
+    }
+  }
+
   test('mobile bottom nav is visible and More drawer opens', async ({ page }) => {
     await page.goto('/dashboard');
     // Onboarding tour renders a full-screen overlay that blocks pointer

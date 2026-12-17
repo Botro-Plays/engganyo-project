@@ -59,7 +59,14 @@ export class TasksController {
     @Req() req: Request,
   ) {
     const clientIp = req.ip ?? req.socket?.remoteAddress ?? '';
-    return this.tasksService.assignTask(user.sub, campaignId, user.role, clientIp || undefined);
+    const country = req.headers['x-visitor-country'];
+    return this.tasksService.assignTask(
+      user.sub,
+      campaignId,
+      user.role,
+      clientIp || undefined,
+      typeof country === 'string' ? country : undefined,
+    );
   }
 
   @Post(':campaignId/submit')
@@ -74,7 +81,15 @@ export class TasksController {
     @Req() req: Request,
   ) {
     const ip = req.ip ?? req.socket?.remoteAddress ?? '';
-    return this.tasksService.submitProof(user.sub, campaignId, dto, ip, req.headers['user-agent'] ?? '');
+    const country = req.headers['x-visitor-country'];
+    return this.tasksService.submitProof(
+      user.sub,
+      campaignId,
+      dto,
+      ip,
+      req.headers['user-agent'] ?? '',
+      typeof country === 'string' ? country : undefined,
+    );
   }
 
   @Post(':campaignId/recheck')

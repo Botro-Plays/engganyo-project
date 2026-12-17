@@ -104,7 +104,7 @@ export class AnalyticsService {
       throw new NotFoundException('Campaign not found');
     }
 
-    const [assigned, submitted, verified, rejected, dailyCompletions] = await Promise.all([
+    const [assigned, submitted, verified, rejected, dailyCompletions, byCountry, recentCompletions] = await Promise.all([
       this.prisma.taskCompletion.count({ where: { campaignId, status: CompletionStatus.ASSIGNED } }),
       this.prisma.taskCompletion.count({ where: { campaignId, status: CompletionStatus.SUBMITTED } }),
       this.prisma.taskCompletion.count({ where: { campaignId, status: CompletionStatus.VERIFIED } }),
@@ -119,6 +119,26 @@ export class AnalyticsService {
         GROUP BY day
         ORDER BY day ASC
       `,
+      this.prisma.taskCompletion.groupBy({
+        by: ['country'],
+        where: { campaignId, country: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.taskCompletion.findMany({
+        where: { campaignId },
+        orderBy: { updatedAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          status: true,
+          country: true,
+          creditsEarned: true,
+          assignedAt: true,
+          submittedAt: true,
+          verifiedAt: true,
+          user: { select: { id: true, username: true } },
+        },
+      }),
     ]);
 
     const total = assigned + submitted + verified + rejected;
@@ -141,6 +161,20 @@ export class AnalyticsService {
       dailyCompletions: dailyCompletions.map((r) => ({
         day: r.day,
         count: Number(r.count),
+      })),
+      countries: byCountry
+        .map((r) => ({ country: r.country, count: r._count._all }))
+        .sort((a, b) => b.count - a.count),
+      completions: recentCompletions.map((r) => ({
+        id: r.id,
+        userId: r.user.id,
+        username: r.user.username,
+        status: r.status,
+        country: r.country,
+        creditsEarned: r.creditsEarned,
+        assignedAt: r.assignedAt,
+        submittedAt: r.submittedAt,
+        verifiedAt: r.verifiedAt,
       })),
     };
   }

@@ -1107,6 +1107,7 @@ model TaskCompletion {
 
   // Anti-abuse fingerprinting
   ipAddress         String? @map("ip_address")
+  country           String? @map("country")
   deviceFingerprint String? @map("device_fingerprint")
   completionSeconds Int?    @map("completion_seconds") // time from assign to submit
 
