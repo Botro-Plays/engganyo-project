@@ -45,11 +45,23 @@ export class NotificationsService {
     return notification;
   }
 
-  async getUserNotifications(userId: string, page = 1, limit = 20) {
+  async getUserNotifications(userId: string, page = 1, limit = 20, search?: string) {
     const skip = (page - 1) * limit;
+    const term = search?.trim();
+    const where = {
+      userId,
+      ...(term
+        ? {
+            OR: [
+              { title: { contains: term, mode: 'insensitive' as const } },
+              { body: { contains: term, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
     const [items, unreadCount, total] = await Promise.all([
       this.prisma.notification.findMany({
-        where: { userId },
+        where,
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
@@ -64,7 +76,7 @@ export class NotificationsService {
         },
       }),
       this.prisma.notification.count({ where: { userId, isRead: false } }),
-      this.prisma.notification.count({ where: { userId } }),
+      this.prisma.notification.count({ where }),
     ]);
 
     return { items, unreadCount, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };

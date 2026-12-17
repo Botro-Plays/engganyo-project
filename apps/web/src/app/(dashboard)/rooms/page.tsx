@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Swords, Plus, Users, Lock, Trophy, ArrowRight, Wallet,
-  ShieldCheck, Timer, ChevronRight, Loader2, X,
+  ShieldCheck, Timer, ChevronRight, Loader2, X, Search,
 } from 'lucide-react';
 
 import { roomsApi, type RoomSummary, type RoomListResponse, type RoomQuote } from '@/lib/rooms';
@@ -246,10 +246,18 @@ export default function RoomsPage() {
   const { isAuthenticated } = useAuthStore();
   const [tab, setTab] = useState<'browse' | 'mine' | 'leaderboard'>('browse');
   const [page, setPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [joinTarget, setJoinTarget] = useState<RoomSummary | null>(null);
   const [joinPassword, setJoinPassword] = useState('');
   const [joinError, setJoinError] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+  useEffect(() => setPage(1), [debouncedSearch]);
 
   // Quote is only displayed inside the create modal - fetch lazily so
   // routine marketplace loads don't spend a request on it.
@@ -258,8 +266,8 @@ export default function RoomsPage() {
   // transient failure (e.g. a 429 during a cold-load burst) recovers
   // without requiring the user to hit Retry or reload.
   const browseQuery = useQuery({
-    queryKey: ['rooms', 'browse', page],
-    queryFn: () => roomsApi.list(page),
+    queryKey: ['rooms', 'browse', page, debouncedSearch],
+    queryFn: () => roomsApi.list(page, debouncedSearch),
     enabled: isAuthenticated && tab === 'browse',
     refetchInterval: 30_000,
   });
@@ -345,6 +353,15 @@ export default function RoomsPage() {
       {/* Browse */}
       {tab === 'browse' && (
         <div className="mt-4">
+          <div className="relative mb-4">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+            <input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search rooms or @creator..."
+              className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+          </div>
           {browseQuery.isLoading ? (
             <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-sc-dim" /></div>
           ) : browseQuery.isError ? (
@@ -352,8 +369,12 @@ export default function RoomsPage() {
           ) : (browseQuery.data?.rooms.length ?? 0) === 0 ? (
             <div className="rounded-xl border border-dashed border-sc-line py-16 text-center">
               <Users className="mx-auto h-8 w-8 text-sc-dim" />
-              <p className="mt-3 text-sm text-sc-text">No open rooms right now.</p>
-              <p className="mt-1 text-xs text-sc-dim">Create one and a partner can join you - or check back soon.</p>
+              <p className="mt-3 text-sm text-sc-text">
+                {debouncedSearch ? `No open rooms match "${debouncedSearch}".` : 'No open rooms right now.'}
+              </p>
+              <p className="mt-1 text-xs text-sc-dim">
+                {debouncedSearch ? 'Try a different search.' : 'Create one and a partner can join you - or check back soon.'}
+              </p>
             </div>
           ) : (
             <>

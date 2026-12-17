@@ -149,7 +149,7 @@ const del = <T>(url: string) => apiClient.delete<ApiResponse<T>>(url).then((r) =
 export const roomsApi = {
   quote: (contribution?: number) =>
     get<RoomQuote>(`rooms/quote${contribution ? `?contribution=${contribution}` : ''}`),
-  list: (page = 1) => get<RoomListResponse>(`rooms?page=${page}&limit=12`),
+  list: (page = 1, search = '') => get<RoomListResponse>(`rooms?page=${page}&limit=12&search=${encodeURIComponent(search)}`),
   mine: (page = 1) => get<RoomListResponse>(`rooms/mine?page=${page}&limit=20`),
   get: (id: string) => get<RoomSummary>(`rooms/${id}`),
   state: (id: string) => get<RoomState>(`rooms/${id}/state`),

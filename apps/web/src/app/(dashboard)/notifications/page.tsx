@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import {
   Bell,
   AtSign,
+  Search,
   MessageSquare,
   Trash2,
   Check,
@@ -105,15 +106,25 @@ function getNotificationHref(n: AppNotification): string {
 
 export default function NotificationsPage() {
   const [page, setPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const limit = 20;
   const queryClient = useQueryClient();
   const router = useRouter();
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+  useEffect(() => setPage(1), [debouncedSearch]);
+
   const { data, isLoading } = useQuery<NotificationsResponse>({
-    queryKey: ['notifications', 'list', page, limit],
+    queryKey: ['notifications', 'list', page, limit, debouncedSearch],
     queryFn: async () => {
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (debouncedSearch) params.set('search', debouncedSearch);
       const res = await apiClient.get<ApiResponse<NotificationsResponse>>(
-        `notifications?page=${page}&limit=${limit}`,
+        `notifications?${params}`,
       );
       return res.data.data ?? { items: [], unreadCount: 0, meta: { total: 0, page, limit, totalPages: 1 } };
     },
@@ -200,6 +211,16 @@ export default function NotificationsPage() {
         </div>
       </div>
 
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+        <input
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Search notifications..."
+          className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+        />
+      </div>
+
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
           <div className="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
@@ -210,10 +231,14 @@ export default function NotificationsPage() {
             {data?.items.length === 0 && (
               <div className="px-6 py-16 text-center">
                 <Bell className="w-12 h-12 text-sc-dim mx-auto mb-3" />
-                <p className="text-sc-muted font-medium">No notifications yet</p>
-                <p className="text-sc-dim text-sm mt-1">
-                  You will see activity here when something happens.
+                <p className="text-sc-muted font-medium">
+                  {debouncedSearch ? `No notifications match "${debouncedSearch}"` : 'No notifications yet'}
                 </p>
+                {!debouncedSearch && (
+                  <p className="text-sc-dim text-sm mt-1">
+                    You will see activity here when something happens.
+                  </p>
+                )}
               </div>
             )}
             {data?.items.map((n) => {
