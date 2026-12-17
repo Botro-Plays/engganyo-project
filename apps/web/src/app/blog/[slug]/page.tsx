@@ -173,9 +173,10 @@ export default async function BlogPostPage({
             <Link href="/safety" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">safety rules</Link>,
             and{' '}
             <Link href="/pricing" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">pricing</Link>
-            {BEAR_RELATED[slug]?.map((b) => (
+            {BEAR_RELATED[slug]?.length ? '. Related to this blog: ' : ''}
+            {BEAR_RELATED[slug]?.map((b, i) => (
               <span key={b.href}>
-                ,{' '}
+                {i > 0 && ' · '}
                 <a
                   href={b.href}
                   target="_blank"
