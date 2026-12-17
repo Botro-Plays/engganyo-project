@@ -451,7 +451,7 @@ export default function AdminCampaignsPage() {
                         Status: {c.status} · Total budget: {formatCredits(c.totalCost)} {creditLabel(c.totalCost)}
                       </p>
                       <p className="text-xs text-sc-muted mt-0.5">
-                        Targeting: {c.targetCountries?.length ? c.targetCountries.join(', ') : 'Worldwide'}
+                        Targeting: {(c.targetCountries ?? []).length ? c.targetCountries.join(', ') : 'Worldwide'}
                         {c.targetLanguages?.length ? ` · ${c.targetLanguages.join(', ')}` : ''}
                       </p>
                       <a href={c.targetUrl} target="_blank" rel="noopener noreferrer"
