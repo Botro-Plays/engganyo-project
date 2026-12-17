@@ -42,8 +42,8 @@ export class RoomsController {
   @Get()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'List open public rooms (marketplace)' })
-  list(@CurrentUser() user: JwtPayload, @Query('page') page?: string, @Query('limit') limit?: string) {
-    return this.roomsService.listPublic(user.sub, page ? Number(page) : 1, limit ? Number(limit) : 12);
+  list(@CurrentUser() user: JwtPayload, @Query('page') page?: string, @Query('limit') limit?: string, @Query('search') search?: string) {
+    return this.roomsService.listPublic(user.sub, page ? Number(page) : 1, limit ? Number(limit) : 12, search);
   }
 
   @Get('mine')

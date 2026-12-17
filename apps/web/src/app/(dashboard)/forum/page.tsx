@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageSquare, Plus, ThumbsUp, MessageCircle, Eye, Lock, Pin } from 'lucide-react';
+import { MessageSquare, Plus, ThumbsUp, MessageCircle, Eye, Lock, Pin, Search } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { useSocketEvent } from '@/hooks/use-socket';
 import { useRefetchOnVisible } from '@/hooks/use-refetch-on-visible';
@@ -53,15 +53,28 @@ export default function ForumPage() {
 
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [sort, setSort] = useState('latest');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+  useEffect(() => setPage(1), [debouncedSearch, statusFilter, sort]);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['forum', 'topics', page, statusFilter],
+    queryKey: ['forum', 'topics', page, statusFilter, debouncedSearch, sort],
     queryFn: async () => {
       const params = new URLSearchParams();
       params.append('page', page.toString());
       params.append('limit', '20');
+      params.append('sort', sort);
       if (statusFilter && statusFilter !== '') {
         params.append('status', statusFilter);
+      }
+      if (debouncedSearch) {
+        params.append('search', debouncedSearch);
       }
       const res = await apiClient.get<ApiResponse<{ items: ForumTopic[]; meta: { total: number; totalPages: number } }>>(
         `forum/topics?${params.toString()}`,
@@ -89,31 +102,53 @@ export default function ForumPage() {
         </Link>
       </div>
 
-      <div className="flex gap-2 mb-4">
-        <button
-          onClick={() => setStatusFilter('')}
-          className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
-            !statusFilter ? 'bg-brand-600 text-sc-text' : 'bg-sc-panel-2 text-sc-muted hover:bg-sc-panel-2'
-          }`}
-        >
-          All
-        </button>
-        <button
-          onClick={() => setStatusFilter('OPEN')}
-          className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
-            statusFilter === 'OPEN' ? 'bg-brand-600 text-sc-text' : 'bg-sc-panel-2 text-sc-muted hover:bg-sc-panel-2'
-          }`}
-        >
-          Open
-        </button>
-        <button
-          onClick={() => setStatusFilter('PINNED')}
-          className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
-            statusFilter === 'PINNED' ? 'bg-brand-600 text-sc-text' : 'bg-sc-panel-2 text-sc-muted hover:bg-sc-panel-2'
-          }`}
-        >
-          Pinned
-        </button>
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+          <input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search topics or @author..."
+            className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setStatusFilter('')}
+            className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
+              !statusFilter ? 'bg-brand-600 text-sc-text' : 'bg-sc-panel-2 text-sc-muted hover:bg-sc-panel-2'
+            }`}
+          >
+            All
+          </button>
+          <button
+            onClick={() => setStatusFilter('OPEN')}
+            className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
+              statusFilter === 'OPEN' ? 'bg-brand-600 text-sc-text' : 'bg-sc-panel-2 text-sc-muted hover:bg-sc-panel-2'
+            }`}
+          >
+            Open
+          </button>
+          <button
+            onClick={() => setStatusFilter('PINNED')}
+            className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
+              statusFilter === 'PINNED' ? 'bg-brand-600 text-sc-text' : 'bg-sc-panel-2 text-sc-muted hover:bg-sc-panel-2'
+            }`}
+          >
+            Pinned
+          </button>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="px-3 py-1.5 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+            aria-label="Sort topics"
+          >
+            <option value="latest">Latest</option>
+            <option value="oldest">Oldest</option>
+            <option value="most_replies">Most replies</option>
+            <option value="most_views">Most views</option>
+          </select>
+        </div>
       </div>
 
       {isLoading ? (

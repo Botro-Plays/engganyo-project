@@ -1,10 +1,10 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Copy, Users, Trophy, CreditCard } from 'lucide-react';
+import { Copy, Users, Trophy, CreditCard, Search } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 interface ReferralData {
   total: number;
@@ -32,6 +32,8 @@ const MILESTONE_LABELS: Record<string, string> = {
 export default function ReferralsPage() {
   const { user } = useAuthStore();
   const [copied, setCopied] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest' | 'credits'>('newest');
 
   const referralUrl = user?.referralCode
     ? `${typeof window !== 'undefined' ? window.location.origin : ''}/register?ref=${user.referralCode}`
@@ -50,6 +52,21 @@ export default function ReferralsPage() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
+  const filteredReferrals = useMemo(() => {
+    let list = data?.referrals ?? [];
+    const term = searchTerm.trim().toLowerCase();
+    if (term) {
+      list = list.filter((r) =>
+        r.referee.username.toLowerCase().includes(term) ||
+        r.referee.displayName?.toLowerCase().includes(term));
+    }
+    const sorted = [...list];
+    if (sortOrder === 'oldest') sorted.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+    else if (sortOrder === 'credits') sorted.sort((a, b) => b.creditsAwarded - a.creditsAwarded);
+    else sorted.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+    return sorted;
+  }, [data, searchTerm, sortOrder]);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -106,11 +123,36 @@ export default function ReferralsPage() {
       {/* Referral List */}
       <div className="card-glass rounded-xl p-6">
         <h2 className="font-semibold text-sc-text mb-4">Your Invited Friends</h2>
+        {(data?.referrals?.length ?? 0) > 0 && (
+          <div className="flex flex-col sm:flex-row gap-2 mb-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search invited friends..."
+                className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest' | 'credits')}
+              className="px-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+              aria-label="Sort referrals"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="credits">Most credits earned</option>
+            </select>
+          </div>
+        )}
         {(!data?.referrals || data.referrals.length === 0) ? (
           <p className="text-sm text-sc-dim">No referrals yet. Share your link to get started!</p>
+        ) : filteredReferrals.length === 0 ? (
+          <p className="text-sm text-sc-dim">No friends match &quot;{searchTerm}&quot;.</p>
         ) : (
           <div className="space-y-3">
-            {data.referrals.map((r) => (
+            {filteredReferrals.map((r) => (
               <div key={r.id} className="flex items-center justify-between p-3 rounded-lg bg-sc-panel-2/30">
                 <div>
                   <p className="text-sm text-sc-text font-medium">@{r.referee.username}</p>

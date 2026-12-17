@@ -33,6 +33,11 @@ export class ListTasksDto {
   @IsOptional()
   @IsString()
   country?: string;
+
+  @ApiPropertyOptional({ description: 'Free-text search over title, description, target URL' })
+  @IsOptional()
+  @IsString()
+  search?: string;
 }
 
 export class ListMyTasksDto {

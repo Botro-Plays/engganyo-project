@@ -19,10 +19,11 @@ export class NotificationsController {
     @CurrentUser() user: JwtPayload,
     @Query('page') pageStr?: string,
     @Query('limit') limitStr?: string,
+    @Query('search') search?: string,
   ) {
     const page = pageStr ? Math.max(1, parseInt(pageStr, 10) || 1) : 1;
     const limit = limitStr ? Math.min(50, parseInt(limitStr, 10) || 20) : 20;
-    return this.notificationsService.getUserNotifications(user.sub, page, limit);
+    return this.notificationsService.getUserNotifications(user.sub, page, limit, search);
   }
 
   @Patch('mark-all-read')

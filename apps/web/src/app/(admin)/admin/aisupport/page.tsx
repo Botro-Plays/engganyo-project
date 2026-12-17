@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageSquare, Send, User, Clock, ChevronLeft, ChevronRight, Loader2, AlertTriangle, Trash2, X, RotateCcw } from 'lucide-react';
+import { MessageSquare, Send, User, Clock, ChevronLeft, ChevronRight, Loader2, AlertTriangle, Trash2, X, RotateCcw, Search } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
@@ -51,6 +51,9 @@ export default function AdminAiSupportPage() {
   const [selectedChat, setSelectedChat] = useState<ChatConversation | null>(null);
   const [messageInput, setMessageInput] = useState('');
   const [page, setPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest' | 'recent'>('newest');
 
   const { data: chatsData, isLoading: isLoadingChats } = useQuery({
     queryKey: ['admin', 'chats', page],
@@ -176,6 +179,28 @@ export default function AdminAiSupportPage() {
 
   const currentChat = selectedChatData || selectedChat;
 
+  const filteredChats = useMemo(() => {
+    let list = chatsData ?? [];
+    const term = searchTerm.trim().toLowerCase();
+    if (term) {
+      list = list.filter((c) =>
+        c.user?.username?.toLowerCase().includes(term) ||
+        c.user?.email?.toLowerCase().includes(term) ||
+        c.user?.displayName?.toLowerCase().includes(term) ||
+        c.messages?.some((m) => m.content.toLowerCase().includes(term)) ||
+        c.id.toLowerCase().includes(term),
+      );
+    }
+    if (statusFilter !== 'ALL') {
+      list = list.filter((c) => c.status === statusFilter);
+    }
+    const sorted = [...list];
+    if (sortOrder === 'newest') sorted.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+    else if (sortOrder === 'oldest') sorted.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+    else sorted.sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt));
+    return sorted;
+  }, [chatsData, searchTerm, statusFilter, sortOrder]);
+
   return (
     <div className="p-6">
       <div className="mb-6 flex items-center justify-between">
@@ -202,8 +227,41 @@ export default function AdminAiSupportPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Chat List */}
         <div className="lg:col-span-1 bg-surface border border-surface-border rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-surface-border">
+          <div className="p-4 border-b border-surface-border space-y-2">
             <h2 className="font-semibold text-sc-text">Conversations</h2>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search user, message, or ID..."
+                className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+            <div className="flex gap-2">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="flex-1 px-2 py-1.5 bg-surface-hover border border-surface-border rounded-lg text-xs text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                aria-label="Filter by status"
+              >
+                <option value="ALL">All statuses</option>
+                <option value="AI_HANDLING">AI Handling</option>
+                <option value="PENDING_HUMAN">Pending Human</option>
+                <option value="HUMAN_HANDLING">Human Handling</option>
+                <option value="CLOSED">Closed</option>
+              </select>
+              <select
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest' | 'recent')}
+                className="flex-1 px-2 py-1.5 bg-surface-hover border border-surface-border rounded-lg text-xs text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                aria-label="Sort conversations"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="recent">Recently active</option>
+              </select>
+            </div>
           </div>
           
           {isLoadingChats ? (
@@ -212,7 +270,7 @@ export default function AdminAiSupportPage() {
             </div>
           ) : (
             <div className="divide-y divide-surface-border max-h-[600px] overflow-y-auto">
-              {chatsData?.map((chat) => (
+              {filteredChats.map((chat) => (
                 <button
                   key={chat.id}
                   onClick={() => setSelectedChat(chat)}
@@ -243,10 +301,10 @@ export default function AdminAiSupportPage() {
                 </button>
               ))}
               
-              {chatsData?.length === 0 && (
+              {filteredChats.length === 0 && (
                 <div className="p-8 text-center text-sc-dim">
                   <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <p>No conversations yet</p>
+                  <p>{searchTerm || statusFilter !== 'ALL' ? 'No conversations match your filters' : 'No conversations yet'}</p>
                 </div>
               )}
             </div>

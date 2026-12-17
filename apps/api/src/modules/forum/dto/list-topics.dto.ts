@@ -7,6 +7,14 @@ export class ListTopicsDto {
   @IsOptional()
   status?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  search?: string;
+
+  @ApiPropertyOptional({ enum: ['latest', 'oldest', 'most_replies', 'most_views'] })
+  @IsOptional()
+  sort?: string;
+
   @ApiPropertyOptional({ example: 1 })
   @Type(() => Number)
   @IsInt()

@@ -358,29 +358,32 @@ export class RoomsService {
 
   // ─── Discovery ─────────────────────────────────────────────
 
-  async listPublic(excludeUserId: string, page = 1, limit = 12) {
+  async listPublic(excludeUserId: string, page = 1, limit = 12, search?: string) {
     const now = new Date();
+    const term = search?.trim();
+    const where = {
+      status: RoomStatus.OPEN,
+      visibility: ChallengeVisibility.PUBLIC,
+      claimExpiresAt: { gt: now },
+      creatorId: { not: excludeUserId },
+      ...(term
+        ? {
+            OR: [
+              { title: { contains: term, mode: 'insensitive' as const } },
+              { creator: { username: { contains: term, mode: 'insensitive' as const } } },
+            ],
+          }
+        : {}),
+    };
     const [rooms, total] = await Promise.all([
       this.prisma.challengeRoom.findMany({
-        where: {
-          status: RoomStatus.OPEN,
-          visibility: 'PUBLIC',
-          claimExpiresAt: { gt: now },
-          creatorId: { not: excludeUserId },
-        },
+        where,
         select: ROOM_SELECT,
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
-      this.prisma.challengeRoom.count({
-        where: {
-          status: RoomStatus.OPEN,
-          visibility: 'PUBLIC',
-          claimExpiresAt: { gt: now },
-          creatorId: { not: excludeUserId },
-        },
-      }),
+      this.prisma.challengeRoom.count({ where }),
     ]);
     return {
       // claimSecondsRemaining is the single claim-window field - the UI

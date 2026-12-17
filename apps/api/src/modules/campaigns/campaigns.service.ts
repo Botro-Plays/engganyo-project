@@ -757,14 +757,15 @@ export class CampaignsService {
 
   async browseActive(
     excludeUserId: string,
-    filters: { taskType?: string; platformPrefix?: string; country?: string; page?: number; limit?: number },
+    filters: { taskType?: string; platformPrefix?: string; country?: string; search?: string; page?: number; limit?: number },
   ) {
     const page = filters.page ?? 1;
     const limit = filters.limit ?? 20;
     const skip = (page - 1) * limit;
+    const term = filters.search?.trim();
 
     // ── Cache-aside: build cache key from user + filter params ──────────
-    const cacheKey = `campaigns:browse:${excludeUserId}:${filters.taskType ?? '_'}:${filters.platformPrefix ?? '_'}:${filters.country ?? '_'}:${page}:${limit}`;
+    const cacheKey = `campaigns:browse:${excludeUserId}:${filters.taskType ?? '_'}:${filters.platformPrefix ?? '_'}:${filters.country ?? '_'}:${term ?? '_'}:${page}:${limit}`;
     const cached = await this.redisService.get(cacheKey);
     if (cached) {
       try {
@@ -793,6 +794,15 @@ export class CampaignsService {
         OR: [
           { targetCountries: { isEmpty: true } },
           { targetCountries: { has: filters.country.toUpperCase() } },
+        ],
+      });
+    }
+    if (term) {
+      andClauses.push({
+        OR: [
+          { title: { contains: term, mode: 'insensitive' } },
+          { description: { contains: term, mode: 'insensitive' } },
+          { targetUrl: { contains: term, mode: 'insensitive' } },
         ],
       });
     }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useState, useMemo, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -8,7 +8,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import {
   Loader2, ExternalLink, X, CheckCircle2, Clock,
   ChevronLeft, ChevronRight, Send, Flag, Upload, AlertTriangle,
-  CircleDot, Loader, XCircle, Plus, Swords,
+  CircleDot, Loader, XCircle, Plus, Swords, Search,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -305,6 +305,13 @@ function TasksPageInner() {
   const tab: 'browse' | 'mine' | 'challenges' =
     tabParam === 'mine' ? 'mine' : tabParam === 'challenges' ? 'challenges' : 'browse';
   const [platformFilter, setPlatformFilter] = useState<string>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
   const [myPage, setMyPage] = useState(1);
   const [myView, setMyView] = useState<'all' | 'pending' | 'done' | 'history'>('all');
   const [viewingProof, setViewingProof] = useState<MyTask | null>(null);
@@ -415,12 +422,13 @@ function TasksPageInner() {
   // page/totalPages; hasNext is derived because the API does not send it.
   const { data: browseData, isLoading: browseLoading, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery({
-      queryKey: ['tasks', 'browse', platformFilter],
+      queryKey: ['tasks', 'browse', platformFilter, debouncedSearch],
       queryFn: async ({ pageParam }) => {
         try {
           const platformParam = platformFilter === 'ALL' ? '' : `&platform=${platformFilter}`;
+          const searchParam = debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : '';
           const res = await apiClient.get<ApiResponse<PaginatedResponse<AvailableTask>>>(
-            `tasks?page=${pageParam}&limit=${BROWSE_PAGE_SIZE}${platformParam}`,
+            `tasks?page=${pageParam}&limit=${BROWSE_PAGE_SIZE}${platformParam}${searchParam}`,
           );
           const data = res.data.data;
           // Ensure items is always an array and filter out disabled platforms
@@ -878,6 +886,17 @@ function TasksPageInner() {
               </div>
             </div>
           )}
+          <div className="relative mb-3">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-muted pointer-events-none" />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search tasks by title, description, or URL"
+              aria-label="Search tasks"
+              className="w-full pl-9 pr-3 py-2.5 min-h-11 rounded-lg border border-surface-border bg-surface-hover text-sm text-sc-text placeholder:text-sc-muted focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+            />
+          </div>
           {browsePlatforms.length > 0 && (
             <div className="flex gap-2 mb-4 overflow-x-auto pb-1 -mx-1 px-1" role="group" aria-label="Filter tasks by platform">
               <button
