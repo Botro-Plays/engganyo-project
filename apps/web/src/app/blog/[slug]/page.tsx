@@ -172,23 +172,25 @@ export default async function BlogPostPage({
             <Link href="/faq" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">FAQ</Link>, the{' '}
             <Link href="/safety" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">safety rules</Link>,
             and{' '}
-            <Link href="/pricing" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">pricing</Link>
-            {BEAR_RELATED[slug]?.length ? '. Related to this blog: ' : ''}
-            {BEAR_RELATED[slug]?.map((b, i) => (
-              <span key={b.href}>
-                {i > 0 && ' · '}
-                <a
-                  href={b.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
-                >
-                  {b.title}
-                </a>
-              </span>
-            ))}
-            .
+            <Link href="/pricing" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">pricing</Link>.
           </p>
+          {BEAR_RELATED[slug]?.length ? (
+            <ul className="text-sm text-zinc-300 mt-3 list-disc list-inside space-y-1.5">
+              {BEAR_RELATED[slug].map((b) => (
+                <li key={b.href}>
+                  Related to this blog:{' '}
+                  <a
+                    href={b.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
+                  >
+                    {b.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </nav>
       </article>
       </main>
