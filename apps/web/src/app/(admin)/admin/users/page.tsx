@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, Fragment } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, ChevronLeft, ChevronRight, ChevronDown, X, Loader2, Coins, ShieldCheck, Shield, Trash2, AlertTriangle, ShieldOff, Copy, Check } from 'lucide-react';
@@ -27,11 +28,31 @@ interface AdminDetailUser {
   referralCode: string;
   referredBy: { id: string; username: string; displayName: string | null } | null;
   _count: { completions: number; campaigns: number; abuseFlags: number; reportsReceived: number; inventory: number; deposits: number; referralsGiven: number };
+  completions: {
+    id: string; status: string; country: string | null; creditsEarned: number;
+    assignedAt: string; submittedAt: string | null; verifiedAt: string | null;
+    campaign: { id: string; title: string; taskType: string } | null;
+  }[];
+  campaigns: {
+    id: string; title: string; taskType: string; status: string;
+    totalSlots: number; completedSlots: number; targetCountries: string[]; createdAt: string;
+  }[];
   trustScore: { score: number; level: string } | null;
   abuseFlags: { flagType: string; severity: string; createdAt: string }[];
   ipRecords: { country: string | null; region: string | null; ipAddress: string | null; createdAt: string }[];
   depositStats: Record<string, { count: number; amountFiat: number }>;
 }
+
+const TASK_STATUS_COLORS: Record<string, string> = {
+  VERIFIED: 'text-emerald-400',
+  SUBMITTED: 'text-amber-400',
+  REJECTED: 'text-red-400',
+  ASSIGNED: 'text-sc-muted',
+  IN_PROGRESS: 'text-brand-400',
+  DISPUTED: 'text-orange-400',
+  EXPIRED: 'text-sc-dim',
+  CANCELLED: 'text-sc-dim',
+};
 
 const STATUS_COLORS: Record<string, string> = {
   ACTIVE: 'text-green-400 bg-green-500/10',
@@ -239,6 +260,62 @@ function UserDetailPanel({ userId }: { userId: string }) {
           </div>
         </div>
       )}
+
+      {/* Recent tasks this user did */}
+      <div>
+        <p className="text-xs text-sc-dim uppercase tracking-wide mb-2">
+          Recent Tasks Done <span className="text-sc-dim">(last {data.completions.length})</span>
+        </p>
+        {data.completions.length === 0 ? (
+          <p className="text-xs text-sc-muted">No task completions yet.</p>
+        ) : (
+          <div className="space-y-1">
+            {data.completions.map((c) => (
+              <div key={c.id} className="flex items-center gap-3 text-xs flex-wrap">
+                <Link
+                  href={`/campaigns/${c.campaign?.id}/analytics`}
+                  className="text-brand-400 hover:text-brand-300 font-medium truncate max-w-[16rem]"
+                >
+                  {c.campaign?.title ?? 'Deleted campaign'}
+                </Link>
+                <span className={`font-medium ${TASK_STATUS_COLORS[c.status] ?? 'text-sc-muted'}`}>{c.status}</span>
+                <span className="text-sc-muted uppercase">{c.country ?? '—'}</span>
+                <span className="text-sc-dim">{c.creditsEarned} cr</span>
+                <span className="text-sc-dim ml-auto">{formatDate(c.verifiedAt ?? c.submittedAt ?? c.assignedAt)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Campaigns this user created */}
+      <div>
+        <p className="text-xs text-sc-dim uppercase tracking-wide mb-2">
+          Campaigns Created <span className="text-sc-dim">(last {data.campaigns.length})</span>
+        </p>
+        {data.campaigns.length === 0 ? (
+          <p className="text-xs text-sc-muted">No campaigns created.</p>
+        ) : (
+          <div className="space-y-1">
+            {data.campaigns.map((c) => (
+              <div key={c.id} className="flex items-center gap-3 text-xs flex-wrap">
+                <Link
+                  href={`/campaigns/${c.id}/analytics`}
+                  className="text-brand-400 hover:text-brand-300 font-medium truncate max-w-[16rem]"
+                >
+                  {c.title}
+                </Link>
+                <span className="text-sc-dim">{c.taskType.replace(/_/g, ' ')}</span>
+                <span className="text-sc-dim">{c.completedSlots}/{c.totalSlots} slots</span>
+                <span className="text-sc-muted">
+                  {c.targetCountries.length ? c.targetCountries.join(', ') : 'Worldwide'}
+                </span>
+                <span className="text-sc-dim ml-auto">{formatDate(c.createdAt)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

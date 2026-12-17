@@ -94,6 +94,7 @@ export class AnalyticsService {
         totalSlots: true, completedSlots: true, pendingSlots: true,
         creditPerTask: true, totalCost: true, status: true,
         taskType: true, createdAt: true,
+        targetCountries: true, targetLanguages: true,
       },
     });
 

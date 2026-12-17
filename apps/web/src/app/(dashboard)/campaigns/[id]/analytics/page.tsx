@@ -91,7 +91,11 @@ export default function CampaignAnalyticsPage() {
         </Link>
         <div>
           <h1 className="text-xl font-bold text-sc-text">{String(campaign.title)}</h1>
-          <p className="text-sm text-sc-muted">Campaign Analytics</p>
+          <p className="text-sm text-sc-muted">
+            Campaign Analytics · Targeting: {Array.isArray(campaign.targetCountries) && campaign.targetCountries.length
+              ? (campaign.targetCountries as string[]).join(', ')
+              : 'Worldwide'}
+          </p>
         </div>
       </div>
 
