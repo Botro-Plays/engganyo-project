@@ -63,3 +63,4 @@ apps/web/tmp-verify/
 
 # Runtime uploads (container-managed volume locally)
 apps/api/uploads/
+audit-shots/
