@@ -352,7 +352,7 @@ test.describe('admin telegram bot control center', () => {
   }) => {
     test.setTimeout(120_000);
     await seedDirectory(request);
-    await page.goto('/admin/telegram-bot');
+    await page.goto('/admin/telegrambot');
     await expect(page.getByRole('heading', { name: 'Telegram Bot Admin' })).toBeVisible();
 
     for (const tab of ['Announcements', 'Access Control', 'System', 'Command Log']) {
@@ -417,7 +417,7 @@ test.describe('admin telegram bot control center', () => {
   }) => {
     test.setTimeout(120_000);
     await seedDirectory(request);
-    await page.goto('/admin/telegram-bot');
+    await page.goto('/admin/telegrambot');
     await page.getByRole('tab', { name: 'Announcements' }).click();
 
     // The composer asks the bot once for option lists; the fake bot answers.
@@ -511,7 +511,7 @@ test.describe('admin telegram bot control center', () => {
   test('owners-only audience sends picks for every clone owner', async ({ page, request }) => {
     test.setTimeout(120_000);
     await seedDirectory(request);
-    await page.goto('/admin/telegram-bot');
+    await page.goto('/admin/telegrambot');
     await completeBotCommands(request, 'ANNOUNCEMENT_OPTIONS_GET');
 
     await page.getByRole('radio', { name: /Bot owners only/ }).click();
@@ -536,7 +536,7 @@ test.describe('admin telegram bot control center', () => {
   }) => {
     test.setTimeout(120_000);
     await seedDirectory(request);
-    await page.goto('/admin/telegram-bot');
+    await page.goto('/admin/telegrambot');
     await page.getByRole('tab', { name: 'Access Control' }).click();
 
     // The mirrored blocklist row's Unblock opens a confirm row underneath;
@@ -595,7 +595,7 @@ test.describe('admin telegram bot control center', () => {
   }) => {
     test.setTimeout(120_000);
     await seedDirectory(request);
-    await page.goto('/admin/telegram-bot');
+    await page.goto('/admin/telegrambot');
     await completeBotCommands(request, 'ANNOUNCEMENT_OPTIONS_GET');
 
     const row = page.getByRole('row').filter({ hasText: 'Seeded hello' });

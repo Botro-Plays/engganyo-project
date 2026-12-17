@@ -1359,7 +1359,7 @@ with tempfile.TemporaryDirectory() as tmp:
     dto_text = (repo_root / "apps/api/src/modules/telegram/telegram-admin.dto.ts").read_text(encoding="utf-8")
     api_types = set(re.findall(r"'([A-Z][A-Z0-9_]+)'", dto_text.split("as const", 1)[0]))
     bot_types = set(admin_bridge.HANDLERS)
-    web_text = "".join(p.read_text(encoding="utf-8") for p in (repo_root / "apps/web/src/app/(admin)/admin/telegram-bot").glob("*.tsx"))
+    web_text = "".join(p.read_text(encoding="utf-8") for p in (repo_root / "apps/web/src/app/(admin)/admin/telegrambot").glob("*.tsx"))
     web_types = set(re.findall(r"type=\"([A-Z][A-Z0-9_]+)\"", web_text))
     web_types |= set(re.findall(r"type: '([A-Z][A-Z0-9_]+)'", web_text))
     web_types |= set(re.findall(r"run\('([A-Z][A-Z0-9_]+)'", web_text))
