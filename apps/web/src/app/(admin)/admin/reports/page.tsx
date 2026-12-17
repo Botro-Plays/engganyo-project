@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, CheckCircle2, XCircle, ChevronDown } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CheckCircle2, XCircle, ChevronDown, Search } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/utils';
 import { UserLink } from '@/components/user-link';
@@ -39,12 +39,21 @@ export default function AdminReportsPage() {
   const [resolveOpen, setResolveOpen] = useState<Set<string>>(new Set());
   const [deductOpen, setDeductOpen] = useState<Set<string>>(new Set());
   const [actionError, setActionError] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+  useEffect(() => setPage(1), [debouncedSearch]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin', 'reports', page, statusFilter],
+    queryKey: ['admin', 'reports', page, statusFilter, debouncedSearch],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), limit: '20' });
       if (statusFilter && statusFilter !== 'ALL') params.set('status', statusFilter);
+      if (debouncedSearch) params.set('search', debouncedSearch);
       const res = await apiClient.get<ApiResponse<{ items: Report[]; meta: { total: number; totalPages: number } }>>(
         `admin/reports?${params}`,
       );
@@ -89,6 +98,17 @@ export default function AdminReportsPage() {
         ))}
       </div>
 
+      {/* Search */}
+      <div className="relative max-w-md mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+        <input
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Search by @user, reason, or campaign..."
+          className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+        />
+      </div>
+
       {actionError && (
         <div className="mb-4 px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">{actionError}</div>
       )}
@@ -100,8 +120,17 @@ export default function AdminReportsPage() {
       ) : !data?.items.length ? (
         <div className="card-glass rounded-2xl p-12 text-center">
           <CheckCircle2 className="w-10 h-10 text-green-400 mx-auto mb-3" />
-          <p className="text-sc-text font-medium mb-1">All clear!</p>
-          <p className="text-sc-dim text-sm">No {statusFilter.toLowerCase()} reports.</p>
+          {debouncedSearch ? (
+            <>
+              <p className="text-sc-text font-medium mb-1">No reports match &quot;{debouncedSearch}&quot;.</p>
+              <p className="text-sc-dim text-sm">Try a different search term or clear the search.</p>
+            </>
+          ) : (
+            <>
+              <p className="text-sc-text font-medium mb-1">All clear!</p>
+              <p className="text-sc-dim text-sm">No {statusFilter.toLowerCase()} reports.</p>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

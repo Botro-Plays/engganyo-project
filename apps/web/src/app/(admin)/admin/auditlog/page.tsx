@@ -32,7 +32,7 @@ export default function AdminAuditLogPage() {
 
   const params = new URLSearchParams({
     page: String(page), limit: '50',
-    ...(actionFilter && { action: actionFilter }),
+    ...(actionFilter && { search: actionFilter }),
   });
 
   const { data, isLoading } = useQuery({
@@ -58,7 +58,7 @@ export default function AdminAuditLogPage() {
           <input
             value={actionFilter}
             onChange={(e) => { setActionFilter(e.target.value); setPage(1); }}
-            placeholder="Filter by action..."
+            placeholder="Search action, @user, or entity..."
             className="w-full pl-9 pr-3 py-2 bg-surface-hover border border-surface-border rounded-lg text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-red-500"
           />
         </div>

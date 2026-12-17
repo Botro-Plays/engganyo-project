@@ -1,15 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, ExternalLink, CheckCircle2, XCircle, Plus, X, Loader2, Clock, AlertTriangle, Eye, ChevronDown, ChevronUp, BarChart3 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, CheckCircle2, XCircle, Plus, X, Loader2, Clock, AlertTriangle, Eye, ChevronDown, ChevronUp, BarChart3, Search } from 'lucide-react';
 import Link from 'next/link';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { useSocketEvent } from '@/hooks/use-socket';
-import { formatCredits, creditLabel, formatDate, formatRelativeTime } from '@/lib/utils';
+import { formatCredits, creditLabel, formatDate, formatDateTime, formatRelativeTime } from '@/lib/utils';
 import type { ApiResponse } from '@/types';
 import { taskUrlError } from '@/lib/task-url';
 
@@ -103,6 +103,30 @@ type EditUserCampaignForm = z.infer<typeof editUserCampaignSchema>;
 
 const USER_CAMPAIGN_EDITABLE = new Set(['ACTIVE', 'PAUSED', 'DRAFT', 'PENDING_REVIEW']);
 
+const SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'progress', label: 'Most done' },
+  { value: 'slots', label: 'Most slots' },
+  { value: 'credits', label: 'Biggest budget' },
+] as const;
+
+const SUB_SORT_OPTIONS = [
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'newest', label: 'Newest first' },
+] as const;
+
+const UC_STATUS_OPTIONS = ['ALL', 'ACTIVE', 'PAUSED', 'PENDING_REVIEW', 'DRAFT', 'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED'] as const;
+
+const STATUS_CHIP: Record<string, string> = {
+  ACTIVE: 'bg-green-500/10 text-green-400 border-green-500/20',
+  PAUSED: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+  PENDING_REVIEW: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  DRAFT: 'bg-surface-hover text-sc-muted border-surface-border',
+  COMPLETED: 'bg-brand-500/10 text-brand-300 border-brand-500/20',
+  CANCELLED: 'bg-red-500/10 text-red-400 border-red-500/20',
+};
+
 export default function AdminCampaignsPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'platform' | 'user' | 'submissions'>('submissions');
@@ -118,6 +142,32 @@ export default function AdminCampaignsPage() {
   const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const [ptSearch, setPtSearch] = useState('');
+  const [ptSort, setPtSort] = useState('newest');
+  const [ucSearch, setUcSearch] = useState('');
+  const [ucSort, setUcSort] = useState('newest');
+  const [ucStatus, setUcStatus] = useState('ALL');
+  const [subSearch, setSubSearch] = useState('');
+  const [subSort, setSubSort] = useState('oldest');
+  const [ptDebounced, setPtDebounced] = useState('');
+  const [ucDebounced, setUcDebounced] = useState('');
+  const [subDebounced, setSubDebounced] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setPtDebounced(ptSearch), 300);
+    return () => clearTimeout(t);
+  }, [ptSearch]);
+  useEffect(() => {
+    const t = setTimeout(() => setUcDebounced(ucSearch), 300);
+    return () => clearTimeout(t);
+  }, [ucSearch]);
+  useEffect(() => {
+    const t = setTimeout(() => setSubDebounced(subSearch), 300);
+    return () => clearTimeout(t);
+  }, [subSearch]);
+  useEffect(() => setPtPage(1), [ptDebounced, ptSort]);
+  useEffect(() => setUcPage(1), [ucDebounced, ucSort, ucStatus]);
+  useEffect(() => setSubPage(1), [subDebounced, subSort]);
 
   const inputCls = 'w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500';
   const labelCls = 'block text-xs text-sc-muted mb-1';
@@ -214,10 +264,10 @@ export default function AdminCampaignsPage() {
 
   // ─── Queries ──────────────────────────────────────────────
   const { data: subData, isLoading: subLoading } = useQuery({
-    queryKey: ['admin', 'submissions', subPage],
+    queryKey: ['admin', 'submissions', subPage, subDebounced, subSort],
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<{ items: Submission[]; meta: { total: number; totalPages: number } }>>(
-        `admin/submissions?page=${subPage}&limit=20`,
+        `admin/submissions?page=${subPage}&limit=20&search=${encodeURIComponent(subDebounced)}&sort=${subSort}`,
       );
       return res.data.data;
     },
@@ -258,10 +308,10 @@ export default function AdminCampaignsPage() {
   });
 
   const { data: ptData, isLoading: ptLoading } = useQuery({
-    queryKey: ['admin', 'tasks', ptPage],
+    queryKey: ['admin', 'tasks', ptPage, ptDebounced, ptSort],
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<{ items: PlatformTask[]; meta: { total: number; totalPages: number } }>>(
-        `admin/tasks?page=${ptPage}&limit=20`,
+        `admin/tasks?page=${ptPage}&limit=20&search=${encodeURIComponent(ptDebounced)}&sort=${ptSort}`,
       );
       return res.data.data;
     },
@@ -269,10 +319,10 @@ export default function AdminCampaignsPage() {
   });
 
   const { data: ucData, isLoading: ucLoading } = useQuery({
-    queryKey: ['admin', 'campaigns', 'user', ucPage],
+    queryKey: ['admin', 'campaigns', 'user', ucPage, ucDebounced, ucSort, ucStatus],
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<{ items: UserCampaign[]; meta: { total: number; totalPages: number } }>>(
-        `admin/campaigns/user?page=${ucPage}&limit=20`,
+        `admin/campaigns/user?page=${ucPage}&limit=20&search=${encodeURIComponent(ucDebounced)}&sort=${ucSort}&status=${ucStatus}`,
       );
       return res.data.data;
     },
@@ -369,14 +419,42 @@ export default function AdminCampaignsPage() {
       {/* ── Platform Tasks tab ─────────────────────────────── */}
       {tab === 'platform' && (
         <>
+          <div className="flex flex-col sm:flex-row gap-2 mb-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+              <input
+                value={ptSearch}
+                onChange={(e) => setPtSearch(e.target.value)}
+                placeholder="Search by title, URL, or description..."
+                className="w-full bg-surface-hover border border-surface-border rounded-lg pl-9 pr-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+            <select
+              value={ptSort}
+              onChange={(e) => setPtSort(e.target.value)}
+              className="bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+              aria-label="Sort platform tasks"
+            >
+              {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
           {ptLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 4 }).map((_, i) => <div key={i} className="card-glass rounded-xl p-5 animate-pulse h-24" />)}
             </div>
           ) : !ptData?.items.length ? (
             <div className="card-glass rounded-2xl p-12 text-center">
-              <p className="text-sc-text font-medium mb-1">No platform tasks yet.</p>
-              <p className="text-sc-dim text-sm">Click &quot;Create Platform Task&quot; to add one.</p>
+              {ptDebounced ? (
+                <>
+                  <p className="text-sc-text font-medium mb-1">No tasks match &quot;{ptDebounced}&quot;.</p>
+                  <p className="text-sc-dim text-sm">Try a different search term or clear the search.</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sc-text font-medium mb-1">No platform tasks yet.</p>
+                  <p className="text-sc-dim text-sm">Click &quot;Create Platform Task&quot; to add one.</p>
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -386,11 +464,15 @@ export default function AdminCampaignsPage() {
                   <div key={t.id} className="card-glass rounded-xl p-5 flex items-start justify-between gap-4 flex-wrap">
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sc-text truncate">{t.title}</p>
-                      <p className="text-xs text-sc-dim mt-0.5">
-                        {t.taskType.replace(/_/g, ' ')} · {formatCredits(t.creditPerTask)} {creditLabel(t.creditPerTask)} · {available} / {t.totalSlots} slots available
-                      </p>
+                      <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
+                        <div><dt className="inline text-sc-dim">Type: </dt><dd className="inline text-sc-text">{t.taskType.replace(/_/g, ' ')}</dd></div>
+                        <div><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(t.creditPerTask)} {creditLabel(t.creditPerTask)} / completion</dd></div>
+                        <div><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{t.completedSlots} done · {t.pendingSlots} pending · {available} free of {t.totalSlots}</dd></div>
+                        <div><dt className="inline text-sc-dim">Created by: </dt><dd className="inline text-sc-text">@{t.user.username}</dd></div>
+                        <div><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(t.createdAt)}</dd></div>
+                      </dl>
                       <a href={t.targetUrl} target="_blank" rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-sc-dim hover:text-brand-400 mt-1 transition-colors">
+                        className="inline-flex items-center gap-1 text-xs text-sc-dim hover:text-brand-400 mt-1.5 transition-colors">
                         {t.targetUrl.slice(0, 55)}{t.targetUrl.length > 55 ? '…' : ''}
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
@@ -427,14 +509,50 @@ export default function AdminCampaignsPage() {
       {/* ── User Campaigns tab ─────────────────────────────── */}
       {tab === 'user' && (
         <>
+          <div className="flex flex-col sm:flex-row gap-2 mb-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+              <input
+                value={ucSearch}
+                onChange={(e) => setUcSearch(e.target.value)}
+                placeholder="Search by title, URL, or @username..."
+                className="w-full bg-surface-hover border border-surface-border rounded-lg pl-9 pr-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+            <select
+              value={ucStatus}
+              onChange={(e) => setUcStatus(e.target.value)}
+              className="bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+              aria-label="Filter by status"
+            >
+              {UC_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s === 'ALL' ? 'All statuses' : s.replace(/_/g, ' ')}</option>)}
+            </select>
+            <select
+              value={ucSort}
+              onChange={(e) => setUcSort(e.target.value)}
+              className="bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+              aria-label="Sort user campaigns"
+            >
+              {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
           {ucLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 4 }).map((_, i) => <div key={i} className="card-glass rounded-xl p-5 animate-pulse h-24" />)}
             </div>
           ) : !ucData?.items.length ? (
             <div className="card-glass rounded-2xl p-12 text-center">
-              <p className="text-sc-text font-medium mb-1">No user campaigns yet.</p>
-              <p className="text-sc-dim text-sm">Campaigns created by users will appear here.</p>
+              {ucDebounced || ucStatus !== 'ALL' ? (
+                <>
+                  <p className="text-sc-text font-medium mb-1">No campaigns match your filters.</p>
+                  <p className="text-sc-dim text-sm">Try a different search or set the status filter to All.</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sc-text font-medium mb-1">No user campaigns yet.</p>
+                  <p className="text-sc-dim text-sm">Campaigns created by users will appear here.</p>
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -443,19 +561,26 @@ export default function AdminCampaignsPage() {
                 return (
                   <div key={c.id} className="card-glass rounded-xl p-5 flex items-start justify-between gap-4 flex-wrap">
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-sc-text truncate">{c.title}</p>
-                      <p className="text-xs text-sc-dim mt-0.5">
-                        {c.taskType.replace(/_/g, ' ')} · {formatCredits(c.creditPerTask)} {creditLabel(c.creditPerTask)} · {available} / {c.totalSlots} slots available · by @{c.user.username}
-                      </p>
-                      <p className="text-xs text-sc-muted mt-0.5">
-                        Status: {c.status} · Total budget: {formatCredits(c.totalCost)} {creditLabel(c.totalCost)}
-                      </p>
-                      <p className="text-xs text-sc-muted mt-0.5">
-                        Targeting: {(c.targetCountries ?? []).length ? c.targetCountries.join(', ') : 'Worldwide'}
-                        {c.targetLanguages?.length ? ` · ${c.targetLanguages.join(', ')}` : ''}
-                      </p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-semibold text-sc-text truncate">{c.title}</p>
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-semibold ${STATUS_CHIP[c.status] ?? 'bg-surface-hover text-sc-muted border-surface-border'}`}>
+                          {c.status.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
+                        <div><dt className="inline text-sc-dim">Type: </dt><dd className="inline text-sc-text">{c.taskType.replace(/_/g, ' ')}</dd></div>
+                        <div><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(c.creditPerTask)} {creditLabel(c.creditPerTask)} / completion</dd></div>
+                        <div><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{c.completedSlots} done · {c.pendingSlots} pending · {available} free of {c.totalSlots}</dd></div>
+                        <div><dt className="inline text-sc-dim">Budget: </dt><dd className="inline text-sc-text">{formatCredits(c.totalCost)} {creditLabel(c.totalCost)}</dd></div>
+                        <div><dt className="inline text-sc-dim">Created by: </dt><dd className="inline text-sc-text">@{c.user.username}</dd></div>
+                        <div><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(c.createdAt)}</dd></div>
+                        <div className="col-span-2 sm:col-span-3"><dt className="inline text-sc-dim">Targeting: </dt><dd className="inline text-sc-text">
+                          {(c.targetCountries ?? []).length ? `Countries: ${c.targetCountries.join(', ')}` : 'Worldwide'}
+                          {c.targetLanguages?.length ? ` · Languages: ${c.targetLanguages.join(', ')}` : ''}
+                        </dd></div>
+                      </dl>
                       <a href={c.targetUrl} target="_blank" rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-sc-dim hover:text-brand-400 mt-1 transition-colors">
+                        className="inline-flex items-center gap-1 text-xs text-sc-dim hover:text-brand-400 mt-1.5 transition-colors">
                         {c.targetUrl.slice(0, 55)}{c.targetUrl.length > 55 ? '…' : ''}
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
@@ -502,13 +627,41 @@ export default function AdminCampaignsPage() {
       {/* ── Proof Review tab ──────────────────────────────── */}
       {tab === 'submissions' && (
         <>
+          <div className="flex flex-col sm:flex-row gap-2 mb-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sc-dim pointer-events-none" />
+              <input
+                value={subSearch}
+                onChange={(e) => setSubSearch(e.target.value)}
+                placeholder="Search by campaign title or @username..."
+                className="w-full bg-surface-hover border border-surface-border rounded-lg pl-9 pr-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+            <select
+              value={subSort}
+              onChange={(e) => setSubSort(e.target.value)}
+              className="bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+              aria-label="Sort submissions"
+            >
+              {SUB_SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
           {subLoading ? (
             <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="card-glass rounded-xl p-5 animate-pulse h-24" />)}</div>
           ) : !subData?.items.length ? (
             <div className="card-glass rounded-2xl p-12 text-center">
               <CheckCircle2 className="w-10 h-10 text-green-400 mx-auto mb-3" />
-              <p className="text-sc-text font-medium mb-1">All caught up!</p>
-              <p className="text-sc-dim text-sm">No proof submissions awaiting review.</p>
+              {subDebounced ? (
+                <>
+                  <p className="text-sc-text font-medium mb-1">No submissions match &quot;{subDebounced}&quot;.</p>
+                  <p className="text-sc-dim text-sm">Try a different search term or clear the search.</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sc-text font-medium mb-1">All caught up!</p>
+                  <p className="text-sc-dim text-sm">No proof submissions awaiting review.</p>
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
