@@ -12,7 +12,7 @@ test.describe('check-email resend form', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: '{"success":true}' }),
     );
 
-    await page.goto('/check-email'); // no ?email= param -> typed input is shown
+    await page.goto('/checkemail'); // no ?email= param -> typed input is shown
     const input = page.getByRole('textbox', { name: 'Email address' });
     await expect(input).toBeVisible();
     await expect(input).not.toHaveAttribute('aria-invalid', 'true');
@@ -38,7 +38,7 @@ test.describe('check-email resend form', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{"success":true}' });
     });
 
-    await page.goto('/check-email');
+    await page.goto('/checkemail');
     const input = page.getByRole('textbox', { name: 'Email address' });
     await input.fill('user@example.com');
 
@@ -94,13 +94,13 @@ test.describe('renderContentWithMentions', () => {
 
 test.describe('verify-email recovery', () => {
   test('failed verification offers resend via /check-email', async ({ page }) => {
-    await page.goto('/verify-email?token=definitely-not-a-real-token');
+    await page.goto('/verifyemail?token=definitely-not-a-real-token');
     await expect(page.getByRole('heading', { name: 'Verification failed' })).toBeVisible();
 
     const resend = page.getByRole('link', { name: 'Resend verification email' });
-    await expect(resend).toHaveAttribute('href', '/check-email');
+    await expect(resend).toHaveAttribute('href', '/checkemail');
     await resend.click();
-    await expect(page).toHaveURL(/\/check-email$/);
+    await expect(page).toHaveURL(/\/checkemail$/);
     // The check-email page must still work without an ?email= param (typed input shown).
     await expect(page.getByRole('textbox', { name: 'Email address' })).toBeVisible();
   });

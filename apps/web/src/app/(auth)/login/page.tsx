@@ -88,7 +88,7 @@ export default function LoginPage() {
       if (axios.isAxiosError(error)) {
         const data = error.response?.data as { code?: string; meta?: { email?: string }; message?: string } | undefined;
         if (data?.code === 'EMAIL_NOT_VERIFIED' && data.meta?.email) {
-          router.push(`/check-email?email=${encodeURIComponent(data.meta.email)}`);
+          router.push(`/checkemail?email=${encodeURIComponent(data.meta.email)}`);
           return;
         }
       }
@@ -288,7 +288,7 @@ export default function LoginPage() {
             <div className="flex items-center justify-between mb-1.5">
               <label htmlFor="password" className="block text-sm font-medium text-sc-text">Password</label>
               <Link
-                href="/forgot-password"
+                href="/forgotpassword"
                 className="text-xs text-brand-400 hover:text-brand-300 transition-colors"
               >
                 Forgot password?

@@ -78,3 +78,39 @@ test('main-site footer links crawlers to the bot docs', async ({ page }) => {
   const html = await resp.text();
   expect(html).toMatch(/href="\/bot"/);
 });
+
+// -- hyphenated slugs -> dehyphenated permanent redirects -----------------
+// Owner URL rule: no hyphens in page slugs (same convention as /howitworks
+// and /admin/telegrambot). Old links must keep resolving forever, and
+// query strings (verify/reset tokens in emails) must survive the hop.
+test('hyphenated page slugs permanently redirect to dehyphenated paths', async ({
+  page,
+}) => {
+  for (const [from, to] of [
+    ['/check-email', '/checkemail'],
+    ['/forgot-password', '/forgotpassword'],
+    ['/reset-password', '/resetpassword'],
+    ['/verify-email', '/verifyemail'],
+    ['/settings/connected-accounts', '/settings/connectedaccounts'],
+    ['/admin/telegram-bot', '/admin/telegrambot'],
+    ['/admin/ai-support', '/admin/aisupport'],
+    ['/admin/audit-log', '/admin/auditlog'],
+    ['/admin/chat-moderation', '/admin/chatmoderation'],
+    ['/admin/server-config', '/admin/serverconfig'],
+  ]) {
+    const resp = await page.request.get(from, { maxRedirects: 0 });
+    expect(resp.status(), `${from} should redirect permanently`).toBe(308);
+    expect(resp.headers()['location'], `${from} target`).toBe(to);
+  }
+});
+
+test('verify-email redirect preserves the token query string', async ({
+  page,
+}) => {
+  const resp = await page.request.get('/verify-email?token=abc123', {
+    maxRedirects: 0,
+  });
+  expect(resp.status()).toBe(308);
+  expect(resp.headers()['location']).toContain('/verifyemail');
+  expect(resp.headers()['location']).toContain('token=abc123');
+});

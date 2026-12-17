@@ -101,7 +101,7 @@ function VerifyEmailPageInner() {
           </Link>
           <p className="text-xs text-sc-dim">
             Need a new link?{' '}
-            <Link href="/check-email" className="text-brand-400 hover:text-brand-300 transition-colors">
+            <Link href="/checkemail" className="text-brand-400 hover:text-brand-300 transition-colors">
               Resend verification email
             </Link>
           </p>

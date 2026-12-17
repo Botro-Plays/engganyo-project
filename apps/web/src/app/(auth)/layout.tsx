@@ -12,10 +12,10 @@ export const metadata: Metadata = {
 const AUTH_PAGE_TITLES: [string, string][] = [
   ['/login', 'Sign in'],
   ['/register', 'Sign up'],
-  ['/forgot-password', 'Forgot password'],
-  ['/reset-password', 'Reset password'],
-  ['/check-email', 'Check your email'],
-  ['/verify-email', 'Verify email'],
+  ['/forgotpassword', 'Forgot password'],
+  ['/resetpassword', 'Reset password'],
+  ['/checkemail', 'Check your email'],
+  ['/verifyemail', 'Verify email'],
 ];
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {

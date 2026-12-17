@@ -981,7 +981,7 @@ function TasksPageInner() {
                           if (needsLink) {
                             return (
                               <Link
-                                href="/settings/connected-accounts"
+                                href="/settings/connectedaccounts"
                                 className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 hover:bg-amber-500/20 text-xs font-medium transition-all"
                               >
                                 Link {PLATFORM_LABEL[reqPlatform]} to accept
