@@ -111,7 +111,7 @@ export default function WebhooksPage() {
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-1">
           <Link
-            href="/admin/server-config"
+            href="/admin/serverconfig"
             className="flex items-center gap-1 text-xs text-sc-dim hover:text-sc-text transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -208,7 +208,7 @@ export default function WebhooksPage() {
                     )}
                   </div>
                   <Link
-                    href="/admin/server-config"
+                    href="/admin/serverconfig"
                     className="text-xs text-brand-400 hover:underline"
                   >
                     Configure in Server Config →
@@ -242,7 +242,7 @@ export default function WebhooksPage() {
           </div>
           <div className="flex gap-3">
             <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-[10px] font-bold shrink-0">5</span>
-            <p>Paste it into <Link href="/admin/server-config" className="text-brand-400 hover:underline">Server Config → Finances</Link> and save.</p>
+            <p>Paste it into <Link href="/admin/serverconfig" className="text-brand-400 hover:underline">Server Config → Finances</Link> and save.</p>
           </div>
         </div>
       </div>

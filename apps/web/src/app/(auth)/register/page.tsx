@@ -87,7 +87,7 @@ function RegisterPageInner() {
     },
     onSuccess: (data) => {
       if (data.user.status === 'PENDING_VERIFICATION') {
-        router.push(`/check-email?email=${encodeURIComponent(data.user.email)}`);
+        router.push(`/checkemail?email=${encodeURIComponent(data.user.email)}`);
         return;
       }
       setUser(data.user);

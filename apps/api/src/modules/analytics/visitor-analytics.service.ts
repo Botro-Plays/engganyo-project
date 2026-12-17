@@ -52,13 +52,13 @@ const DYNAMIC_ROUTE_PATTERNS: { re: RegExp; label: string }[] = [
 // URLs). Anything not in this set or a dynamic pattern above is EXCLUDED - // unknown deep paths could carry identifiers and must never be stored.
 const STATIC_ROUTES = new Set([
   '/',
-  '/about', '/achievements', '/campaigns', '/chat', '/check-email', '/contact',
-  '/dashboard', '/discover', '/faq', '/forgot-password', '/forum', '/forum/new',
+  '/about', '/achievements', '/campaigns', '/chat', '/check-email', '/checkemail', '/contact',
+  '/dashboard', '/discover', '/faq', '/forgot-password', '/forgotpassword', '/forum', '/forum/new',
   '/leaderboard', '/login', '/missions', '/notifications', '/payment/return',
-  '/privacy', '/profile', '/referrals', '/register', '/reset-password',
-  '/search', '/settings', '/settings/connected-accounts',
+  '/privacy', '/profile', '/referrals', '/register', '/reset-password', '/resetpassword',
+  '/search', '/settings', '/settings/connected-accounts', '/settings/connectedaccounts',
   '/settings/notifications', '/settings/security', '/store', '/store/inventory',
-  '/tasks', '/terms', '/verify-email', '/wallet',
+  '/tasks', '/terms', '/verify-email', '/verifyemail', '/wallet',
   '/admin', '/admin/abuse', '/admin/ai-support', '/admin/analytics',
   '/admin/audit-log', '/admin/campaigns', '/admin/chat-moderation',
   '/admin/communications', '/admin/finances', '/admin/forum',

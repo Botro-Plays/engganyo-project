@@ -5,7 +5,7 @@ import { FeatureToursCard } from '@/components/feature-tours-card';
 
 const SETTING_TILES = [
   {
-    href: '/settings/connected-accounts',
+    href: '/settings/connectedaccounts',
     icon: Link2,
     label: 'Connected Accounts',
     description: 'Link YouTube, Twitch, Spotify for API-verified task completions.',

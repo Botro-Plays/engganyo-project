@@ -27,15 +27,15 @@ const navItems = [
   { href: '/admin/finances', icon: Banknote, label: 'Finances' },
   { href: '/admin/users', icon: Users, label: 'Users' },
   { href: '/admin/campaigns', icon: Megaphone, label: 'Campaigns' },
-  { href: '/admin/ai-support', icon: MessageSquare, label: 'AI Support' },
-  { href: '/admin/chat-moderation', icon: MessageSquare, label: 'Chat Moderation' },
+  { href: '/admin/aisupport', icon: MessageSquare, label: 'AI Support' },
+  { href: '/admin/chatmoderation', icon: MessageSquare, label: 'Chat Moderation' },
   { href: '/admin/rooms', icon: Swords, label: 'P2P Rooms' },
   { href: '/admin/forum', icon: MessageSquare, label: 'Forum' },
   { href: '/admin/gamification', icon: Trophy, label: 'Gamification' },
   { href: '/admin/abuse', icon: ShieldAlert, label: 'Abuse' },
   { href: '/admin/reports', icon: Flag, label: 'Reports' },
   { href: '/admin/notifications', icon: Bell, label: 'Notifications' },
-  { href: '/admin/audit-log', icon: ScrollText, label: 'Audit Log' },
+  { href: '/admin/auditlog', icon: ScrollText, label: 'Audit Log' },
   { href: '/admin/communications', icon: Mail, label: 'Communications' },
   { href: '/admin/store', icon: ShoppingBag, label: 'Store' },
   { href: '/admin/blog', icon: FileText, label: 'Blog' },
@@ -164,9 +164,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {user?.role === 'SUPER_ADMIN' && (
             <>
               <Link
-                href="/admin/server-config"
+                href="/admin/serverconfig"
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all ${
-                  pathname.startsWith('/admin/server-config')
+                  pathname.startsWith('/admin/serverconfig')
                     ? 'bg-amber-500/15 text-amber-300 border border-amber-500/20'
                     : 'text-sc-muted hover:text-sc-text hover:bg-surface-hover'
                 }`}
@@ -295,10 +295,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               {user?.role === 'SUPER_ADMIN' && (
                 <>
                   <Link
-                    href="/admin/server-config"
+                    href="/admin/serverconfig"
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all ${
-                      pathname.startsWith('/admin/server-config')
+                      pathname.startsWith('/admin/serverconfig')
                         ? 'bg-amber-500/15 text-amber-300 border border-amber-500/20'
                         : 'text-sc-muted hover:text-sc-text hover:bg-surface-hover'
                     }`}

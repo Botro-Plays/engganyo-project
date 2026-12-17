@@ -26,7 +26,7 @@ export class EmailProcessor {
     const { to, token } = job.data;
     const frontendUrl = this.config.get<string>('app.frontendUrl', 'http://localhost:3000');
 
-    const verifyUrl = `${frontendUrl}/verify-email?token=${token}`;
+    const verifyUrl = `${frontendUrl}/verifyemail?token=${token}`;
     await this.smtp.sendMail({
       to,
       subject: 'Verify your Engganyo account',
@@ -41,7 +41,7 @@ export class EmailProcessor {
     const { to, token } = job.data;
     const frontendUrl = this.config.get<string>('app.frontendUrl', 'http://localhost:3000');
 
-    const resetUrl = `${frontendUrl}/reset-password?token=${token}`;
+    const resetUrl = `${frontendUrl}/resetpassword?token=${token}`;
     await this.smtp.sendMail({
       to,
       subject: 'Reset your Engganyo password',

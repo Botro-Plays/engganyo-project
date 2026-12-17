@@ -35,7 +35,7 @@ test.describe('Authentication', () => {
     // ENABLE_EMAIL_VERIFICATION=false -> ACTIVE -> dashboard welcome (CI).
     if (status === 'PENDING_VERIFICATION') {
       await expect(page).toHaveURL(
-        new RegExp(`/check-email\\?email=${encodeURIComponent(email).replace(/\./g, '\\.')}$`),
+        new RegExp(`/checkemail\\?email=${encodeURIComponent(email).replace(/\./g, '\\.')}$`),
         { timeout: 10_000 },
       );
       await expect(page.getByRole('heading', { name: /check your inbox/i })).toBeVisible();
