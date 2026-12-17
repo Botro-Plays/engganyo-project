@@ -172,26 +172,22 @@ export default async function BlogPostPage({
             <Link href="/faq" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">FAQ</Link>, the{' '}
             <Link href="/safety" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">safety rules</Link>,
             and{' '}
-            <Link href="/pricing" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">pricing</Link>.
+            <Link href="/pricing" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">pricing</Link>
+            {BEAR_RELATED[slug]?.map((b) => (
+              <span key={b.href}>
+                ,{' '}
+                <a
+                  href={b.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
+                >
+                  {b.title}
+                </a>
+              </span>
+            ))}
+            .
           </p>
-          {(BEAR_RELATED[slug] ?? []).length > 0 && (
-            <p className="text-sm text-zinc-300 mt-3">
-              Related on our Bear Blog:{' '}
-              {BEAR_RELATED[slug].map((b, i) => (
-                <span key={b.href}>
-                  {i > 0 && ' · '}
-                  <a
-                    href={b.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
-                  >
-                    {b.title}
-                  </a>
-                </span>
-              ))}
-            </p>
-          )}
         </nav>
       </article>
       </main>
