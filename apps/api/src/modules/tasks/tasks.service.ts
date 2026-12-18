@@ -128,6 +128,7 @@ export class TasksService {
       taskType: dto.taskType as string | undefined,
       platformPrefix: dto.platform,
       country: dto.country,
+      search: dto.search,
       page: dto.page,
       limit: dto.limit,
     });
