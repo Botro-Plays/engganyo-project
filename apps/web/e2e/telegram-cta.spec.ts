@@ -84,6 +84,9 @@ test('button, outline, and shimmer clip share the intentional radius', async ({
 });
 
 test('no square corner leaks behind the rounded treatment', async ({ page }) => {
+  // Entrance animation moves the button; reduced-motion renders it static
+  // so the bounding box and hit-test agree. Corner geometry is identical.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const cta = page.locator(CTA);
   await expect(cta).toBeVisible();

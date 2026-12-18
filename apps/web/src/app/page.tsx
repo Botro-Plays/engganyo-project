@@ -184,19 +184,19 @@ export default async function LandingPage() {
         <main className="relative">
 
         {/* ── Hero ─────────────────────────────────────────────── */}
-        <section className="relative z-10 pt-6 pb-10 sm:pt-16 sm:pb-28 px-4 sm:px-6 max-w-6xl mx-auto">
-          <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+        <section className="relative z-10 pt-5 pb-8 sm:pt-16 sm:pb-28 px-4 sm:px-6 max-w-6xl mx-auto">
+          <div className="grid lg:grid-cols-2 gap-6 lg:gap-12 items-center">
             {/* Left: headline + CTA */}
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 text-brand-300 text-xs font-medium mb-3">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 text-brand-300 text-xs font-medium mb-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-brand-400 animate-pulse" />
                 Community-powered · Real humans only
               </div>
 
-              <p className="text-gradient text-sm font-bold tracking-[0.2em] uppercase mb-2">
+              <p className="text-gradient text-sm font-bold tracking-[0.2em] uppercase mb-1">
                 Small Taps. Big Crowds.
               </p>
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1] mb-4">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1] mb-3">
                 Engganyo: a creator
                 <br />
                 <span className="text-gradient">engagement exchange.</span>
@@ -210,14 +210,14 @@ export default async function LandingPage() {
               <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-4 sm:mb-8">
                 <Link
                   href="/register"
-                  className="inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-sc-text px-7 py-3.5 rounded-xl font-semibold transition-all hover:scale-[1.02] shadow-lg shadow-brand-500/25 text-sm sm:text-base"
+                  className="inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-sc-text px-7 py-3 sm:py-3.5 rounded-xl font-semibold transition-all hover:scale-[1.02] shadow-lg shadow-brand-500/25 text-sm sm:text-base"
                 >
                   Start Engaging
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
                   href="#how-it-works"
-                  className="inline-flex items-center justify-center gap-2 text-sc-muted hover:text-sc-text px-7 py-3.5 rounded-xl border border-surface-border hover:border-sc-line transition-all text-sm sm:text-base"
+                  className="inline-flex items-center justify-center gap-2 text-sc-muted hover:text-sc-text px-7 py-3 sm:py-3.5 rounded-xl border border-surface-border hover:border-sc-line transition-all text-sm sm:text-base"
                 >
                   How it works
                 </Link>
@@ -225,7 +225,7 @@ export default async function LandingPage() {
                   href="https://t.me/Engganyo"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="tg-hero-cta relative inline-flex items-center justify-center gap-2 bg-accent-500 hover:bg-accent-400 active:bg-accent-600 text-[#050918] font-semibold px-7 py-3.5 border border-accent-600/50 transition-colors text-sm sm:text-base min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-300 focus-visible:ring-offset-2 focus-visible:ring-offset-sc-bg"
+                  className="tg-hero-cta relative inline-flex items-center justify-center gap-2 bg-accent-500 hover:bg-accent-400 active:bg-accent-600 text-[#050918] font-semibold px-7 py-3 sm:py-3.5 border border-accent-600/50 transition-colors text-sm sm:text-base min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-300 focus-visible:ring-offset-2 focus-visible:ring-offset-sc-bg"
                 >
                   <span className="tg-hero-shine" aria-hidden="true" />
                   <span className="tg-hero-icon">
