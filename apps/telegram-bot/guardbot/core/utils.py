@@ -371,13 +371,14 @@ async def send_msgdata(bot, chat_id: int, data: dict | None, *, user: User | Non
         sender = {"photo": bot.send_photo, "video": bot.send_video, "animation": bot.send_animation,
                   "document": bot.send_document, "audio": bot.send_audio, "voice": bot.send_voice,
                   "sticker": bot.send_sticker, "video_note": bot.send_video_note}[mt]
+        mkw = {k: v for k, v in kw.items() if k != "chat_id"}
         if mt in ("sticker", "video_note"):
-            m = await sender(fid, **kw)
+            m = await sender(chat_id, fid, **mkw)
             if text:
                 await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
                                        **({"message_thread_id": thread} if thread else {}))
             return m
-        return await sender(fid, caption=text[:1024] or None, parse_mode=ParseMode.HTML, **kw)
+        return await sender(chat_id, fid, caption=text[:1024] or None, parse_mode=ParseMode.HTML, **mkw)
     except TelegramError:
         # fall back to plain text on HTML errors
         try:

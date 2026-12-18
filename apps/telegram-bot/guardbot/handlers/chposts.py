@@ -119,10 +119,11 @@ async def send_post(ctx, cid: int, post: dict, strict: bool = False):
             sender = {"photo": ctx.bot.send_photo, "video": ctx.bot.send_video, "animation": ctx.bot.send_animation,
                       "document": ctx.bot.send_document, "audio": ctx.bot.send_audio, "voice": ctx.bot.send_voice,
                       "sticker": ctx.bot.send_sticker, "video_note": ctx.bot.send_video_note}[mt]
+            mkw = {k: v for k, v in kw.items() if k != "chat_id"}
             if mt in ("sticker", "video_note"):
-                m = await sender(fid, **kw)
+                m = await sender(cid, fid, **mkw)
             else:
-                m = await sender(fid, caption=text[:1024] or None, parse_mode=ParseMode.HTML, **kw)
+                m = await sender(cid, fid, caption=text[:1024] or None, parse_mode=ParseMode.HTML, **mkw)
     except TelegramError as e:
         log.info("send_post %s: %s", cid, e)
         if strict:
