@@ -95,7 +95,7 @@ export function DailyStreakCard({
       {/* Progress bar - fill + leading knob; gift icons sit on the bar at
           milestone days so nothing floats above or overlaps the labels. */}
       <div className="mt-4 px-1">
-        <div className="relative h-3 rounded-full bg-sc-panel-2">
+        <div className="relative h-4 rounded-full bg-sc-soft border border-sc-border/60 shadow-inner">
           <div
             className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-all duration-700"
             style={{ width: `${Math.min((currentStreak / TRACK_DAYS) * 100, 100)}%` }}
@@ -112,7 +112,7 @@ export function DailyStreakCard({
             return (
               <Package
                 key={day}
-                className={`absolute top-1/2 w-3.5 h-3.5 ${reached ? 'text-orange-200' : 'text-sc-dim'}`}
+                className={`absolute top-1/2 w-4 h-4 ${reached ? 'text-orange-200' : 'text-sc-muted'}`}
                 style={{ left: `${(day / TRACK_DAYS) * 100}%`, transform: 'translate(-50%, -50%)' }}
                 aria-label={`Day ${day} gift box${reached ? ' earned' : ''}`}
               />
