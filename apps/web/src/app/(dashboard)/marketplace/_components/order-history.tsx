@@ -74,7 +74,7 @@ export function OrderHistory() {
                 <p className={`text-sm font-semibold ${side === 'purchases' ? 'text-red-300' : 'text-green-300'}`}>
                   {side === 'purchases' ? '−' : '+'}{formatCredits(o.totalPrice)}
                 </p>
-                <p className="text-[11px] text-sc-dim">{formatCredits(o.unitPrice)}/unit</p>
+                <p className="text-xs text-sc-dim">{formatCredits(o.unitPrice)}/unit</p>
               </div>
             </div>
           ))}

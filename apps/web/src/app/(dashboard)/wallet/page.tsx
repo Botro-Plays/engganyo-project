@@ -169,7 +169,7 @@ function CopyButton({ text }: { text: string }) {
 function DetailItem({ label, value, copyable }: { label: string; value: string; copyable?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3 bg-black/10 rounded-lg px-3 py-2">
-      <span className="text-[10px] uppercase tracking-wider text-sc-dim shrink-0">{label}</span>
+      <span className="text-xs uppercase tracking-wider text-sc-dim shrink-0">{label}</span>
       <div className="flex items-center min-w-0">
         <span className="text-xs text-sc-text font-mono truncate" title={value}>{value}</span>
         {copyable && <CopyButton text={value} />}
@@ -1193,7 +1193,7 @@ export default function WalletPage() {
                           depositStep === s ? 'bg-brand-500/20 text-brand-300' :
                           depositStep > s ? 'text-sc-dim' : 'text-sc-dim'
                         }`}>
-                          <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                          <span className={`w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold ${
                             depositStep > s ? 'bg-brand-500/30 text-brand-300' :
                             depositStep === s ? 'bg-brand-500 text-sc-text' : 'bg-sc-panel-2 text-sc-dim'
                           }`}>{depositStep > s ? '✓' : s}</span>
@@ -1241,17 +1241,17 @@ export default function WalletPage() {
                           className="relative flex flex-col items-start p-4 rounded-xl border border-surface-border bg-surface-hover hover:border-brand-500/50 hover:bg-brand-500/5 transition-all text-left group"
                         >
                           {pkg.isPopular && (
-                            <span className="absolute -top-2 left-3 px-2 py-0.5 text-[10px] font-bold bg-brand-500 text-sc-text rounded-full">POPULAR</span>
+                            <span className="absolute -top-2 left-3 px-2 py-0.5 text-xs font-bold bg-brand-500 text-sc-text rounded-full">POPULAR</span>
                           )}
                           {pkg.label && !pkg.isPopular && (
-                            <span className="absolute -top-2 left-3 px-2 py-0.5 text-[10px] font-bold bg-emerald-500 text-sc-text rounded-full">{pkg.label.toUpperCase()}</span>
+                            <span className="absolute -top-2 left-3 px-2 py-0.5 text-xs font-bold bg-emerald-500 text-sc-text rounded-full">{pkg.label.toUpperCase()}</span>
                           )}
                           <p className="text-2xl font-bold text-sc-text mb-0.5">${pkg.usdAmount}</p>
                           <p className="text-xs text-sc-dim mb-2">₱{(pkg.phpAmount ?? pkg.phpEquivalent).toLocaleString()}</p>
                           <p className="text-base font-semibold text-brand-300">{pkg.creditsTotal.toLocaleString()}</p>
                           <p className="text-xs text-sc-dim">credits</p>
                           {pkg.bonusCredits > 0 && (
-                            <span className="mt-2 flex items-center gap-1 text-[11px] text-green-400 font-medium">
+                            <span className="mt-2 flex items-center gap-1 text-xs text-green-400 font-medium">
                               <Zap className="w-3 h-3" />+{pkg.bonusCredits.toLocaleString()} bonus
                             </span>
                           )}
@@ -1473,7 +1473,7 @@ export default function WalletPage() {
                                           : <>Deposit opened on {unresolvedSend.network} - the transfer wasn&apos;t sent. Retry uses this deposit.</>}
                                   </p>
                                   {unresolvedSend.hash && (
-                                    <p className="text-[11px] text-sc-dim font-mono break-all pl-5">{unresolvedSend.hash}</p>
+                                    <p className="text-xs text-sc-dim font-mono break-all pl-5">{unresolvedSend.hash}</p>
                                   )}
                                   {unresolvedSend.phase === 'uncertain' && !unresolvedSend.hash && (
                                     <div className="flex gap-2 pl-5">
@@ -1492,7 +1492,7 @@ export default function WalletPage() {
                                       </button>
                                     </div>
                                   )}
-                                  <p className="text-[11px] text-sc-dim pl-5">Bound to this transfer: {unresolvedSend.amountUsd} USDT · {unresolvedSend.network} · wallet {unresolvedSend.wallet.slice(0,8)}…{unresolvedSend.wallet.slice(-6)}</p>
+                                  <p className="text-xs text-sc-dim pl-5">Bound to this transfer: {unresolvedSend.amountUsd} USDT · {unresolvedSend.network} · wallet {unresolvedSend.wallet.slice(0,8)}…{unresolvedSend.wallet.slice(-6)}</p>
                                   <div className="flex flex-wrap gap-2 pl-5">
                                     {(unresolvedSend.phase === 'retry' || unresolvedSend.phase === 'sent') && (
                                     <button
@@ -1529,7 +1529,7 @@ export default function WalletPage() {
                                     </button>
                                     )}
                                   </div>
-                                  <p className="text-[10px] text-sc-dim pl-5">Do not send again - this exact transfer is retained. Sending is disabled until it resolves.</p>
+                                  <p className="text-xs text-sc-dim pl-5">Do not send again - this exact transfer is retained. Sending is disabled until it resolves.</p>
                                 </div>
                               ) : evmWallet.state === 'idle' || evmWallet.state === 'error' ? (
                             <div className="space-y-3">
@@ -1599,7 +1599,7 @@ export default function WalletPage() {
                                       ? <><Loader2 className="w-4 h-4 animate-spin" />Check your wallet…</>
                                       : <><ShieldCheck className="w-4 h-4" />1. Verify wallet ownership</>}
                                   </button>
-                                  <p className="text-[11px] text-sc-dim">Free signature - proves this wallet is yours. Not a transaction; nothing moves on-chain.</p>
+                                  <p className="text-xs text-sc-dim">Free signature - proves this wallet is yours. Not a transaction; nothing moves on-chain.</p>
                                 </div>
                               ) : (
                                 <div className="space-y-2">
@@ -1817,7 +1817,7 @@ export default function WalletPage() {
                               {underReview && dep.userWalletAddress && (
                                 <button
                                   onClick={() => void proveOwnershipFor(dep.id, dep.userWalletAddress!, dep.method)}
-                                  className="mt-1 flex items-center gap-1 text-[11px] text-amber-300 hover:text-amber-200 underline"
+                                  className="mt-1 flex items-center gap-1 text-xs text-amber-300 hover:text-amber-200 underline"
                                 >
                                   Prove sending wallet
                                 </button>
@@ -1938,8 +1938,8 @@ export default function WalletPage() {
                             )}
                             {dep.gatewayData && Object.keys(dep.gatewayData).length > 0 && (
                               <div className="sm:col-span-2">
-                                <p className="text-[10px] uppercase tracking-wider text-sc-dim mb-1">Gateway Data</p>
-                                <pre className="text-[11px] text-sc-muted bg-black/20 rounded-lg p-2.5 overflow-x-auto font-mono">
+                                <p className="text-xs uppercase tracking-wider text-sc-dim mb-1">Gateway Data</p>
+                                <pre className="text-xs text-sc-muted bg-black/20 rounded-lg p-2.5 overflow-x-auto font-mono">
                                   {JSON.stringify(dep.gatewayData, null, 2)}
                                 </pre>
                               </div>

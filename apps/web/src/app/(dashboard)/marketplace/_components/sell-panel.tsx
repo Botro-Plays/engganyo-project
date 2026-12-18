@@ -144,7 +144,7 @@ export function SellPanel() {
                   {PROVENANCE_LABELS[s.provenance] ?? s.provenance} · store value {formatCredits(s.storeCreditCost)}
                 </p>
                 {!s.listable && (
-                  <p className="text-[11px] text-sc-dim flex items-center gap-1 mt-1">
+                  <p className="text-xs text-sc-dim flex items-center gap-1 mt-1">
                     <Lock className="w-3 h-3" />
                     {s.alreadyListed ? 'Already has an active listing' : 'Bound - not sellable'}
                   </p>

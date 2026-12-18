@@ -225,7 +225,7 @@ export default function InventoryPage() {
                     )}
                     {!isCosmetic && entry.provenance && entry.provenance !== 'PURCHASE' && (
                       <span
-                        className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/5 text-sc-dim border border-white/10"
+                        className="text-xs font-medium px-1.5 py-0.5 rounded bg-white/5 text-sc-dim border border-white/10"
                         title={entry.provenance === 'MARKETPLACE' ? 'Bought on the marketplace - resellable' : 'Bound to your account'}
                       >
                         {PROVENANCE_LABELS[entry.provenance] ?? entry.provenance}
@@ -269,7 +269,7 @@ export default function InventoryPage() {
                     entry.quantity > 0 && (
                       <div className="flex items-center gap-2">
                         {isBlocked && blockLabel && (
-                          <span className="flex items-center gap-1 text-[10px] text-amber-400">
+                          <span className="flex items-center gap-1 text-xs text-amber-400">
                             <Clock className="w-3 h-3" />
                             {blockLabel}
                           </span>

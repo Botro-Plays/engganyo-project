@@ -64,6 +64,8 @@ const config: Config = {
           bg: '#050918',
           panel: '#121c38',
           panel2: '#1b2650',
+          'panel-2': '#1b2650',
+          soft: '#243257',
           border: '#2e4a8c',
           line: '#27407a',
           dim: '#8492b8',
@@ -83,6 +85,15 @@ const config: Config = {
         sans: ['var(--font-dotgothic)', 'var(--font-vt323)', 'ui-monospace', 'monospace'],
         mono: ['var(--font-vt323)', 'ui-monospace', 'monospace'],
         pixel: ['var(--font-dotgothic)', 'var(--font-vt323)', 'ui-monospace', 'monospace'],
+      },
+      // Larger defaults - the pixel fonts render small, and 12px body
+      // labels were unreadable. Text-only bump; spacing is untouched.
+      fontSize: {
+        xs: ['0.875rem', '1.25rem'],
+        sm: ['0.9375rem', '1.375rem'],
+        base: ['1.0625rem', '1.625rem'],
+        lg: ['1.1875rem', '1.75rem'],
+        xl: ['1.3125rem', '1.875rem'],
       },
       borderRadius: {
         // Square pixel panels — SeeCareer uses radius 0 with 2px borders

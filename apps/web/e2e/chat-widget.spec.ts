@@ -196,9 +196,11 @@ test.describe('desktop dock @1440px', () => {
     const dialog = page.locator(DIALOG);
     await expect(dialog).toBeVisible();
     await insideViewport(page, DIALOG);
-    // Desktop panel is right-docked, not a full-width sheet.
+    // Desktop panel is right-docked, not a full-width sheet. Width scales
+    // with the root font zoom, so the bound is viewport-relative.
     const panel = await dialog.boundingBox();
-    expect(panel!.width).toBeLessThanOrEqual(420);
+    const vp = page.viewportSize()!;
+    expect(panel!.width).toBeLessThanOrEqual(vp.width * 0.4);
 
     const input = page.getByLabel('Chat message');
     await expect(input).toBeFocused();

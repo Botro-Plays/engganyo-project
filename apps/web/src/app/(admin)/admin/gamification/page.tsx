@@ -309,7 +309,7 @@ export default function AdminGamificationPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium text-sc-text">{a.name}</p>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sc-panel-2 text-sc-text">{CATEGORY_LABELS[a.category] ?? a.category}</span>
+                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-sc-panel-2 text-sc-text">{CATEGORY_LABELS[a.category] ?? a.category}</span>
                     </div>
                     <p className="text-xs text-sc-dim mt-0.5 truncate">{a.description}</p>
                   </div>
@@ -363,7 +363,7 @@ export default function AdminGamificationPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium text-sc-text">{m.name}</p>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sc-panel-2 text-sc-text">{MISSION_LABELS[m.type] ?? m.type}</span>
+                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-sc-panel-2 text-sc-text">{MISSION_LABELS[m.type] ?? m.type}</span>
                     </div>
                     <p className="text-xs text-sc-dim mt-0.5 truncate">{m.description}</p>
                   </div>

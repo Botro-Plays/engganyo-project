@@ -223,7 +223,7 @@ export default function PendingTransfersBanner({
       className="px-4 py-2 border-b border-amber-400/20 bg-amber-400/5 space-y-1.5"
       data-testid="pending-transfers"
     >
-      <p className="text-[11px] font-medium text-amber-300">
+      <p className="text-xs font-medium text-amber-300">
         Unfinished transfer{intents.length > 1 ? 's' : ''} - resending uses the original request, so nothing is sent twice.
       </p>
       {intents.map((intent) => (

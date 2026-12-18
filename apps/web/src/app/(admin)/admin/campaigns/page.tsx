@@ -563,7 +563,7 @@ export default function AdminCampaignsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-semibold text-sc-text truncate">{c.title}</p>
-                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-semibold ${STATUS_CHIP[c.status] ?? 'bg-surface-hover text-sc-muted border-surface-border'}`}>
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-xs font-semibold ${STATUS_CHIP[c.status] ?? 'bg-surface-hover text-sc-muted border-surface-border'}`}>
                           {c.status.replace(/_/g, ' ')}
                         </span>
                       </div>
@@ -674,12 +674,12 @@ export default function AdminCampaignsPage() {
                         by @{s.user.username} · {s.campaign.taskType.replace(/_/g, ' ')} · {formatCredits(s.campaign.creditPerTask)} {creditLabel(s.campaign.creditPerTask)}
                       </p>
                       <div className="flex items-center gap-2 mt-1.5">
-                        <span className="flex items-center gap-1 text-[11px] text-sc-muted">
+                        <span className="flex items-center gap-1 text-xs text-sc-muted">
                           <Clock className="w-3 h-3" />
                           {formatRelativeTime(s.submittedAt)}
                         </span>
                         {s.escalated && (
-                          <span className="flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                          <span className="flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
                             <AlertTriangle className="w-3 h-3" />
                             Escalated
                           </span>

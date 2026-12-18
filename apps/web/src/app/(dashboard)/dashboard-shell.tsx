@@ -186,7 +186,7 @@ function BottomNavAnchor({ item, active }: { item: NavEntry; active: boolean }) 
       }`}
     >
       <item.icon className="w-5 h-5" />
-      <span className="text-[10px] font-medium leading-tight whitespace-nowrap max-w-full truncate px-0.5">{item.label}</span>
+      <span className="text-xs font-medium leading-tight whitespace-nowrap max-w-full truncate px-0.5">{item.label}</span>
     </Link>
   );
 }
@@ -198,7 +198,7 @@ function SidebarNavWithQuery() {
     <>
       {navGroups.map((group) => (
         <div key={group.label}>
-          <p className="px-3 pb-1 pt-3 text-[10px] uppercase tracking-widest font-semibold text-sc-muted/60 select-none">
+          <p className="px-3 pb-1 pt-3 text-xs uppercase tracking-widest font-semibold text-sc-muted/60 select-none">
             {group.label}
           </p>
           <div className="space-y-0.5">
@@ -245,7 +245,7 @@ function BottomNavWithQuery({
         className={`flex flex-col items-center gap-0.5 flex-1 py-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${moreActive ? 'text-brand-300' : 'text-sc-muted'}`}
       >
         {moreActive ? <X className="w-5 h-5" /> : <MoreHorizontal className="w-5 h-5" />}
-        <span className="text-[10px] font-medium leading-tight">More</span>
+        <span className="text-xs font-medium leading-tight">More</span>
       </button>
     </>
   );
@@ -274,7 +274,7 @@ function MoreDrawerWithQuery({ onClose, adminHref }: { onClose: () => void; admi
             }`}
           >
             <item.icon className="w-5 h-5" />
-            <span className="text-[10px] font-medium leading-tight text-center">{item.label}</span>
+            <span className="text-xs font-medium leading-tight text-center">{item.label}</span>
           </Link>
         );
       })}
@@ -415,8 +415,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 title="Open wallet to top up"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] text-sc-dim uppercase tracking-wide font-medium">Credits</p>
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-brand-300 opacity-80 group-hover:opacity-100 transition-opacity">
+                  <p className="text-xs text-sc-dim uppercase tracking-wide font-medium">Credits</p>
+                  <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-300 opacity-80 group-hover:opacity-100 transition-opacity">
                     Top up <Plus className="w-3 h-3" />
                   </span>
                 </div>

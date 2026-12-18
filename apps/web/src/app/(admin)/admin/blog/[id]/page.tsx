@@ -344,7 +344,7 @@ export default function AdminBlogEditorPage() {
             <span className="block text-xs text-sc-muted mb-1">Slug (lowercase letters and digits only)</span>
             <input className={inputCls} value={form.slug} onChange={(e) => set('slug')(e.target.value)} disabled={deleted || slugLocked} />
             {slugLocked && (
-              <span className="mt-1 block text-[11px] text-sc-muted">
+              <span className="mt-1 block text-xs text-sc-muted">
                 Locked: this post has been published, so its public URL cannot change.
               </span>
             )}

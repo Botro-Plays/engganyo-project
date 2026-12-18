@@ -319,7 +319,7 @@ export function MyChallenges() {
                           value={rejReasons[s.id] ?? ''}
                           onChange={(e) => setRejReasons((r) => ({ ...r, [s.id]: e.target.value }))}
                           placeholder="Reason (optional)..."
-                          className="w-full bg-surface-hover border border-surface-border rounded-lg px-2 py-1 text-[10px] text-sc-text placeholder-sc-dim focus:outline-none focus:ring-1 focus:ring-red-500"
+                          className="w-full bg-surface-hover border border-surface-border rounded-lg px-2 py-1 text-xs text-sc-text placeholder-sc-dim focus:outline-none focus:ring-1 focus:ring-red-500"
                         />
                       </div>
                     </div>

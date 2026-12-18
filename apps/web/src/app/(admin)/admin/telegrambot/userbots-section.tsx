@@ -610,13 +610,13 @@ export function UserbotsSection() {
                       <Loader2 className="ml-2 inline h-3.5 w-3.5 animate-spin text-sc-muted" aria-label="Checking" />
                     )}
                     {a.profilePending && (
-                      <span className="ml-2 rounded bg-brand-500/15 px-1.5 py-0.5 text-[10px] text-brand-300"
+                      <span className="ml-2 rounded bg-brand-500/15 px-1.5 py-0.5 text-xs text-brand-300"
                         title="The saved name/profile will be pushed to Telegram on the next connect">
                         pending
                       </span>
                     )}
                     {health[a.accountId]?.restricted && (
-                      <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                      <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-300">
                         restricted
                       </span>
                     )}
@@ -624,7 +624,7 @@ export function UserbotsSection() {
                       <span className="ml-2 text-xs text-sc-muted">{health[a.accountId]?.detail}</span>
                     )}
                     {!!a.updated && a.updated > 0 && (
-                      <span className="mt-1 block text-[10px] text-sc-dim">
+                      <span className="mt-1 block text-xs text-sc-dim">
                         last check {Math.max(1, Math.round((clock / 1000 - a.updated) / 60))}m ago
                       </span>
                     )}

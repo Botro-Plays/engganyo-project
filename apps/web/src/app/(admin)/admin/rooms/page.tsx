@@ -180,10 +180,10 @@ export default function AdminRoomsPage() {
                       <span className="flex items-center gap-1.5 text-sm font-medium text-amber-200">
                         <AlertTriangle className="h-4 w-4" /> {d.room.title}
                       </span>
-                      <span className="text-[10px] text-sc-dim">{formatRelativeTime(d.createdAt)}</span>
+                      <span className="text-xs text-sc-dim">{formatRelativeTime(d.createdAt)}</span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-xs text-sc-muted">{d.reason}</p>
-                    <p className="mt-1 text-[10px] text-sc-dim">by @{d.openedBy.username} · status {d.room.status}</p>
+                    <p className="mt-1 text-xs text-sc-dim">by @{d.openedBy.username} · status {d.room.status}</p>
                   </button>
                 ))}
               </div>
@@ -204,7 +204,7 @@ export default function AdminRoomsPage() {
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-sc-text">{r.title}</p>
-                    <p className="mt-0.5 text-[10px] text-sc-dim">
+                    <p className="mt-0.5 text-xs text-sc-dim">
                       @{r.creator.username} vs {r.claimer ? `@${r.claimer.username}` : 'None'} · {formatCredits(r.contributionCredits)} ea · {r.status}
                     </p>
                   </div>
@@ -280,7 +280,7 @@ export default function AdminRoomsPage() {
               <div className="rounded-xl border border-sc-line bg-sc-panel/60 p-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-sc-text">{detail.title}</h2>
-                  <span className="rounded-full border border-sc-line px-2 py-0.5 text-[10px] font-semibold uppercase text-sc-muted">{detail.status}</span>
+                  <span className="rounded-full border border-sc-line px-2 py-0.5 text-xs font-semibold uppercase text-sc-muted">{detail.status}</span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-sc-dim sm:grid-cols-4">
                   <div>Creator: @{detail.creator.username}</div>
@@ -344,7 +344,7 @@ export default function AdminRoomsPage() {
                       <div key={m.id} className="text-xs">
                         <span className="font-medium text-sc-muted">@{m.user.username}</span>{' '}
                         <span className={m.isDeleted ? 'text-sc-dim line-through' : 'text-sc-text'}>{m.content}</span>
-                        <span className="ml-2 text-[10px] text-sc-dim">{formatRelativeTime(m.createdAt)}</span>
+                        <span className="ml-2 text-xs text-sc-dim">{formatRelativeTime(m.createdAt)}</span>
                       </div>
                     ))}
                   </div>

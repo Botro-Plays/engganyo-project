@@ -317,7 +317,7 @@ function MyReferralsCard() {
                         <p className="text-sm text-sc-text font-medium">
                           @{r.referee.username}
                         </p>
-                        <p className="text-[10px] text-sc-dim">
+                        <p className="text-xs text-sc-dim">
                           Joined {new Date(r.referee.createdAt).toLocaleDateString()}
                         </p>
                       </div>
@@ -637,7 +637,7 @@ export default function ProfilePage() {
                 style={{ width: `${Math.min(profile?.nextTierProgress ?? user?.nextTierProgress ?? 0, 100)}%` }}
               />
             </div>
-            <div className="text-[10px] text-sc-dim mt-1">
+            <div className="text-xs text-sc-dim mt-1">
               {profile?.nextTierProgress ?? user?.nextTierProgress ?? 0}% to next tier
             </div>
           </div>
@@ -877,7 +877,7 @@ export default function ProfilePage() {
               {avatarUploadError && (
                 <p className="text-xs text-red-400 mt-1">{avatarUploadError}</p>
               )}
-              <p className="text-[10px] text-sc-dim mt-1">PNG, JPG, JPEG, WebP. Max 5MB.</p>
+              <p className="text-xs text-sc-dim mt-1">PNG, JPG, JPEG, WebP. Max 5MB.</p>
             </div>
           </div>
 

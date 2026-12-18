@@ -172,14 +172,14 @@ export default function DiscoverPage() {
                       : (u.displayName?.[0] ?? u.username[0]).toUpperCase()}
                   </div>
                   {idx < 3 && (
-                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-yellow-500 text-black text-[9px] font-bold flex items-center justify-center">
+                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-yellow-500 text-black text-xs font-bold flex items-center justify-center">
                       {idx + 1}
                     </span>
                   )}
                 </div>
                 <div>
                   <p className="text-xs font-medium text-sc-text truncate max-w-full">{u.displayName ?? u.username}</p>
-                  <div className="flex items-center justify-center gap-1 text-[10px] text-sc-dim mt-0.5">
+                  <div className="flex items-center justify-center gap-1 text-xs text-sc-dim mt-0.5">
                     <Zap className="w-2.5 h-2.5 text-brand-400" />
                     <span>Lv {u.level}</span>
                     <Star className="w-2.5 h-2.5 text-yellow-400 ml-1" />
@@ -263,7 +263,7 @@ export default function DiscoverPage() {
                           {style.label} · {TASK_ACTION[c.taskType] ?? c.taskType}
                         </span>
                         {c.isPlatformTask && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 font-medium">
+                          <span className="text-xs px-1.5 py-0.5 rounded-full bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 font-medium">
                             Featured
                           </span>
                         )}
