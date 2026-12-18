@@ -184,8 +184,8 @@ export default async function LandingPage() {
         <main className="relative">
 
         {/* ── Hero ─────────────────────────────────────────────── */}
-        <section className="relative z-10 pt-8 pb-16 sm:pt-16 sm:pb-28 px-4 sm:px-6 max-w-6xl mx-auto">
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
+        <section className="relative z-10 pt-6 pb-10 sm:pt-16 sm:pb-28 px-4 sm:px-6 max-w-6xl mx-auto">
+          <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
             {/* Left: headline + CTA */}
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 text-brand-300 text-xs font-medium mb-3">
@@ -207,7 +207,7 @@ export default async function LandingPage() {
                 campaigns for your own accounts.
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-5 sm:mb-8">
+              <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-4 sm:mb-8">
                 <Link
                   href="/register"
                   className="inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-sc-text px-7 py-3.5 rounded-xl font-semibold transition-all hover:scale-[1.02] shadow-lg shadow-brand-500/25 text-sm sm:text-base"
