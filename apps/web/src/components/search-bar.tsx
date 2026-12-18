@@ -108,7 +108,7 @@ export function SearchBar() {
         >
           <Search className="w-4 h-4" />
           <span className="hidden lg:inline text-xs">Search...</span>
-          <kbd className="hidden lg:inline text-xs px-1 py-0.5 rounded bg-sc-panel-2 text-sc-dim border border-sc-line">
+          <kbd className="hidden lg:inline text-[10px] px-1 py-0.5 rounded bg-sc-panel-2 text-sc-dim border border-sc-line">
             Ctrl K
           </kbd>
         </button>
@@ -150,7 +150,7 @@ export function SearchBar() {
             <div className="max-h-[60vh] overflow-y-auto py-2">
               {data.users.length > 0 && (
                 <div className="px-3 py-1">
-                  <p className="text-xs font-semibold text-sc-dim uppercase tracking-wide mb-1 flex items-center gap-1">
+                  <p className="text-[10px] font-semibold text-sc-dim uppercase tracking-wide mb-1 flex items-center gap-1">
                     <User className="w-3 h-3" /> Users
                   </p>
                   {data.users.map((u) => (
@@ -169,7 +169,7 @@ export function SearchBar() {
 
               {data.campaigns.length > 0 && (
                 <div className="px-3 py-1 border-t border-surface-border">
-                  <p className="text-xs font-semibold text-sc-dim uppercase tracking-wide mb-1 flex items-center gap-1">
+                  <p className="text-[10px] font-semibold text-sc-dim uppercase tracking-wide mb-1 flex items-center gap-1">
                     <Megaphone className="w-3 h-3" /> Campaigns
                   </p>
                   {data.campaigns.map((c) => (
@@ -190,7 +190,7 @@ export function SearchBar() {
 
               {data.topics.length > 0 && (
                 <div className="px-3 py-1 border-t border-surface-border">
-                  <p className="text-xs font-semibold text-sc-dim uppercase tracking-wide mb-1 flex items-center gap-1">
+                  <p className="text-[10px] font-semibold text-sc-dim uppercase tracking-wide mb-1 flex items-center gap-1">
                     <MessageSquare className="w-3 h-3" /> Forum
                   </p>
                   {data.topics.map((t) => (

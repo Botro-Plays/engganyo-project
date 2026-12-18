@@ -261,7 +261,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
                 max={quote?.maxTtlHours ?? 168}
                 className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
-              <p className="text-xs text-sc-dim mt-1">Default 48h · max {quote?.maxTtlHours ?? 168}h</p>
+              <p className="text-[10px] text-sc-dim mt-1">Default 48h · max {quote?.maxTtlHours ?? 168}h</p>
               {form.formState.errors.expiresInHours && <p className="text-xs text-red-400 mt-1">{form.formState.errors.expiresInHours.message}</p>}
             </div>
           </div>
@@ -281,7 +281,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
                   }`}
                 >
                   {v === 'PUBLIC' ? 'Public' : 'Private'}
-                  <span className="block text-xs font-normal text-sc-dim mt-0.5">
+                  <span className="block text-[10px] font-normal text-sc-dim mt-0.5">
                     {v === 'PUBLIC' ? 'Listed in Find tasks' : 'Share link + password'}
                   </span>
                 </button>
@@ -336,7 +336,7 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
                 {quote ? `${formatCredits(quote.reservedCredits)} ${creditLabel(quote.reservedCredits)}` : '…'}
               </span>
             </div>
-            <p className="text-xs text-sc-dim">Returned in full if the challenge closes without an award.</p>
+            <p className="text-[10px] text-sc-dim">Returned in full if the challenge closes without an award.</p>
           </div>
 
           <button

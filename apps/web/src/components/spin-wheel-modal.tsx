@@ -297,10 +297,10 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
                       width: 76,
                     }}
                   >
-                    <span className="text-xs font-extrabold text-sc-text drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] tracking-wide">
+                    <span className="text-[11px] font-extrabold text-sc-text drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] tracking-wide">
                       {seg.short}
                     </span>
-                    <span className="text-[10px] font-semibold text-sc-text/80 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
+                    <span className="text-[8px] font-semibold text-sc-text/80 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
                       {seg.label}
                     </span>
                   </div>
@@ -311,7 +311,7 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
         </div>
 
         {/* Accessible prize list */}
-        <p className="text-center text-xs text-sc-dim mb-4">
+        <p className="text-center text-[11px] text-sc-dim mb-4">
           Prizes: 5–100 credits · 1h XP boost · Mystery Gift Box · Streak Freeze
         </p>
 
@@ -388,7 +388,7 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
                 {result.itemName && (
                   <p className="text-sm text-brand-300">{result.itemName} added to your inventory - open it there to reveal the prize!</p>
                 )}
-                <p className="text-xs text-sc-dim mt-2">
+                <p className="text-[10px] text-sc-dim mt-2">
                   {result.isFree ? 'Free spin' : `${result.cost} credits`}
                   {balance !== undefined && result.credits ? ` · Balance: ${balance.toLocaleString()} credits` : ''}
                 </p>

@@ -164,7 +164,7 @@ export default function ReferralsPage() {
                       {Object.entries(r.milestones)
                         .filter(([, v]) => v)
                         .map(([key]) => (
-                          <span key={key} className="text-xs px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                          <span key={key} className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                             {MILESTONE_LABELS[key] ?? key}
                           </span>
                         ))}

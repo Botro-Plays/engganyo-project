@@ -221,29 +221,29 @@ export default function MarketplaceListingPage() {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           <div className="rounded-lg bg-black/20 p-3">
-            <div className="text-xs text-sc-dim uppercase tracking-wide">Price</div>
+            <div className="text-[11px] text-sc-dim uppercase tracking-wide">Price</div>
             <div className="text-brand-300 font-bold">{formatCredits(listing.unitPrice)}</div>
-            <div className="text-xs text-sc-dim">per unit</div>
+            <div className="text-[10px] text-sc-dim">per unit</div>
           </div>
           <div className="rounded-lg bg-black/20 p-3">
-            <div className="text-xs text-sc-dim uppercase tracking-wide">Available</div>
+            <div className="text-[11px] text-sc-dim uppercase tracking-wide">Available</div>
             <div className="text-sc-text font-bold">{listing.remainingQuantity}</div>
-            <div className="text-xs text-sc-dim">of {listing.originalQuantity}</div>
+            <div className="text-[10px] text-sc-dim">of {listing.originalQuantity}</div>
           </div>
           <div className="rounded-lg bg-black/20 p-3">
-            <div className="text-xs text-sc-dim uppercase tracking-wide">Seller</div>
+            <div className="text-[11px] text-sc-dim uppercase tracking-wide">Seller</div>
             <div className="text-sc-text font-bold flex items-center gap-1 text-sm">
               <User className="w-3.5 h-3.5 text-sc-dim" />
               {listing.sellerUsername ?? 'Unknown'}
             </div>
           </div>
           <div className="rounded-lg bg-black/20 p-3">
-            <div className="text-xs text-sc-dim uppercase tracking-wide">Expires</div>
+            <div className="text-[11px] text-sc-dim uppercase tracking-wide">Expires</div>
             <div className="text-sc-text font-bold flex items-center gap-1 text-sm">
               <Clock className="w-3.5 h-3.5 text-sc-dim" />
               {endsIn}d
             </div>
-            <div className="text-xs text-sc-dim">{new Date(listing.expiresAt).toLocaleDateString()}</div>
+            <div className="text-[10px] text-sc-dim">{new Date(listing.expiresAt).toLocaleDateString()}</div>
           </div>
         </div>
 
@@ -270,7 +270,7 @@ export default function MarketplaceListingPage() {
                   Order {committedOrder.id.slice(-8)} · {new Date(committedOrder.createdAt).toLocaleString()} ·{' '}
                   {committedOrder.status.toLowerCase()}
                 </div>
-                <p className="text-xs text-sc-dim mt-2">
+                <p className="text-[11px] text-sc-dim mt-2">
                   This purchase was already settled - no additional charge was made and no
                   extra items were transferred. Your items are in inventory.
                 </p>
@@ -447,7 +447,7 @@ export default function MarketplaceListingPage() {
                           : 'Buy now'}
               </button>
             </div>
-            <p className="text-xs text-sc-dim mt-3">
+            <p className="text-[11px] text-sc-dim mt-3">
               Credits only · no fees · item is delivered to your inventory instantly. Purchases are final.
             </p>
             </>

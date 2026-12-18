@@ -390,7 +390,7 @@ export default function VisitorTrafficPage() {
                             {DevIcon && <DevIcon className="w-3.5 h-3.5 text-sc-dim shrink-0" />}
                             {item.value}
                             {item.value === 'Unknown' || item.value === 'Direct / none' ? (
-                              <span className="text-xs px-1 py-0.5 rounded bg-sc-soft/15 text-sc-dim">unlabeled</span>
+                              <span className="text-[10px] px-1 py-0.5 rounded bg-sc-soft/15 text-sc-dim">unlabeled</span>
                             ) : null}
                           </span>
                         </td>
@@ -474,7 +474,7 @@ export default function VisitorTrafficPage() {
                       <td className="py-2 pr-3 text-sc-muted max-w-[160px] truncate">{e.referrerDomain ?? 'direct'}</td>
                       <td className="py-2">
                         {e.isBot && (
-                          <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400">
+                          <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400">
                             <Bot className="w-3 h-3" /> bot
                           </span>
                         )}

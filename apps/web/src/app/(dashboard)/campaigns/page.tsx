@@ -469,7 +469,7 @@ export default function CampaignsPage() {
                   {form.formState.errors.taskType && (
                     <p className="text-xs text-red-400 mt-1">{form.formState.errors.taskType.message}</p>
                   )}
-                  <p className="text-xs text-sc-dim mt-1">YouTube engagement tasks are disabled for platform-policy compliance.</p>
+                  <p className="text-[10px] text-sc-dim mt-1">YouTube engagement tasks are disabled for platform-policy compliance.</p>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-sc-muted mb-1.5">Target URL</label>
@@ -521,10 +521,10 @@ export default function CampaignsPage() {
                   <span className="text-xs text-sc-dim">
                     Platform fee ({Math.round(feeRate * 100)}%)
                     {publicConfig?.feePromoEnabled && new Date(publicConfig.feePromoUntil) > new Date() && (
-                      <span className="ml-1 text-xs text-green-400">PROMO</span>
+                      <span className="ml-1 text-[10px] text-green-400">PROMO</span>
                     )}
                     {authUser?.vipTier && authUser.vipTier.perks.feeDiscountPercent > 0 && (
-                      <span className="ml-1 text-xs text-brand-400">VIP -{authUser.vipTier.perks.feeDiscountPercent}%</span>
+                      <span className="ml-1 text-[10px] text-brand-400">VIP -{authUser.vipTier.perks.feeDiscountPercent}%</span>
                     )}
                   </span>
                   <span className="text-sm font-medium text-sc-text">{formatCredits(feeAmount)} {creditLabel(feeAmount)}</span>
@@ -1000,7 +1000,7 @@ export default function CampaignsPage() {
                           value={rejReasons[s.id] ?? ''}
                           onChange={(e) => setRejReasons((r) => ({ ...r, [s.id]: e.target.value }))}
                           placeholder="Reason (optional)..."
-                          className="w-full bg-surface-hover border border-surface-border rounded-lg px-2 py-1 text-xs text-sc-text placeholder-sc-dim focus:outline-none focus:ring-1 focus:ring-red-500"
+                          className="w-full bg-surface-hover border border-surface-border rounded-lg px-2 py-1 text-[10px] text-sc-text placeholder-sc-dim focus:outline-none focus:ring-1 focus:ring-red-500"
                         />
                         <button
                           onClick={() => toggleExpand(s.id)}

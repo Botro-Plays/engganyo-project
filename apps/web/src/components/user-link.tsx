@@ -20,7 +20,7 @@ interface UserLinkProps {
 
 export function UserLink({ user, cosmetics, showAvatar = true, size = 'sm', className }: UserLinkProps) {
   const name = user.displayName ?? user.username;
-  const avatarSize = size === 'md' ? 'w-8 h-8 text-xs' : 'w-6 h-6 text-xs';
+  const avatarSize = size === 'md' ? 'w-8 h-8 text-xs' : 'w-6 h-6 text-[10px]';
   const { frameClass, frameStyle } = resolveCosmeticStyles(cosmetics);
 
   return (

@@ -193,7 +193,7 @@ export function MutationControl({
           </p>
         )}
         {done && result ? (
-          <pre className="mt-2 max-h-28 overflow-auto rounded border border-surface-border bg-sc-panel-2 p-2 text-xs text-sc-muted">
+          <pre className="mt-2 max-h-28 overflow-auto rounded border border-surface-border bg-sc-panel-2 p-2 text-[11px] text-sc-muted">
             {JSON.stringify(result, null, 2)}
           </pre>
         ) : null}

@@ -99,9 +99,8 @@
   body {
     @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))];
     font-family: var(--font-dotgothic), var(--font-vt323), ui-monospace, monospace;
-    /* Pixel fonts read best slightly larger with a touch of tracking.
-       rem so the body inherits the per-breakpoint root scale above. */
-    font-size: 1.0625rem;
+    /* rem so the body inherits the per-breakpoint root scale above. */
+    font-size: 1rem;
     letter-spacing: 0.01em;
     /* No element may push the page sideways: clip beats hidden because it does
        not create a scroll container, so position:sticky keeps working. */
