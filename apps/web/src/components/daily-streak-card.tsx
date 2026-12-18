@@ -78,15 +78,15 @@ export function DailyStreakCard({
         <div className="shrink-0 text-right">
           {rewardResult ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-green-500/15 text-green-400 border border-green-500/30">
-              <Check className="w-3 h-3" /> Reward claimed
+              <Check className="w-3 h-3" /> Claimed
             </span>
           ) : claimable ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-orange-500/15 text-orange-400 border border-orange-500/30">
-              <Gift className="w-3 h-3" /> Ready to claim
+              <Gift className="w-3 h-3" /> Ready
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-sc-soft/15 text-sc-muted border border-sc-border/30">
-              <Check className="w-3 h-3" /> Claimed today
+              <Check className="w-3 h-3" /> Done today
             </span>
           )}
         </div>
@@ -140,9 +140,6 @@ export function DailyStreakCard({
             );
           })}
         </div>
-        <p className="mt-0.5 text-[11px] text-sc-dim">
-          Up to +200 {creditLabel(200)} + {STREAK_XP} XP every day · gift boxes on marked days
-        </p>
       </div>
 
       {/* Next milestone callout */}
@@ -173,11 +170,11 @@ export function DailyStreakCard({
           </p>
           {rewardResult.bonusLootBox && (
             <p className="text-xs text-brand-300 mt-0.5 flex items-center gap-1">
-              <Package className="w-3 h-3" /> Milestone Mystery Gift Box added to inventory
+              <Package className="w-3 h-3" /> Gift box added to inventory
             </p>
           )}
           {nextClaimAt && (
-            <p className="text-[11px] text-sc-dim mt-1">Next claim {formatNextClaim(nextClaimAt)}</p>
+            <p className="text-[11px] text-sc-dim mt-1">Next: {formatNextClaim(nextClaimAt)}</p>
           )}
         </div>
       ) : (
@@ -198,17 +195,12 @@ export function DailyStreakCard({
                 <><Gift className="w-4 h-4" /> Claim Day {nextDay} · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
               )
             ) : (
-              <><Check className="w-4 h-4" /> {nextClaimAt ? `Claimed - next reward ${formatNextClaim(nextClaimAt)}` : 'Already claimed today'}</>
+              <><Check className="w-4 h-4" /> {nextClaimAt ? `Claimed · next ${formatNextClaim(nextClaimAt)}` : 'Claimed today'}</>
             )}
           </button>
           {rewardError && (
             <p className="text-xs text-red-400 mt-2" role="alert">
               {rewardError} - your streak is safe; try again.
-            </p>
-          )}
-          {!dailyRewardAvailable && !rewardResult && !rewardError && nextClaimAt && (
-            <p className="text-[11px] text-sc-dim mt-2">
-              Miss a day and the streak resets.
             </p>
           )}
         </div>
