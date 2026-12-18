@@ -66,6 +66,8 @@ async def _night_tick(ctx):
     d = database.get()
     for row in d.q("SELECT chat_id,tz,night_active FROM chats WHERE active=1"):
         cid = row["chat_id"]
+        if not d.serves(ctx.bot.id, cid):  # a different bot (clone) handles this chat
+            continue
         s = d.settings(cid)["night"]
         if not s["on"]:
             continue
@@ -117,10 +119,12 @@ async def _recurring_tick(ctx):
     t = now()
     counts = ctx.bot_data.setdefault("msgcount", {})
     for r in d.q("SELECT rc.chat_id,rc.idx,rc.data,rc.next_at,c.tz FROM recurring rc JOIN chats c USING(chat_id) WHERE c.active=1"):
+        cid, idx = r["chat_id"], r["idx"]
+        if not d.serves(ctx.bot.id, cid):  # only the bot inside the chat fires its timed posts
+            continue
         item = json.loads(r["data"])
         if not item.get("on", True):
             continue
-        cid, idx = r["chat_id"], r["idx"]
         if item.get("end") and t > item["end"]:
             continue
         cur = tz_now(r)
@@ -141,8 +145,9 @@ async def _recurring_tick(ctx):
             if t >= (r["next_at"] or 0):
                 due = True
         if due:
+            step = int(item.get("every_sec") or int(item.get("every_min") or 60) * 60)
             d.x("UPDATE recurring SET next_at=?, data=? WHERE chat_id=? AND idx=?",
-                (t + max(int(item.get("every_min") or 60), 1) * 60, json.dumps(item), cid, idx))
+                (t + max(step, 15), json.dumps(item), cid, idx))
             try:
                 await send_recurring(ctx, cid, idx, item)
             except Exception as e:  # noqa
@@ -152,7 +157,8 @@ async def _recurring_tick(ctx):
 # ------------------------------------------------------------------ scheduled deletes / clear / housekeeping
 async def _delete_due(ctx):
     d = database.get()
-    rows = d.q("SELECT id,chat_id,message_id FROM scheduled_deletes WHERE at<=? LIMIT 200", (now(),))
+    rows = [r for r in d.q("SELECT id,chat_id,message_id FROM scheduled_deletes WHERE at<=? LIMIT 200", (now(),))
+            if d.serves(ctx.bot.id, r["chat_id"])]
     for r in rows:
         try:
             await ctx.bot.delete_message(r["chat_id"], r["message_id"])
@@ -165,6 +171,8 @@ async def _delete_due(ctx):
 async def _silence_expiry(ctx):
     d = database.get()
     for r in d.q("SELECT chat_id FROM chats WHERE silence=1 AND night_active=0"):
+        if not d.serves(ctx.bot.id, r["chat_id"]):
+            continue
         until = d.kv_get(f"silence_until:{r['chat_id']}")
         if until and until < now():
             d.set_chat(r["chat_id"], silence=0)
@@ -177,6 +185,8 @@ async def _periodic_clear(ctx):
     d = database.get()
     for row in d.q("SELECT chat_id FROM chats WHERE active=1"):
         cid = row["chat_id"]
+        if not d.serves(ctx.bot.id, cid):
+            continue
         c = d.settings(cid)["delete"]["clear"]
         if not c["on"]:
             continue
@@ -207,6 +217,8 @@ async def _housekeeping(ctx):
     d.x("DELETE FROM scheduled_deletes WHERE at<?", (now() - 86400,))
     # daily member-count snapshot
     for row in d.q("SELECT chat_id,tz FROM chats WHERE active=1 LIMIT 500"):
+        if not d.serves(ctx.bot.id, row["chat_id"]):
+            continue
         day = tz_now(row).strftime("%Y-%m-%d")
         have = d.one("SELECT members FROM stats_daily WHERE chat_id=? AND day=?", (row["chat_id"], day))
         if have and have["members"]:
@@ -237,9 +249,12 @@ async def _posts_tick(ctx):
     """Scheduled announcements created with /announce."""
     d = database.get()
     for r in d.q("SELECT * FROM scheduled_posts WHERE at<=? AND sent=0", (now(),)):
+        chats = [c for c in json.loads(r["chats"]) if d.serves(ctx.bot.id, c)]
+        if not chats:
+            continue  # every target chat is served by another bot: its tick will send this
         d.x("UPDATE scheduled_posts SET sent=1 WHERE id=?", (r["id"],))
         data = json.loads(r["data"])
-        for cid in json.loads(r["chats"]):
+        for cid in chats:
             m = await send_msgdata(ctx.bot, cid, data, group_title=(d.chat(cid)["title"] if d.chat(cid) else ""))
             if m and r["pin"]:
                 try:

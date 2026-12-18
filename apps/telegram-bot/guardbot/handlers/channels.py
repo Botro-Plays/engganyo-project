@@ -30,11 +30,11 @@ def is_channel(chat_id: int) -> bool:
 
 
 async def my_channels(ctx, uid: int) -> list:
-    """Channels (active, with the bot inside) where the person is admin or a virtual admin."""
+    """Channels (active, with the bot inside) where the person is admin, a virtual admin, or the recorded owner."""
     out = []
     d = database.get()
-    for c in d.q("SELECT chat_id,title FROM chats WHERE active=1 AND type='channel' ORDER BY title LIMIT 200"):
-        ok = uid in d.settings(c["chat_id"])["ch"].get("vadmins", [])
+    for c in d.q("SELECT chat_id,title,owner_id FROM chats WHERE active=1 AND type='channel' ORDER BY title LIMIT 200"):
+        ok = c["owner_id"] == uid or uid in d.settings(c["chat_id"])["ch"].get("vadmins", [])
         if not ok:
             try:
                 m = await ctx.bot.get_chat_member(c["chat_id"], uid)

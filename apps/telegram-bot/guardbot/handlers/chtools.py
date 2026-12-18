@@ -760,6 +760,8 @@ async def tick(ctx):
     t = now()
     for r in d.q("SELECT chat_id FROM chats WHERE type='channel' AND active=1"):
         cid = r["chat_id"]
+        if not d.serves(ctx.bot.id, cid):  # join requests are approved by the bot that's inside the channel
+            continue
         w = S(cid).get("wel")
         if not w:
             continue

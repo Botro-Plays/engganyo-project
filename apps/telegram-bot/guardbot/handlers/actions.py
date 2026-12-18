@@ -173,7 +173,7 @@ def _rec_items(cid: int) -> list:
 def _desc(item: dict) -> str:
     if item.get("every_msgs"):
         return f"every {item['every_msgs']} msgs"
-    return f"every {fmt_dur(int(item.get('every_min', 60)) * 60)}"
+    return f"every {fmt_dur(item.get('every_sec') or int(item.get('every_min', 60)) * 60)}"
 
 
 async def rec_view(q, cid: int):
@@ -303,17 +303,24 @@ async def in_rec_int(update, ctx, pend, msg):
     m = re.match(r"^(\d+)\s*(msgs?|messages?)$", raw, re.I)
     if m:
         it["every_msgs"] = int(m.group(1))
+        it.pop("every_min", None); it.pop("every_sec", None)
     else:
         secs, _ = parse_duration(raw)
         if not secs:
-            await msg.reply_text("⚠️ I didn't understand that.\nTry: 30 minutes · 2h · 50 messages")
+            await msg.reply_text("⚠️ I didn't understand that.\nTry: 30 seconds · 30 minutes · 2h · 50 messages")
             return True
-        it["every_min"] = max(secs // 60, 1)
         it.pop("every_msgs", None)
+        if secs < 60:
+            it["every_sec"] = max(secs, 15)  # the scheduler ticks every 15 s: shorter is not possible
+            it.pop("every_min", None)
+        else:
+            it["every_min"] = secs // 60
+            it.pop("every_sec", None)
+    step = it.get("every_sec") or it.get("every_min", 60) * 60
     d.x("UPDATE recurring SET data=?, next_at=? WHERE chat_id=? AND idx=?",
-        (json.dumps(it), now() + it.get("every_min", 60) * 60, cid, idx))
+        (json.dumps(it), now() + step, cid, idx))
     clear_pending(pend["user_id"], pend["chat_id"])
-    await msg.reply_text("✅ Saved")
+    await msg.reply_text(f"✅ Saved - {_desc(it)}")
     return True
 
 

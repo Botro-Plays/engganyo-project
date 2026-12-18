@@ -115,7 +115,7 @@ STRINGS = {
     "LOG_PROMPT": "📒 <b>Connect an activity log</b>\n1️⃣ Add @{bot} to your channel as admin\n2️⃣ <b>Forward</b> any post from that channel here", "LOG_READY": "✅ <b>Activity log connected</b>",
     # ---- recurring
     "REC_HEAD": "⏱ <b>Timed posts</b> ({n}/50)", "REC_NEW": "✏️ <b>New timed post</b>\nSend the message to repeat - text, media or a poll. HTML, variables and buttons are allowed.",
-    "REC_INT": "⏱ <b>How often?</b>\nSend an interval like <code>30 minutes</code>, <code>2h</code> or <code>50 messages</code>.",
+    "REC_INT": "⏱ <b>How often?</b>\nSend an interval like <code>30 seconds</code>, <code>30 minutes</code>, <code>2h</code> or <code>50 messages</code>.\n<i>Shortest possible: 15 seconds.</i>",
     "REC_SCH": "📅 <b>Schedule</b>\nSend for example:\n<code>days=mon,tue from=09:00 to=18:00 end=2026-12-31 topic=123</code>\nSend <code>reset</code> to clear it.",
     # ---- blacklists
     "BL_CREATED": "🏴 <b>Blocklist created</b>\nCode: <code>{code}</code>\n\n➕ Add users: <code>/bladd {code} id1 id2</code>\n📥 Import in a group: <code>/blimport {code}</code>",

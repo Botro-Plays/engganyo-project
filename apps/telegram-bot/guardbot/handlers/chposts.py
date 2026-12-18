@@ -937,9 +937,13 @@ async def tick(ctx):
     d = database.get()
     t = now()
     for row in d.q("SELECT * FROM cposts WHERE status='scheduled' AND send_at>0 AND send_at<=?", (t,)):
+        if not any(d.serves(ctx.bot.id, c) for c in json.loads(row["chats"])):
+            continue  # every target chat is served by another bot: its tick will send this
         d.x("UPDATE cposts SET status='sent' WHERE id=?", (row["id"],))
         post, refs = json.loads(row["data"]), []
         for cid in json.loads(row["chats"]):
+            if not d.serves(ctx.bot.id, cid):
+                continue
             m = await send_post(ctx, cid, post)
             if m:
                 refs.append([cid, m.message_id])
@@ -950,6 +954,8 @@ async def tick(ctx):
         if not r or not r.get("next") or r["next"] > t:
             continue
         chats = json.loads(row["chats"])
+        if not any(d.serves(ctx.bot.id, c) for c in chats):
+            continue  # another bot serves these chats: its own tick fires the post
         step = max(60, int(r.get("every", 1440)) * 60)
         while r["next"] <= t:
             r["next"] += step
@@ -966,14 +972,29 @@ async def tick(ctx):
                     await ctx.bot.delete_message(cid, mid)
                 except TelegramError:
                     pass
-        last = []
+        last, failed = [], []
         for cid in chats:
+            if not d.serves(ctx.bot.id, cid):
+                continue
             m = await send_post(ctx, cid, post)
             if m:
                 last.append([cid, m.message_id])
                 if r.get("del_after"):
                     schedule_delete(cid, m.message_id, r["del_after"])
+            else:
+                failed.append(cid)
         r["last"] = last
+        if failed and not r.get("warned"):
+            r["warned"] = True
+            names = ", ".join((d.chat(c)["title"] or str(c)) if d.chat(c) else str(c) for c in failed[:5])
+            what = (post.get("text") or "media post")[:60]
+            try:
+                await ctx.bot.send_message(
+                    row["owner_id"],
+                    f"⚠️ Recurring post «{what}» couldn't be sent to: {names}\n"
+                    f"Is @{ctx.bot.username} still an admin there? Fix it, or the post keeps skipping.")
+            except TelegramError:
+                pass
         d.x("UPDATE cposts SET rec=? WHERE id=?", (jdump(r), row["id"]))
 
 
@@ -1219,13 +1240,14 @@ async def mp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     parts = q.data.split("|")
     op = parts[1]
     d = database.get()
-    await q.answer()
     cid = int(parts[2])
     if op == "menu":
+        await q.answer()
         from .menu import send_menu
         return await send_menu(ctx, q.message.chat.id, cid, "main")
     if not await authorize(ctx, uid, cid):
         return await q.answer("⛔ Not allowed", show_alert=True)
+    await q.answer()
     if op == "l":
         return await show_myposts(ctx, q, uid, cid, parts[3])
     pid = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0

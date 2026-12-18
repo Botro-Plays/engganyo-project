@@ -592,8 +592,9 @@ async def authorize(ctx, user_id: int, chat_id: int, anon: bool = False) -> bool
     if d.kv_get("reduced", False) and user_id not in config.OWNER_IDS:  # maintenance: settings are read-only
         return False
     _r = d.chat(chat_id)
-    if _r and _r["type"] == "channel" and user_id in d.settings(chat_id)["ch"].get("vadmins", []):
-        return True  # virtual admin of a channel
+    if _r and _r["type"] == "channel":
+        if user_id == _r["owner_id"] or user_id in d.settings(chat_id)["ch"].get("vadmins", []):
+            return True  # channel owner (who connected it) or a virtual admin
     p = await P.get_perms(ctx, types.SimpleNamespace(id=chat_id), user_id)
     return P.settings_allowed(p, d.settings(chat_id))
 
@@ -633,7 +634,7 @@ async def cmd_pvt(update, ctx, args):
               reply_to=update.effective_message.message_id)
 
 
-async def private_settings(update, ctx, target: int | None = None):
+async def private_settings(update, ctx, target: int | None = None, page: int = 0):
     user, chat = update.effective_user, update.effective_chat
     d = database.get()
     if target:
@@ -642,15 +643,15 @@ async def private_settings(update, ctx, target: int | None = None):
         return await send_menu(ctx, chat.id, target, "main")
     found = []  # (chat row, resident Bot) - resident None means this bot itself manages the chat
     from .clones import bot_for
-    for c in d.q("SELECT chat_id,title,type FROM chats WHERE active=1 AND type!='private' LIMIT 400"):
+    for c in d.q("SELECT chat_id,title,type,owner_id FROM chats WHERE active=1 AND type!='private' LIMIT 400"):
         ok = False
         try:
             m = await ctx.bot.get_chat_member(c["chat_id"], user.id)
             ok = m.status in ("administrator", "creator")
         except TelegramError:
             pass
-        vadmin = c["type"] == "channel" and user.id in d.settings(c["chat_id"])["ch"].get("vadmins", [])
-        if (ok or vadmin) and await authorize(ctx, user.id, c["chat_id"]):
+        mine = c["type"] == "channel" and (c["owner_id"] == user.id or user.id in d.settings(c["chat_id"])["ch"].get("vadmins", []))
+        if (ok or mine) and await authorize(ctx, user.id, c["chat_id"]):
             found.append((c, None))
             continue
         # another family bot (clone or main) may live there: ask the resident bot whether the user administers it
@@ -662,23 +663,34 @@ async def private_settings(update, ctx, target: int | None = None):
                 m = await b.get_chat_member(c["chat_id"], user.id)
             except TelegramError:
                 continue
-            if m.status in ("administrator", "creator") or vadmin:
+            if m.status in ("administrator", "creator") or mine:
                 if await authorize(types.SimpleNamespace(bot=b, bot_data={}), user.id, c["chat_id"]):
                     found.append((c, b))
                     break
     if not found:
         return await ctx.bot.send_message(chat.id, tr(None, "NO_GROUPS"))
     key = lambda c: (c["title"] or str(c["chat_id"])).lower()  # noqa: E731
-    channels = sorted([(c, b) for c, b in found if c["type"] == "channel"], key=lambda x: key(x[0]))[:40]
-    groups = sorted([(c, b) for c, b in found if c["type"] != "channel"], key=lambda x: key(x[0]))[:40]
+    channels = sorted([(c, b) for c, b in found if c["type"] == "channel"], key=lambda x: key(x[0]))
+    groups = sorted([(c, b) for c, b in found if c["type"] != "channel"], key=lambda x: key(x[0]))
+    items = [("📢 ", c, b) for c, b in channels] + [("👥 ", c, b) for c, b in groups]
+    pages = max(1, -(-len(items) // 5))  # ceil
+    page = max(0, min(page, pages - 1))
+    shown = items[page * 5: page * 5 + 5]
     rows = []
-    for icon, items in (("📢 ", channels), ("👥 ", groups)):
-        for c, b in items:
-            label = icon + (c["title"] or str(c["chat_id"]))
-            if b is not None and b.username:  # managed by a clone: jump straight into that bot's settings
-                rows.append([B(f"{label} (@{b.username})", url=f"https://t.me/{b.username}?start=cfg{abs(c['chat_id'])}")])
-            else:
-                rows.append([B(label, callback_data=f"m|{c['chat_id']}|main")])
+    for icon, c, b in shown:
+        label = icon + (c["title"] or str(c["chat_id"]))
+        if b is not None and b.username:  # managed by a clone: jump straight into that bot's settings
+            rows.append([B(f"{label} (@{b.username})", url=f"https://t.me/{b.username}?start=cfg{abs(c['chat_id'])}")])
+        else:
+            rows.append([B(label, callback_data=f"m|{c['chat_id']}|main")])
+    if pages > 1:
+        nav = []
+        if page > 0:
+            nav.append(B("◀️", callback_data=f"hm|comm|{page - 1}"))
+        nav.append(B(f"{page + 1}/{pages}", callback_data=f"hm|comm|{page}"))
+        if page < pages - 1:
+            nav.append(B("▶️", callback_data=f"hm|comm|{page + 1}"))
+        rows.append(nav)
     rows.append([B("❌ Close", callback_data="a|0|close")])
     from . import rk
     from ..lang import ui as _ui_tr  # the two words follow the person's language too

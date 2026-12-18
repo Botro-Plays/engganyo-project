@@ -100,6 +100,9 @@ async def track_private(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 d.x("UPDATE chats SET bot_id=COALESCE(bot_id,?) WHERE chat_id=?", (ctx.bot.id, chat.id))
                 d.x("INSERT INTO bot_chats(bot_id,chat_id,ts,active) VALUES(?,?,?,1) "
                     "ON CONFLICT(bot_id,chat_id) DO UPDATE SET active=1,ts=excluded.ts", (ctx.bot.id, chat.id, now()))
+                row = d.chat(chat.id)
+                if row and not row["active"] and not row["banned"]:
+                    d.set_chat(chat.id, active=1)  # another bot left and flagged it off, but this one is inside
             return
         if chat is None or chat.type != "private" or user is None or user.is_bot:
             return
