@@ -154,7 +154,7 @@ def _clean(text: str) -> str:
     """Keep what the pixel font can draw: curly quotes become straight ones, emoji / flags are dropped."""
     import re
     text = (text or "").replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
-    text = text.replace("–", "-").replace("-", "-").replace("…", "...")
+    text = text.replace("–", "-").replace("—", "-").replace("…", "...")
     text = re.sub(r"[🀀-🫿☀-➿⬀-⯿️‍⃣©®™]", "", text)  # emoji / flags have no glyph
     return re.sub(r"\s+", " ", text).strip()
 
@@ -241,7 +241,7 @@ def card_for(title: str, desc: str = "", footer: str = "links") -> bytes:
 
 
 # ---------------------------------------------------------------- section pictures (one per screen family)
-SECTIONS = {  # slug: (title, short description)  - keys are matched against a screen's title (lower case, no emoji)
+SECTIONS = {  # slug: (title, short description)  — keys are matched against a screen's title (lower case, no emoji)
     "main menu": ("Main Menu", "Everything you need, one tap away."),
     "control panel": ("Group Settings", "Protect, greet and grow your group."),
     "channel panel": ("Channel Panel", "Post, plan and grow your channel."),

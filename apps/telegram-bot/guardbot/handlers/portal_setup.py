@@ -1,4 +1,4 @@
-"""/setup - create a Portal in two taps (private chat).
+"""/setup — create a Portal in two taps (private chat).
 
 1. **Pick the group** (or channel) you want to protect. Telegram offers to make the bot an admin there automatically.
 2. **Pick the channel** where the portal will live. The bot posts the portal message with a VERIFY button there.

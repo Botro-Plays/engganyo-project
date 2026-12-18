@@ -648,7 +648,7 @@ MENUS = {
         "noback": True,
     },
     "maskedexc": {
-        "t": "<b>Masked users - Exceptions</b>\nChannels allowed to write masked.",
+        "t": "<b>Masked users — Exceptions</b>\nChannels allowed to write masked.",
         "parent": "masked",
         "rows": [[("lact", "blocks.masked.exceptions", "Show", "list")],
                  [("lact", "blocks.masked.exceptions", "Add", "add"), ("lact", "blocks.masked.exceptions", "Remove", "remove")]],

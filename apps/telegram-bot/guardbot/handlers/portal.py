@@ -6,6 +6,7 @@ Admins can customise the portal message and post the portal into the group or in
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import random
@@ -122,10 +123,10 @@ async def cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if op == "ans":
         st = d.kv_get(f"ptl:{cid}:{user.id}", None)
         if not st or int(time.time()) - st["ts"] > 300:
-            return await q.answer("⌛ That check expired - open the portal link again", show_alert=True)
+            return await q.answer("⌛ That check expired — open the portal link again", show_alert=True)
         if int(parts[3]) != st["ans"]:
             d.kv_set(f"ptl:{cid}:{user.id}", None)
-            return await q.answer("❌ Not quite - open the portal link to try again", show_alert=True)
+            return await q.answer("❌ Not quite — open the portal link to try again", show_alert=True)
         d.kv_set(f"ptl:{cid}:{user.id}", None)
         await q.answer("✅")
         return await issue(ctx, cid, user.id, user.id)
@@ -150,7 +151,7 @@ async def post_gate(ctx, cid: int, target):
         import io
         from .. import cards
         title = (ch["title"] if ch and ch["title"] else "this group")
-        photo = io.BytesIO(cards.card_for("Verify you're human", f"{title} is protected by Engganyo"))
+        photo = io.BytesIO(await asyncio.to_thread(cards.card_for, "Verify you're human", f"{title} is protected by Engganyo"))
         return await ctx.bot.send_photo(target, photo, caption=data.get("text") or None, parse_mode="HTML", reply_markup=gate_markup(ctx, cid, rows))
     return await send_msgdata(ctx.bot, target, {"text": data.get("text") or "", "media": data.get("media")},
                               group_title=(ch["title"] if ch else "") or "", store_chat=cid, extra_markup=gate_markup(ctx, cid, rows))

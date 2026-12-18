@@ -1,4 +1,4 @@
-# Engganyo - project context (hand-over for any developer or AI assistant)
+# Engganyo — project context (hand-over for any developer or AI assistant)
 
 Read this first. It captures what the project is, how it is built, the decisions the owner made, and what is still open.
 
@@ -7,7 +7,7 @@ Read this first. It captures what the project is, how it is built, the decisions
 (python-telegram-bot 22.x, SQLite). It started as a feature copy of a group-moderation bot and a channel-tools bot, but the owner wants it
 to look and read as **its own product**: own names, emoji, layout and wording, every feature free, no "Pro" wording.
 
-Owner: Jomstaid (Jomar). Brand: Engganyo.com.
+Owner: Jomstaid (jomaralcantara0828@gmail.com). Brand: Engganyo.com.
 
 ## Run / test
 ```
@@ -37,7 +37,7 @@ Always run the four test files after a change. Restart the bot after every code 
 - Channel mode copies the *features* of a paid channel bot, free, with its own look.
 
 ## Testing against real Telegram
-Two accounts were used from two Chrome profiles: account A (owner, group owner) and account B (plain member and clone owner).
+Two accounts were used from two Chrome profiles: account A (owner id 1978829072, group owner) and account B (id 5307124919, plain member and clone owner).
 Test group `test` (@teststsghjj) and test channels testvjan / Test222. Do **not** mass-post in the large group named "None". Telegram Web hash links do not open chats; use the search box. Bots cannot list group members: people are recognised passively.
 
 ## Known limits / open items

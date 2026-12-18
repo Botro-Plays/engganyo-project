@@ -262,7 +262,7 @@ async def _relay(ctx, update, thread, note: str):
     kw = {"message_thread_id": thread} if thread and msg.is_topic_message else {}
     anchor = reply_id
     if has_media or body:
-        text = body + (f"\n\n<i>- {esc(who)}</i>" if body and who else "")
+        text = body + (f"\n\n<i>— {esc(who)}</i>" if body and who else "")
         try:
             if has_media:
                 extra = {} if has_media in NO_CAPTION else {"caption": text or None, "parse_mode": ParseMode.HTML}

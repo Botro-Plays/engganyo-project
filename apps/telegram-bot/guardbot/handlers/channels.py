@@ -30,11 +30,11 @@ def is_channel(chat_id: int) -> bool:
 
 
 async def my_channels(ctx, uid: int) -> list:
-    """Channels (active, with the bot inside) where the person is admin or a virtual admin."""
+    """Channels (active, with the bot inside) where the person is admin, a virtual admin, or the recorded owner."""
     out = []
     d = database.get()
-    for c in d.q("SELECT chat_id,title FROM chats WHERE active=1 AND type='channel' ORDER BY title LIMIT 200"):
-        ok = uid in d.settings(c["chat_id"])["ch"].get("vadmins", [])
+    for c in d.q("SELECT chat_id,title,owner_id FROM chats WHERE active=1 AND type='channel' ORDER BY title LIMIT 200"):
+        ok = c["owner_id"] == uid or uid in d.settings(c["chat_id"])["ch"].get("vadmins", [])
         if not ok:
             try:
                 m = await ctx.bot.get_chat_member(c["chat_id"], uid)
@@ -146,7 +146,7 @@ async def on_channel_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await ctx.bot.unban_chat_member(chat.id, user.id, only_if_banned=True)
             except TelegramError:
                 pass
-            await log_event(ctx, chat.id, f"🚫 Removed {mention(user.id, fullname(user))} - {esc(why or hit[1])}", "join")
+            await log_event(ctx, chat.id, f"🚫 Removed {mention(user.id, fullname(user))} — {esc(why or hit[1])}", "join")
             return
         if s["welcome"]["on"]:
             await send_welcome(ctx, chat.id, user, force_where="private")
@@ -166,6 +166,7 @@ async def on_added_to_channel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     d = database.get()
     if new.status == ChatMemberStatus.ADMINISTRATOR:
         d.ensure_chat(chat.id, chat.title or "", "channel", owner_id=cmu.from_user.id)
+        d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id) VALUES(?,?)", (ctx.bot.id, chat.id))
         d.set_chat(chat.id, active=1, bot_id=ctx.bot.id, title=chat.title or "")
         d.touch_user(cmu.from_user)
         try:
@@ -175,7 +176,12 @@ async def on_added_to_channel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except TelegramError:
             pass
     elif new.status in (ChatMemberStatus.LEFT, ChatMemberStatus.BANNED):
-        d.set_chat(chat.id, active=0)
+        d.x("DELETE FROM bot_chats WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat.id))
+        rest = d.bots_in(chat.id) - {ctx.bot.id}
+        if rest:
+            d.set_chat(chat.id, bot_id=min(rest))  # another bot still serves this channel
+        else:
+            d.set_chat(chat.id, active=0)
 
 
 # ------------------------------------------------------------------ small panel actions

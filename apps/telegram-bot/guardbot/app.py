@@ -104,7 +104,7 @@ class ChatSerialApplication(Application):
 def build_application(token: str, is_clone: bool = False) -> Application:
     from .handlers.rk import KBot
     from telegram.request import HTTPXRequest
-    req = HTTPXRequest(connection_pool_size=16, connect_timeout=20, read_timeout=40, write_timeout=40, pool_timeout=20)  # slow links: never drop a picture
+    req = HTTPXRequest(connection_pool_size=48, connect_timeout=20, read_timeout=40, write_timeout=40, pool_timeout=20)  # enough conns for 64 concurrent updates; slow links: never drop a picture
     bot = KBot(token=token, defaults=Defaults(allow_sending_without_reply=True, parse_mode="HTML"), request=req, rate_limiter=_rate_limiter())
     app = ApplicationBuilder().application_class(ChatSerialApplication).bot(bot).concurrent_updates(64).build()
     app.bot_data["is_clone"] = is_clone
@@ -167,7 +167,7 @@ async def run():
     else:
         await main_app.updater.start_polling(allowed_updates=ALLOWED_UPDATES)
     me = main_app.bot
-    log.info("%s (@%s) is running - owners: %s", me.first_name, me.username, sorted(config.OWNER_IDS) or "NONE SET")
+    log.info("%s (@%s) is running — owners: %s", me.first_name, me.username, sorted(config.OWNER_IDS) or "NONE SET")
     await manager.start_all()
 
     stop = asyncio.Event()

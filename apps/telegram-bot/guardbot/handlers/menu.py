@@ -232,7 +232,7 @@ def _special(cid: int, name: str, arg: str | None) -> str:
         return f"{row['tz'] if row else 'UTC'} ({t.strftime('%d %b %Y, %H:%M')})"
     if name == "log":
         row = d.chat(cid)
-        return str(row["log_channel"]) if row and row["log_channel"] else "-"
+        return str(row["log_channel"]) if row and row["log_channel"] else "—"
     if name == "logline":
         row = d.chat(cid)
         return f"\n\n<b>Current:</b> <code>{row['log_channel']}</code>" if row and row["log_channel"] else ""
@@ -572,8 +572,9 @@ async def authorize(ctx, user_id: int, chat_id: int, anon: bool = False) -> bool
     if d.kv_get("reduced", False) and not d.is_bot_admin(user_id):  # maintenance: settings are read-only
         return False
     _r = d.chat(chat_id)
-    if _r and _r["type"] == "channel" and user_id in d.settings(chat_id)["ch"].get("vadmins", []):
-        return True  # virtual admin of a channel
+    if _r and _r["type"] == "channel":
+        if user_id == _r["owner_id"] or user_id in d.settings(chat_id)["ch"].get("vadmins", []):
+            return True  # channel owner (who connected it) or a virtual admin
     p = await P.get_perms(ctx, types.SimpleNamespace(id=chat_id), user_id)
     return P.settings_allowed(p, d.settings(chat_id))
 
@@ -613,7 +614,7 @@ async def cmd_pvt(update, ctx, args):
               reply_to=update.effective_message.message_id)
 
 
-async def private_settings(update, ctx, target: int | None = None):
+async def private_settings(update, ctx, target: int | None = None, page: int = 0):
     user, chat = update.effective_user, update.effective_chat
     d = database.get()
     if target:
@@ -621,22 +622,34 @@ async def private_settings(update, ctx, target: int | None = None):
             return await ctx.bot.send_message(chat.id, tr(None, "NO_PERMISSION"))
         return await send_menu(ctx, chat.id, target, "main")
     found = []
-    for c in d.q("SELECT chat_id,title,type FROM chats WHERE active=1 AND type!='private' LIMIT 400"):
+    for c in d.q("SELECT chat_id,title,type,owner_id FROM chats WHERE active=1 AND type!='private' LIMIT 400"):
         ok = False
         try:
             m = await ctx.bot.get_chat_member(c["chat_id"], user.id)
             ok = m.status in ("administrator", "creator")
         except TelegramError:
             pass
-        if (ok or (c["type"] == "channel" and user.id in d.settings(c["chat_id"])["ch"].get("vadmins", []))) and await authorize(ctx, user.id, c["chat_id"]):
+        mine = c["type"] == "channel" and (c["owner_id"] == user.id or user.id in d.settings(c["chat_id"])["ch"].get("vadmins", []))
+        if (ok or mine) and await authorize(ctx, user.id, c["chat_id"]):
             found.append(c)
     if not found:
         return await ctx.bot.send_message(chat.id, tr(None, "NO_GROUPS"))
     key = lambda c: (c["title"] or str(c["chat_id"])).lower()  # noqa: E731
-    channels = sorted([c for c in found if c["type"] == "channel"], key=key)[:40]
-    groups = sorted([c for c in found if c["type"] != "channel"], key=key)[:40]
-    rows = [[B("📢 " + (c["title"] or str(c["chat_id"])), callback_data=f"m|{c['chat_id']}|main")] for c in channels]
-    rows += [[B("👥 " + (c["title"] or str(c["chat_id"])), callback_data=f"m|{c['chat_id']}|main")] for c in groups]
+    channels = sorted([c for c in found if c["type"] == "channel"], key=key)
+    groups = sorted([c for c in found if c["type"] != "channel"], key=key)
+    items = [("📢", c) for c in channels] + [("👥", c) for c in groups]
+    pages = max(1, -(-len(items) // 5))  # ceil
+    page = max(0, min(page, pages - 1))
+    shown = items[page * 5: page * 5 + 5]
+    rows = [[B(f"{icon} " + (c["title"] or str(c["chat_id"])), callback_data=f"m|{c['chat_id']}|main")] for icon, c in shown]
+    if pages > 1:
+        nav = []
+        if page > 0:
+            nav.append(B("◀️", callback_data=f"hm|comm|{page - 1}"))
+        nav.append(B(f"{page + 1}/{pages}", callback_data=f"hm|comm|{page}"))
+        if page < pages - 1:
+            nav.append(B("▶️", callback_data=f"hm|comm|{page + 1}"))
+        rows.append(nav)
     rows.append([B("❌ Close", callback_data="a|0|close")])
     from . import rk
     from ..lang import ui as _ui_tr  # the two words follow the person's language too
@@ -847,7 +860,7 @@ async def in_num(update, ctx, pend, msg):
         try:
             v = int(raw)
         except ValueError:
-            await msg.reply_text("⚠️ That's not a number - send digits only, like 5.")
+            await msg.reply_text("⚠️ That's not a number — send digits only, like 5.")
             return True
         lo, hi = meta[3]
         if not lo <= v <= hi:
@@ -862,7 +875,7 @@ async def in_num(update, ctx, pend, msg):
             try:
                 raw = int(raw)
             except ValueError:
-                await msg.reply_text("⚠️ That's not a number - send digits only, like 5.")
+                await msg.reply_text("⚠️ That's not a number — send digits only, like 5.")
                 return True
         d.set_path(cid, path, raw)
     clear_pending(pend["user_id"], pend["chat_id"])
@@ -957,7 +970,7 @@ async def in_list(update, ctx, pend, msg):
             cur.append(line)
     d.set_path(pend["target"], pend["key"], cur)
     clear_pending(pend["user_id"], pend["chat_id"])
-    await msg.reply_text(f"✅ Saved - {len(cur)} in the list")
+    await msg.reply_text(f"✅ Saved — {len(cur)} in the list")
     await send_menu(ctx, msg.chat.id, pend["target"], owner_of(pend["target"], pend["key"]))
     return True
 
@@ -970,7 +983,7 @@ async def in_list_rem(update, ctx, pend, msg):
     cur = [x for x in cur if str(x).lower() not in gone]
     d.set_path(pend["target"], pend["key"], cur)
     clear_pending(pend["user_id"], pend["chat_id"])
-    await msg.reply_text(f"✅ Saved - {len(cur)} in the list")
+    await msg.reply_text(f"✅ Saved — {len(cur)} in the list")
     await send_menu(ctx, msg.chat.id, pend["target"], owner_of(pend["target"], pend["key"]))
     return True
 
@@ -993,7 +1006,7 @@ async def do_cancel(ctx, chat, user):
         from .home import send_home
         await send_home(ctx, user.id)
         return
-    await ctx.bot.send_message(chat.id, "✖️ Cancelled - nothing was changed.")
+    await ctx.bot.send_message(chat.id, "✖️ Cancelled — nothing was changed.")
 
 
 async def handle_pending(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool:

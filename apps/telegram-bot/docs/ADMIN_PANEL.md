@@ -3,8 +3,8 @@
 Open it by sending **`/panel`** (aliases `/dev`, `/devpanel`; `/admin` in private also works) to the bot **in private chat**.
 Only these users can open it:
 
-* **Owners** - Telegram ids in `OWNER_IDS` (.env). Full access.
-* **Bot admins** - added by an owner in *Panel ➜ Bot admins*. Everything except: bot-admin management, audit log, DB backup.
+* **Owners** — Telegram ids in `OWNER_IDS` (.env). Full access.
+* **Bot admins** — added by an owner in *Panel ➜ Bot admins*. Everything except: bot-admin management, audit log, DB backup.
 
 Everyone else gets no reply at all. Every sensitive action is written to the **audit log**.
 
@@ -29,7 +29,7 @@ Everyone else gets no reply at all. Every sensitive action is written to the **a
 | `/broadcast [groups\|users\|both]` | reply to a message to broadcast it |
 
 ## Security notes
-* The database holds clone tokens - protect `data/guardbot.db` and `.env`.
+* The database holds clone tokens — protect `data/guardbot.db` and `.env`.
 * Clone owners get no panel access unless you list them in `OWNER_IDS` or add them as bot admins.
 * Banning a chat from the panel makes the bot leave immediately and refuse future invitations.
 

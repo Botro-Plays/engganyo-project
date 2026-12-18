@@ -231,7 +231,7 @@ async def _send_warns(ctx, chat_id, uid, mention_txt, reply_to=None, thread=None
     d = database.get()
     w = PU.active_warns(chat_id, uid)
     mx = d.settings(chat_id)["warn"]["max"]
-    lines = [f"{i + 1}. {esc(x['reason'] or '-')}" for i, x in enumerate(w)]
+    lines = [f"{i + 1}. {esc(x['reason'] or '—')}" for i, x in enumerate(w)]
     text = tr(chat_id, "WARNS_LIST", user=mention_txt, n=len(w), max=mx) + ("\n" + "\n".join(lines) if lines else "")
     kb = InlineKeyboardMarkup([[B("➖", callback_data=f"wr|{chat_id}|{uid}|-"), B("➕", callback_data=f"wr|{chat_id}|{uid}|+"),
                                 B("🧹", callback_data=f"wr|{chat_id}|{uid}|0")]])
@@ -276,7 +276,7 @@ async def cmd_warned(update, ctx, args):
     lines = []
     for r in rows[:60]:
         u = d.user(r["user_id"])
-        lines.append(f"• {mention(r['user_id'], (u['first_name'] if u else None) or str(r['user_id']))} - {r['c']}")
+        lines.append(f"• {mention(r['user_id'], (u['first_name'] if u else None) or str(r['user_id']))} — {r['c']}")
     await PU.say(ctx, chat.id, "❗ <b>Warned users</b>\n" + "\n".join(lines))
 
 
@@ -299,11 +299,11 @@ async def cmd_info(update, ctx, args):
         status = "unknown"
     roles = P.db_roles(chat.id, t.id)
     w = len(PU.active_warns(chat.id, t.id))
-    text = tr(chat.id, "INFO", user=t.mention, id=t.id, username=f"@{t.username}" if t.username else "-", status=status,
-              roles=", ".join(roles) or "-", warns=w, msgs=m["msgs"] if m else 0,
-              lang=((d.user(t.id) or {"lang": None})["lang"] if d.user(t.id) else None) or "-",
+    text = tr(chat.id, "INFO", user=t.mention, id=t.id, username=f"@{t.username}" if t.username else "—", status=status,
+              roles=", ".join(roles) or "—", warns=w, msgs=m["msgs"] if m else 0,
+              lang=((d.user(t.id) or {"lang": None})["lang"] if d.user(t.id) else None) or "—",
               joined=(tz_now(d.chat(chat.id)).fromtimestamp(m["joined_at"]).strftime("%Y-%m-%d %H:%M")
-                      if m and m["joined_at"] else "-"))
+                      if m and m["joined_at"] else "—"))
     kb = InlineKeyboardMarkup([
         [B("🔇 Mute", callback_data=f"ia|{chat.id}|{t.id}|mute"), B("🔊 Unmute", callback_data=f"ia|{chat.id}|{t.id}|unmute")],
         [B("🚫 Ban", callback_data=f"ia|{chat.id}|{t.id}|ban"), B("♻️ Unban", callback_data=f"ia|{chat.id}|{t.id}|unban")],
@@ -579,7 +579,7 @@ async def cmd_geturl(update, ctx, args):
     msg = update.effective_message
     perms = await P.sender_perms(update, ctx)
     if perms.level >= 2 and msg.reply_to_message:
-        await msg.reply_text(msg.reply_to_message.link or "-", disable_web_page_preview=True)
+        await msg.reply_text(msg.reply_to_message.link or "—", disable_web_page_preview=True)
 
 
 def register(app):

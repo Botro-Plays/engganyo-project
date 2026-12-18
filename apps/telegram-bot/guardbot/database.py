@@ -115,6 +115,9 @@ class DB:
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.execute("PRAGMA synchronous=NORMAL")
+        self.con.execute("PRAGMA busy_timeout=5000")   # wait on a writer instead of "database is locked"
+        self.con.execute("PRAGMA cache_size=-32000")   # ~32 MB page cache: hot rows stay in memory
+        self.con.execute("PRAGMA temp_store=MEMORY")   # temp tables never hit the disk
         self.con.executescript(SCHEMA)
         for ddl in ("ALTER TABLE members ADD COLUMN joins INTEGER DEFAULT 0", "ALTER TABLE announcements ADD COLUMN groups TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN every INTEGER DEFAULT 1"):  # lightweight migrations
             try:
@@ -163,6 +166,19 @@ class DB:
             return
         sets = ",".join(f"{k}=?" for k in cols)
         self.x(f"UPDATE chats SET {sets} WHERE chat_id=?", (*cols.values(), chat_id))
+
+    def bots_in(self, chat_id: int) -> set:
+        """Bot ids inside a chat (bot_chats tracking; untracked chats fall back to chats.bot_id)."""
+        ids = {r["bot_id"] for r in self.q("SELECT bot_id FROM bot_chats WHERE chat_id=?", (chat_id,))}
+        row = self.chat(chat_id)
+        if not ids and row and row["bot_id"]:
+            ids.add(row["bot_id"])
+        return ids
+
+    def serves(self, bot_id: int, chat_id: int) -> bool:
+        """May this bot act on the chat? False only when tracking says other bots are inside but not this one."""
+        ids = self.bots_in(chat_id)
+        return not ids or bot_id in ids
 
     # ---- settings (JSON, merged with defaults, cached)
     def settings(self, chat_id: int) -> dict:

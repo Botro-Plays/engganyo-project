@@ -14,12 +14,12 @@ HELP_HOME = "📖 <b>Guide</b>\nWhat do you want to learn?"
 
 PAGES = {
     "start": ("🚀 <b>Getting started</b>\n\n1️⃣ Tap <b>🚀 Add me to a group</b> and pick your group.\n2️⃣ Make me an admin so I can delete messages and remove troublemakers.\n"
-              "3️⃣ Come back here and tap <b>🏘 My Communities</b>.\n4️⃣ Turn on <b>Spam Shield</b>, <b>Verification</b> and <b>Greeting</b> first - they protect you the most.\n\n"
+              "3️⃣ Come back here and tap <b>🏘 My Communities</b>.\n4️⃣ Turn on <b>Spam Shield</b>, <b>Verification</b> and <b>Greeting</b> first — they protect you the most.\n\n"
               "<i>Everything is free and every option has a short explanation on its screen.</i>"),
     "staff": ("<b>STAFF GROUP</b>\n\nThe bot allows a complete linking between main groups and a staff group.\n\n"
               "1. Add the bot to the main group (and make it admin).\n2. Add the bot to the staff group (as admin).\n"
-              "3. In the staff group send /staffgroup - it shows the staff group ID.\n"
-              "4. In the main group the founder sends /staffgroup &lt;id&gt; - the linking is done. (/unsetstaffgroup removes it)\n\n"
+              "3. In the staff group send /staffgroup — it shows the staff group ID.\n"
+              "4. In the main group the founder sends /staffgroup &lt;id&gt; — the linking is done. (/unsetstaffgroup removes it)\n\n"
               "<b>USABLE COMMANDS IN THE STAFF GROUP:</b>\n /ban, /kick, /unban, /info, /infopvt (not in reply, obviously)\n"
               " /send message that should be sent in main group/s\n /stat will show stats of linked groups\n Create personal commands and answers\n\n"
               "<b>WARNING!</b> It's possible to link more than one group to the staff one but this will make the bot effect the same operation (ban, send) on all groups linked."),

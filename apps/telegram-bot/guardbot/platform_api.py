@@ -50,10 +50,21 @@ async def verify_identity(bot) -> None:
     log.info("platform channel: verified bot identity @%s", me.username)
 
 
+_shared: httpx.AsyncClient | None = None
+
+
+def _client() -> httpx.AsyncClient:
+    """One client for the process: keep-alive connections skip the per-call TLS handshake."""
+    global _shared
+    if _shared is None or _shared.is_closed:
+        _shared = httpx.AsyncClient(base_url=API_BASE, timeout=15,
+                                    limits=httpx.Limits(max_connections=32, max_keepalive_connections=16))
+    return _shared
+
+
 async def _post(path: str, payload: dict) -> dict | None:
     try:
-        async with httpx.AsyncClient(base_url=API_BASE, timeout=15) as c:
-            r = await c.post(path, json=payload, headers={"X-Telegram-Bot-Key": SERVICE_KEY})
+        r = await _client().post(path, json=payload, headers={"X-Telegram-Bot-Key": SERVICE_KEY})
         if r.status_code >= 400:
             log.warning("platform %s -> %s", path, r.status_code)
             return None

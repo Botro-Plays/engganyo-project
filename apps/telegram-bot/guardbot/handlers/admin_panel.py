@@ -41,7 +41,7 @@ def _kb(rows):
     return InlineKeyboardMarkup(rows)
 
 
-MAIN_TEXT = "🛠 <b>Developer panel</b> - {bot}\nPick a tool."
+MAIN_TEXT = "🛠 <b>Developer panel</b> — {bot}\nPick a tool."
 
 
 def main_rows(uid: int):
@@ -209,7 +209,7 @@ async def admin_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if op == "gw":
         wl = d.kv_get("global_whitelist", []) or []
         return await _show(q, "🌐 <b>Global whitelist</b>\nDomains / @usernames never treated as spam in any group.\n"
-                           + ("\n".join(f"• <code>{esc(x)}</code>" for x in wl[:60]) or "-"),
+                           + ("\n".join(f"• <code>{esc(x)}</code>" for x in wl[:60]) or "—"),
                            [[B("➕ Add / remove", callback_data="ad|gwa"), B("🧹 Clear", callback_data="ad|gwc")]])
     if op == "gwa":
         return await prompt(ctx, q, where, uid, 0, "ad_gw", "", "🌐 Send entries, one per line. Prefix with <code>-</code> to remove.")
@@ -241,7 +241,7 @@ async def admin_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         nu = d.one("SELECT COUNT(*) c FROM bot_users WHERE bot_id=?", (r["bot_id"],))["c"]
         gr = d.q("SELECT c.title FROM bot_chats b JOIN chats c ON c.chat_id=b.chat_id WHERE b.bot_id=? ORDER BY lower(c.title) LIMIT 15", (r["bot_id"],))
-        names = ", ".join(esc((x["title"] or "?")[:20]) for x in gr) or "-"
+        names = ", ".join(esc((x["title"] or "?")[:20]) for x in gr) or "—"
         return await _show(q, f"🤖 @{r['username']} · owner <code>{r['owner_id']}</code> · {'active' if r['active'] else 'stopped'}\n"
                            f"👤 People: <b>{nu}</b> · 🏘 Groups: <b>{len(gr)}</b>\n<i>{names}</i>",
                            [[B("⏯ Start/Stop", callback_data=f"ad|clonet|{r['id']}"), B("🗑 Remove", callback_data=f"ad|clonedel|{r['id']}")]], "clones|0")
@@ -309,10 +309,10 @@ async def _group_view(q, cid: int):
     d = database.get()
     r = d.chat(cid)
     if not r:
-        return await _show(q, "-", [], "groups|0")
+        return await _show(q, "—", [], "groups|0")
     text = (f"🏘 <b>{esc(r['title'] or '')}</b>\n<code>{cid}</code> · {r['type']}\nMembers: {r['member_count'] or '?'} · owner: <code>{r['owner_id']}</code>\n"
             f"Lang: {r['lang']} · TZ: {r['tz']} · active: {r['active']} · banned: {r['banned']}\n"
-            f"log: {r['log_channel'] or '-'} · staff: {r['staff_group'] or '-'}")
+            f"log: {r['log_channel'] or '—'} · staff: {r['staff_group'] or '—'}")
     kb = [[B("🚫 Ban chat" if not r["banned"] else "♻️ Unban chat", callback_data=f"ad|{'gban' if not r['banned'] else 'gunban'}|{cid}"),
            B("🚪 Leave", callback_data=f"ad|gleave|{cid}")],
           [B("🔗 Invite link", callback_data=f"ad|glink|{cid}"), B("♻️ Reset settings", callback_data=f"ad|greset|{cid}")]]
@@ -327,7 +327,7 @@ async def in_findgroup(update, ctx, pend, msg):
     t = (msg.text or "").strip()
     rows = d.q("SELECT chat_id,title FROM chats WHERE chat_id=? OR title LIKE ? LIMIT 10", (int(t) if t.lstrip("-").isdigit() else 0, f"%{t}%"))
     await ctx.bot.send_message(msg.chat.id, "🔎", reply_markup=_kb([[B((r["title"] or str(r["chat_id"]))[:40], callback_data=f"ad|g|{r['chat_id']}")] for r in rows]
-                                                                       or [[B("- nothing -", callback_data="ad|main")]]))
+                                                                       or [[B("— nothing —", callback_data="ad|main")]]))
     return True
 
 
@@ -343,7 +343,7 @@ async def in_finduser(update, ctx, pend, msg):
     uid = r["user_id"]
     bl = d.one("SELECT * FROM global_blocklist WHERE user_id=?", (uid,))
     groups = d.q("SELECT c.title FROM members m JOIN chats c USING(chat_id) WHERE m.user_id=? AND m.left=0 LIMIT 15", (uid,))
-    await ctx.bot.send_message(msg.chat.id, f"👤 {mention(uid, r['first_name'] or str(uid))} · <code>{uid}</code> · @{r['username'] or '-'}\n"
+    await ctx.bot.send_message(msg.chat.id, f"👤 {mention(uid, r['first_name'] or str(uid))} · <code>{uid}</code> · @{r['username'] or '—'}\n"
                                f"Started bot: {r['started']} · blocklisted: {'yes' if bl else 'no'}\n"
                                + "\n".join(f"• {esc(g['title'] or '')}" for g in groups), parse_mode=ParseMode.HTML,
                                reply_markup=_kb([[B("🚷 Blocklist" if not bl else "♻️ Remove from blocklist", callback_data=f"ad|{'bladd1' if not bl else 'blrm'}|{uid}")]]))
@@ -363,7 +363,7 @@ async def in_bladd(update, ctx, pend, msg):
                 (int(parts[0]), reason or "", now() + secs if secs else 0, now()))
             n += 1
     d.audit(pend["user_id"], "blocklist_add", str(n))
-    await msg.reply_text(f"✅ Done - {n}")
+    await msg.reply_text(f"✅ Done — {n}")
     return True
 
 
@@ -375,7 +375,7 @@ async def in_blimp(update, ctx, pend, msg):
     for i in ids:
         d.x("INSERT OR IGNORE INTO global_blocklist(user_id,reason,until,ts) VALUES(?,?,0,?)", (i, "import", now()))
     d.audit(pend["user_id"], "blocklist_import", str(len(ids)))
-    await msg.reply_text(f"✅ Done - {len(ids)}")
+    await msg.reply_text(f"✅ Done — {len(ids)}")
     return True
 
 
@@ -392,7 +392,7 @@ async def in_gw(update, ctx, pend, msg):
             cur.append(line)
     d.kv_set("global_whitelist", cur)
     d.audit(pend["user_id"], "global_whitelist", str(len(cur)))
-    await msg.reply_text(f"✅ Done - {len(cur)} in the list")
+    await msg.reply_text(f"✅ Done — {len(cur)} in the list")
     return True
 
 

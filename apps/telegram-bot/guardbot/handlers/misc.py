@@ -499,11 +499,11 @@ async def cmd_top10(update, ctx, args):
         u = d.user(r["user_id"])
         nm = (u["first_name"] if u else None) or str(r["user_id"])
         names.append(nm[:14]); vals.append(r["msgs"])
-        lines.append(f"{i}. {mention(r['user_id'], nm)} - {r['msgs']}")
+        lines.append(f"{i}. {mention(r['user_id'], nm)} — {r['msgs']}")
     img = _bar_chart(names, vals, "Top 10")
     if img:
         return await ctx.bot.send_photo(chat.id, img, caption="🏆 <b>Top 10</b>\n" + "\n".join(lines), parse_mode=ParseMode.HTML)
-    await say(ctx, chat.id, "🏆 <b>Top 10</b>\n" + ("\n".join(lines) or "-"))
+    await say(ctx, chat.id, "🏆 <b>Top 10</b>\n" + ("\n".join(lines) or "—"))
 
 
 def _bar_chart(names, vals, title):
@@ -621,7 +621,7 @@ async def cmd_dice(update, ctx, args):
     total = 0
     for _ in range(n):
         m = await ctx.bot.send_dice(chat.id, emoji="🎲")
-        total += getattr(getattr(m, "dice", None), "value", 0) or 0
+        total += m.dice.value
         await asyncio.sleep(0.4)
     if n > 1:
         await asyncio.sleep(3)

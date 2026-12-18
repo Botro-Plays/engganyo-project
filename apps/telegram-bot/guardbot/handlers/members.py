@@ -440,7 +440,7 @@ async def on_join_request(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             pass
         if hit[0]["a"] in ("ban", "mute"):
             await ban(ctx, chat.id, user.id, hit[0].get("t", 0))
-        await log_event(ctx, chat.id, f"🚫 Join request declined: {mention(user.id, fullname(user))} - {esc(hit[1])}", "join")
+        await log_event(ctx, chat.id, f"🚫 Join request declined: {mention(user.id, fullname(user))} — {esc(hit[1])}", "join")
         return
     from .prejoin import send_pre_join
     await send_pre_join(ctx, chat, user, req.user_chat_id)  # welcome before join: picture + title + short description
@@ -475,6 +475,7 @@ async def on_my_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if new.status in (ChatMember.MEMBER, ChatMember.ADMINISTRATOR) and old.status in (ChatMember.LEFT, ChatMember.BANNED):
         row = d.ensure_chat(chat.id, chat.title or "", chat.type, owner_id=cmu.from_user.id,
                             lang=(cmu.from_user.language_code or "en")[:2])
+        d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id) VALUES(?,?)", (ctx.bot.id, chat.id))
         d.set_chat(chat.id, active=1, bot_id=ctx.bot.id)
         d.touch_user(cmu.from_user)
         if row["banned"]:
@@ -496,7 +497,12 @@ async def on_my_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             except TelegramError:
                 pass
     elif new.status in (ChatMember.LEFT, ChatMember.BANNED):
-        d.set_chat(chat.id, active=0)
+        d.x("DELETE FROM bot_chats WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat.id))
+        rest = d.bots_in(chat.id) - {ctx.bot.id}
+        if rest:
+            d.set_chat(chat.id, bot_id=min(rest))  # another bot still serves this chat
+        else:
+            d.set_chat(chat.id, active=0)
     elif new.status == ChatMember.ADMINISTRATOR and old.status != ChatMember.ADMINISTRATOR:
         P.invalidate_admins(ctx, chat.id)
         try:

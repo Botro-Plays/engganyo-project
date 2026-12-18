@@ -155,7 +155,7 @@ async def _fix_comments(ctx, cid: int, m, markup):
 def _summary(st: dict) -> str:
     p = st["post"]
     body = esc((p["text"] or "")[:160]) or ("<i>(media only)</i>" if p["media"] else "<i>(empty)</i>")
-    chats = ", ".join(esc(chat_title(c)) for c in st["chats"]) or "-"
+    chats = ", ".join(esc(chat_title(c)) for c in st["chats"]) or "—"
     lines = ["📝 <b>Post composer</b>" + (f" · #{st['id']}" if st["id"] else ""), "",
              f"<blockquote>{body}</blockquote>", f"📢 To: <b>{chats}</b>"]
     extras = []
@@ -550,7 +550,7 @@ async def bd_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if op in ("n", "a", "e"):
         if op in ("a", "e") and not sel:
             return await q.answer("Tap a button first", show_alert=True)
-        hint = {"n": "➕ <b>New row</b>" + NLX + "Send the buttons - one row per line, <code>Text - link</code>, several on a row with <code> &amp;&amp; </code>. You can send many rows at once.",
+        hint = {"n": "➕ <b>New row</b>" + NLX + "Send the buttons — one row per line, <code>Text - link</code>, several on a row with <code> &amp;&amp; </code>. You can send many rows at once.",
                 "a": "➕ <b>Next to the selected button</b>" + NLX + "Send <code>Text - link</code> (or several joined with <code> &amp;&amp; </code>).",
                 "e": "✏️ <b>Edit the selected button</b>" + NLX + "Send <code>Text - link</code>."}[op]
         await q.answer()
@@ -762,7 +762,7 @@ async def in_sched(update, ctx, pend, msg):
     else:
         ts = parse_when(raw, cid, now())
         if not ts or ts <= now():
-            await msg.reply_text("⚠️ I didn't understand that - or it's in the past.\nTry: <code>18:30</code> · <code>tomorrow 09:00</code> · <code>2026-12-31 18:00</code> · <code>2h</code>")
+            await msg.reply_text("⚠️ I didn't understand that — or it's in the past.\nTry: <code>18:30</code> · <code>tomorrow 09:00</code> · <code>2026-12-31 18:00</code> · <code>2h</code>")
             return True
         if st["del_at"] and ts >= st["del_at"]:
             await msg.reply_text("⚠️ Sending must be before the deletion time.")
@@ -786,7 +786,7 @@ async def in_del(update, ctx, pend, msg):
         secs, _ = parse_duration(raw)
         ts = (base + secs) if secs else parse_when(raw, cid, now())
         if not ts or ts <= base:
-            await msg.reply_text("⚠️ I didn't understand that - or it's before the sending time.\nTry: <code>24h</code> · <code>tomorrow 09:00</code>")
+            await msg.reply_text("⚠️ I didn't understand that — or it's before the sending time.\nTry: <code>24h</code> · <code>tomorrow 09:00</code>")
             return True
         st["del_at"] = ts
     clear_pending(uid, pend["chat_id"])
@@ -943,9 +943,13 @@ async def tick(ctx):
     d = database.get()
     t = now()
     for row in d.q("SELECT * FROM cposts WHERE status='scheduled' AND send_at>0 AND send_at<=?", (t,)):
+        if not any(d.serves(ctx.bot.id, c) for c in json.loads(row["chats"])):
+            continue  # every target chat is served by another bot: its tick will send this
         d.x("UPDATE cposts SET status='sent' WHERE id=?", (row["id"],))
         post, refs = json.loads(row["data"]), []
         for cid in json.loads(row["chats"]):
+            if not d.serves(ctx.bot.id, cid):
+                continue
             m = await send_post(ctx, cid, post)
             if m:
                 refs.append([cid, m.message_id])
@@ -956,6 +960,8 @@ async def tick(ctx):
         if not r or not r.get("next") or r["next"] > t:
             continue
         chats = json.loads(row["chats"])
+        if not any(d.serves(ctx.bot.id, c) for c in chats):
+            continue  # another bot serves these chats: its own tick fires the post
         step = max(60, int(r.get("every", 1440)) * 60)
         while r["next"] <= t:
             r["next"] += step
@@ -972,14 +978,29 @@ async def tick(ctx):
                     await ctx.bot.delete_message(cid, mid)
                 except TelegramError:
                     pass
-        last = []
+        last, failed = [], []
         for cid in chats:
+            if not d.serves(ctx.bot.id, cid):
+                continue
             m = await send_post(ctx, cid, post)
             if m:
                 last.append([cid, m.message_id])
                 if r.get("del_after"):
                     schedule_delete(cid, m.message_id, r["del_after"])
+            else:
+                failed.append(cid)
         r["last"] = last
+        if failed and not r.get("warned"):
+            r["warned"] = True
+            names = ", ".join((d.chat(c)["title"] or str(c)) if d.chat(c) else str(c) for c in failed[:5])
+            what = (post.get("text") or "media post")[:60]
+            try:
+                await ctx.bot.send_message(
+                    row["owner_id"],
+                    f"⚠️ Recurring post «{what}» couldn't be sent to: {names}\n"
+                    f"Is @{ctx.bot.username} still an admin there? Fix it, or the post keeps skipping.")
+            except TelegramError:
+                pass
         d.x("UPDATE cposts SET rec=? WHERE id=?", (jdump(r), row["id"]))
 
 
@@ -1062,7 +1083,7 @@ async def in_msched(update, ctx, pend, msg):
     cid = st["chats"][0] if st["chats"] else 0
     ts = parse_when((msg.text or ""), cid, now())
     if not ts or ts <= now():
-        await msg.reply_text("⚠️ I didn't understand that - or it's in the past.")
+        await msg.reply_text("⚠️ I didn't understand that — or it's in the past.")
         return True
     for it in st["batch"]:
         s2 = dict(st, post=it["post"], send_at=ts, del_at=it.get("del_at", 0), id=None, rec=None)
@@ -1088,7 +1109,7 @@ async def cal_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await prompt(ctx, q, q.message.chat.id, uid, st["origin"], "cal_name", "", "🗓 <b>New calendar</b>\nSend a name for it.")
     if op == "edit":
         name = parts[2]
-        rows = [[(f"{DAYS[i]}: " + (", ".join(cals.get(name, {}).get(str(i), [])) or "-"), f"day|{name}|{i}")] for i in range(7)]
+        rows = [[(f"{DAYS[i]}: " + (", ".join(cals.get(name, {}).get(str(i), [])) or "—"), f"day|{name}|{i}")] for i in range(7)]
         rows.append([("⬅️ Back", "back")])
         return await put(ctx, q, uid, f"🗓 <b>{esc(name)}</b>\nTap a weekday to set its times.", rows_of("cal", rows))
     if op == "day":
@@ -1225,13 +1246,14 @@ async def mp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     parts = q.data.split("|")
     op = parts[1]
     d = database.get()
-    await q.answer()
     cid = int(parts[2])
     if op == "menu":
+        await q.answer()
         from .menu import send_menu
         return await send_menu(ctx, q.message.chat.id, cid, "main")
     if not await authorize(ctx, uid, cid):
         return await q.answer("⛔ Not allowed", show_alert=True)
+    await q.answer()
     if op == "l":
         return await show_myposts(ctx, q, uid, cid, parts[3])
     pid = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0

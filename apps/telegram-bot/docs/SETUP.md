@@ -34,7 +34,7 @@ pip install -r requirements.txt ; python main.py
 ## 4. Add it to a group
 1. Add the bot, **promote to admin** with: *Delete messages*, *Ban users*, *Pin messages*, *Invite users via link*, *Manage chat*
    (and *Manage topics* in forum groups).
-2. Send `/reload` - the bot reports missing rights.
+2. Send `/reload` — the bot reports missing rights.
 3. `/settings` (or `/pvtconfig` to configure in private). Try `/protection` for a safe preset.
 4. In the bot's private chat: `/panel` (developers only).
 
@@ -60,7 +60,7 @@ pip install -r requirements.txt ; python main.py
 * Database: `data/guardbot.db` (SQLite). Copy it while the bot is stopped, or use *Developer panel ➜ System ➜ Send DB backup*.
 * Per-group backup: `/backup` (founder) → JSON file; send the file to a group to restore.
 * Update: replace the `guardbot/` folder, `pip install -r requirements.txt`, restart. New settings are merged with defaults
-  automatically - existing groups keep their configuration.
+  automatically — existing groups keep their configuration.
 
 ## 7. Troubleshooting
 | Symptom | Fix |

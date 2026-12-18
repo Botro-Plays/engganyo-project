@@ -1,4 +1,4 @@
-"""Announcements - the one place to reach people (developer panel, bot admins only; replaces the old Broadcast).
+"""Announcements — the one place to reach people (developer panel, bot admins only; replaces the old Broadcast).
 
 An announcement is a message (text / media / buttons) with its own destinations:
 
@@ -46,6 +46,9 @@ async def track_private(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if chat.id not in seen:
                 seen.add(chat.id)
                 d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id,ts) VALUES(?,?,?)", (ctx.bot.id, chat.id, now()))
+                row = d.chat(chat.id)
+                if row and not row["active"] and not row["banned"]:
+                    d.set_chat(chat.id, active=1)  # another bot left and flagged it off, but this one is inside
             return
         if chat is None or chat.type != "private" or user is None or user.is_bot:
             return
@@ -174,7 +177,7 @@ async def show_home(ctx, q, uid: int):
         title = esc(title[:18] + ("…" if len(title) > 18 else ""))
         kb.append([(f"#{r['id']} {title}" + (" 📢" if r["grp"] and r["active"] else ""), f"v|{r['id']}")])
     if not rows_db:
-        lines.append("<i>Nothing yet - tap New announcement.</i>")
+        lines.append("<i>Nothing yet — tap New announcement.</i>")
     kb.append([("⬅️ Back", "back")])
     await put(ctx, q, uid, "\n".join(lines), rows_of(P, kb))
 

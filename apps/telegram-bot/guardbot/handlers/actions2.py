@@ -32,7 +32,7 @@ async def act_warned_list(update, ctx, cid, q):
     lines = []
     for r in rows[:60]:
         u = d.user(r["user_id"])
-        lines.append(f"• {mention(r['user_id'], (u['first_name'] if u else None) or str(r['user_id']))} - {r['c']}")
+        lines.append(f"• {mention(r['user_id'], (u['first_name'] if u else None) or str(r['user_id']))} — {r['c']}")
     mx = d.settings(cid)["warn"]["max"]
     text = tr(cid, "WARNED_HEAD", max=mx) + "\n" + ("\n".join(lines) or tr(cid, "WARNED_NONE"))
     await q.answer()

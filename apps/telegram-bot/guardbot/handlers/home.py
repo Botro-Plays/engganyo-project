@@ -64,13 +64,15 @@ def next_steps() -> InlineKeyboardMarkup:
 
 async def hm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    op = q.data.split("|")[1]
+    parts = q.data.split("|")
+    op = parts[1]
     await q.answer()
     if op == "menu":
         return await send_home(ctx, q.from_user.id)
     if op == "comm":
         from .menu import private_settings
-        return await private_settings(update, ctx)
+        page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+        return await private_settings(update, ctx, page=page)
 
 
 async def send_contact(ctx, chat_id: int):

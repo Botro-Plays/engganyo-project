@@ -125,7 +125,7 @@ async def clone_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if parts[1] == "ok":
         pend = d.kv_get(f"clonepend:{user.id}", None)
         if not pend or now() - pend["ts"] > 600:
-            await q.answer("That request expired - send the token again", show_alert=True)
+            await q.answer("That request expired — send the token again", show_alert=True)
             return
         d.kv_set(f"clonepend:{user.id}", None)
         await q.answer("✅")

@@ -1,5 +1,5 @@
 """Base message text of every settings screen. style.py gives the final look (divider line, quote block, marks).
-Templates: {{path}} {{path:fmt}} {{@block}} - see handlers/menu.py for the formatters."""
+Templates: {{path}} {{path:fmt}} {{@block}} — see handlers/menu.py for the formatters."""
 
 
 def _pd(path):
