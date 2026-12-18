@@ -11,6 +11,17 @@ GOOD_LOGS='INFO guardbot.platform_api: platform channel: verified bot identity @
 INFO telegram.ext.Application: Application started
 INFO guardbot: Engganyo (@EngganyoBot) is running'
 BAD_LOGS='INFO guardbot: booting...'
+# Startup markers are there, but the updater then hit a transient network
+# blip: PTB logs a full Traceback and retries forever - not fatal.
+NET_LOGS="$GOOD_LOGS
+Traceback (most recent call last):
+  File \"/x/telegram/ext/_utils/networkloop.py\", line 161, in network_retry_loop
+telegram.error.NetworkError: httpx.ConnectError: "
+# A real crash after startup: traceback without a network error.
+CRASH_LOGS="$GOOD_LOGS
+Traceback (most recent call last):
+  File \"/x/guardbot/handlers/scheduler.py\", line 42, in tick
+ValueError: bad row"
 
 PASS=0; FAILT=0
 ok()  { PASS=$((PASS+1)); echo "PASS: $1"; }
@@ -115,6 +126,23 @@ expect "verify-fail: deploy exits non-zero" "$([ $rc -ne 0 ]; echo $?)"
 expect "verify-fail: rollback launched previous image" "$(has_call "run -d --name engganyo_bot --restart unless-stopped -v $BOT_DIR/.env:/app/.env:ro -v $BOT_DIR/data:/app/data -v $BOT_DIR/logs:/app/logs $PREV_IMAGE"; echo $?)"
 expect "verify-fail: rollback verify also reported" "$(grep -qE 'rollback: previous image|rollback image failed verification' "$T/out.log"; echo $?)"
 expect "verify-fail: DEPLOYED_SHA unchanged" "$(grep -q 'previous deploy' "$BOT_DIR/DEPLOYED_SHA"; echo $?)"
+
+# ─── 4b. Transient network traceback after startup is tolerated ───────────
+# The updater retries ConnectError/TimedOut forever; the getMe + inbox probe
+# is the authoritative connectivity check.
+setup_fixture
+export MOCK_LOGS="$NET_LOGS"
+run_deploy; rc=$?
+expect "net-blip: deploy exits zero" "$([ $rc -eq 0 ]; echo $?)"
+expect "net-blip: DEPLOYED_SHA = new sha" "$(echo "$(deployed_sha)" | grep -q 'aaaaaaaa'; echo $?)"
+
+# ─── 4c. A non-network traceback after startup still fails ────────────────
+setup_fixture
+export MOCK_LOGS="$CRASH_LOGS"
+run_deploy; rc=$?
+expect "crash: deploy exits non-zero" "$([ $rc -ne 0 ]; echo $?)"
+expect "crash: rollback launched previous image" "$(has_call "run -d --name engganyo_bot --restart unless-stopped -v $BOT_DIR/.env:/app/.env:ro -v $BOT_DIR/data:/app/data -v $BOT_DIR/logs:/app/logs $PREV_IMAGE"; echo $?)"
+expect "crash: DEPLOYED_SHA unchanged" "$(grep -q 'previous deploy' "$BOT_DIR/DEPLOYED_SHA"; echo $?)"
 
 # ─── 5. Pull failure leaves the running bot untouched ─────────────────────
 setup_fixture

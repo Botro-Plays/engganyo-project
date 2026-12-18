@@ -138,10 +138,27 @@ verify() {
     || { echo 'verify: no Application started'; printf '%s\n' "$logs" | tail -60; return 1; }
   grep -q 'verified bot identity' <<<"$logs" \
     || { echo 'verify: platform identity check missing'; printf '%s\n' "$logs" | tail -60; return 1; }
-  if grep -qE 'Conflict: terminated by other|Traceback|CRITICAL' <<<"$logs"; then
-    echo 'verify: error/polling conflict in logs'; printf '%s\n' "$logs" | tail -60; return 1
+  # A polling conflict or CRITICAL is fatal whenever it appears.
+  if grep -qE 'Conflict: terminated by other|CRITICAL' <<<"$logs"; then
+    echo 'verify: polling conflict/critical in logs'; printf '%s\n' "$logs" | tail -60; return 1
+  fi
+  # A Traceback before 'Application started' means the boot itself crashed.
+  # Tracebacks after it are usually PTB's network_retry_loop noise
+  # (httpx.ConnectError, TimedOut): the updater retries them forever, so a
+  # momentary blip is not fatal. The getMe + inbox probe below is the
+  # authoritative connectivity check.
+  boot_logs="${logs%%Application started*}"
+  if grep -q 'Traceback' <<<"$boot_logs"; then
+    echo 'verify: traceback during startup'; printf '%s\n' "$logs" | tail -60; return 1
   fi
   sleep "$SUSTAIN_S"  # sustained startup, not a momentary boot
+  # A real post-start crash still shows up inside the sustain window; only
+  # non-network tracebacks fail (retryable network noise is skipped).
+  recent="$(docker logs --since "${SUSTAIN_S}s" "$BOT_CONTAINER" 2>&1 || true)"
+  if grep -q 'Traceback' <<<"$recent" \
+      && ! grep -qE 'NetworkError|TimedOut|ConnectError|ReadError|WriteError' <<<"$recent"; then
+    echo 'verify: post-start traceback'; printf '%s\n' "$recent" | tail -60; return 1
+  fi
   [ "$(docker inspect "$BOT_CONTAINER" --format '{{.State.Running}}')" = 'true' ] \
     || { echo 'verify: container not running'; return 1; }
   [ "$(docker inspect "$BOT_CONTAINER" --format '{{.RestartCount}}')" = '0' ] \
