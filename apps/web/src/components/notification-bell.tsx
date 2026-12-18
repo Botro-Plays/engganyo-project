@@ -221,7 +221,7 @@ export function NotificationBell() {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-sc-text leading-snug">{n.title}</p>
                     <p className="text-xs text-sc-muted leading-snug mt-0.5 line-clamp-2">{n.body}</p>
-                    <p className="text-xs text-sc-dim mt-1">{formatRelativeTime(n.createdAt)}</p>
+                    <p className="text-[11px] text-sc-dim mt-1">{formatRelativeTime(n.createdAt)}</p>
                   </div>
                   {!n.isRead && <div className="w-1.5 h-1.5 rounded-full bg-brand-400 mt-1.5 flex-shrink-0" />}
                 </Link>
@@ -248,7 +248,7 @@ export function NotificationBell() {
       >
         <Bell className="w-4 h-4" />
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-brand-500 text-sc-text text-xs font-bold rounded-full flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 w-4 h-4 bg-brand-500 text-sc-text text-[10px] font-bold rounded-full flex items-center justify-center">
             {unread > 9 ? '9+' : unread}
           </span>
         )}

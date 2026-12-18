@@ -57,7 +57,7 @@ function DeadlineClock({ seconds, deadlineUtc }: { seconds: number | null; deadl
       <Clock className={`h-4 w-4 ${urgent ? 'text-red-400' : 'text-brand-400'}`} />
       <div className="leading-tight">
         <div className={`font-mono text-sm font-bold tabular-nums ${urgent ? 'text-red-300' : 'text-sc-text'}`}>{text}</div>
-        {deadlineUtc && <div className="text-xs text-sc-text">ends {new Date(deadlineUtc).toLocaleTimeString()}</div>}
+        {deadlineUtc && <div className="text-[10px] text-sc-text">ends {new Date(deadlineUtc).toLocaleTimeString()}</div>}
       </div>
     </div>
   );
@@ -103,9 +103,9 @@ function OfferCard({ offer, state, onEdit, onSubmitProof, onReview }: {
           <span className="text-sm font-semibold text-sc-text">
             {offer.isMine ? 'Your offer' : `${offer.performer?.username ?? 'Partner'}'s request`}
           </span>
-          <span className="text-xs text-sc-text">v{offer.version}</span>
+          <span className="text-[10px] text-sc-text">v{offer.version}</span>
         </div>
-        <span className="text-xs uppercase tracking-wide text-sc-text">{offer.taskType.replace(/_/g, ' ')}</span>
+        <span className="text-[10px] uppercase tracking-wide text-sc-text">{offer.taskType.replace(/_/g, ' ')}</span>
       </div>
       <p className="mt-2 text-sm text-sc-text">{offer.actionText}</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-sc-text">
@@ -626,11 +626,11 @@ function RoomChat({ channelId, roomId, onIncomingMessage }: {
         </span>
         <span className="flex items-center gap-2">
           {status !== 'ready' && (
-            <span className="text-xs text-sc-dim">live updates paused - sends still save</span>
+            <span className="text-[10px] text-sc-dim">live updates paused - sends still save</span>
           )}
-          <span className={`text-xs ${meta.className}`} data-testid="chat-status">{meta.label}</span>
+          <span className={`text-[10px] ${meta.className}`} data-testid="chat-status">{meta.label}</span>
           {(status === 'failed' || status === 'reconnecting') && (
-            <button onClick={retry} data-testid="chat-retry" className="rounded border border-sc-line px-1.5 py-0.5 text-xs text-sc-text hover:bg-sc-panel-2">
+            <button onClick={retry} data-testid="chat-retry" className="rounded border border-sc-line px-1.5 py-0.5 text-[10px] text-sc-text hover:bg-sc-panel-2">
               Retry
             </button>
           )}
@@ -660,9 +660,9 @@ function RoomChat({ channelId, roomId, onIncomingMessage }: {
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.userId === user?.id ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[80%] rounded-lg px-3 py-1.5 text-sm ${m.userId === user?.id ? 'bg-brand-600/80 text-sc-text' : 'bg-sc-panel-2 text-sc-text'}`}>
-              {m.userId !== user?.id && <div className="text-xs font-medium text-sc-muted">@{m.user?.username ?? 'partner'}</div>}
+              {m.userId !== user?.id && <div className="text-[10px] font-medium text-sc-muted">@{m.user?.username ?? 'partner'}</div>}
               <div className="whitespace-pre-wrap break-words">{m.content}</div>
-              <div className={`mt-0.5 text-xs ${m.userId === user?.id ? 'text-brand-200' : 'text-sc-text'}`}>
+              <div className={`mt-0.5 text-[9px] ${m.userId === user?.id ? 'text-brand-200' : 'text-sc-text'}`}>
                 {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </div>
             </div>
@@ -671,7 +671,7 @@ function RoomChat({ channelId, roomId, onIncomingMessage }: {
         <div ref={endRef} />
       </div>
       {sendError && (
-        <p className="border-t border-sc-line px-3 pt-1.5 text-xs text-red-400" data-testid="chat-send-error">
+        <p className="border-t border-sc-line px-3 pt-1.5 text-[11px] text-red-400" data-testid="chat-send-error">
           {sendError}
         </p>
       )}
@@ -932,14 +932,14 @@ function RoomWorkspace() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold text-sc-text">{room.title}</h1>
-              <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold uppercase ${
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${
                 room.status === 'COMPLETED' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                 : room.status === 'DISPUTED' ? 'border-red-500/40 bg-red-500/10 text-red-300'
                 : room.status === 'EXPIRED' || room.status === 'CLOSED' ? 'border-sc-line bg-sc-panel-2 text-sc-muted'
                 : 'border-brand-500/40 bg-brand-500/10 text-brand-300'}`}>
                 {STATUS_LABEL[room.status] ?? room.status}
               </span>
-              <span className="rounded-md border border-sc-line bg-sc-panel px-1.5 py-0.5 font-mono text-xs text-sc-text" title="Room ID">
+              <span className="rounded-md border border-sc-line bg-sc-panel px-1.5 py-0.5 font-mono text-[10px] text-sc-text" title="Room ID">
                 #{id.slice(-8)}
               </span>
             </div>
@@ -958,13 +958,13 @@ function RoomWorkspace() {
         <ol className="mt-4 flex items-center gap-1 overflow-x-auto rounded-xl border border-sc-line bg-sc-panel/50 px-3 py-2.5">
           {ROOM_STAGES.map((label, i) => (
             <li key={label} className="flex items-center gap-1.5">
-              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
                 i < stage ? 'bg-emerald-500/20 text-emerald-300'
                 : i === stage ? 'bg-brand-500/20 text-brand-300 ring-1 ring-brand-500/50'
                 : 'bg-sc-panel-2 text-sc-dim'}`}>
                 {i < stage ? '✓' : i + 1}
               </span>
-              <span className={`whitespace-nowrap text-xs ${i <= stage ? 'text-sc-text' : 'text-sc-dim'}`}>{label}</span>
+              <span className={`whitespace-nowrap text-[11px] ${i <= stage ? 'text-sc-text' : 'text-sc-dim'}`}>{label}</span>
               {i < ROOM_STAGES.length - 1 && <span className="mx-1 h-px w-4 bg-sc-panel-2" />}
             </li>
           ))}
@@ -989,7 +989,7 @@ function RoomWorkspace() {
           >
             {label}
             {key === 'chat' && chatUnread > 0 && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-sc-text">{chatUnread > 9 ? '9+' : chatUnread}</span>
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-sc-text">{chatUnread > 9 ? '9+' : chatUnread}</span>
             )}
           </button>
         ))}
@@ -1000,19 +1000,19 @@ function RoomWorkspace() {
         <div>
           <div className="text-sc-text">{room.creator.username}</div>
           <div className="mt-0.5 font-semibold text-sc-text">{formatCredits(room.contributionCredits)}</div>
-          <div className={`mt-0.5 text-xs uppercase ${contributionState('creator') === 'refunded' ? 'text-sc-text' : contributionState('creator') === 'charged' ? 'text-emerald-400' : 'text-amber-400'}`}>
+          <div className={`mt-0.5 text-[10px] uppercase ${contributionState('creator') === 'refunded' ? 'text-sc-text' : contributionState('creator') === 'charged' ? 'text-emerald-400' : 'text-amber-400'}`}>
             {contributionState('creator')}
           </div>
         </div>
         <div>
           <div className="text-sc-text">Room charge</div>
           <div className="mt-0.5 font-semibold text-sc-text">{formatCredits(room.roomCharge)}</div>
-          <div className="mt-0.5 text-xs uppercase text-sc-text">{room.chargeCollectedAt ? 'collected' : 'on agreement'}</div>
+          <div className="mt-0.5 text-[10px] uppercase text-sc-text">{room.chargeCollectedAt ? 'collected' : 'on agreement'}</div>
         </div>
         <div>
           <div className="text-sc-text">{room.claimer?.username ?? 'Joiner'}</div>
           <div className="mt-0.5 font-semibold text-sc-text">{room.claimer ? formatCredits(room.contributionCredits) : '-'}</div>
-          <div className={`mt-0.5 text-xs uppercase ${contributionState('claimer') === 'refunded' ? 'text-sc-text' : contributionState('claimer') === 'charged' ? 'text-emerald-400' : 'text-amber-400'}`}>
+          <div className={`mt-0.5 text-[10px] uppercase ${contributionState('claimer') === 'refunded' ? 'text-sc-text' : contributionState('claimer') === 'charged' ? 'text-emerald-400' : 'text-amber-400'}`}>
             {room.claimer ? contributionState('claimer') : 'waiting'}
           </div>
         </div>
@@ -1032,7 +1032,7 @@ function RoomWorkspace() {
                 {room.counterparty.avatarUrl && <img src={room.counterparty.avatarUrl} alt="" className="h-10 w-10 rounded-full" />}
                 <div className="min-w-0 flex-1">
                   <UserLink user={{ username: room.counterparty.username }} className="block truncate text-sm font-medium text-sc-text hover:text-brand-300" />
-                  <div className="text-xs text-sc-text">rep {room.counterparty.reputationScore ?? '-'}</div>
+                  <div className="text-[10px] text-sc-text">rep {room.counterparty.reputationScore ?? '-'}</div>
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -1475,7 +1475,7 @@ function RoomPreview({ detail, password }: {
                 {detail.visibility === 'PRIVATE' && <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" /> unlocked</span>}
               </p>
             </div>
-            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-300">
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
               <Timer className="mr-1 inline h-3 w-3" />
               {Math.floor(claimLeft / 3600) > 0
                 ? `${Math.floor(claimLeft / 3600)}h ${Math.floor((claimLeft % 3600) / 60)}m left to join`
@@ -1488,11 +1488,11 @@ function RoomPreview({ detail, password }: {
         <div className="space-y-3 p-5 text-sm">
           <div className="grid grid-cols-2 gap-3 rounded-lg bg-sc-bg/60 p-3 text-center">
             <div>
-              <div className="text-xs uppercase tracking-wide text-sc-text">You contribute</div>
+              <div className="text-[10px] uppercase tracking-wide text-sc-text">You contribute</div>
               <div className="text-xl font-bold text-sc-text">{formatCredits(detail.contributionCredits)}</div>
             </div>
             <div>
-              <div className="text-xs uppercase tracking-wide text-sc-text">Partner contributes</div>
+              <div className="text-[10px] uppercase tracking-wide text-sc-text">Partner contributes</div>
               <div className="text-xl font-bold text-sc-text">{formatCredits(detail.contributionCredits)}</div>
             </div>
           </div>
@@ -1540,7 +1540,7 @@ function RoomPreview({ detail, password }: {
           )}
         </div>
       </div>
-      <p className="mt-3 text-center text-xs text-sc-dim">
+      <p className="mt-3 text-center text-[11px] text-sc-dim">
         Room #{detail.id.slice(-8)} · only join rooms you trust - chat and proof stay private to both players.
       </p>
     </GateShell>

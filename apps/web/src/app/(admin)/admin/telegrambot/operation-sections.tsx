@@ -143,19 +143,19 @@ function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: (
                 <span key="b">
                   {r.botLabel}{' '}
                   <span
-                    className={`ml-1 rounded px-1.5 py-0.5 text-xs ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
+                    className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
                   >
                     {r.isMain ? 'Main' : 'Clone'}
                   </span>
                 </span>,
                 blocked ? (
-                  <span key="s" className="rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-medium text-red-200">
+                  <span key="s" className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-200">
                     Blocked
                   </span>
                 ) : r.started ? (
                   'Active'
                 ) : (
-                  <span key="s" className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-200">
+                  <span key="s" className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
                     Unavailable: blocked or deleted the bot
                   </span>
                 ),

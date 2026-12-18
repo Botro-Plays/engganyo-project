@@ -33,7 +33,7 @@ export function MarketplaceListingCard({ listing }: { listing: MarketplaceListin
       <div className="flex items-start justify-between gap-2 mb-2">
         <h3 className="text-sc-text font-semibold text-sm leading-snug">{listing.itemName}</h3>
         {listing.status !== 'ACTIVE' && (
-          <span className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-full border ${STATUS_STYLES[listing.status] ?? ''}`}>
+          <span className={`shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full border ${STATUS_STYLES[listing.status] ?? ''}`}>
             {listing.status.replace('_', ' ')}
           </span>
         )}
@@ -41,21 +41,21 @@ export function MarketplaceListingCard({ listing }: { listing: MarketplaceListin
       <div className="flex items-end justify-between mt-3">
         <div>
           <div className="text-brand-300 font-bold">{formatCredits(listing.unitPrice)}</div>
-          <div className="text-xs text-sc-dim">per unit</div>
+          <div className="text-[11px] text-sc-dim">per unit</div>
         </div>
         <div className="text-right">
           <div className="text-sm text-sc-text font-medium">{listing.remainingQuantity} left</div>
-          <div className="text-xs text-sc-dim">of {listing.originalQuantity}</div>
+          <div className="text-[11px] text-sc-dim">of {listing.originalQuantity}</div>
         </div>
       </div>
       {listing.sellerUsername && (
-        <div className="mt-2 text-xs text-sc-dim truncate">Seller: {listing.sellerUsername}</div>
+        <div className="mt-2 text-[11px] text-sc-dim truncate">Seller: {listing.sellerUsername}</div>
       )}
       {listing.catalogChanged && listing.status === 'ACTIVE' && (
-        <div className="mt-2 text-xs text-amber-400">Item terms changed - listing will pause</div>
+        <div className="mt-2 text-[11px] text-amber-400">Item terms changed - listing will pause</div>
       )}
       {soldOut && listing.status === 'ACTIVE' && !listing.catalogChanged && (
-        <div className="mt-2 text-xs text-amber-400">Listing expired</div>
+        <div className="mt-2 text-[11px] text-amber-400">Listing expired</div>
       )}
     </Link>
   );

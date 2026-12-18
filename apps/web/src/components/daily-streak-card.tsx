@@ -77,15 +77,15 @@ export function DailyStreakCard({
         {/* Status chip - today's claim state at a glance */}
         <div className="shrink-0 text-right">
           {rewardResult ? (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full bg-green-500/15 text-green-400 border border-green-500/30">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-green-500/15 text-green-400 border border-green-500/30">
               <Check className="w-3 h-3" /> Claimed
             </span>
           ) : claimable ? (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full bg-orange-500/15 text-orange-400 border border-orange-500/30">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-orange-500/15 text-orange-400 border border-orange-500/30">
               <Gift className="w-3 h-3" /> Ready
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full bg-sc-soft/15 text-sc-muted border border-sc-border/30">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-sc-soft/15 text-sc-muted border border-sc-border/30">
               <Check className="w-3 h-3" /> Done today
             </span>
           )}
@@ -120,7 +120,7 @@ export function DailyStreakCard({
           })}
         </div>
         {/* Day numbers under the bar - far enough apart that nothing clips */}
-        <div className="relative h-4 mt-1 text-xs font-semibold text-sc-dim">
+        <div className="relative h-4 mt-1 text-[10px] font-semibold text-sc-dim">
           {[1, ...STREAK_MILESTONES].map((day) => {
             const pos = (day / TRACK_DAYS) * 100;
             return (
@@ -174,7 +174,7 @@ export function DailyStreakCard({
             </p>
           )}
           {nextClaimAt && (
-            <p className="text-xs text-sc-dim mt-1">Next: {formatNextClaim(nextClaimAt)}</p>
+            <p className="text-[11px] text-sc-dim mt-1">Next: {formatNextClaim(nextClaimAt)}</p>
           )}
         </div>
       ) : (

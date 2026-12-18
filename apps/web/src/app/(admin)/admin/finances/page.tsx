@@ -105,7 +105,7 @@ function SettlementFigure({ label, figs, count, currencyHint, prominent }: {
           figs.map((f) => (
             <span key={f.currency} className={`block ${prominent ? 'text-base font-semibold text-sc-text' : 'text-sm text-sc-text'}`}>
               {f.currency === 'USD' ? '$' : f.currency === 'PHP' ? '₱' : `${f.currency} `}{f.total.toFixed(2)}
-              <span className="text-xs text-sc-dim ml-1">{f.currency !== currencyHint ? f.currency : ''}{partial ? ` · ${f.count} of ${count} deposits` : f.count > 1 ? ` · ${f.count} deposits` : ''}</span>
+              <span className="text-[10px] text-sc-dim ml-1">{f.currency !== currencyHint ? f.currency : ''}{partial ? ` · ${f.count} of ${count} deposits` : f.count > 1 ? ` · ${f.count} deposits` : ''}</span>
             </span>
           ))
         )}
@@ -365,12 +365,12 @@ export default function FinancesPage() {
               ) : (
                 <div className="space-y-4">
                   {settlementRefetchError && settlementSummary && (
-                    <p className="text-xs text-amber-400/80">refresh failed - showing last loaded figures</p>
+                    <p className="text-[10px] text-amber-400/80">refresh failed - showing last loaded figures</p>
                   )}
                   {rows.map((r) => (
                     <div key={`${r.method}-${r.currency}`} className="space-y-1.5">
                       {rows.length > 1 && (
-                        <p className="text-xs uppercase tracking-wider text-sc-dim">charged in {r.currency}</p>
+                        <p className="text-[10px] uppercase tracking-wider text-sc-dim">charged in {r.currency}</p>
                       )}
                       <SettlementFigure
                         label="Gross charged"
@@ -400,11 +400,11 @@ export default function FinancesPage() {
                             figs={r.converted}
                             count={r.count}
                           />
-                          <p className="text-xs text-sc-dim mt-0.5">settled in the provider&apos;s payout currency - not counted in net</p>
+                          <p className="text-[10px] text-sc-dim mt-0.5">settled in the provider&apos;s payout currency - not counted in net</p>
                         </div>
                       )}
                       {(r.feePartial || r.netPartial || r.convertedPartial) && (
-                        <p className="text-xs text-amber-400/80">partial - some deposits lack provider figures (counts shown per figure)</p>
+                        <p className="text-[10px] text-amber-400/80">partial - some deposits lack provider figures (counts shown per figure)</p>
                       )}
                     </div>
                   ))}
@@ -452,9 +452,9 @@ export default function FinancesPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-sc-text">${p.usdAmount}</span>
-                      {p.label && <span className="px-1.5 py-0.5 text-xs font-bold bg-brand-500/20 text-brand-300 rounded">{p.label}</span>}
-                      {p.isPopular && <span className="px-1.5 py-0.5 text-xs font-bold bg-yellow-500/20 text-yellow-300 rounded">POPULAR</span>}
-                      {!p.isActive && <span className="px-1.5 py-0.5 text-xs font-bold bg-sc-panel-2 text-sc-dim rounded">INACTIVE</span>}
+                      {p.label && <span className="px-1.5 py-0.5 text-[10px] font-bold bg-brand-500/20 text-brand-300 rounded">{p.label}</span>}
+                      {p.isPopular && <span className="px-1.5 py-0.5 text-[10px] font-bold bg-yellow-500/20 text-yellow-300 rounded">POPULAR</span>}
+                      {!p.isActive && <span className="px-1.5 py-0.5 text-[10px] font-bold bg-sc-panel-2 text-sc-dim rounded">INACTIVE</span>}
                     </div>
                     {p.bonusCredits > 0 && (
                       <span className="flex items-center gap-1 text-xs text-green-400"><Zap className="w-3 h-3" />+{p.bonusCredits.toLocaleString()} bonus credits</span>
@@ -557,7 +557,7 @@ export default function FinancesPage() {
                       {editingPkg.isActive ? 'Deactivate Package' : 'Activate Package'}
                     </button>
                     {disabledHint && (
-                      <p className="text-xs text-sc-dim mt-1.5 text-center">{disabledHint}</p>
+                      <p className="text-[10px] text-sc-dim mt-1.5 text-center">{disabledHint}</p>
                     )}
                   </div>
                 );
@@ -709,13 +709,13 @@ export default function FinancesPage() {
                             )}
                             {(dep.method === 'PAYPAL' || dep.method === 'PAYMONGO') && dep.status === 'COMPLETED' && (
                               dep.providerFee != null || dep.providerNet != null ? (
-                                <p className="text-xs text-sc-dim leading-snug mt-0.5">
+                                <p className="text-[11px] text-sc-dim leading-snug mt-0.5">
                                   {dep.providerFee != null && <>fee {dep.providerFeeCurrency} {dep.providerFee.toFixed(2)} · </>}
                                   {dep.providerNet != null && <>net {dep.providerNetCurrency} {dep.providerNet.toFixed(2)}</>}
                                   {dep.providerConverted != null && <> · recv {dep.providerConvertedCur} {dep.providerConverted.toFixed(2)}</>}
                                 </p>
                               ) : (
-                                <p className="text-xs text-sc-dim mt-0.5">settlement: unavailable</p>
+                                <p className="text-[11px] text-sc-dim mt-0.5">settlement: unavailable</p>
                               )
                             )}
                           </td>
@@ -816,7 +816,7 @@ export default function FinancesPage() {
                                 {dep.gatewayData && (
                                   <div className="col-span-2 md:col-span-3 lg:col-span-4">
                                     <p className="text-sc-dim mb-0.5">Gateway Data</p>
-                                    <pre className="text-sc-text bg-black/20 rounded px-2 py-1 overflow-x-auto max-h-40 text-xs font-mono">{JSON.stringify(dep.gatewayData, null, 2)}</pre>
+                                    <pre className="text-sc-text bg-black/20 rounded px-2 py-1 overflow-x-auto max-h-40 text-[10px] font-mono">{JSON.stringify(dep.gatewayData, null, 2)}</pre>
                                   </div>
                                 )}
                                 {dep.adminNotes && (

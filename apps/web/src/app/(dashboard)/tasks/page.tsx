@@ -952,10 +952,10 @@ function TasksPageInner() {
                       <p className="text-sm font-semibold text-sc-text mb-1 line-clamp-2">{task.title}</p>
                       <p className="text-lg font-bold text-green-400 leading-tight mb-2">
                         +{formatCredits(task.creditPerTask)}
-                        <span className="text-xs font-medium text-green-400/70 ml-1">{creditLabel(task.creditPerTask)}</span>
+                        <span className="text-[11px] font-medium text-green-400/70 ml-1">{creditLabel(task.creditPerTask)}</span>
                       </p>
                       <div className="flex items-center gap-2 mb-3 flex-wrap">
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${platformColor}`}>
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${platformColor}`}>
                           {TASK_TYPE_LABELS[task.taskType] ?? task.taskType}
                         </span>
                         <a
@@ -971,7 +971,7 @@ function TasksPageInner() {
                       </div>
                       {/* What proof the creator requires - visible BEFORE accepting */}
                       {task.requiresProof ? (
-                        <p className="text-xs leading-snug text-amber-300/90 flex items-start gap-1.5 mb-3">
+                        <p className="text-[11px] leading-snug text-amber-300/90 flex items-start gap-1.5 mb-3">
                           <Upload className="w-3.5 h-3.5 shrink-0 mt-px" />
                           <span>
                             <span className="font-medium">Proof required</span>
@@ -1209,11 +1209,11 @@ function TasksPageInner() {
                   return (
                     <div key={ch.id} className="card-glass rounded-xl p-5 flex flex-col border-brand-500/20">
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs px-2 py-0.5 rounded-full font-bold uppercase tracking-wide bg-brand-500/15 border border-brand-500/30 text-brand-300">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide bg-brand-500/15 border border-brand-500/30 text-brand-300">
                           1v1 Challenge
                         </span>
                         {ch.visibility === 'PRIVATE' && (
-                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-sc-text/10 border border-sc-border/20 text-sc-muted">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-sc-text/10 border border-sc-border/20 text-sc-muted">
                             Private
                           </span>
                         )}
@@ -1222,10 +1222,10 @@ function TasksPageInner() {
                       <p className="text-xs text-sc-muted line-clamp-2 mb-2">{ch.actionText}</p>
                       <p className="text-lg font-bold text-green-400 leading-tight mb-2">
                         +{formatCredits(ch.rewardCredits)}
-                        <span className="text-xs font-medium text-green-400/70 ml-1">{creditLabel(ch.rewardCredits)}</span>
+                        <span className="text-[11px] font-medium text-green-400/70 ml-1">{creditLabel(ch.rewardCredits)}</span>
                       </p>
                       <div className="flex items-center gap-2 mb-3 flex-wrap">
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${platformColor}`}>
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${platformColor}`}>
                           {TASK_TYPE_LABELS[ch.taskType] ?? ch.taskType}
                         </span>
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-300/90">
@@ -1233,7 +1233,7 @@ function TasksPageInner() {
                         </span>
                       </div>
                       {ch.requiresProof && (
-                        <p className="text-xs leading-snug text-amber-300/90 flex items-start gap-1.5 mb-3">
+                        <p className="text-[11px] leading-snug text-amber-300/90 flex items-start gap-1.5 mb-3">
                           <Upload className="w-3.5 h-3.5 shrink-0 mt-px" />
                           <span>
                             <span className="font-medium">Proof required</span>
@@ -1394,49 +1394,49 @@ function TasksPageInner() {
                           <span className="text-xs font-semibold text-green-400 shrink-0">+{formatCredits(offer.creditPerTask)}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-current/20 text-xs font-semibold uppercase tracking-wide ${st.color}`}>
+                          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-current/20 text-[10px] font-semibold uppercase tracking-wide ${st.color}`}>
                             <st.icon className={`w-3 h-3 ${st.spin ? 'animate-spin' : ''}`} />
                             {st.label}
                           </span>
                           <span className="text-xs text-sc-text">{formatRelativeTime(task.assignedAt)}</span>
-                          <span className="text-xs text-sc-dim">by <Link href={`/users/${offer.user.username}`} className="text-sc-text hover:text-brand-300 transition-colors">@{offer.user.username}</Link></span>
+                          <span className="text-[10px] text-sc-dim">by <Link href={`/users/${offer.user.username}`} className="text-sc-text hover:text-brand-300 transition-colors">@{offer.user.username}</Link></span>
                           <a
                             href={offer.targetUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-sc-text hover:text-brand-400 flex items-center gap-0.5 transition-colors"
+                            className="text-[10px] text-sc-text hover:text-brand-400 flex items-center gap-0.5 transition-colors"
                           >
                             <ExternalLink className="w-3 h-3" /> Link
                           </a>
                           {offer.requiresProof && (
-                            <span className="text-xs text-amber-400/80 flex items-center gap-0.5">
+                            <span className="text-[10px] text-amber-400/80 flex items-center gap-0.5">
                               <Upload className="w-3 h-3" /> Proof required
                             </span>
                           )}
                           {task.status === 'SUBMITTED' && task.submittedAt && (
-                            <span className="text-xs text-sky-500/80 flex items-center gap-1"><Clock className="w-3 h-3" /> Submitted {formatRelativeTime(task.submittedAt)}</span>
+                            <span className="text-[10px] text-sky-500/80 flex items-center gap-1"><Clock className="w-3 h-3" /> Submitted {formatRelativeTime(task.submittedAt)}</span>
                           )}
                           {task.status === 'SUBMITTED' && task.reviewDeadline && (
                             new Date(task.reviewDeadline).getTime() < Date.now() ? (
-                              <span className="text-xs text-amber-400/90 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Review overdue - escalated</span>
+                              <span className="text-[10px] text-amber-400/90 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Review overdue - escalated</span>
                             ) : (
-                              <span className="text-xs text-sc-dim flex items-center gap-1"><Clock className="w-3 h-3" /> Review due {formatRelativeTime(task.reviewDeadline)}</span>
+                              <span className="text-[10px] text-sc-dim flex items-center gap-1"><Clock className="w-3 h-3" /> Review due {formatRelativeTime(task.reviewDeadline)}</span>
                             )
                           )}
                           {task.status === 'VERIFIED' && task.verifiedAt && (
-                            <span className="text-xs text-green-500/80">Verified {formatRelativeTime(task.verifiedAt)}</span>
+                            <span className="text-[10px] text-green-500/80">Verified {formatRelativeTime(task.verifiedAt)}</span>
                           )}
                           {task.status === 'REJECTED' && task.rejectionReason && (
-                            <span className="text-xs text-red-400/80 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> {task.rejectionReason.length > 40 ? task.rejectionReason.slice(0, 40) + '…' : task.rejectionReason}</span>
+                            <span className="text-[10px] text-red-400/80 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> {task.rejectionReason.length > 40 ? task.rejectionReason.slice(0, 40) + '…' : task.rejectionReason}</span>
                           )}
                           {canSubmit && task.expiresAt && (
-                            <span className="text-xs text-yellow-500/80 flex items-center gap-1"><Clock className="w-3 h-3" /> Due {formatRelativeTime(task.expiresAt)}</span>
+                            <span className="text-[10px] text-yellow-500/80 flex items-center gap-1"><Clock className="w-3 h-3" /> Due {formatRelativeTime(task.expiresAt)}</span>
                           )}
                           {task.proofUrl && (
                             <button
                               type="button"
                               onClick={() => setViewingProof(task)}
-                              className="text-xs text-brand-400 hover:text-brand-300 flex items-center gap-0.5 transition-colors"
+                              className="text-[10px] text-brand-400 hover:text-brand-300 flex items-center gap-0.5 transition-colors"
                             >
                               <ExternalLink className="w-3 h-3" /> Proof
                             </button>

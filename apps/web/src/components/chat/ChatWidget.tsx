@@ -692,7 +692,7 @@ export function ChatWidget() {
           <button
             onClick={resetMobilePos}
             style={{ left: mPos.x, top: Math.max(EDGE_MARGIN, mPos.y - 36) }}
-            className="fixed z-40 rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs text-sc-muted shadow-md"
+            className="fixed z-40 rounded-full border border-surface-border bg-surface px-2.5 py-1 text-[10px] text-sc-muted shadow-md"
             aria-label="Reset chat button position"
           >
             Reset

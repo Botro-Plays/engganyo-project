@@ -762,7 +762,7 @@ export default function AdminStorePage() {
                       placeholder="blank = no requirement"
                       className="w-full bg-sc-panel-2 border border-sc-line rounded-lg px-3 py-2 text-sm text-sc-text placeholder-sc-dim"
                     />
-                    <p className="text-xs text-sc-dim mt-1">Minimum VIP tier level to purchase. Leave blank for no restriction.</p>
+                    <p className="text-[10px] text-sc-dim mt-1">Minimum VIP tier level to purchase. Leave blank for no restriction.</p>
                   </div>
                   <div>
                     <label className="block text-xs text-sc-muted mb-1">Limited Qty</label>

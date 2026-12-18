@@ -472,7 +472,7 @@ export default function ChatPage() {
             Channels
           </h2>
           {!socketConnected && (
-            <span className="text-xs text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded">Offline</span>
+            <span className="text-[10px] text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded">Offline</span>
           )}
         </div>
 
@@ -499,7 +499,7 @@ export default function ChatPage() {
                   {ch.type === 'PRIVATE' && <Lock className="w-3.5 h-3.5 text-sc-dim" />}
                   <span className="truncate font-medium">{ch.name}</span>
                 </div>
-                <div className="flex items-center gap-2 mt-0.5 text-xs text-sc-dim">
+                <div className="flex items-center gap-2 mt-0.5 text-[10px] text-sc-dim">
                   <Users className="w-3 h-3" />
                   {ch.memberCount}
                   {!ch.isMember && <span className="text-brand-400">· Join</span>}
@@ -594,7 +594,7 @@ export default function ChatPage() {
                         </span>
                         {msg.user.vipTier && (
                           <span
-                            className="text-xs px-1.5 py-0.5 rounded-full font-bold uppercase"
+                            className="text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase"
                             style={{
                               backgroundColor: msg.user.vipTier.color + '20',
                               color: msg.user.vipTier.color,
@@ -603,7 +603,7 @@ export default function ChatPage() {
                             {msg.user.vipTier.badge}
                           </span>
                         )}
-                        <span className="text-xs text-sc-dim">
+                        <span className="text-[10px] text-sc-dim">
                           {formatRelativeTime(msg.createdAt)}
                         </span>
                       </div>
@@ -625,7 +625,7 @@ export default function ChatPage() {
                           {canTip && (
                             <button
                               onClick={() => setTipModal({ messageId: msg.id, toUserId: msg.userId })}
-                              className="text-xs text-sc-dim hover:text-brand-400 flex items-center gap-0.5"
+                              className="text-[10px] text-sc-dim hover:text-brand-400 flex items-center gap-0.5"
                             >
                               <Gift className="w-3 h-3" />
                               Tip
@@ -633,7 +633,7 @@ export default function ChatPage() {
                           )}
                           <button
                             onClick={() => setReportModal({ messageId: msg.id, userId: msg.userId, username: msg.user.username })}
-                            className="text-xs text-sc-dim hover:text-red-400 flex items-center gap-0.5"
+                            className="text-[10px] text-sc-dim hover:text-red-400 flex items-center gap-0.5"
                           >
                             <Flag className="w-3 h-3" />
                             Report
@@ -750,7 +750,7 @@ export default function ChatPage() {
                               i === mentionIndex ? 'bg-brand-500/20 text-brand-300' : 'text-sc-text hover:bg-white/5'
                             }`}
                           >
-                            <div className="w-6 h-6 rounded-full bg-gradient-to-br from-brand-400 to-brand-500 flex items-center justify-center text-sc-text text-xs font-bold">
+                            <div className="w-6 h-6 rounded-full bg-gradient-to-br from-brand-400 to-brand-500 flex items-center justify-center text-sc-text text-[10px] font-bold">
                               {u.displayName?.[0] ?? u.username[0]}
                             </div>
                             <span className="font-medium">{u.displayName ?? u.username}</span>
@@ -795,7 +795,7 @@ export default function ChatPage() {
                 min={10}
                 max={10000}
               />
-              <p className="text-xs text-sc-dim mt-1">Min: 10 · Max: 10,000 · Balance: {user?.creditBalance ?? 0}</p>
+              <p className="text-[10px] text-sc-dim mt-1">Min: 10 · Max: 10,000 · Balance: {user?.creditBalance ?? 0}</p>
             </div>
 
             <div className="flex gap-2">
