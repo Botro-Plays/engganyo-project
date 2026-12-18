@@ -800,6 +800,8 @@ def _rec_default() -> dict:
 
 
 def _first_next(cid: int, rec: dict) -> int:
+    if rec.get("every_sec"):
+        return now() + rec["every_sec"]
     return parse_when(rec["time"], cid, now()) or now() + 60
 
 
@@ -827,6 +829,7 @@ async def _rec(ctx, q, uid, st, parts):
         await q.answer("Recurring off")
         return await show_home(ctx, q, uid, st)
     if sub == "every":
+        r.pop("every_sec", None)
         idx = next((i for i, (_, m) in enumerate(EVERY) if m == r["every"]), 0)
         r["every"] = EVERY[(idx + 1) % len(EVERY)][1]
     elif sub == "keep":
@@ -834,8 +837,9 @@ async def _rec(ctx, q, uid, st, parts):
     elif sub == "day":
         i = int(parts[3])
         r["days"] = [x for x in r["days"] if x != i] if i in r["days"] else sorted(r["days"] + [i])
-    elif sub in ("time", "mdays", "slot", "start", "end", "delafter"):
+    elif sub in ("time", "mdays", "slot", "start", "end", "delafter", "custom"):
         hints = {"time": "⏱ <b>Time</b>\nSend the time of day, e.g. <code>09:30</code>. Other sends are counted from it using the recurrence.",
+                 "custom": "🔁 <b>Interval</b>\nSend e.g. <code>45 seconds</code>, <code>10 min</code> or <code>2h</code>. Shortest possible: <code>15 seconds</code>.",
                  "mdays": "🗓 <b>Days of the month</b>\nSend the days, e.g. <code>1 15 30</code>. Send <code>all</code> for every day.",
                  "slot": "🕐 <b>Time slot</b>\nSend start and end hour, e.g. <code>9-18</code> (can wrap midnight: <code>19-13</code>). <code>remove</code> clears it.",
                  "start": "▶️ <b>Start date</b>\nSend a date like <code>2026-12-01</code>. <code>remove</code> clears it.",
@@ -850,7 +854,7 @@ async def _rec(ctx, q, uid, st, parts):
         return await show_home(ctx, q, uid, st)
     _save_state(uid, st)
     await q.answer()
-    every = next((n for n, m in EVERY if m == r["every"]), f"{r['every']} min")
+    every = f"{r['every_sec']} sec" if r.get("every_sec") else next((n for n, m in EVERY if m == r["every"]), f"{r['every']} min")
     days = " ".join(DAYS[i] if i in r["days"] else "·" for i in range(7))
     slot = ("%02d-%02d" % tuple(r["slot"])) if r["slot"] else "all day"
     text = ("🔁 <b>Recurring post</b>\n\n"
@@ -859,7 +863,7 @@ async def _rec(ctx, q, uid, st, parts):
             f"▶️ Start: {fmt_ts(r['start'], cid) if r['start'] else 'now'} · ⏹ End: {fmt_ts(r['end'], cid) if r['end'] else 'never'}\n"
             f"♻️ Keep only the last post: {'yes' if r['keep_last'] else 'no'}\n"
             f"🗑 Each post stays: {('%d min' % (r['del_after'] // 60)) if r['del_after'] else 'forever'}")
-    rows = [[("⏱ Time", "rec|time"), (f"🔁 Every {every}", "rec|every")],
+    rows = [[("⏱ Time", "rec|time"), (f"🔁 Every {every}", "rec|every"), ("⌨ Custom", "rec|custom")],
             [(f"{'✅' if i in r['days'] else '❌'} {DAYS[i]}", f"rec|day|{i}") for i in range(4)],
             [(f"{'✅' if i in r['days'] else '❌'} {DAYS[i]}", f"rec|day|{i}") for i in range(4, 7)],
             [("🗓 Month days", "rec|mdays"), ("🕐 Time slot", "rec|slot")],
@@ -905,6 +909,12 @@ async def in_rec(update, ctx, pend, msg):
             if raw != "0" and not secs:
                 raise ValueError
             r["del_after"] = 0 if raw == "0" else secs
+        elif sub == "custom":
+            secs, _ = parse_duration(raw)
+            if not secs:
+                raise ValueError
+            r["every_sec"] = max(15, secs)
+            r["every"] = max(1, -(-r["every_sec"] // 60))
     except (ValueError, AttributeError):
         await msg.reply_text("⚠️ I didn't understand that. Please try again (see the example above).")
         return True
@@ -956,7 +966,7 @@ async def tick(ctx):
         chats = json.loads(row["chats"])
         if not any(d.serves(ctx.bot.id, c) for c in chats):
             continue  # another bot serves these chats: its own tick fires the post
-        step = max(60, int(r.get("every", 1440)) * 60)
+        step = max(15, int(r.get("every_sec") or 0) or int(r.get("every", 1440)) * 60)
         while r["next"] <= t:
             r["next"] += step
         if r.get("end") and t > r["end"]:
@@ -1201,12 +1211,15 @@ async def act_myposts(update, ctx, cid, q):
 
 async def show_myposts(ctx, q, uid: int, cid: int, kind: str = "all"):
     d = database.get()
-    rows_db = [r for r in d.q("SELECT * FROM cposts WHERE owner_id=? ORDER BY id DESC LIMIT 60", (uid,))
-               if cid in json.loads(r["chats"] or "[]") or (r["status"] == "saved" and not json.loads(r["chats"] or "[]"))]
+    rows_db = d.q("SELECT * FROM cposts WHERE owner_id=? ORDER BY id DESC LIMIT 60", (uid,))
     if kind != "all":
         rows_db = [r for r in rows_db if r["status"] == kind]
     icons = {"saved": "💾", "scheduled": "⏰", "sent": "✅", "recurring": "🔁"}
-    rows = [[(f"{icons.get(r['status'], '•')} #{r['id']} · {(json.loads(r['data']).get('text') or '(media)')[:26]}", f"o|{cid}|{r['id']}")] for r in rows_db[:14]]
+    rows = []
+    for r in rows_db[:14]:
+        chs = json.loads(r["chats"] or "[]")
+        tag = "" if not chs or cid in chs else f" · {chat_title(chs[0])}"
+        rows.append([(f"{icons.get(r['status'], '•')} #{r['id']} · {(json.loads(r['data']).get('text') or '(media)')[:22]}{tag}", f"o|{cid}|{r['id']}")])
     rows.append([("💾 Saved", f"l|{cid}|saved"), ("⏰ Scheduled", f"l|{cid}|scheduled")])
     rows.append([("🔁 Recurring", f"l|{cid}|recurring"), ("✅ Sent", f"l|{cid}|sent")])
     rows.append([("📡 Channel Panel", f"menu|{cid}")])
@@ -1285,7 +1298,11 @@ async def mp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.send_message(q.message.chat.id, f"🔗 <b>Link to the post</b>\n{base}/{mid}", disable_web_page_preview=True)
         return await mp_cb_open(ctx, q, uid, cid, pid)
     if op == "v":
-        return await send_post(ctx, q.message.chat.id, post)
+        pv = post if post.get("text") or post.get("media") else {**post, "text": "·"}
+        m = await send_post(ctx, q.message.chat.id, pv)
+        if m is None:
+            return await q.answer("Could not send the preview", show_alert=True)
+        return await q.answer()
     if op in ("e", "r"):
         st = {"post": post, "chats": json.loads(row["chats"] or "[]") or [cid], "id": pid if op == "e" else None,
               "send_at": row["send_at"] if op == "e" else 0, "del_at": row["del_at"],

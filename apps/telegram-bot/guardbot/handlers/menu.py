@@ -6,6 +6,7 @@ routes all callbacks.  Prompts for typed input use the 'pending input' mechanism
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -641,32 +642,42 @@ async def private_settings(update, ctx, target: int | None = None, page: int = 0
         if not await authorize(ctx, user.id, target):
             return await ctx.bot.send_message(chat.id, tr(None, "NO_PERMISSION"))
         return await send_menu(ctx, chat.id, target, "main")
-    found = []  # (chat row, resident Bot) - resident None means this bot itself manages the chat
     from .clones import bot_for
-    for c in d.q("SELECT chat_id,title,type,owner_id FROM chats WHERE active=1 AND type!='private' LIMIT 400"):
-        ok = False
-        try:
-            m = await ctx.bot.get_chat_member(c["chat_id"], user.id)
-            ok = m.status in ("administrator", "creator")
-        except TelegramError:
-            pass
-        mine = c["type"] == "channel" and (c["owner_id"] == user.id or user.id in d.settings(c["chat_id"])["ch"].get("vadmins", []))
-        if (ok or mine) and await authorize(ctx, user.id, c["chat_id"]):
-            found.append((c, None))
-            continue
-        # another family bot (clone or main) may live there: ask the resident bot whether the user administers it
-        for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? AND active=1 AND bot_id<>?", (c["chat_id"], ctx.bot.id)):
-            b = bot_for(r["bot_id"])
-            if b is None:
-                continue
-            try:
-                m = await b.get_chat_member(c["chat_id"], user.id)
-            except TelegramError:
-                continue
-            if m.status in ("administrator", "creator") or mine:
-                if await authorize(types.SimpleNamespace(bot=b, bot_data={}), user.id, c["chat_id"]):
-                    found.append((c, b))
-                    break
+    rows = d.q("SELECT chat_id,title,type,owner_id FROM chats WHERE active=1 AND type!='private' LIMIT 400")
+    clones = {}  # chat_id -> other family bots that also serve it
+    for r in d.q("SELECT chat_id,bot_id FROM bot_chats WHERE active=1 AND bot_id<>?", (ctx.bot.id,)):
+        clones.setdefault(r["chat_id"], []).append(r["bot_id"])
+    vadmins = {c["chat_id"]: set(d.settings(c["chat_id"])["ch"].get("vadmins", [])) for c in rows if c["type"] == "channel"}
+    sem = asyncio.Semaphore(10)
+
+    async def probe(c):
+        cid = c["chat_id"]
+        # channels the user connected or is a virtual admin of: authorizable from the DB alone, no API call needed
+        mine = c["type"] == "channel" and (c["owner_id"] == user.id or user.id in vadmins.get(cid, ()))
+        async with sem:
+            if not mine:
+                try:
+                    m = await ctx.bot.get_chat_member(cid, user.id)
+                    mine = m.status in ("administrator", "creator")
+                except TelegramError:
+                    pass
+            if mine and await authorize(ctx, user.id, cid):
+                return (c, None)
+            # another family bot (clone or main) may live there: ask the resident bot whether the user administers it
+            for bid in clones.get(cid, ()):
+                b = bot_for(bid)
+                if b is None:
+                    continue
+                try:
+                    m = await b.get_chat_member(cid, user.id)
+                except TelegramError:
+                    continue
+                if m.status in ("administrator", "creator") or mine:
+                    if await authorize(types.SimpleNamespace(bot=b, bot_data={}), user.id, cid):
+                        return (c, b)
+        return None
+
+    found = [r for r in await asyncio.gather(*(probe(c) for c in rows)) if r]
     if not found:
         return await ctx.bot.send_message(chat.id, tr(None, "NO_GROUPS"))
     key = lambda c: (c["title"] or str(c["chat_id"])).lower()  # noqa: E731
@@ -678,7 +689,8 @@ async def private_settings(update, ctx, target: int | None = None, page: int = 0
     shown = items[page * 5: page * 5 + 5]
     rows = []
     for icon, c, b in shown:
-        label = icon + (c["title"] or str(c["chat_id"]))
+        title = (c["title"] or "").strip()
+        label = icon + (title if title and title.lower() != "none" else str(c["chat_id"]))
         if b is not None and b.username:  # managed by a clone: jump straight into that bot's settings
             rows.append([B(f"{label} (@{b.username})", url=f"https://t.me/{b.username}?start=cfg{abs(c['chat_id'])}")])
         else:
