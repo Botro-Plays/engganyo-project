@@ -64,6 +64,8 @@ const config: Config = {
           bg: '#050918',
           panel: '#121c38',
           panel2: '#1b2650',
+          'panel-2': '#1b2650',
+          soft: '#243257',
           border: '#2e4a8c',
           line: '#27407a',
           dim: '#8492b8',
