@@ -97,8 +97,8 @@ def _reply_id(cid: int, link: str):
     return int(m.group(3)) if m else None
 
 
-async def send_post(ctx, cid: int, post: dict):
-    """Publish one post in one channel. Returns the Message (or None)."""
+async def send_post(ctx, cid: int, post: dict, strict: bool = False):
+    """Publish one post in one channel. Returns the Message (or None). With strict, send errors raise instead."""
     markup = build_markup(cid, post)
     text = _text_of(cid, post)
     kw = dict(chat_id=cid, reply_markup=markup, disable_notification=not post.get("notify", True),
@@ -125,6 +125,8 @@ async def send_post(ctx, cid: int, post: dict):
                 m = await sender(fid, caption=text[:1024] or None, parse_mode=ParseMode.HTML, **kw)
     except TelegramError as e:
         log.info("send_post %s: %s", cid, e)
+        if strict:
+            raise
         return None
     if markup and any(b.callback_data == "cmt" for r in markup.inline_keyboard for b in r):
         await _fix_comments(ctx, cid, m, markup)
@@ -1299,10 +1301,18 @@ async def mp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await mp_cb_open(ctx, q, uid, cid, pid)
     if op == "v":
         pv = post if post.get("text") or post.get("media") else {**post, "text": "·"}
-        m = await send_post(ctx, q.message.chat.id, pv)
+        err = ""
+        try:
+            m = await send_post(ctx, q.message.chat.id, pv, strict=True)
+        except Exception as e:
+            m, err = None, str(e)
+            log.info("preview %s: %s", pid, e)
         if m is None:
-            return await q.answer("Could not send the preview", show_alert=True)
-        return await q.answer()
+            detail = f"\n<code>{esc(err[:300])}</code>" if err else ""
+            await ctx.bot.send_message(q.message.chat.id,
+                                       "⚠️ Could not send the preview - the post text or media may not be usable anymore." + detail,
+                                       parse_mode=ParseMode.HTML)
+        return
     if op in ("e", "r"):
         st = {"post": post, "chats": json.loads(row["chats"] or "[]") or [cid], "id": pid if op == "e" else None,
               "send_at": row["send_at"] if op == "e" else 0, "del_at": row["del_at"],

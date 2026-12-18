@@ -652,6 +652,13 @@ async def private_settings(update, ctx, target: int | None = None, page: int = 0
 
     async def probe(c):
         cid = c["chat_id"]
+        try:
+            return await _probe(c, cid)
+        except Exception as e:
+            log.debug("communities probe %s: %s", cid, e)
+            return None
+
+    async def _probe(c, cid):
         # channels the user connected or is a virtual admin of: authorizable from the DB alone, no API call needed
         mine = c["type"] == "channel" and (c["owner_id"] == user.id or user.id in vadmins.get(cid, ()))
         async with sem:
