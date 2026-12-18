@@ -334,7 +334,7 @@ export function AudienceDirectory() {
           ? 'bg-surface-hover text-sc-dim'
           : 'bg-green-500/15 text-green-300';
     return (
-      <span className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium ${cls}`}>
+      <span className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ${cls}`}>
         {kindLabel(r)}
       </span>
     );
@@ -345,7 +345,7 @@ export function AudienceDirectory() {
       r.active ? (
         'Live'
       ) : (
-        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-200">
           Stopped
         </span>
       )
@@ -353,7 +353,7 @@ export function AudienceDirectory() {
       r.started ? (
         'Can receive'
       ) : (
-        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-200">
           Unavailable: blocked or deleted the bot
         </span>
       )
@@ -362,7 +362,7 @@ export function AudienceDirectory() {
         {r.active ? (
           r.kind === 'channel' ? 'Listed' : 'Active'
         ) : (
-          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-200">
             Unavailable: bot removed
           </span>
         )}
@@ -395,7 +395,7 @@ export function AudienceDirectory() {
         <span>
           {r.botLabel}{' '}
           <span
-            className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
+            className={`ml-1 rounded px-1.5 py-0.5 text-xs ${r.isMain ? 'bg-brand-500/20 text-brand-200' : 'bg-surface-hover text-sc-dim'}`}
           >
             {r.isMain ? 'Main' : 'Clone'}
           </span>

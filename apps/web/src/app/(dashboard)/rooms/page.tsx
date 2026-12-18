@@ -29,7 +29,7 @@ const STATUS_STYLE: Record<string, string> = {
 
 function StatusBadge({ status }: { status: string }) {
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${STATUS_STYLE[status] ?? STATUS_STYLE.CLOSED}`}>
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide ${STATUS_STYLE[status] ?? STATUS_STYLE.CLOSED}`}>
       {status.replace(/_/g, ' ')}
     </span>
   );
@@ -62,10 +62,10 @@ function RoomCard({ room, onJoin, activeRoomId }: { room: RoomSummary; onJoin: (
       {/* Contribution = the "price" of this mutual ad */}
       <div className="mt-3 flex items-end justify-between gap-2">
         <div>
-          <div className="text-[10px] font-medium uppercase tracking-wide text-sc-text">Each player pays</div>
+          <div className="text-xs font-medium uppercase tracking-wide text-sc-text">Each player pays</div>
           <div className="text-2xl font-bold leading-tight text-sc-text">{formatCredits(room.contributionCredits)}</div>
         </div>
-        <div className="text-right text-[10px] leading-tight text-sc-text">
+        <div className="text-right text-xs leading-tight text-sc-text">
           <div>room charge {formatCredits(room.roomCharge)} once agreed</div>
           {joinable && (
             <div className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-300">
@@ -86,7 +86,7 @@ function RoomCard({ room, onJoin, activeRoomId }: { room: RoomSummary; onJoin: (
       </div>
 
       <div className="mt-3 flex items-center justify-between border-t border-sc-line/70 pt-3">
-        <span className="text-[11px] text-sc-text">30 min to complete once joined</span>
+        <span className="text-xs text-sc-text">30 min to complete once joined</span>
         {joinable && activeRoomId ? (
           <Link
             href={`/rooms/${activeRoomId}`}
@@ -192,7 +192,7 @@ function CreateRoomModal({ quote, onClose, onCreated }: {
               placeholder={String(quote?.contributionCredits ?? 25)}
               className="w-full rounded-lg border border-sc-line bg-sc-panel px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:border-brand-500 focus:outline-none"
             />
-            <p className="mt-1 text-[11px] text-sc-text">
+            <p className="mt-1 text-xs text-sc-text">
               Reserved now, refunded if the room never completes. Both players pay {formatCredits(x)}; the room collects {formatCredits(x * 2)} on agreement.
             </p>
           </div>
@@ -431,7 +431,7 @@ export default function RoomsPage() {
                     <span className="truncate text-sm font-medium text-sc-text">{room.title}</span>
                     <StatusBadge status={room.status} />
                     {room.myRole && (
-                      <span className="text-[10px] uppercase tracking-wide text-sc-text">{room.myRole === 'CREATOR' ? 'Creator' : 'Joiner'}</span>
+                      <span className="text-xs uppercase tracking-wide text-sc-text">{room.myRole === 'CREATOR' ? 'Creator' : 'Joiner'}</span>
                     )}
                   </div>
                   <div className="mt-1 flex items-center gap-3 text-xs text-sc-text">

@@ -225,23 +225,23 @@ export default function WebhooksPage() {
         <h3 className="text-sm font-semibold text-sc-text mb-3">Setup Guide</h3>
         <div className="space-y-3 text-xs text-sc-muted">
           <div className="flex gap-3">
-            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-[10px] font-bold shrink-0">1</span>
+            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-xs font-bold shrink-0">1</span>
             <p>Copy the webhook URL above for the provider you want to configure.</p>
           </div>
           <div className="flex gap-3">
-            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-[10px] font-bold shrink-0">2</span>
+            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-xs font-bold shrink-0">2</span>
             <p>Open the provider dashboard (PayPal Developer / PayMongo) and create a new webhook subscription.</p>
           </div>
           <div className="flex gap-3">
-            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-[10px] font-bold shrink-0">3</span>
+            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-xs font-bold shrink-0">3</span>
             <p>Paste the webhook URL. Select the relevant event types (see descriptions above).</p>
           </div>
           <div className="flex gap-3">
-            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-[10px] font-bold shrink-0">4</span>
+            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-xs font-bold shrink-0">4</span>
             <p>Copy the webhook ID (PayPal) or secret (PayMongo) from the provider dashboard.</p>
           </div>
           <div className="flex gap-3">
-            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-[10px] font-bold shrink-0">5</span>
+            <span className="w-5 h-5 rounded-full bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-xs font-bold shrink-0">5</span>
             <p>Paste it into <Link href="/admin/serverconfig" className="text-brand-400 hover:underline">Server Config → Finances</Link> and save.</p>
           </div>
         </div>

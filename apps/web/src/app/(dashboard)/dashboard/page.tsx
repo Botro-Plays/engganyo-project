@@ -363,7 +363,7 @@ function DashboardPageInner() {
         {statCards.slice(0, 4).map((s) => (
           <div key={s.label} className="card-glass rounded-xl px-4 py-3">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-[11px] text-sc-text uppercase tracking-wide font-medium">{s.label}</p>
+              <p className="text-xs text-sc-text uppercase tracking-wide font-medium">{s.label}</p>
               {s.icon && <s.icon className={`w-3.5 h-3.5 ${s.color}`} />}
             </div>
             <p className={`text-xl font-bold tabular-nums ${s.color}`}>{typeof s.value === 'number' ? s.value.toLocaleString() : s.value}</p>
@@ -372,7 +372,7 @@ function DashboardPageInner() {
                 <div className="h-full bg-brand-400 rounded-full transition-all" style={{ width: `${s.progress}%` }} />
               </div>
             )}
-            <p className="text-[11px] text-sc-dim mt-0.5 truncate">{s.sub}</p>
+            <p className="text-xs text-sc-dim mt-0.5 truncate">{s.sub}</p>
           </div>
         ))}
       </div>

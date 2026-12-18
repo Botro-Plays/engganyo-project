@@ -292,7 +292,7 @@ export default function CommunicationsPage() {
 function StatBox({ label, value, color }: { label: string; value: string | number; color: string }) {
   return (
     <div className="bg-surface-hover rounded-lg p-3 border border-surface-border">
-      <p className="text-[10px] text-sc-dim uppercase tracking-wider mb-1">{label}</p>
+      <p className="text-xs text-sc-dim uppercase tracking-wider mb-1">{label}</p>
       <p className={`text-lg font-bold ${color}`}>{value}</p>
     </div>
   );
@@ -435,7 +435,7 @@ function AnnouncementComposer({
             onChange={(e) => setValue(e.target.value)}
             className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-1 focus:ring-brand-500/50 [color-scheme:dark]"
           />
-          <p className="text-[10px] text-sc-dim mt-1">Example: {p.example}</p>
+          <p className="text-xs text-sc-dim mt-1">Example: {p.example}</p>
         </div>
       );
     }

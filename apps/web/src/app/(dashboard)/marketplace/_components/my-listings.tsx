@@ -83,11 +83,11 @@ export function MyListings() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sc-text font-semibold text-sm">{l.itemName}</h3>
-                <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${STATUS_STYLES[l.status] ?? ''}`}>
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${STATUS_STYLES[l.status] ?? ''}`}>
                   {l.status.replace('_', ' ')}
                 </span>
                 {l.isExpired && l.status === 'ACTIVE' && (
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border bg-amber-500/10 text-amber-400 border-amber-500/20">
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-full border bg-amber-500/10 text-amber-400 border-amber-500/20">
                     Expired
                   </span>
                 )}

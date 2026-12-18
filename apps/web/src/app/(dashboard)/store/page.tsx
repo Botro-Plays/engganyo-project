@@ -222,7 +222,7 @@ export default function StorePage() {
                       {formatCredits(item.creditCost * qty)} credits
                     </span>
                     {qty > 1 && (
-                      <span className="text-[10px] text-sc-dim block">{formatCredits(item.creditCost)} × {qty}</span>
+                      <span className="text-xs text-sc-dim block">{formatCredits(item.creditCost)} × {qty}</span>
                     )}
                   </div>
                   {alreadyOwned ? (

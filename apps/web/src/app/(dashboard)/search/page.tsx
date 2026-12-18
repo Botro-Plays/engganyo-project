@@ -135,11 +135,11 @@ function SearchContent() {
                   <Megaphone className="w-4 h-4 text-brand-400" />
                   <span className="text-sm font-medium text-sc-text">{c.title}</span>
                   {c.isPlatformTask ? (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-brand-500/10 text-brand-300 border border-brand-500/20">
+                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-brand-500/10 text-brand-300 border border-brand-500/20">
                       Platform
                     </span>
                   ) : (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sc-panel-2 text-sc-muted border border-sc-line">
+                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-sc-panel-2 text-sc-muted border border-sc-line">
                       Community
                     </span>
                   )}
@@ -160,7 +160,7 @@ function SearchContent() {
                   <MessageSquare className="w-4 h-4 text-brand-400" />
                   <span className="text-sm font-medium text-sc-text">{t.title}</span>
                   {t.isPinned && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-brand-500/10 text-brand-300 border border-brand-500/20">
+                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-brand-500/10 text-brand-300 border border-brand-500/20">
                       Pinned
                     </span>
                   )}

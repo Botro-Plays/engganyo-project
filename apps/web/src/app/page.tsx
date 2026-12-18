@@ -306,7 +306,7 @@ export default async function LandingPage() {
                   ].map(({ step, label, icon: Icon, color }) => (
                     <div key={step} className="bg-surface-card border border-surface-border rounded-xl px-2 py-3">
                       <Icon className={`w-4 h-4 mx-auto mb-1.5 ${color}`} />
-                      <p className="text-[11px] text-sc-muted">{label}</p>
+                      <p className="text-xs text-sc-muted">{label}</p>
                     </div>
                   ))}
                 </div>

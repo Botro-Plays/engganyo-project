@@ -173,11 +173,11 @@ export function ChallengeClient({ id }: { id: string }) {
         ) : (
           <div className="card-glass rounded-2xl p-6">
             <div className="flex items-center gap-2 mb-3">
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide bg-brand-500/15 border border-brand-500/30 text-brand-300">
+              <span className="text-xs px-2 py-0.5 rounded-full font-bold uppercase tracking-wide bg-brand-500/15 border border-brand-500/30 text-brand-300">
                 1v1 Challenge
               </span>
               {ch.visibility === 'PRIVATE' && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-zinc-500/10 border border-zinc-500/20 text-zinc-400">
+                <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-zinc-500/10 border border-zinc-500/20 text-zinc-400">
                   Private
                 </span>
               )}
@@ -188,13 +188,13 @@ export function ChallengeClient({ id }: { id: string }) {
 
             <div className="grid grid-cols-2 gap-3 mb-5 text-sm">
               <div className="px-3 py-2.5 rounded-lg bg-surface-hover">
-                <p className="text-[10px] text-zinc-500 uppercase tracking-wide">Reward</p>
+                <p className="text-xs text-zinc-500 uppercase tracking-wide">Reward</p>
                 <p className="text-lg font-bold text-green-400">
                   +{formatCredits(ch.rewardCredits)} <span className="text-xs font-medium text-green-400/70">{creditLabel(ch.rewardCredits)}</span>
                 </p>
               </div>
               <div className="px-3 py-2.5 rounded-lg bg-surface-hover">
-                <p className="text-[10px] text-zinc-500 uppercase tracking-wide">Deadline</p>
+                <p className="text-xs text-zinc-500 uppercase tracking-wide">Deadline</p>
                 <p className="text-sm font-medium text-white flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-amber-300" /> {deadline}
                 </p>

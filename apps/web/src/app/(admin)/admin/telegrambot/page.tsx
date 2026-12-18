@@ -71,7 +71,7 @@ function statusClass(status: CommandStatus): string {
 function StatusBadge({ status }: { status: CommandStatus }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusClass(status)}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${statusClass(status)}`}
     >
       {status}
     </span>
