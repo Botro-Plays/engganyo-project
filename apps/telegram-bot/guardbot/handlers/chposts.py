@@ -334,9 +334,14 @@ async def cp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.answer("✅")
         return await _chats_screen(ctx, q, uid, st)
     if op == "prev":
-        m = await send_post(ctx, q.message.chat.id, p)
+        err = ""
+        try:
+            m = await send_post(ctx, q.message.chat.id, p, strict=True)
+        except Exception as e:
+            m, err = None, str(e)
+            log.info("composer preview: %s", e)
         if not m:
-            return await q.answer("Nothing to preview yet", show_alert=True)
+            return await q.answer("Could not send the preview" + (f" ({err[:120]})" if err else ""), show_alert=True)
         return await q.answer()
     if op == "save":
         pid = _store(uid, st, "saved")
