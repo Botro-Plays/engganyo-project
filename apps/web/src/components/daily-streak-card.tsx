@@ -66,10 +66,10 @@ export function DailyStreakCard({
             <h2 className="font-semibold text-sc-text">Daily streak</h2>
             <p className="text-xs text-sc-dim">
               {streakEnded
-                ? `Streak ended - claiming starts a new streak at Day 1 (best: ${longestStreak} days)`
+                ? `Streak ended · best ${longestStreak} · claim to restart`
                 : currentStreak > 0
                   ? `Day ${currentStreak} of ${TRACK_DAYS} · best ${longestStreak}`
-                  : 'No streak yet - claim today to start Day 1'}
+                  : 'No streak yet · claim today to start'}
             </p>
           </div>
         </div>
@@ -78,106 +78,87 @@ export function DailyStreakCard({
         <div className="shrink-0 text-right">
           {rewardResult ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-green-500/15 text-green-400 border border-green-500/30">
-              <Check className="w-3 h-3" /> Reward claimed
+              <Check className="w-3 h-3" /> Claimed
             </span>
           ) : claimable ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-orange-500/15 text-orange-400 border border-orange-500/30">
-              <Gift className="w-3 h-3" /> Ready to claim
+              <Gift className="w-3 h-3" /> Ready
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-sc-soft/15 text-sc-muted border border-sc-border/30">
-              <Check className="w-3 h-3" /> Claimed today
+              <Check className="w-3 h-3" /> Done today
             </span>
           )}
         </div>
       </div>
 
-      {/* Milestone ladder - labeled states for completed days, today, upcoming.
-          px-2 keeps the edge nodes (D1 at 3%, D30 at 100%) and their labels
-          inside the card instead of clipping at the track's edges. */}
-      <div className="mt-5 px-2">
-        <div className="flex items-center justify-between mb-1.5 text-[10px] font-semibold">
-          <span className="text-sc-dim uppercase tracking-wide">Streak progress</span>
-          <span className={currentStreak > 0 ? 'text-orange-300' : 'text-sc-dim'}>
-            Day {currentStreak} / {TRACK_DAYS}
-          </span>
-        </div>
-        <div className="relative h-2 rounded-full bg-sc-panel-2 overflow-visible">
-          {/* completed fill */}
+      {/* Progress bar - fill + leading knob; gift icons sit on the bar at
+          milestone days so nothing floats above or overlaps the labels. */}
+      <div className="mt-4 px-1">
+        <div className="relative h-3 rounded-full bg-sc-panel-2">
           <div
             className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-all duration-700"
             style={{ width: `${Math.min((currentStreak / TRACK_DAYS) * 100, 100)}%` }}
           />
-          {/* milestone nodes */}
-          {[1, ...STREAK_MILESTONES].map((day) => {
-            const reached = currentStreak >= day;
-            const isMilestone = STREAK_MILESTONES.includes(day as (typeof STREAK_MILESTONES)[number]);
-            const pos = (day / TRACK_DAYS) * 100;
-            return (
-              <div
-                key={day}
-                className="absolute -top-[5px] flex flex-col items-center"
-                style={{ left: `${pos}%`, transform: 'translateX(-50%)' }}
-                title={isMilestone ? `Day ${day} - Mystery Gift Box` : `Day ${day}`}
-              >
-                <div
-                  className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                    reached
-                      ? 'bg-orange-400 border-orange-300'
-                      : 'bg-sc-panel border-sc-line'
-                  } ${isMilestone ? 'w-4 h-4' : ''}`}
-                >
-                  {reached && <Check className="w-2.5 h-2.5 text-sc-dim" strokeWidth={3.5} />}
-                  {!reached && isMilestone && <Package className="w-2 h-2 text-sc-dim" />}
-                </div>
-                <span className={`absolute top-5 text-[9px] font-semibold whitespace-nowrap ${
-                  pos <= 10 ? 'left-0' : pos >= 90 ? 'right-0' : 'left-1/2 -translate-x-1/2'
-                } ${reached ? 'text-orange-300' : 'text-sc-dim'}`}>
-                  Day {day}
-                  {isMilestone ? ' · Box' : ''}
-                </span>
-              </div>
-            );
-          })}
-          {/* today marker */}
           {currentStreak > 0 && (
             <div
-              className="absolute -top-1.5 flex flex-col items-center"
-              style={{ left: `${(currentStreak / TRACK_DAYS) * 100}%`, transform: 'translateX(-50%)' }}
-            >
-              <Flame className="w-4 h-4 text-orange-300 fill-orange-400/60" />
-              <span className="absolute -top-5 text-[9px] font-bold text-orange-300 whitespace-nowrap">today</span>
-            </div>
+              className="absolute top-1/2 w-4 h-4 rounded-full bg-orange-400 border-2 border-orange-200/80 shadow-[0_0_10px_rgba(251,146,60,0.7)]"
+              style={{ left: `${Math.min((currentStreak / TRACK_DAYS) * 100, 100)}%`, transform: 'translate(-50%, -50%)' }}
+              title={`Day ${currentStreak}`}
+            />
           )}
+          {STREAK_MILESTONES.map((day) => {
+            const reached = currentStreak >= day;
+            return (
+              <Package
+                key={day}
+                className={`absolute top-1/2 w-3.5 h-3.5 ${reached ? 'text-orange-200' : 'text-sc-dim'}`}
+                style={{ left: `${(day / TRACK_DAYS) * 100}%`, transform: 'translate(-50%, -50%)' }}
+                aria-label={`Day ${day} gift box${reached ? ' earned' : ''}`}
+              />
+            );
+          })}
         </div>
-
-        {/* Node captions */}
-        <div className="flex justify-between mt-7 text-[10px] text-sc-dim">
-          <span>Starts at +50 credits</span>
-          <span className="hidden sm:inline">+10 credits per day claimed in a row · max 200/day · 20 XP daily</span>
-          <span>Day 30 · Gift Box</span>
+        {/* Day numbers under the bar - far enough apart that nothing clips */}
+        <div className="relative h-4 mt-1 text-[10px] font-semibold text-sc-dim">
+          {[1, ...STREAK_MILESTONES].map((day) => {
+            const pos = (day / TRACK_DAYS) * 100;
+            return (
+              <span
+                key={day}
+                className={`absolute ${currentStreak >= day ? 'text-orange-300' : ''}`}
+                style={
+                  pos >= 95
+                    ? { right: 0 }
+                    : pos <= 5
+                      ? { left: 0 }
+                      : { left: `${pos}%`, transform: 'translateX(-50%)' }
+                }
+              >
+                {day}
+              </span>
+            );
+          })}
         </div>
       </div>
 
       {/* Next milestone callout */}
       {nextMilestone !== null && (
-        <div className="mt-3 flex items-center gap-2 text-xs">
+        <div className="mt-2.5 flex items-center gap-2 text-xs">
           <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <p className="text-sc-muted">
-            Mystery Gift Box at <span className="text-sc-text font-medium">Day {nextMilestone}</span>
+            Gift box at <span className="text-sc-text font-medium">Day {nextMilestone}</span>
             {daysToMilestone > 0 && (
-              <span className="text-sc-dim">
-                {' '} - claim {daysToMilestone} more day{daysToMilestone === 1 ? '' : 's'} in a row
-              </span>
+              <span className="text-sc-dim"> · {daysToMilestone} day{daysToMilestone === 1 ? '' : 's'} away</span>
             )}
-            {nextMilestone === 30 ? ' (+ 50 VP bonus)' : ''}
+            {nextMilestone === 30 ? ' (+50 VP)' : ''}
           </p>
         </div>
       )}
       {nextMilestone === null && currentStreak >= 30 && (
-        <div className="mt-3 flex items-center gap-2 text-xs">
+        <div className="mt-2.5 flex items-center gap-2 text-xs">
           <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <p className="text-sc-muted">All milestones reached - max rewards every day.</p>
+          <p className="text-sc-muted">All gift boxes earned - max rewards daily.</p>
         </div>
       )}
 
@@ -189,11 +170,11 @@ export function DailyStreakCard({
           </p>
           {rewardResult.bonusLootBox && (
             <p className="text-xs text-brand-300 mt-0.5 flex items-center gap-1">
-              <Package className="w-3 h-3" /> Milestone Mystery Gift Box added to inventory
+              <Package className="w-3 h-3" /> Gift box added to inventory
             </p>
           )}
           {nextClaimAt && (
-            <p className="text-[11px] text-sc-dim mt-1">Next claim {formatNextClaim(nextClaimAt)}</p>
+            <p className="text-[11px] text-sc-dim mt-1">Next: {formatNextClaim(nextClaimAt)}</p>
           )}
         </div>
       ) : (
@@ -211,20 +192,15 @@ export function DailyStreakCard({
               ) : currentStreak === 0 ? (
                 <><Gift className="w-4 h-4" /> Start streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
               ) : (
-                <><Gift className="w-4 h-4" /> Claim today&apos;s reward: Day {nextDay} · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
+                <><Gift className="w-4 h-4" /> Claim Day {nextDay} · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
               )
             ) : (
-              <><Check className="w-4 h-4" /> {nextClaimAt ? `Claimed - next reward ${formatNextClaim(nextClaimAt)}` : 'Already claimed today'}</>
+              <><Check className="w-4 h-4" /> {nextClaimAt ? `Claimed · next ${formatNextClaim(nextClaimAt)}` : 'Claimed today'}</>
             )}
           </button>
           {rewardError && (
             <p className="text-xs text-red-400 mt-2" role="alert">
               {rewardError} - your streak is safe; try again.
-            </p>
-          )}
-          {!dailyRewardAvailable && !rewardResult && !rewardError && nextClaimAt && (
-            <p className="text-[11px] text-sc-dim mt-2">
-              Streaks reset if you miss a day - claim within 24h to keep Day {currentStreak} alive.
             </p>
           )}
         </div>
