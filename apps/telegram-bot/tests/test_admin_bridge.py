@@ -589,7 +589,7 @@ with tempfile.TemporaryDirectory() as tmp:
             def __init__(self):
                 self.docs = []
 
-            async def send_document(self, document=None, **kw):
+            async def send_document(self, chat_id=None, document=None, **kw):
                 self.docs.append((document, kw))
                 return object()
 
