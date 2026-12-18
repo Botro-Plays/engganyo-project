@@ -36,10 +36,7 @@ async def set_role(ctx, chat_id: int, uid: int, role: str, remove: bool = False,
 def _role_cmd(role: str, removing: bool, need_level: int):
     async def h(update, ctx, args):
         chat, msg = update.effective_chat, update.effective_message
-        if chat.type == "private":  # /admin in private = developer panel (bot admins only)
-            if role == "admin" and not removing:
-                from .admin_panel import cmd_admin
-                await cmd_admin(update, ctx, args)
+        if chat.type == "private":
             return
         perms = await P.sender_perms(update, ctx)
         if perms.level < need_level:
@@ -147,10 +144,10 @@ async def cmd_listroles(update, ctx, args):
         if r["until"] and r["until"] < now():
             continue
         u = d.user(r["user_id"])
-        lines.append(f"{ROLE_EMOJI.get(r['role'], '🎭')} {esc(r['role'])} — {mention(r['user_id'], (u['first_name'] if u else None) or str(r['user_id']))}"
+        lines.append(f"{ROLE_EMOJI.get(r['role'], '🎭')} {esc(r['role'])} - {mention(r['user_id'], (u['first_name'] if u else None) or str(r['user_id']))}"
                      + (f" ⏳{fmt_dur(r['until'] - now())}" if r["until"] else ""))
     try:
-        await ctx.bot.send_message(update.effective_user.id, f"🎭 <b>{esc(chat.title or '')}</b>\n" + ("\n".join(lines) or "—"),
+        await ctx.bot.send_message(update.effective_user.id, f"🎭 <b>{esc(chat.title or '')}</b>\n" + ("\n".join(lines) or "-"),
                                    parse_mode=ParseMode.HTML)
     except TelegramError:
         await say(ctx, chat.id, tr(chat.id, "START_BOT_FIRST"))
@@ -169,7 +166,7 @@ async def cmd_newrole(update, ctx, args):
     name = parts[0].lower()[:20]
     pl = [p.strip().lower() for p in parts[1].replace(" ", ",").split(",") if p.strip().lower() in P.ALL_PERMS]
     database.get().x("INSERT OR REPLACE INTO custom_roles(chat_id,name,perms) VALUES(?,?,?)", (chat.id, name, json.dumps(pl)))
-    await say(ctx, chat.id, tr(chat.id, "ROLE_CREATED", role=esc(name), perms=", ".join(pl) or "—"))
+    await say(ctx, chat.id, tr(chat.id, "ROLE_CREATED", role=esc(name), perms=", ".join(pl) or "-"))
 
 
 @command("delrole", role="👑", desc="Delete a custom role")
@@ -209,5 +206,5 @@ async def cmd_giverole(update, ctx, args):
 async def cmd_customroles(update, ctx, args):
     chat = update.effective_chat
     rows = database.get().q("SELECT name,perms FROM custom_roles WHERE chat_id=?", (chat.id,))
-    await say(ctx, chat.id, "🎭 <b>Custom roles</b>\n" + ("\n".join(f"• <code>{esc(r['name'])}</code>: {', '.join(json.loads(r['perms'])) or '—'}"
-                                                                    for r in rows) or "—"))
+    await say(ctx, chat.id, "🎭 <b>Custom roles</b>\n" + ("\n".join(f"• <code>{esc(r['name'])}</code>: {', '.join(json.loads(r['perms'])) or '-'}"
+                                                                    for r in rows) or "-"))

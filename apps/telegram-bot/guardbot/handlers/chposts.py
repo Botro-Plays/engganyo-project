@@ -155,7 +155,7 @@ async def _fix_comments(ctx, cid: int, m, markup):
 def _summary(st: dict) -> str:
     p = st["post"]
     body = esc((p["text"] or "")[:160]) or ("<i>(media only)</i>" if p["media"] else "<i>(empty)</i>")
-    chats = ", ".join(esc(chat_title(c)) for c in st["chats"]) or "—"
+    chats = ", ".join(esc(chat_title(c)) for c in st["chats"]) or "-"
     lines = ["📝 <b>Post composer</b>" + (f" · #{st['id']}" if st["id"] else ""), "",
              f"<blockquote>{body}</blockquote>", f"📢 To: <b>{chats}</b>"]
     extras = []
@@ -550,7 +550,7 @@ async def bd_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if op in ("n", "a", "e"):
         if op in ("a", "e") and not sel:
             return await q.answer("Tap a button first", show_alert=True)
-        hint = {"n": "➕ <b>New row</b>" + NLX + "Send the buttons — one row per line, <code>Text - link</code>, several on a row with <code> &amp;&amp; </code>. You can send many rows at once.",
+        hint = {"n": "➕ <b>New row</b>" + NLX + "Send the buttons - one row per line, <code>Text - link</code>, several on a row with <code> &amp;&amp; </code>. You can send many rows at once.",
                 "a": "➕ <b>Next to the selected button</b>" + NLX + "Send <code>Text - link</code> (or several joined with <code> &amp;&amp; </code>).",
                 "e": "✏️ <b>Edit the selected button</b>" + NLX + "Send <code>Text - link</code>."}[op]
         await q.answer()
@@ -563,9 +563,6 @@ async def bd_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await q.message.delete()
         except TelegramError:
             pass
-        if str(st.get("ret") or "").startswith("anc:"):
-            from . import announcements
-            return await announcements.dash_done(ctx, uid, int(st.pop("ret").split(":")[1]), None, st)
         if str(st.get("ret") or "").startswith("sst:"):
             from . import studio
             return await studio.done_buttons(ctx, uid, int(st.pop("ret").split(":")[1]), None)
@@ -579,9 +576,6 @@ async def bd_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await q.message.delete()
         except TelegramError:
             pass
-        if str(st.get("ret") or "").startswith("anc:"):
-            from . import announcements
-            return await announcements.dash_done(ctx, uid, int(st.pop("ret").split(":")[1]), st["post"]["buttons"], st)
         if str(st.get("ret") or "").startswith("sst:"):
             from . import studio
             return await studio.done_buttons(ctx, uid, int(st.pop("ret").split(":")[1]), st["post"]["buttons"])
@@ -762,7 +756,7 @@ async def in_sched(update, ctx, pend, msg):
     else:
         ts = parse_when(raw, cid, now())
         if not ts or ts <= now():
-            await msg.reply_text("⚠️ I didn't understand that — or it's in the past.\nTry: <code>18:30</code> · <code>tomorrow 09:00</code> · <code>2026-12-31 18:00</code> · <code>2h</code>")
+            await msg.reply_text("⚠️ I didn't understand that - or it's in the past.\nTry: <code>18:30</code> · <code>tomorrow 09:00</code> · <code>2026-12-31 18:00</code> · <code>2h</code>")
             return True
         if st["del_at"] and ts >= st["del_at"]:
             await msg.reply_text("⚠️ Sending must be before the deletion time.")
@@ -786,7 +780,7 @@ async def in_del(update, ctx, pend, msg):
         secs, _ = parse_duration(raw)
         ts = (base + secs) if secs else parse_when(raw, cid, now())
         if not ts or ts <= base:
-            await msg.reply_text("⚠️ I didn't understand that — or it's before the sending time.\nTry: <code>24h</code> · <code>tomorrow 09:00</code>")
+            await msg.reply_text("⚠️ I didn't understand that - or it's before the sending time.\nTry: <code>24h</code> · <code>tomorrow 09:00</code>")
             return True
         st["del_at"] = ts
     clear_pending(uid, pend["chat_id"])
@@ -1083,7 +1077,7 @@ async def in_msched(update, ctx, pend, msg):
     cid = st["chats"][0] if st["chats"] else 0
     ts = parse_when((msg.text or ""), cid, now())
     if not ts or ts <= now():
-        await msg.reply_text("⚠️ I didn't understand that — or it's in the past.")
+        await msg.reply_text("⚠️ I didn't understand that - or it's in the past.")
         return True
     for it in st["batch"]:
         s2 = dict(st, post=it["post"], send_at=ts, del_at=it.get("del_at", 0), id=None, rec=None)
@@ -1109,7 +1103,7 @@ async def cal_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await prompt(ctx, q, q.message.chat.id, uid, st["origin"], "cal_name", "", "🗓 <b>New calendar</b>\nSend a name for it.")
     if op == "edit":
         name = parts[2]
-        rows = [[(f"{DAYS[i]}: " + (", ".join(cals.get(name, {}).get(str(i), [])) or "—"), f"day|{name}|{i}")] for i in range(7)]
+        rows = [[(f"{DAYS[i]}: " + (", ".join(cals.get(name, {}).get(str(i), [])) or "-"), f"day|{name}|{i}")] for i in range(7)]
         rows.append([("⬅️ Back", "back")])
         return await put(ctx, q, uid, f"🗓 <b>{esc(name)}</b>\nTap a weekday to set its times.", rows_of("cal", rows))
     if op == "day":
@@ -1265,6 +1259,7 @@ async def mp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await mp_cb_open(ctx, q, uid, cid, pid)
     if op in ("vt", "rr", "sh"):
         refs = json.loads(row["refs"] or "[]")
+        stale = 0
         for c, mid in refs:
             if op == "vt":
                 d.kv_set(f"rxlock:{c}:{mid}", not d.kv_get(f"rxlock:{c}:{mid}", False))
@@ -1273,7 +1268,13 @@ async def mp_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 try:
                     await ctx.bot.edit_message_reply_markup(c, mid, reply_markup=build_markup(c, post))
                 except TelegramError:
-                    pass
+                    stale += 1
+        if stale:
+            try:
+                await ctx.bot.send_message(q.message.chat.id, "⚠️ Votes reset, but Telegram won't let bots edit posts older than ~48 hours, so the counters on "
+                                           f"{stale} old post(s) still show the old numbers.")
+            except TelegramError:
+                pass
         if op == "sh" and refs:
             c, mid = refs[0]
             try:

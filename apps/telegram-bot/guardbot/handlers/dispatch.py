@@ -37,7 +37,8 @@ def rate_limited(ctx, chat_id: int, key: str, secs: int) -> bool:
 
 # read-only commands: the user's command message disappears and the bot's answer replaces the previous one
 TIDY_COMMANDS = {"info", "me", "staff", "rules", "top10", "link", "trend", "graphic", "geturl", "pinned", "chatid", "myinvites", "topinvites",
-                 "mylink", "help", "lotteria", "views", "growthstats", "invites", "leaderboard", "mymentions", "support"}
+                 "mylink", "help", "lotteria", "views", "growthstats", "invites", "leaderboard", "mymentions", "support",
+                 "queue", "q", "nowplaying", "np"}
 
 
 async def _tidy_command(ctx, chat_id: int, mid: int):
@@ -125,6 +126,10 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     msg, chat, user = update.effective_message, update.effective_chat, update.effective_user
     if not msg or not user:
         return
+    if chat is not None and chat.type != "private":
+        from .announcements import family_yield
+        if await family_yield(ctx, chat.id):
+            return  # a lower-id family bot owns this chat - stay silent so replies don't double
     text = msg.text or msg.caption or ""
     m = CMD_RE.match(text.strip()) if text else None
     if m:
@@ -148,7 +153,7 @@ async def non_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE, text: str)
     if text and await tagall.try_text(update, ctx, text):
         return
     # @admin / @report
-    if text and re.search(r"(?<!\w)@admins?(?!\w)", text, re.I) and s["admin_tag"]["on"] and perms.level < 2:
+    if text and re.search(r"(?<!\w)@(admins?|manager)(?!\w)", text, re.I) and s["admin_tag"]["on"] and perms.level < 2:
         from .misc import report_admins
         if not rate_limited(ctx, chat.id, "report", LIMITS["report"]):
             await report_admins(update, ctx)

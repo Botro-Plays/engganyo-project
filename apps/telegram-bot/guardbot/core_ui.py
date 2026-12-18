@@ -71,6 +71,8 @@ _ROWS = [
     ("Helper",                  "Aiutante",               "Ayudante",                "Ajudante"),
     ("Free",                    "Libero",                 "Libre",                   "Livre"),
     ("Time Zone",               "Fuso Orario",            "Zona Horaria",            "Fuso Horário"),
+    ("Join Us",                 "Unisciti a Noi",         "Únete",                   "Junta-te a Nós"),
+    ("Join Engganyo",           "Unisciti a Engganyo",    "Únete a Engganyo",        "Junta-te a Engganyo"),
 ]
 LANGS = ("it", "es", "pt")
 CORE: dict[str, dict[str, str]] = {lg: {r[0]: r[i + 1] for r in _ROWS} for i, lg in enumerate(LANGS)}
@@ -90,6 +92,14 @@ _TEXTS = {
     "Type your answer…": ("Scrivi la risposta…", "Escribe tu respuesta…", "Escreve a tua resposta…"),
     "↩️ Type your answer, or tap Back.": ("↩️ Scrivi la risposta o tocca Indietro.", "↩️ Escribe tu respuesta o toca Atrás.", "↩️ Escreve a resposta ou toca em Voltar."),
     "🇬🇧 Choose your language": ("🇮🇹 Scegli la tua lingua", "🇪🇸 Elige tu idioma", "🇵🇹 Escolhe o teu idioma"),
+    "🤩 <b>Join Engganyo!</b>\n<blockquote>A Social Media Exchange platform where you engage with other creators posts to earn credits. Use your credits to exchange for likes, follows, shares, and comments on your own posts.</blockquote>": (
+        "🤩 <b>Unisciti a Engganyo!</b>\n<blockquote>Una piattaforma di Social Media Exchange dove interagisci con i post di altri creator per guadagnare crediti. Usa i crediti per ottenere like, follower, condivisioni e commenti sui tuoi post.</blockquote>",
+        "🤩 <b>¡Únete a Engganyo!</b>\n<blockquote>Una plataforma de Social Media Exchange donde interactúas con las publicaciones de otros creadores para ganar créditos. Usa tus créditos para conseguir likes, seguidores, compartidos y comentarios en tus publicaciones.</blockquote>",
+        "🤩 <b>Junta-te a Engganyo!</b>\n<blockquote>Uma plataforma de Social Media Exchange onde interages com as publicações de outros criadores para ganhar créditos. Usa os créditos para obter gostos, seguidores, partilhas e comentários nas tuas publicações.</blockquote>"),
+    "\n\n📈 <b>Live right now:</b>\n": (
+        "\n\n📈 <b>In questo momento:</b>\n",
+        "\n\n📈 <b>Ahora mismo:</b>\n",
+        "\n\n📈 <b>Neste momento:</b>\n"),
 }
 TEXTS: dict[str, dict[str, str]] = {lg: {k: v[i] for k, v in _TEXTS.items()} for i, lg in enumerate(LANGS)}
 
@@ -152,8 +162,8 @@ def translate_label(lang: str | None, lbl: str) -> str:
 _REV: dict[str, str] | None = None
 
 
-def english_of(lbl: str) -> str:
-    """Translated home label (any language) -> its English label; unknown labels come back unchanged."""
+def english_label(lbl: str) -> str:
+    """Translated label (any language, emoji stripped) -> its English label; unknown labels come back unchanged."""
     global _REV
     if _REV is None:
         _REV = {}
@@ -161,16 +171,22 @@ def english_of(lbl: str) -> str:
             for en, loc in CORE[lg].items():
                 if en != "Lang":
                     _REV.setdefault(loc.lower(), en)
+    core = _LEAD.match(lbl.strip()).group(2)
+    return _REV.get(core.lower(), core)
+
+
+def english_of(lbl: str) -> str:
+    """Translated home label (any language) -> its English label, keeping any leading emoji."""
     m = _LEAD.match(lbl.strip())
-    pre, core = (m.group(1) or "").strip(), m.group(2)
-    en = _REV.get(core.lower())
-    return (pre + " " if pre else "") + en if en else lbl.strip()
+    pre = (m.group(1) or "").strip()
+    en = english_label(lbl)
+    return (pre + " " if pre else "") + en
 
 
 # ---------------------------------------------------------------- every language: words learned from the locale files
 _RE: dict[str, object] = {}
-_GROUPS = {"back": ("Back",), "close": ("Close",), "menu": ("Main Menu", "Main menu", "Menu"), "mainmenu": ("Main Menu", "Main menu"),
-           "more": ("More", "Next", "Previous")}
+_GROUPS = {"back": ("Back",), "close": ("Close",), "cancel": ("Cancel",), "menu": ("Main Menu", "Main menu", "Menu"),
+           "mainmenu": ("Main Menu", "Main menu"), "more": ("More", "Next", "Previous")}
 
 
 def extend(ui_tables: dict) -> None:
@@ -205,7 +221,7 @@ def _re(name: str, groups: tuple[str, ...], tail: str = r"\b"):
 
 def is_nav(lbl: str) -> bool:
     t = lbl.strip()
-    return bool(_re("nav", ("back", "close", "menu"), r"(?:\b|$)").match(t) or _re("navmore", ("more",), "$").match(t)
+    return bool(_re("nav", ("back", "close", "cancel", "menu"), r"(?:\b|$)").match(t) or _re("navmore", ("more",), "$").match(t)
                 or re.match(r"^(?:[^\w]*)(?:next|prev|previous|home|more pages)\b", t, re.I))
 
 

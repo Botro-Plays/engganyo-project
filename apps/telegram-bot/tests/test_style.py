@@ -32,7 +32,7 @@ for code in ["en"] + sorted(_lang._ui):
     _lang.VIEW_LANG.set(None if code == "en" else code)
     for mid in MENUS:
         text, kb = build(-1001, mid)
-        kb = rk._loc_markup(kb)
+        kb = rk._loc_markup(None, kb)
         conv = rk.convert(kb)
         if conv is None:
             continue  # stays inline (link buttons / dashboards): a Main Menu button is appended by the sender

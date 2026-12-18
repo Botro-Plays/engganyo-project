@@ -1,6 +1,6 @@
 """Invite Contest: who brought the most people into the group.
 
-* Everybody can open **/mylink** — a personal invite link of their own; people joining through it count for them.
+* Everybody can open **/mylink** - a personal invite link of their own; people joining through it count for them.
   People added by hand (Telegram's "Add members") count for whoever added them.
 * **/topinvites** shows the ranking, 10 per page with Prev / Next. **/myinvites** shows your own rank and points.
 * Admins can adjust points (**/invitepoints @user +3**, **/invitepoints @user -2**) or reset the contest (**/invitereset**),
@@ -69,16 +69,16 @@ def board(cid: int, page: int, viewer: int | None = None):
     if not rk:
         lines.append("<i>No invites yet. Send /mylink, share your link, and climb the ranking!</i>")
     for i, (u, pts) in enumerate(rk[page * PER_PAGE:(page + 1) * PER_PAGE], page * PER_PAGE + 1):
-        lines.append(f"{MEDALS.get(i, f'<b>{i}.</b>')} {_name(u)} — <b>{pts}</b>")
+        lines.append(f"{MEDALS.get(i, f'<b>{i}.</b>')} {_name(u)} - <b>{pts}</b>")
     if viewer:
         pos, pts = points_of(cid, viewer)
-        lines.append(f"\n👤 You: <b>{'#' + str(pos) if pos else '—'}</b> · {pts} invite{'s' if pts != 1 else ''}")
+        lines.append(f"\n👤 You: <b>{'#' + str(pos) if pos else '-'}</b> · {pts} invite{'s' if pts != 1 else ''}")
     nav = []
     if page > 0:
         nav.append(B("◀️ Prev", callback_data=f"ivt|{cid}|{page - 1}"))
     if page < pages - 1:
         nav.append(B("Next ▶️", callback_data=f"ivt|{cid}|{page + 1}"))
-    kb = ([nav] if nav else []) + [[B("🔗 My link", callback_data=f"ivl|{cid}"), B("❌ Close", callback_data="a|0|close")]]
+    kb = ([nav] if nav else []) + [[B("🔗 My link", callback_data=f"ivl|{cid}"), B("📊 Chart", callback_data=f"ivc|{cid}"), B("❌ Close", callback_data="a|0|close")]]
     return "\n".join(lines), InlineKeyboardMarkup(kb)
 
 
@@ -157,7 +157,7 @@ async def cmd_mylink(update, ctx, args):
         return await msg.reply_text("⚠️ I need the <b>Invite users</b> admin right to make personal links.")
     pos, pts = points_of(chat.id, user.id)
     await msg.reply_text(f"🔗 <b>Your invite link</b>\n<code>{esc(link)}</code>\n\nEvery person who joins with it counts for you.\n"
-                         f"🏅 Rank: <b>{'#' + str(pos) if pos else '—'}</b> · {pts} invite{'s' if pts != 1 else ''}",
+                         f"🏅 Rank: <b>{'#' + str(pos) if pos else '-'}</b> · {pts} invite{'s' if pts != 1 else ''}",
                          disable_web_page_preview=True)
 
 
@@ -239,6 +239,19 @@ async def cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not link:
             return await q.message.reply_text("⚠️ I need the Invite users admin right to make personal links.")
         return await q.message.reply_text(f"🔗 <b>Your invite link</b>\n<code>{esc(link)}</code>", disable_web_page_preview=True)
+    if op == "ivc":
+        await q.answer()
+        rk_ = ranking(cid)
+        if not rk_:
+            return await q.message.reply_text("🏆 <b>No invites yet</b> - nothing to chart.")
+        from .. import charts
+        ch = database.get().chat(cid)
+        title = (ch["title"] if ch and ch["title"] else "this group")
+        img = charts.barh([_name(u) for u, _ in rk_], [p for _, p in rk_], f"Invite Contest - {title[:30]}")
+        if not img:
+            return await q.message.reply_text("📊 Chart is not available right now.")
+        return await ctx.bot.send_photo(cid, img, caption=f"📊 <b>Invite Contest</b> · top {min(len(rk_), 15)} of {len(rk_)}",
+                                        parse_mode=ParseMode.HTML)
     if op == "ivr":
         class _C:
             id = cid
@@ -314,4 +327,4 @@ async def act_reset(update, ctx, cid, q):
 
 def register(app):
     app.add_handler(ChatMemberHandler(on_member, ChatMemberHandler.CHAT_MEMBER), group=-8)
-    app.add_handler(CallbackQueryHandler(cb, pattern=r"^(ivt|ivl|ivr)\|"))
+    app.add_handler(CallbackQueryHandler(cb, pattern=r"^(ivt|ivl|ivr|ivc)\|"))

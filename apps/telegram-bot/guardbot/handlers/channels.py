@@ -100,13 +100,11 @@ async def reaction_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if uid in st[e] and e != emo:
             st[e].remove(uid)
     cur = st.setdefault(emo, [])
-    if uid in cur:
+    removed = uid in cur
+    if removed:
         cur.remove(uid)
-        await q.answer("Removed")
     else:
         cur.append(uid)
-        await q.answer(f"{emo} Thanks!")
-    d.kv_set(f"rx:{cid}:{mid}", st)
     rows = []
     for r in (q.message.reply_markup.inline_keyboard if q.message.reply_markup else []):
         if r and (r[0].callback_data or "").startswith("rx|"):
@@ -117,7 +115,11 @@ async def reaction_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         await q.edit_message_reply_markup(InlineKeyboardMarkup(rows))
     except TelegramError:
-        pass
+        # posts older than ~48h can never be edited: keep the vote but say the count froze
+        d.kv_set(f"rx:{cid}:{mid}", st)
+        return await q.answer("🗳 This post is too old for Telegram to update the buttons, but your vote still counted.", show_alert=True)
+    d.kv_set(f"rx:{cid}:{mid}", st)
+    await q.answer("Removed" if removed else f"{emo} Thanks!")
 
 
 # ------------------------------------------------------------------ joins / leaves (public channels and real members)
@@ -146,7 +148,7 @@ async def on_channel_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await ctx.bot.unban_chat_member(chat.id, user.id, only_if_banned=True)
             except TelegramError:
                 pass
-            await log_event(ctx, chat.id, f"🚫 Removed {mention(user.id, fullname(user))} — {esc(why or hit[1])}", "join")
+            await log_event(ctx, chat.id, f"🚫 Removed {mention(user.id, fullname(user))} - {esc(why or hit[1])}", "join")
             return
         if s["welcome"]["on"]:
             await send_welcome(ctx, chat.id, user, force_where="private")
@@ -160,13 +162,37 @@ async def on_channel_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await send_msgdata(ctx.bot, user.id, data, user=user, group_title=row["title"] or "", store_chat=chat.id)
 
 
+async def _notify_owner(ctx, uid: int, text: str):
+    """A clone often can't DM its owner (they never opened it): relay through the main bot."""
+    try:
+        await ctx.bot.send_message(uid, text, parse_mode="HTML")
+        return
+    except TelegramError:
+        pass
+    from .announcements import _main_bot_id
+    from .clones import bot_for
+    mb = bot_for(_main_bot_id())
+    if mb is not None and mb.id != ctx.bot.id:
+        try:
+            await mb.send_message(uid, text, parse_mode="HTML")
+        except TelegramError:
+            pass
+
+
 async def on_added_to_channel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     cmu = update.my_chat_member
     chat, new = cmu.chat, cmu.new_chat_member
     d = database.get()
     if new.status == ChatMemberStatus.ADMINISTRATOR:
+        from .announcements import family_leave, family_yield
+        if await family_yield(ctx, chat.id):
+            from ..lang import tr_user
+            await _notify_owner(ctx, cmu.from_user.id, tr_user(cmu.from_user.id, "JOIN_LEAVE_DM",
+                                                             title=esc(chat.title or "")))
+            await log_event(ctx, chat.id, f"🤝 {esc(ctx.bot.first_name)} left: another Engganyo bot already manages this channel", "settings")
+            await family_leave(ctx, chat.id, quiet=True)
+            return
         d.ensure_chat(chat.id, chat.title or "", "channel", owner_id=cmu.from_user.id)
-        d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id) VALUES(?,?)", (ctx.bot.id, chat.id))
         d.set_chat(chat.id, active=1, bot_id=ctx.bot.id, title=chat.title or "")
         d.touch_user(cmu.from_user)
         try:
@@ -174,13 +200,15 @@ async def on_added_to_channel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                        "Tap <b>🏘 My Communities</b> below to set it up: posts, auto-complete, join filters, welcome messages and more.",
                                        reply_markup=__import__("guardbot.handlers.home", fromlist=["next_steps"]).next_steps())
         except TelegramError:
-            pass
+            await _notify_owner(ctx, cmu.from_user.id,
+                                f"✅ <b>Channel connected</b>\n📢 {esc(chat.title or '')} is now managed by @{ctx.bot.username} - open that bot and tap 🏘 My Communities to set it up.")
+    elif new.status == ChatMemberStatus.MEMBER:
+        from ..lang import tr_user
+        await _notify_owner(ctx, cmu.from_user.id, tr_user(cmu.from_user.id, "CHANNEL_NEED_ADMIN",
+                                                         title=esc(chat.title or "")))
     elif new.status in (ChatMemberStatus.LEFT, ChatMemberStatus.BANNED):
-        d.x("DELETE FROM bot_chats WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat.id))
-        rest = d.bots_in(chat.id) - {ctx.bot.id}
-        if rest:
-            d.set_chat(chat.id, bot_id=min(rest))  # another bot still serves this channel
-        else:
+        d.x("UPDATE bot_chats SET active=0 WHERE bot_id=? AND chat_id=?", (ctx.bot.id, chat.id))
+        if not d.one("SELECT 1 FROM bot_chats WHERE chat_id=? AND active=1 LIMIT 1", (chat.id,)):
             d.set_chat(chat.id, active=0)
 
 

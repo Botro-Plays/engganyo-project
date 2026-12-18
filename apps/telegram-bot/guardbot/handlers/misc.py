@@ -42,6 +42,9 @@ async def cmd_start(update, ctx, args):
     if args == "help":
         from .helpmenu import send_help_home
         return await send_help_home(ctx, chat.id)
+    if args == "menu":
+        from .home import send_home
+        return await send_home(ctx, user.id)
     if args.startswith("lk") and args[2:].isdigit():
         from .chtools import deliver_locked
         if await deliver_locked(ctx, user, args[2:]):
@@ -55,6 +58,12 @@ async def cmd_start(update, ctx, args):
             return await enter(update, ctx, cid_)
         from .menu import private_settings
         return await private_settings(update, ctx, cid_)
+    v_ = re.fullmatch(r"vfy_?(\d+)", args)
+    if v_:
+        from .members import deliver_dm_captcha, verified_back_or_none
+        if await deliver_dm_captcha(ctx, -int(v_.group(1)), user):
+            return
+        return await verified_back_or_none(ctx, -int(v_.group(1)), user, chat.id)
     from .engganyo import link_code_of
     if link_code_of(args):  # clean link<code> (no underscore) and the older link_<code>
         from .engganyo import connect_with_code
@@ -351,7 +360,7 @@ async def report_admins(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if s.get("only_reply", True) and not msg.reply_to_message:
         return await say(ctx, chat.id, tr(chat.id, "REPORT_ONLY_REPLY"), reply_to=msg.message_id, auto_delete=12)
     if s.get("reason_required"):
-        reason = re.sub(r"(?<!\w)@admins?(?!\w)|^[/!.;]report(?:@\w+)?", "", msg.text or msg.caption or "", flags=re.I).strip()
+        reason = re.sub(r"(?<!\w)@(admins?|manager)(?!\w)|^[/!.;]report(?:@\w+)?", "", msg.text or msg.caption or "", flags=re.I).strip()
         if not reason:
             return await say(ctx, chat.id, tr(chat.id, "REPORT_NEED_REASON"), reply_to=msg.message_id, auto_delete=12)
     admins = await P.tg_admins(ctx, chat.id)
@@ -433,7 +442,7 @@ async def lang_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     name = dict(available()).get(code, code)
     await q.answer("✅")
     await q.edit_message_text(tr(cid, "LANG_OK", lang=esc(name)), parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(
-        [[B("Settings", callback_data=f"m|{cid}|main"), B("Time Zone", callback_data=f"m|{cid}|tzmenu")]]))
+        [[B("⚙️ Settings", callback_data=f"m|{cid}|main"), B("🌎 Time Zone", callback_data=f"m|{cid}|tzmenu")]]))
 
 
 @command("lang", role="👮🏻", desc="Language and time-zone")
@@ -499,31 +508,16 @@ async def cmd_top10(update, ctx, args):
         u = d.user(r["user_id"])
         nm = (u["first_name"] if u else None) or str(r["user_id"])
         names.append(nm[:14]); vals.append(r["msgs"])
-        lines.append(f"{i}. {mention(r['user_id'], nm)} — {r['msgs']}")
+        lines.append(f"{i}. {mention(r['user_id'], nm)} - {r['msgs']}")
     img = _bar_chart(names, vals, "Top 10")
     if img:
         return await ctx.bot.send_photo(chat.id, img, caption="🏆 <b>Top 10</b>\n" + "\n".join(lines), parse_mode=ParseMode.HTML)
-    await say(ctx, chat.id, "🏆 <b>Top 10</b>\n" + ("\n".join(lines) or "—"))
+    await say(ctx, chat.id, "🏆 <b>Top 10</b>\n" + ("\n".join(lines) or "-"))
 
 
 def _bar_chart(names, vals, title):
-    if not vals:
-        return None
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        fig, ax = plt.subplots(figsize=(7, 4))
-        ax.barh(names[::-1], vals[::-1], color="#3b82f6")
-        ax.set_title(title)
-        buf = io.BytesIO()
-        fig.tight_layout()
-        fig.savefig(buf, format="png", dpi=110)
-        plt.close(fig)
-        buf.seek(0)
-        return buf
-    except Exception:
-        return None
+    from .. import charts
+    return charts.barh(names, vals, title)
 
 
 async def _trend_data(ctx, chat_id, days=14):
@@ -542,22 +536,11 @@ async def cmd_graphic(update, ctx, args):
     if not rows:
         return await say(ctx, chat.id, tr(chat.id, "NO_STATS"))
     try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        fig, ax = plt.subplots(figsize=(7, 4))
+        from .. import charts
         days = [r["day"][5:] for r in rows]
-        ax.plot(days, [r["joins"] for r in rows], label="joins", marker="o")
-        ax.plot(days, [r["leaves"] for r in rows], label="leaves", marker="o")
-        ax2 = ax.twinx()
-        ax2.bar(days, [r["messages"] for r in rows], alpha=0.2, color="gray", label="messages")
-        ax.legend(loc="upper left")
-        plt.setp(ax.get_xticklabels(), rotation=45)
-        buf = io.BytesIO()
-        fig.tight_layout()
-        fig.savefig(buf, format="png", dpi=110)
-        plt.close(fig)
-        buf.seek(0)
+        buf = charts.trend(days, [r["joins"] for r in rows], [r["leaves"] for r in rows], [r["messages"] for r in rows])
+        if not buf:
+            raise ValueError("no chart")
         await ctx.bot.send_photo(chat.id, buf)
     except Exception as e:  # noqa
         log.info("graphic: %s", e)
@@ -621,7 +604,7 @@ async def cmd_dice(update, ctx, args):
     total = 0
     for _ in range(n):
         m = await ctx.bot.send_dice(chat.id, emoji="🎲")
-        total += m.dice.value
+        total += getattr(getattr(m, "dice", None), "value", 0) or 0
         await asyncio.sleep(0.4)
     if n > 1:
         await asyncio.sleep(3)
@@ -781,7 +764,7 @@ async def act_reset(update, ctx, cid, q):
         return await q.answer(tr(cid, "FOUNDER_ONLY"), show_alert=True)
     await q.answer()
     await q.edit_message_text(tr(cid, "RESET_CONFIRM"), reply_markup=InlineKeyboardMarkup(
-        [[B("⚠️ Yes, reset", callback_data=f"rs|{cid}|yes"), B("Cancel", callback_data=f"m|{cid}|backup")]]))
+        [[B("⚠️ Yes, reset", callback_data=f"rs|{cid}|yes"), B("❌ Cancel", callback_data=f"m|{cid}|backup")]]))
 
 
 async def backup_doc(update: Update, ctx: ContextTypes.DEFAULT_TYPE):

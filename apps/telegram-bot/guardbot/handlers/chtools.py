@@ -87,8 +87,8 @@ def flt_ok(flt: dict, msg) -> bool:
 def _flt_screen(mod: str, cid: int, idx, flt: dict):
     flt = {**flt_default(), **(flt or {})}
     text = ("🔍 <b>Filters</b>\n<i>No filter means it applies to every post.</i>\n\n"
-            f"✅ Trigger words: <b>{esc(', '.join(flt['trig'])) or '—'}</b>\n⛔ Block words: <b>{esc(', '.join(flt['block'])) or '—'}</b>\n"
-            f"🎞 Media types: <b>{len(flt['media'])}/{len(MEDIA_T)}</b>\n⌨️ Trigger command: <b>{esc(flt['cmd']) or '—'}</b>")
+            f"✅ Trigger words: <b>{esc(', '.join(flt['trig'])) or '-'}</b>\n⛔ Block words: <b>{esc(', '.join(flt['block'])) or '-'}</b>\n"
+            f"🎞 Media types: <b>{len(flt['media'])}/{len(MEDIA_T)}</b>\n⌨️ Trigger command: <b>{esc(flt['cmd']) or '-'}</b>")
     rows = [[R(mod, cid, "✅ Trigger words", "in", idx, "trig"), R(mod, cid, "⛔ Block words", "in", idx, "block")],
             [R(mod, cid, "🎞 Media filter", "media", idx), R(mod, cid, "⌨️ Trigger command", "in", idx, "cmd")],
             [R(mod, cid, "🧹 Clear filters", "fclear", idx)],
@@ -120,7 +120,7 @@ async def ac_screen(ctx, q, uid, cid, op, args):
         rows = [[R("ac", cid, tg(f"📋 {s['name']}", s["on"]), "set", i)] for i, s in enumerate(sets)]
         rows += [[R("ac", cid, "➕ Create a set", "in", 0, "new")], back_row(cid)]
         text = ("🧩 <b>Add-ons</b>\nSets of additions that are added automatically to every post an admin sends by hand.\n"
-                "Each set can have its own <b>filters</b>.\n\n" + ("Tap a set to edit it." if sets else "<i>No sets yet — create the first one.</i>"))
+                "Each set can have its own <b>filters</b>.\n\n" + ("Tap a set to edit it." if sets else "<i>No sets yet - create the first one.</i>"))
         return await put(ctx, q, uid, text, rows_of(X, rows))
     i = int(args[0]) if args else 0
     if i >= len(sets):
@@ -158,8 +158,8 @@ async def ac_screen(ctx, q, uid, cid, op, args):
         return await put(ctx, q, uid, text, rows_of(X, rows))
     # op == "set"
     text = (f"📋 <b>{esc(s['name'])}</b> · {'🟢 on' if s['on'] else '🔴 off'}\n\n"
-            f"⬆️ Header: {esc(s['head'][:40]) or '—'}\n✍️ Signature: {esc(s['sig'][:40]) or '—'}\n"
-            f"🔘 Buttons: {'yes' if s['buttons'] else '—'}\n😀 Reactions: {' '.join(s['react']) or '—'}\n🎴 Separator sticker: {'yes' if s['sticker'] else '—'}")
+            f"⬆️ Header: {esc(s['head'][:40]) or '-'}\n✍️ Signature: {esc(s['sig'][:40]) or '-'}\n"
+            f"🔘 Buttons: {'yes' if s['buttons'] else '-'}\n😀 Reactions: {' '.join(s['react']) or '-'}\n🎴 Separator sticker: {'yes' if s['sticker'] else '-'}")
     rows = [[R("ac", cid, tg("🔌 Active", s["on"]), "tog", i)],
             [R("ac", cid, "⬆️ Header", "in", i, "head"), R("ac", cid, "✍️ Signature", "in", i, "sig")],
             [R("ac", cid, "🔘 Buttons", "in", i, "buttons"), R("ac", cid, "😀 Reactions", "in", i, "react")],
@@ -351,7 +351,7 @@ async def fw_input(ctx, msg, uid, cid, op, arg, pend) -> bool:
             if me.status not in ("administrator", "creator"):
                 raise TelegramError("not admin")
         except TelegramError:
-            await msg.reply_text("⚠️ I'm not an admin in that chat yet — add me as admin there, then send it again.")
+            await msg.reply_text("⚠️ I'm not an admin in that chat yet - add me as admin there, then send it again.")
             return False
         if t not in f["to"]:
             f["to"].append(t)
@@ -641,7 +641,7 @@ async def handle_join_request(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.decline_chat_join_request(cid, user.id)
         except TelegramError:
             pass
-        await log_event(ctx, cid, f"🚫 Refused {mention(user.id, fullname(user))} — {esc(why)}", "join")
+        await log_event(ctx, cid, f"🚫 Refused {mention(user.id, fullname(user))} - {esc(why)}", "join")
         return True
     s = d.settings(cid)
     from .members import user_checks, start_captcha
@@ -653,7 +653,7 @@ async def handle_join_request(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.decline_chat_join_request(cid, user.id)
         except TelegramError:
             pass
-        await log_event(ctx, cid, f"🚫 Refused {mention(user.id, fullname(user))} — {esc(hit[1])}", "join")
+        await log_event(ctx, cid, f"🚫 Refused {mention(user.id, fullname(user))} - {esc(hit[1])}", "join")
         return True
     await log_event(ctx, cid, f"📥 Request from {mention(user.id, fullname(user))}", "join")
     if w["force"] and not await _force_ok(ctx, w["force"], user.id):
@@ -702,7 +702,7 @@ async def _share_dm(ctx, cid: int, user, item: dict):
         url = ""
     k = f"shr:{cid}:{user.id}"
     have = int(get_kv(k, 0))
-    text = (f"📨 <b>Invite {sh['n']} people to get in</b>\nShare your personal link — you have invited <b>{have}</b> of <b>{sh['n']}</b>.\n\n{url}")
+    text = (f"📨 <b>Invite {sh['n']} people to get in</b>\nShare your personal link - you have invited <b>{have}</b> of <b>{sh['n']}</b>.\n\n{url}")
     await ctx.bot.send_message(item["chat"], text, disable_web_page_preview=True)
 
 
@@ -871,7 +871,7 @@ async def in_lock1(update, ctx, pend, msg):
     st["teaser"] = data
     set_kv(f"lkn:{pend['user_id']}", st)
     await prompt(ctx, msg, msg.chat.id, pend["user_id"], pend["target"], "c_lock2", "",
-                 "🔒 <b>Gated post · 2/3</b>\nNow send the <b>unlocked content</b> — what subscribers get after pressing Unlock (text or media).")
+                 "🔒 <b>Gated post · 2/3</b>\nNow send the <b>unlocked content</b> - what subscribers get after pressing Unlock (text or media).")
     return True
 
 
@@ -1070,7 +1070,7 @@ async def cs_screen(ctx, q, uid, cid, op, args):
         rows.append([R("cs", cid, "⬅️ Back", "home")])
         return await put(ctx, q, uid, text, rows_of(X, rows))
     text = ("🎛 <b>Channel setup</b>\n\n"
-            f"✍️ Signature: <b>{esc(s['sig'][:50]) or '—'}</b>\n😀 Default reactions: <b>{('on · ' + ' '.join(s['defreact']['list'])) if s['defreact']['on'] else 'off'}</b>\n"
+            f"✍️ Signature: <b>{esc(s['sig'][:50]) or '-'}</b>\n😀 Default reactions: <b>{('on · ' + ' '.join(s['defreact']['list'])) if s['defreact']['on'] else 'off'}</b>\n"
             f"🧹 Delete service messages: <b>{'on' if s['svc'] else 'off'}</b>\n🔗 Link previews by default: <b>{'on' if s['preview'] else 'off'}</b>\n"
             f"👥 Virtual admins: <b>{len(s['vadmins'])}</b>")
     rows = [[R("cs", cid, "✍️ Signature", "in", 0, "sig"), R("cs", cid, "🧹 Clear signature", "sigclear")],
@@ -1173,7 +1173,7 @@ _HINTS2 = {
     "delay": "⏱ <b>Timed approval</b>\nHow long before requests are approved? e.g. <code>30m</code>, <code>2h</code>.",
     "fadd": "👥 <b>Add a chat</b>\nSend an @username, numeric ID or message link. The bot must be admin there so it can check members.",
     "shn": "👥 <b>People needed</b>\nSend how many people each person must invite (1–50).",
-    "sha": "⏳ <b>Approve anyway</b>\nSend a delay like <code>24h</code> — after it people are approved even if they invited too few. <code>0</code> = never.",
+    "sha": "⏳ <b>Approve anyway</b>\nSend a delay like <code>24h</code> - after it people are approved even if they invited too few. <code>0</code> = never.",
     "shp": "✏️ <b>Message</b>\nSend the text shown to people who must share.",
     "bansecs": "⏱ <b>Ban length</b>\nSend a duration like <code>7d</code> or <code>0</code> for forever.",
     "sig": "✍️ <b>Signature</b>\nSend the signature (up to 250 characters, HTML allowed).",

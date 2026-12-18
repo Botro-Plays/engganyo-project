@@ -19,13 +19,11 @@ log = logging.getLogger(__name__)
 
 
 def owners() -> set[int]:
-    d = database.get()
     ids = set(config.OWNER_IDS)
-    ids |= {r["user_id"] for r in d.q("SELECT user_id FROM bot_admins")}
     return ids
 
 
-# ------------------------------------------------------------------ support (website / email / Telegram — no tickets)
+# ------------------------------------------------------------------ support (website / email / Telegram - no tickets)
 @command("support", "contact", role="👥", desc="How to reach the Engganyo team (website, email, Telegram)")
 async def cmd_support(update, ctx, args):
     from .home import send_contact

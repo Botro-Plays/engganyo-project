@@ -64,11 +64,27 @@ class CloneManager:
 
 
 manager: CloneManager | None = None
+_main_app = None
 
 
 def set_manager(m: CloneManager):
     global manager
     manager = m
+
+
+def set_main_app(app):
+    global _main_app
+    _main_app = app
+
+
+def bot_for(bot_id: int):
+    """Live Bot instance for any family bot (main or a running clone), or None."""
+    if _main_app is not None and _main_app.bot.id == bot_id:
+        return _main_app.bot
+    for app in (manager.apps.values() if manager else []):
+        if app.bot.id == bot_id:
+            return app.bot
+    return None
 
 
 def clone_row(bot_id: int):
@@ -96,10 +112,10 @@ async def on_token(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await msg.reply_text("🤖 <b>That's me!</b>\nSend the token of a <i>different</i> bot made with @BotFather.")
     d = database.get()
     prev = d.one("SELECT owner_id FROM clones WHERE bot_id=?", (info.id,))
-    if prev and prev["owner_id"] != user.id and not d.is_bot_admin(user.id):
+    if prev and prev["owner_id"] != user.id and user.id not in config.OWNER_IDS:
         return await msg.reply_text("⚠️ <b>Already registered</b>\nThat bot belongs to someone else.")
     n = d.one("SELECT COUNT(*) c FROM clones WHERE owner_id=?", (user.id,))["c"]
-    if n >= 5 and not d.is_bot_admin(user.id):
+    if n >= 5 and user.id not in config.OWNER_IDS:
         return await msg.reply_text(tr(None, "CLONE_LIMIT"))
     try:
         await msg.delete()  # do not leave the token lying in the chat
@@ -125,7 +141,7 @@ async def clone_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if parts[1] == "ok":
         pend = d.kv_get(f"clonepend:{user.id}", None)
         if not pend or now() - pend["ts"] > 600:
-            await q.answer("That request expired — send the token again", show_alert=True)
+            await q.answer("That request expired - send the token again", show_alert=True)
             return
         d.kv_set(f"clonepend:{user.id}", None)
         await q.answer("✅")
@@ -188,7 +204,7 @@ async def cmd_removeclone(update, ctx, args):
 # ------------------------------------------------------------------ Start Custom / drop-down commands (clone owner)
 def _owner_of_this_bot(ctx, user_id: int) -> bool:
     r = clone_row(ctx.bot.id)
-    return bool(r and r["owner_id"] == user_id) or database.get().is_bot_admin(user_id) or user_id in config.OWNER_IDS
+    return bool(r and r["owner_id"] == user_id) or user_id in config.OWNER_IDS
 
 
 def _start_cfg(bot_id: int) -> dict:
@@ -222,7 +238,7 @@ def _gate(fn):
     return h
 
 
-# /setstart and /setb (and the “Start Studio” button) open the Start Studio dashboard: see studio.py
+# The “Start Studio” button opens the Start Studio dashboard: see studio.py
 
 
 DROPDOWN = [

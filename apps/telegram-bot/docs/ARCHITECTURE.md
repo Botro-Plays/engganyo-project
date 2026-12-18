@@ -19,7 +19,7 @@ Telegram ──▶ PTB Application (one per bot token; clones run in the same as
 | `core/registry.py` | `@command("name", ...)`, `@on_input("kind")`, `@action("name")`; duplicate command names raise at import time |
 | `core/perms.py` | resolves Telegram admin rights + DB roles + custom roles + anonymous admins into a `Perms` object (`.level`, `.can()`, `.exempt(category)`) |
 | `core/punish.py` | `apply_pun()` (warn/mute/kick/ban/del with duration), warn counting and limit action, `say()` (honours scheduled deletion), `log_event()` |
-| `core/detect.py` | pure functions (alphabets, links, banned-word matcher, media classification) — unit-tested |
+| `core/detect.py` | pure functions (alphabets, links, banned-word matcher, media classification) - unit-tested |
 | `core/utils.py` | durations, target resolution (reply/@/id/link/mention), message templates `{NAME}`, buttons `{[A - b]}`, `send_msgdata()` |
 | `database.py` | SQLite (WAL). Per-chat settings are JSON merged over defaults on read, so new options never break old groups |
 | `lang.py`, `strings_en.py` | every user-visible message is a key; `custom`/`variables` pseudo-languages |
@@ -28,8 +28,8 @@ Telegram ──▶ PTB Application (one per bot token; clones run in the same as
 `chats` (settings JSON, flags, log/staff ids) · `users` · `members` (msgs, last_msg, joined_at, added_by) · `roles`
 (+timed, plate, extra) · `custom_roles` · `warns` · `personals/replies/aliases/magic/blocked_media` · `recurring` ·
 `scheduled_deletes` · `tracked` (recent message ids for purge/clear) · `captcha_pending` · `stats_daily` ·
-`global_blocklist` · `personal_bl*` · `clones` · `tickets` · `buttons` (callback targets) ·
-`lang_custom` · `pending_inputs` · `kv` · `audit`.
+`global_blocklist` · `personal_bl*` · `clones` · `buttons` (callback targets) ·
+`lang_custom` · `pending_inputs` · `kv`.
 
 ## Recipes
 **New setting** (for example punish messages containing "crypto" with a new toggle):

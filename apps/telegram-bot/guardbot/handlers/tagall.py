@@ -131,17 +131,54 @@ async def collect(ctx, chat, thread: int | None, exclude: int) -> list:
                     ids[m.user.id] = {}
         except TelegramError:
             pass
+        try:
+            from .. import userbot
+            res = await userbot.tag_roster(ctx.bot, chat.id)
+            if res.get("promoted") or res.get("invited"):
+                P.invalidate_admins(ctx, chat.id)
+            ctx.bot_data[f"tagall_ub:{chat.id}"] = (res or {}).get("reason") or (
+                "partial" if (res or {}).get("partial") else None)
+            roster = (res or {}).get("members") if res else None
+            if roster:  # an Engganyo Helper account sees the real roster a bot never gets
+                d.con.executemany(  # one batched write, not N round-trips, even on huge chats
+                    "INSERT INTO users(user_id,first_name,username,is_bot) VALUES(?,?,?,0) "
+                    "ON CONFLICT(user_id) DO UPDATE SET first_name=excluded.first_name,username=excluded.username",
+                    [(u["id"], u["name"], u["username"]) for u in roster])
+                for u in roster:
+                    ids.setdefault(u["id"], {})
+        except Exception:  # noqa: BLE001 - tagging stays fully bot-only when no helper is linked
+            pass
     ids.pop(exclude, None)
     ids.pop(ctx.bot.id, None)
     for i in IGNORED_IDS:
         ids.pop(i, None)
+    try:  # Helper accounts see the roster but are staff, never part of the call
+        from .. import userbot
+        for uid in userbot.linked_user_ids():
+            ids.pop(uid, None)
+    except Exception:  # noqa: BLE001
+        pass
     people = []
     for uid in ids:
         u = d.one("SELECT first_name,username,is_bot FROM users WHERE user_id=?", (uid,))
         if u and u["is_bot"]:
             continue
-        people.append({"id": uid, "name": (u["first_name"] if u else "") or "member", "username": u["username"] if u else None})
+        people.append({"id": uid, "name": (u["first_name"] if u else "") or (u["username"] if u else "") or "member",
+                       "username": u["username"] if u else None})
     return people
+
+
+UB_REASON_HINT = {
+    "not_member": "Add the Helper account to this group as a member to tag everyone.",
+    "not_admin": "Give the Helper account admin rights in this group to reach everyone.",
+    "bot_no_rights": "Give me the 'Add admins' right so I can promote the Helper myself - or make the Helper an admin.",
+    "no_invite": "Give me the 'Invite users' right so I can pull the Helper in myself - or add it by hand.",
+    "offline": "Reconnect the Helper account (Re-login in the admin panel).",
+    "no_helper": "Link an Engganyo Helper account in the admin panel.",
+    "partial": "Give the Helper account admin rights - Telegram limits member lists for regular members in big groups.",
+    "error": "The Helper account hit an error reading this group - try again later.",
+    "busy": "A cleanup is still running - tagging unlocks when it finishes. Try again in a few minutes.",
+}
 
 
 def render(person: dict) -> str:
@@ -184,8 +221,17 @@ async def run_tag(update, ctx, scope: str, note: str = "", explicit: bool = Fals
         store[chat.id] = time.time()
     thread = thread_of(update)
     people = await collect(ctx, chat, thread if scope == "thread" else None, user.id)
+    ub_reason = ctx.bot_data.pop(f"tagall_ub:{chat.id}", None)
     if not people:
-        await msg.reply_text("📣 <b>Nobody to tag yet</b>\n<i>I learn people as they write, react, join or press a button.</i>")
+        ub_hint = UB_REASON_HINT.get(ub_reason, "")
+        await msg.reply_text("📣 <b>Nobody to tag yet</b>\n<i>I learn people as they write, react, join or press a button.</i>"
+                             + (f"\n<i>{esc(ub_hint)}</i>" if ub_hint else ""))
+        if scope == "all" and perms.level >= 2:  # the announcement still posts even when nobody can be tagged yet
+            try:
+                from . import announcements
+                await announcements.after_mentionall(ctx, chat, None, thread if msg.is_topic_message else None, msg.message_id)
+            except Exception as e:  # noqa: BLE001
+                log.debug("announcement: %s", e)
         return True
     hide = bool(cfg["hide"])
     size = HIDE_PER_MESSAGE if hide else max(1, min(int(cfg["size"]), 12))
@@ -208,15 +254,17 @@ async def run_tag(update, ctx, scope: str, note: str = "", explicit: bool = Fals
     if scope == "all" and perms.level >= 2:  # sponsor/announcement rides along, once an hour per group
         try:
             from . import announcements
-            await announcements.after_mentionall(ctx, chat, anchor, thread if msg.is_topic_message else None)
+            await announcements.after_mentionall(ctx, chat, anchor, thread if msg.is_topic_message else None, msg.message_id)
         except Exception as e:  # noqa: BLE001
             log.debug("announcement: %s", e)
     try:
         total = await ctx.bot.get_chat_member_count(chat.id)
         if scope == "all" and total and len(people) < total * 0.9 and perms.level >= 2:
+            ub_hint = UB_REASON_HINT.get(ub_reason, "")
             m = await ctx.bot.send_message(chat.id, f"ℹ️ <b>I tagged {len(people)} of {total} members</b>\n"
                                            "Telegram doesn't let bots list members, so I recognise people when they write, react, join or press a button. "
-                                           "The list grows by itself.")
+                                           "The list grows by itself."
+                                           + (f"\n<i>{esc(ub_hint)}</i>" if ub_hint else ""))
             ctx.application.create_task(_forget(ctx, chat.id, m.message_id, 20))
     except TelegramError:
         pass
@@ -262,7 +310,7 @@ async def _relay(ctx, update, thread, note: str):
     kw = {"message_thread_id": thread} if thread and msg.is_topic_message else {}
     anchor = reply_id
     if has_media or body:
-        text = body + (f"\n\n<i>— {esc(who)}</i>" if body and who else "")
+        text = body + (f"\n\n<i>- {esc(who)}</i>" if body and who else "")
         try:
             if has_media:
                 extra = {} if has_media in NO_CAPTION else {"caption": text or None, "parse_mode": ParseMode.HTML}

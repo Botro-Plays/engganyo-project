@@ -154,7 +154,7 @@ def _clean(text: str) -> str:
     """Keep what the pixel font can draw: curly quotes become straight ones, emoji / flags are dropped."""
     import re
     text = (text or "").replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
-    text = text.replace("–", "-").replace("—", "-").replace("…", "...")
+    text = text.replace("–", "-").replace("-", "-").replace("…", "...")
     text = re.sub(r"[🀀-🫿☀-➿⬀-⯿️‍⃣©®™]", "", text)  # emoji / flags have no glyph
     return re.sub(r"\s+", " ", text).strip()
 
@@ -241,7 +241,7 @@ def card_for(title: str, desc: str = "", footer: str = "links") -> bytes:
 
 
 # ---------------------------------------------------------------- section pictures (one per screen family)
-SECTIONS = {  # slug: (title, short description)  — keys are matched against a screen's title (lower case, no emoji)
+SECTIONS = {  # slug: (title, short description)  - keys are matched against a screen's title (lower case, no emoji)
     "main menu": ("Main Menu", "Everything you need, one tap away."),
     "control panel": ("Group Settings", "Protect, greet and grow your group."),
     "channel panel": ("Channel Panel", "Post, plan and grow your channel."),
@@ -258,7 +258,6 @@ SECTIONS = {  # slug: (title, short description)  — keys are matched against a
     "portal": ("Portal", "A verified entrance with one-time links."),
     "announcements": ("Announcements", "Reach every bot, group and chat."),
     "start studio": ("Start Studio", "Design the welcome of your own bot."),
-    "developer panel": ("Developer Panel", "Stats, groups, clones and announcements."),
     "guide": ("Guide", "Learn Engganyo in a minute."),
     "support": ("Support", "The Engganyo team is one tap away."),
     "my bots": ("My Bots", "Your own branded copies of Engganyo."),
@@ -372,7 +371,6 @@ _T = {  # key: (it, es, pt) title / description
     "portal": (("Portale", "Un ingresso verificato con link monouso."), ("Portal", "Una entrada verificada con enlaces de un solo uso."), ("Portal", "Uma entrada verificada com links de uso único.")),
     "announcements": (("Annunci", "Raggiungi ogni bot, gruppo e chat."), ("Anuncios", "Llega a cada bot, grupo y chat."), ("Anúncios", "Chega a cada bot, grupo e chat.")),
     "start studio": (("Studio Start", "Crea il benvenuto del tuo bot."), ("Estudio Start", "Diseña la bienvenida de tu bot."), ("Estúdio Start", "Cria as boas-vindas do teu bot.")),
-    "developer panel": (("Pannello Sviluppatore", "Statistiche, gruppi, cloni e annunci."), ("Panel de Desarrollo", "Estadísticas, grupos, clones y anuncios."), ("Painel de Programador", "Estatísticas, grupos, clones e anúncios.")),
     "guide": (("Guida", "Impara Engganyo in un minuto."), ("Guía", "Aprende Engganyo en un minuto."), ("Guia", "Aprende o Engganyo num minuto.")),
     "support": (("Supporto", "Il team Engganyo è a un tocco."), ("Soporte", "El equipo de Engganyo a un toque."), ("Suporte", "A equipa Engganyo a um toque.")),
     "my bots": (("I Miei Bot", "Le tue copie di Engganyo."), ("Mis Bots", "Tus copias de Engganyo."), ("Os Meus Bots", "As tuas cópias do Engganyo.")),

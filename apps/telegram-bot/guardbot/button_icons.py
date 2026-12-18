@@ -11,7 +11,7 @@ import re
 ICONS = {
     # main screen
     "Regulation": "📜 Regulation", "Anti-Spam": "📨 Anti-Spam", "Welcome": "💬 Welcome", "Anti-Flood": "🗣 Anti-Flood",
-    "Goodbye": "👋🏻 Goodbye", "Alphabets": "🕉 Alphabets", "Captcha": "🧠 Captcha", "Checks": "🔦 Checks", "@Admin": "🆘 @Admin",
+    "Goodbye": "👋🏻 Goodbye", "Alphabets": "🕉 Alphabets", "Captcha": "🧠 Captcha", "Checks": "🔦 Checks", "Manager": "🆘 Manager",
     "Blocks": "🔐 Blocks", "Media": "📸 Media", "Porn": "🔞 Porn", "Warns": "❗️Warns", "Night": "🌒 Night", "Tag": "🛎 Tag",
     "Link": "🔗 Link", "Guardian Bot": "🕵️‍♂️ Guardian Bot 🆕", "Approval mode": "📬 Approval mode",
     "Deleting Messages": "🗑 Deleting Messages", "Close": "✅ Close", "Other": "▶️ Other", "Back": "🔙 Back",
@@ -71,7 +71,7 @@ ICONS = {
     "Add Log Channel": "➕ Add Log Channel", "Warned List": "📃 Warned List", "Set mute duration": "🔇⏱ Set mute duration",
     "Custom": "🏳️ Custom", "Variables": "🔎 Variables", "Time Zone": "🌎 Time Zone", "Settings": "⚙️ Settings",
     # added so that no button is left without an emoji
-    "Recaptcha": "🔄 Recaptcha", "Presentation": "🖼 Presentation", "Math": "➗ Math", "Quiz": "❓ Quiz",
+    "Recaptcha": "🔄 Recaptcha", "Presentation": "🖼 Presentation", "Math": "➗ Math", "Quiz": "❓ Quiz", "Emoji": "🙂 Emoji",
     "REQUIRED": "⚠️ REQUIRED", "BLOCKED NAMES": "🚫 BLOCKED NAMES", "Use a Blacklist": "📛 Use a Blacklist",
     "Active blacklists": "📋 Active blacklists", "Seconds": "⏱ Seconds", "In Private": "🔒 In Private", "In Group": "👥 In Group",
     "Join": "🚪 Join", "Exit": "🚶 Exit", "Photos": "🖼 Photos", "Title": "🏷 Title", "Pinned": "📌 Pinned", "Boost": "🚀 Boost",
@@ -79,6 +79,11 @@ ICONS = {
     "Punishments": "🔨 Punishments", "Manual punishments": "✋ Manual punishments", "Del": "🗑 Del", "Delall": "💥 Delall",
     "Multidel": "🗑 Multidel", "Show": "👀 Show", "All Admins": "👮🏻 All Admins", "Only Change Group info": "ℹ️ Only Change Group info",
     "Admin": "👮🏻 Admin", "No": "🚫 No", "OBLIGATIONS": "⚠️ OBLIGATIONS", "NAME BLOCKS": "🚫 NAME BLOCKS",
+    "Mode": "🎛 Mode", "Penalty": "⚖️ Penalty", "Set time slot": "🕐 Set time slot",
+    "Check Message": "✍🏻 Check Message", "Delete Service Message": "🗑 Delete Service Message",
+    "Delete Check": "🗑 Delete Check",
+    "Before Join Card": "📣 Before Join Card", "By Hand": "✋ By Hand",
+    "Verify First": "🧠 Verify First", "Let Everyone In": "🚪 Let Everyone In",
 }
 # per-screen exceptions (the same word has another icon there)
 SCREEN_ICONS = {

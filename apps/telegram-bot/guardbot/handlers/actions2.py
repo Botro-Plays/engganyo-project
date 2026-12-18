@@ -9,10 +9,10 @@ from zoneinfo import ZoneInfo, available_timezones
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.error import TelegramError
+from telegram.error import RetryAfter, TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
-from .. import database
+from .. import database, userbot
 from ..core import perms as P
 from ..core import punish as PU
 from ..core.registry import action, on_input
@@ -32,12 +32,12 @@ async def act_warned_list(update, ctx, cid, q):
     lines = []
     for r in rows[:60]:
         u = d.user(r["user_id"])
-        lines.append(f"• {mention(r['user_id'], (u['first_name'] if u else None) or str(r['user_id']))} — {r['c']}")
+        lines.append(f"• {mention(r['user_id'], (u['first_name'] if u else None) or str(r['user_id']))} - {r['c']}")
     mx = d.settings(cid)["warn"]["max"]
     text = tr(cid, "WARNED_HEAD", max=mx) + "\n" + ("\n".join(lines) or tr(cid, "WARNED_NONE"))
     await q.answer()
     await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(
-        [[B("Free all", callback_data=f"wf|{cid}|ask")], [B("Back", callback_data=f"m|{cid}|warns")]]))
+        [[B("🔓 Free all", callback_data=f"wf|{cid}|ask")], [B("🔙 Back", callback_data=f"m|{cid}|warns")]]))
 
 
 async def warnfree_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -49,7 +49,7 @@ async def warnfree_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     if step == "ask":
         return await q.edit_message_text(tr(cid, "WARN_RESET_ASK"), reply_markup=InlineKeyboardMarkup(
-            [[B("Confirm", callback_data=f"wf|{cid}|go"), B("Cancel", callback_data=f"wf|{cid}|no")]]))
+            [[B("✅ Confirm", callback_data=f"wf|{cid}|go"), B("❌ Cancel", callback_data=f"wf|{cid}|no")]]))
     if step == "go":
         database.get().x("DELETE FROM warns WHERE chat_id=?", (cid,))
         await PU.log_event(ctx, cid, "❗ All warns reset", "manual")
@@ -70,9 +70,41 @@ async def act_global_silence(update, ctx, cid, q):
 async def act_delete_all(update, ctx, cid, q):
     if not await authorize(ctx, q.from_user.id, cid):
         return await q.answer(tr(cid, "NO_PERMISSION"), show_alert=True)
+    # Pre-flight checks: tell the admin exactly what will and will not work
+    # before the wipe runs - a missing right or an absent Helper surfaces on
+    # the confirm dialog, not halfway through a silently partial wipe.
+    try:
+        me = await ctx.bot.get_chat_member(cid, ctx.bot.id)
+        bot_del = me.status == "creator" or \
+            (me.status == "administrator" and bool(me.can_delete_messages))
+        bot_promote = me.status == "creator" or \
+            (me.status == "administrator" and bool(me.can_promote_members))
+    except TelegramError:
+        bot_del = bot_promote = False
+    pf = await userbot.wipe_preflight(cid)
+    blockers, warns = set(pf.get("blockers") or []), set(pf.get("warnings") or [])
+    helper_path = not (blockers & {"no_helper", "offline", "busy"})
+    if not bot_del and not helper_path:
+        return await q.answer(tr(cid, "DELETE_ALL_NOPERM"), show_alert=True)
+    notes = []
+    if not bot_del:
+        notes.append(tr(cid, "DELETE_ALL_NOPERM"))
+    if "no_helper" in blockers or "offline" in blockers:
+        notes.append(tr(cid, "DELETE_ALL_PF_NOHELPER"))
+    if "busy" in blockers:
+        notes.append(tr(cid, "DELETE_ALL_PF_BUSY"))
+    if "helper_not_admin" in warns and not bot_promote:
+        notes.append(tr(cid, "DELETE_ALL_PF_NOPROMOTE"))
+    if "helper_absent" in warns:
+        notes.append(tr(cid, "DELETE_ALL_PF_ABSENT"))
+    if "linked_channel" in warns:
+        notes.append(tr(cid, "DELETE_ALL_PF_LINKED"))
     await q.answer()
-    await q.edit_message_text(tr(cid, "DELETE_ALL_ASK"), reply_markup=InlineKeyboardMarkup(
-        [[B("Confirm", callback_data=f"da|{cid}|go"), B("Cancel", callback_data=f"da|{cid}|no")]]))
+    ask = tr(cid, "DELETE_ALL_ASK")
+    if notes:
+        ask += "\n" + "\n".join(notes)
+    await q.edit_message_text(ask, reply_markup=InlineKeyboardMarkup(
+        [[B("✅ Confirm", callback_data=f"da|{cid}|go"), B("❌ Cancel", callback_data=f"da|{cid}|no")]]))
 
 
 async def deleteall_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -82,44 +114,213 @@ async def deleteall_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not await authorize(ctx, q.from_user.id, cid):
         return await q.answer(tr(cid, "NO_PERMISSION"), show_alert=True)
     await q.answer()
+    from .channels import is_channel
+    home = "main" if is_channel(cid) else "delete"
     if step == "go":
-        await edit_menu(q, cid, "delete")
+        await edit_menu(q, cid, home)
         where, who = q.message.chat.id, q.from_user
         ctx.application.create_task(_wipe_chat(ctx, cid, where, who))
         return
-    return await edit_menu(q, cid, "delete")
+    return await edit_menu(q, cid, home)
 
 
 async def _wipe_chat(ctx, cid: int, where: int, who):
-    """Delete every message of the group, no age or frequency limit: the ids 1..latest are removed in batches of 100."""
-    from .moderation import _delete_range
+    """Sweep every message id, NEWEST first so the recent (deletable) messages go first.
+
+    Bots need the Delete messages admin right, and Telegram refuses deletes for old messages and
+    service messages - so the sweep stops early after a long run of un-deletable ids instead of
+    grinding for hours, and the progress message is edited live.
+    """
+    import asyncio
+    import time as _time
+    from .moderation import _can_delete
+
     d = database.get()
+    if not await _can_delete(ctx, cid):
+        try:
+            await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_NOPERM"))
+        except TelegramError:
+            pass
+        await PU.log_event(ctx, cid, f"🧹 Cleanup refused for {mention(who.id, who.full_name)} - bot lacks delete rights", "delete")
+        return
+    probe = None
     try:
         probe = await ctx.bot.send_message(cid, "🧹 Cleaning up…")
         top = probe.message_id
     except TelegramError:
         top = max([r["message_id"] for r in d.q("SELECT message_id FROM tracked WHERE chat_id=?", (cid,))] or [0])
+        if top < 1:  # channels keep post ids in cposts refs instead of tracked
+            for r in d.q("SELECT refs FROM cposts WHERE refs IS NOT NULL AND refs<>''"):
+                try:
+                    for ch_id, mid in json.loads(r["refs"]):
+                        if ch_id == cid:
+                            top = max(top, mid)
+                except (ValueError, TypeError):
+                    continue
+    if top < 1:
+        try:
+            await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_EMPTY"))
+        except TelegramError:
+            pass
+        return
     status = None
     try:
-        status = await ctx.bot.send_message(where, f"🧹 Cleaning up… 0 of {top}")
+        progress_txt = tr(cid, "DELETE_ALL_PROGRESS", done=0, top=top, n=0)
+        if probe is not None and where == cid:  # reuse the probe instead of a second message
+            await probe.edit_text(progress_txt)
+            status = probe
+        else:
+            status = await ctx.bot.send_message(where, progress_txt)
     except TelegramError:
         pass
-    n = 0
-    step = 2000
-    for a in range(1, top + 1, step):
-        n += await _delete_range(ctx, cid, list(range(a, min(a + step, top + 1))))
-        if status and top > step:
+
+    # Preferred path: an Engganyo Helper userbot account that is admin here can wipe the
+    # ENTIRE history, including the >48h messages the Bot API always refuses.
+    async def _ub_progress(done: int, removed: int):
+        if status:
             try:
-                await status.edit_text(f"🗑 Deleting… ({min(a + step - 1, top)} / {top})")
+                await status.edit_text(tr(cid, "DELETE_ALL_PROGRESS", done=max(done, 0), top=top, n=max(removed, 0)))
             except TelegramError:
                 pass
-    d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
-    d.kv_set(f"delete_all:{cid}", now())
-    await PU.log_event(ctx, cid, f"🗑 Delete all messages by {mention(who.id, who.full_name)}", "delete")
+    keep_ids = {status.message_id} if status else None
     try:
-        await ctx.bot.send_message(where, tr(cid, "DELETE_ALL_DONE", n=n))
+        ub = await userbot.wipe_chat(cid, progress=_ub_progress, keep_ids=keep_ids)
+    except Exception as e:  # noqa: BLE001
+        log.info("userbot wipe skipped: %s", e)
+        ub = None
+    helper_borrowed = False  # we pulled the helper in or promoted it for this op
+    if ub and not ub.get("wiped") and ub.get("reason") in ("not_member", "not_admin") \
+            and ub.get("accountId") and ub.get("userId"):
+        ready = ub["reason"] == "not_admin"
+        invited = False  # we pulled it in for this op - kick it out again if it cannot help
+        if not ready:  # the Helper is not in the chat - invite it in itself, like the cleaner bots do
+            try:
+                link = await ctx.bot.create_chat_invite_link(cid, member_limit=1, name="Engganyo Helper")
+                ready = invited = await userbot.join_chat(ub["accountId"], link.invite_link)
+            except Exception as e:  # noqa: BLE001
+                log.info("helper invite skipped: %s", e)
+        # joined or already a member: promote it in the same pass, then retry once
+        promo = await userbot.promote_in_chat(ctx.bot, cid, ub["userId"]) if ready else None
+        if promo is True:
+            helper_borrowed = True
+            P.invalidate_admins(ctx, cid)
+            try:
+                ub = await userbot.wipe_chat(cid, progress=_ub_progress, keep_ids=keep_ids)
+            except Exception as e:  # noqa: BLE001
+                log.info("userbot wipe retry skipped: %s", e)
+                ub = None
+        else:
+            if promo == "no_rights":  # the bot cannot hand out admin rights here
+                ub["reason"] = "bot_no_rights"
+            if invited:  # invited in but unusable - do not leave it lingering as a member
+                if await userbot.kick_from_chat(ctx.bot, cid, ub["userId"]):
+                    P.invalidate_admins(ctx, cid)
+    if ub and ub.get("wiped") and helper_borrowed and ub.get("userId"):
+        # job done - the bot kicks the helper back out (ban+unban): nothing
+        # lingers and the account itself never sends join/leave traffic
+        if await userbot.kick_from_chat(ctx.bot, cid, ub["userId"]):
+            P.invalidate_admins(ctx, cid)
+    if ub and ub.get("wiped"):
+        try:
+            d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
+            d.kv_set(f"delete_all:{cid}", now())
+            total_txt = tr(cid, "DELETE_ALL_UBDONE") if ub.get("removed", 0) < 0 else \
+                tr(cid, "DELETE_ALL_UBDONE_N", n=ub["removed"])
+            if ub.get("leftover", 0) > 0:
+                total_txt += "\n" + tr(cid, "DELETE_ALL_UB_LEFT", n=ub["leftover"])
+            await PU.log_event(ctx, cid, f"🗑 Full history wipe by Engganyo Helper (acct {ub['accountId']}) for {mention(who.id, who.full_name)}", "delete")
+            delivered = False
+            if status:
+                try:
+                    await status.edit_text(total_txt)
+                    delivered = True
+                except TelegramError:
+                    pass  # the progress message was swept too - post the result fresh
+            if not delivered:
+                await ctx.bot.send_message(where, total_txt)
+        except TelegramError:
+            pass
+        return
+
+    n, dead, last_edit, err = 0, 0, 0.0, None
+    status_id = status.message_id if status else 0
+    try:
+        for hi in range(top, 0, -100):
+            chunk = [mid for mid in range(hi, max(hi - 100, 0), -1) if mid != status_id]
+            if not chunk:
+                continue
+            try:
+                await ctx.bot.delete_messages(cid, chunk)
+                n += len(chunk)
+                dead = 0
+            except RetryAfter as e:
+                # flood waits on mass deletes can run 30+ minutes - sleeping the
+                # whole span freezes the progress and holds the heavy-op slot,
+                # so cap the wait and let the per-id path grind through instead
+                await asyncio.sleep(min(e.retry_after + 1, 60))
+                try:
+                    await ctx.bot.delete_messages(cid, chunk)
+                    n += len(chunk)
+                    dead = 0
+                except RetryAfter:
+                    dead += len(chunk)
+                except TelegramError:
+                    dead += len(chunk)
+            except TelegramError:
+                for mid in chunk:
+                    try:
+                        await ctx.bot.delete_message(cid, mid)
+                        n += 1
+                        dead = 0
+                    except RetryAfter as e2:
+                        await asyncio.sleep(min(e2.retry_after + 1, 60))
+                        try:
+                            await ctx.bot.delete_message(cid, mid)
+                            n += 1
+                            dead = 0
+                        except TelegramError:
+                            dead += 1
+                    except TelegramError:
+                        dead += 1
+            if status and _time.monotonic() - last_edit >= 1.5:
+                last_edit = _time.monotonic()
+                try:
+                    await status.edit_text(tr(cid, "DELETE_ALL_PROGRESS", done=top - max(hi - 100, 0), top=top, n=n))
+                except TelegramError:
+                    pass
+            if dead >= 500:  # the remaining (older) ids are not deletable: stop instead of grinding for hours
+                break
+    except Exception as e:  # noqa: BLE001 - report, never die silently
+        err = e
+        log.warning("wipe %s failed: %s", cid, e)
+    ub_hint = {  # why the Helper could not wipe the old messages itself
+        "not_admin": "DELETE_ALL_UB_NOTADMIN",
+        "bot_no_rights": "DELETE_ALL_UB_BOTRIGHTS",
+        "not_member": "DELETE_ALL_UB_ABSENT",
+        "no_helper": "DELETE_ALL_UB_ABSENT",
+        "offline": "DELETE_ALL_UB_OFFLINE",
+    }.get((ub or {}).get("reason") if isinstance(ub, dict) else None)
+    try:
+        d.x("DELETE FROM tracked WHERE chat_id=?", (cid,))
+        d.kv_set(f"delete_all:{cid}", now())
+        await PU.log_event(ctx, cid, f"🗑 Delete all messages by {mention(who.id, who.full_name)} · {n} removed", "delete")
+        done_txt = (tr(cid, "DELETE_ALL_FAILED", err=str(err)[:200]) if err
+                    else tr(cid, "DELETE_ALL_DONE", n=n))
+        if ub_hint:
+            done_txt += "\n" + tr(cid, ub_hint)
+        delivered = False
+        if status:
+            try:
+                await status.edit_text(done_txt)
+                delivered = True
+            except TelegramError:
+                pass
+        if not delivered:
+            await ctx.bot.send_message(where, done_txt)
     except TelegramError:
         pass
+    if err:
+        raise err
 
 
 # ------------------------------------------------------------------ Other ▸ Personal Commands (tabs)

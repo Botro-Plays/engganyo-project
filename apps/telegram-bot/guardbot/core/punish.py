@@ -38,8 +38,9 @@ def thread_of(update) -> Optional[int]:
 
 def schedule_delete(chat_id: int, message_id: int, secs: int):
     if secs and secs > 0:
+        # Telegram never lets a bot delete a message older than 48h: a longer timer could never run
         database.get().x("INSERT INTO scheduled_deletes(chat_id,message_id,at) VALUES(?,?,?)",
-                         (chat_id, message_id, now() + int(secs)))
+                         (chat_id, message_id, now() + min(int(secs), 47 * 3600)))
 
 
 async def say(ctx: ContextTypes.DEFAULT_TYPE, chat_id: int, text: str, *, kind: str = "reply", thread: int | None = None,

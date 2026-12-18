@@ -19,7 +19,7 @@ import time
 
 from contextvars import ContextVar
 
-from telegram import (CallbackQuery, ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, ReplyKeyboardRemove, Update)
+from telegram import (CallbackQuery, ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove, Update)
 from telegram.constants import ParseMode
 from telegram.error import TelegramError
 from telegram.ext import ApplicationHandlerStop, ContextTypes, ExtBot, MessageHandler, filters as F
@@ -59,23 +59,44 @@ def _tl(label: str) -> str:
     return core_ui.translate_label(VIEW_LANG.get(), label)
 
 
-def _loc_markup(markup):
-    """Inline buttons in the person's own language (exact English labels from the translation tables)."""
-    from ..lang import VIEW_LANG, ui_label
-    if not VIEW_LANG.get() or not isinstance(markup, InlineKeyboardMarkup):
-        return markup
-    return InlineKeyboardMarkup([[InlineKeyboardButton(ui_label(None, b.text), **{k: v for k, v in (("callback_data", b.callback_data), ("url", b.url)) if v}) for b in r]
-                                 for r in markup.inline_keyboard])
+def _loc_markup(chat_id, markup):
+    """Buttons in the destination chat's language (private chats still follow the person's /lang choice)."""
+    from ..lang import ui, ui_label
+    if isinstance(markup, InlineKeyboardMarkup):
+        rows = []
+        for row in markup.inline_keyboard:
+            fixed = []
+            for b in row:
+                kw = {k: v for k, v in b.to_dict().items() if k != "text"}
+                fixed.append(InlineKeyboardButton(ui_label(chat_id, b.text), **kw))
+            rows.append(fixed)
+        return InlineKeyboardMarkup(rows)
+    if isinstance(markup, ReplyKeyboardMarkup):
+        keys = ("request_contact", "request_location", "request_poll", "web_app", "request_chat", "request_users", "style",
+                "icon_custom_emoji_id", "request_managed_bot")
+        rows = []
+        for row in markup.keyboard:
+            fixed = []
+            for b in row:
+                if isinstance(b, KeyboardButton):
+                    kw = {k: getattr(b, k) for k in keys if getattr(b, k, None) is not None}
+                    fixed.append(KeyboardButton(ui_label(chat_id, b.text), api_kwargs=getattr(b, "api_kwargs", None), **kw))
+                else:
+                    fixed.append(ui_label(chat_id, b))
+            rows.append(fixed)
+        ph = markup.input_field_placeholder
+        return ReplyKeyboardMarkup(rows, resize_keyboard=markup.resize_keyboard, one_time_keyboard=markup.one_time_keyboard,
+                                   selective=markup.selective, input_field_placeholder=ui(chat_id, ph) if ph else None,
+                                   is_persistent=markup.is_persistent, api_kwargs=getattr(markup, "api_kwargs", None))
+    return markup
 
 
-def _loc_text(text):
-    from ..lang import VIEW_LANG, ui
+def _loc_text(chat_id, text):
+    from ..lang import ui
     from ..style import colour_states
     if not isinstance(text, str):
         return text
-    if not VIEW_LANG.get():
-        return colour_states(text)
-    return colour_states(ui(None, text))
+    return colour_states(ui(chat_id, text))
 
 
 def key(chat_id: int, user_id: int) -> str:
@@ -189,12 +210,14 @@ SHORT = {
     "Quick Leavers": "Quick Exit", "Mass Joins": "Mass Join", "Show Allowed List": "Allowed", "Spam Shield allow-list": "Allow-list",
     "Access Rights": "Access", "Wipe everything": "Wipe all", "Choose a Topic": "Topic", "Preview All": "Preview",
     "Contact support": "Support", "Add me to a group": "Add me", "My Communities": "Communities",
+    "Let Everyone In": "Everyone In",
 }
 SHORT3 = {  # three-in-a-row slots are tight: the shortest names
     "Spam Shield": "Spam", "Flood Guard": "Flood", "Verification": "Verify", "Approval": "Approval", "Join & Leave": "Entries",
     "Requirements": "Require", "Media Filter": "Media", "Alphabets": "Alphabet", "Adult Filter": "Adult", "Quiet Hours": "Quiet",
     "Tag Everyone": "Tag All", "Invite Link": "Link", "Invite Contest": "Contest", "Group Rules": "Rules", "Auto Clean": "Clean",
-    "Join Check": "Check", "Word Filter": "Words", "Anonymous": "Anon", "Timed posts": "Timed", "Welcome Flow": "Welcome",
+    "Join Check": "Check", "Join & Verify": "Verify", "Verify First": "Verify",
+    "Word Filter": "Words", "Anonymous": "Anon", "Timed posts": "Timed", "Welcome Flow": "Welcome",
     "Cmd Access": "Access", "Cmd Clean": "Cmd", "Timed Clean": "Timed", "Clean Rules": "Rules", "Self-destruct": "Destruct",
 }
 _FILLER = re.compile(r"\b(?:the|of|to|your|a|an|for|and|my)\b\s*", re.I)
@@ -299,8 +322,8 @@ def convert(markup, *, persistent: bool = True, selective: bool = False):
     """Inline markup -> (ReplyKeyboardMarkup, {label: callback_data}) or None when it must stay inline."""
     if not isinstance(markup, InlineKeyboardMarkup):
         return None
-    if any((b.callback_data or "").startswith("bd|") for r in markup.inline_keyboard for b in r):
-        return None  # the button dashboard edits itself in place: it stays inline
+    if any((b.callback_data or "").startswith(("bd|", "cp|")) for r in markup.inline_keyboard for b in r):
+        return None  # dashboards and pending checks must outlive later keyboards: they stay inline
     cbs: list[str] = []
     rows = []
     for r in markup.inline_keyboard:
@@ -409,32 +432,49 @@ async def show(bot, chat_id: int, text: str, markup, *, user_id: int | None = No
 class KBot(ExtBot):
     """Bot that turns inline keyboards of private chats into bottom buttons."""
 
+    def _loc_answer(self, text):
+        from ..lang import CUR_LANG, VIEW_LANG
+        token = VIEW_LANG.set(CUR_LANG.get() or VIEW_LANG.get())
+        try:
+            return re.sub(r"<[^>]+>", "", _loc_text(CUR_CHAT.get() or CUR_USER.get(), text))  # alerts cannot render markup
+        finally:
+            VIEW_LANG.reset(token)
+
+    async def answer_callback_query(self, callback_query_id, *args, **kw):
+        if args:
+            args = (self._loc_answer(args[0]), *args[1:])
+        elif kw.get("text"):
+            kw["text"] = self._loc_answer(kw["text"])
+        return await super().answer_callback_query(callback_query_id, *args, **kw)
+
     async def _send_message(self, endpoint, data, *a, reply_markup=None, **kw):
         mapping = None
         forget = None
         chat_id = data.get("chat_id")
         orig_text = data.get("text")  # the picture is chosen from the English title
-        if isinstance(chat_id, int) and chat_id > 0:
+        if isinstance(chat_id, int):
+            changes = {}
             if endpoint == "sendMessage" and "text" in data:
-                data = {**data, "text": _loc_text(data["text"])}
-            reply_markup = _loc_markup(reply_markup)
+                changes["text"] = _loc_text(chat_id, data["text"])
+            if isinstance(data.get("caption"), str):
+                changes["caption"] = _loc_text(chat_id, data["caption"])
+            if changes:
+                data = {**data, **changes}
+            reply_markup = _loc_markup(chat_id, reply_markup)
         if isinstance(reply_markup, InlineKeyboardMarkup) and isinstance(chat_id, int) and chat_id > 0:
             conv = convert(reply_markup)
             if conv:
                 reply_markup, mapping = conv
                 forget = _forget_previous(self, chat_id, chat_id)  # one screen at a time: the old one disappears
-            elif not any((b.callback_data or "").startswith("bd|") or b.callback_data == "hm|menu" for r in reply_markup.inline_keyboard for b in r):
+            elif not any((b.callback_data or "").startswith(("bd|", "cp|")) or b.callback_data == "hm|menu" for r in reply_markup.inline_keyboard for b in r):
                 # a screen with link buttons stays inline: it still gets a way back, no /start needed
                 reply_markup = InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [[InlineKeyboardButton(_tl("🏠 Main Menu"), callback_data="hm|menu")]])
         if isinstance(chat_id, int) and chat_id > 0:
             reply_markup = _keep_keyboard(chat_id, reply_markup)
         tkey = _track_key(chat_id)
-        if forget is not None and tkey:  # old screens and earlier answers disappear together, not one by one
-            await asyncio.gather(forget, _sweep(self, chat_id, tkey))
-        elif forget is not None:
-            await forget
-        elif tkey:
-            await _sweep(self, chat_id, tkey)
+        cleanups = [c for c in (forget, _sweep(self, chat_id, tkey) if tkey else None) if c is not None]
+        if cleanups:
+            await asyncio.gather(*cleanups)
         slug = None
         if endpoint == "sendMessage" and reply_markup is not None and isinstance(chat_id, int) and chat_id > 0:
             slug = None if isinstance(reply_markup, (ForceReply, ReplyKeyboardRemove)) else _picture_for(orig_text)
@@ -458,8 +498,8 @@ class KBot(ExtBot):
 
     async def edit_message_text(self, text, chat_id=None, message_id=None, inline_message_id=None, parse_mode=None,
                                 reply_markup=None, *a, **kw):
-        if isinstance(chat_id, int) and chat_id > 0:
-            text, reply_markup = _loc_text(text), _loc_markup(reply_markup)
+        if isinstance(chat_id, int):
+            text, reply_markup = _loc_text(chat_id, text), _loc_markup(chat_id, reply_markup)
         if isinstance(reply_markup, InlineKeyboardMarkup) and isinstance(chat_id, int) and chat_id > 0 and message_id:
             conv = convert(reply_markup)
             if conv:
@@ -535,6 +575,8 @@ async def on_press(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         import re as _re
         if chat.type == "private" and len(msg.text.strip()) <= 24 and _core_ui().is_nav(msg.text) and not msg.text.strip().startswith("/"):
             clear(user.id, chat.id)
+            from .menu import clear_pending
+            clear_pending(user.id, chat.id)  # the open question is abandoned when the person navigates away
             from .home import send_home
             await send_home(ctx, user.id)
             try:

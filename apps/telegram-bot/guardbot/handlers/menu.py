@@ -121,6 +121,13 @@ async def prompt(ctx, q_or_update, where: int, user_id: int, target: int, kind: 
 
 # ------------------------------------------------------------------ values & templates
 def _val(cid: int, path: str):
+    if path == "approval.mode":
+        ap = database.get().get_path(cid, "approval") or {}
+        if ap.get("auto") or (ap.get("on") and not ap.get("captcha")):
+            return "auto"
+        if ap.get("captcha"):
+            return "verify"
+        return "manual"
     return database.get().get_path(cid, path)
 
 
@@ -150,6 +157,7 @@ _LINKED = {"none": "Off ❌", "unpin": "📌 Remove from pinned", "delete": "�
 _WHO = {"all": "Every admin", "info": "Admins who can edit group info"}
 _SENDTO = {"nobody": "✖️ Nobody", "founder": "👑 Founder", "staff": "👥 Staff chat"}
 _PERM = {"nobody": "✖️ Nobody", "all": "👥 Everyone", "private": "🤖 Private", "staff": "👮🏼 Staff"}
+_WIN = {"private": "🔒 in private chat", "group": "👥 in the group", "none": "🔴 off"}
 
 
 def _eff(v) -> str:
@@ -213,10 +221,20 @@ def _fmt(cid: int, v, f: str) -> str:
         return _LINKED.get(v, str(v))
     if f == "who":
         return _WHO.get(v, str(v))
+    if f == "mwho":
+        return "Everyone" if v == "all" else "Admins"
     if f == "linkst":
         return v if v else "Not set"
     if f == "perm":
         return _PERM.get(v, str(v))
+    if f == "where":
+        return "🔒 in private chat" if str(v) != "group" else "👥 in the group"
+    if f == "win":
+        return _WIN.get(v, str(v))
+    if f == "twho":
+        return "👑 admins only" if v == "admins" else "👥 everyone"
+    if f == "amode":
+        return {"manual": "✋ by hand", "verify": "🧩 private check", "auto": "🚀 instant entry"}.get(v, str(v))
     return str(v)
 
 
@@ -232,7 +250,7 @@ def _special(cid: int, name: str, arg: str | None) -> str:
         return f"{row['tz'] if row else 'UTC'} ({t.strftime('%d %b %Y, %H:%M')})"
     if name == "log":
         row = d.chat(cid)
-        return str(row["log_channel"]) if row and row["log_channel"] else "—"
+        return str(row["log_channel"]) if row and row["log_channel"] else "-"
     if name == "logline":
         row = d.chat(cid)
         return f"\n\n<b>Current:</b> <code>{row['log_channel']}</code>" if row and row["log_channel"] else ""
@@ -240,9 +258,22 @@ def _special(cid: int, name: str, arg: str | None) -> str:
         c = s["captcha"]
         if not c["on"]:
             return "<b>Status</b>: Off ❌"
-        return (f"<b>Status</b>: Active ✅\n🕑 <b>Time</b>: {fmt_dur(c['timeout'])}\n⚖️ <b>Penalty</b>: {c['p']['a'].capitalize()}\n"
+        place = "👥 in the group" if c["kind"] == "presentation" or c.get("where", "dm") == "group" else "🔒 in private chat"
+        limit = fmt_dur(c["timeout"]) if c["timeout"] else tr(cid, "NO_LIMIT")
+        return (f"<b>Status</b>: Active ✅\n📍 <b>Check happens</b>: {place}\n🕑 <b>Time</b>: {limit}\n⚖️ <b>Penalty</b>: {c['p']['a'].capitalize()}\n"
                 f"🧩 <b>Mode</b>: {_CAPMODE.get(c['kind'], c['kind'])}\n└ <i>{_CAPDESC.get(c['kind'], '')}</i>\n"
-                f"🗑 <b>Delete service message</b>: {'On' if c['del_msg'] else 'Off'}")
+                f"🗑 <b>Delete check after solve</b>: {'On' if c['del_msg'] else 'Off'}")
+    if name == "guardian":
+        if not s["approval"]["captcha"]:
+            return ""
+        return "📍 Ask-to-join checks always happen in private chat"
+    if name == "capline":
+        c = s["captcha"]
+        if not c["on"]:
+            return "Check: Off 🔴"
+        place = "👥 the group" if c["kind"] == "presentation" or c.get("where", "dm") == "group" else "🔒 private chat"
+        limit = fmt_dur(c["timeout"]) if c["timeout"] else tr(cid, "NO_LIMIT")
+        return f"Check: On 🟢 · {_CAPMODE.get(c['kind'], c['kind'])} · {limit} · {place}"
     if name == "night":
         n = s["night"]
         if not n["on"]:
@@ -289,16 +320,10 @@ def render_tpl(cid: int, text: str) -> str:
 _SCREEN = [None]  # menu id being built (a few words have another icon on some screens)
 
 
-def _onoff_pair(cid: int, path: str, on_first: bool) -> list:
-    """Turn off / Turn on: the one that is active shows its colour (green on, red off), so the state is always clear."""
+def _onoff_button(cid: int, path: str):
+    """One button that shows the state and flips it on tap: green On, red Off."""
     on = bool(_val(cid, path))
-    off_b = B(("🔴 Turn off" if not on else _plain("Turn off")), callback_data=f"s|{cid}|{path}|0")
-    on_b = B(("🟢 Turn on" if on else _plain("Turn on")), callback_data=f"s|{cid}|{path}|1")
-    return [on_b, off_b] if on_first else [off_b, on_b]
-
-
-def _plain(core: str) -> str:
-    return decorate(core, _SCREEN[0])
+    return B("🟢 On" if on else "🔴 Off", callback_data=f"s|{cid}|{path}|{0 if on else 1}")
 
 
 def _btn(text, cb):
@@ -372,7 +397,7 @@ def _expand(cid: int, rows, mid: str, back_cb: str | None):
                 lbl = it[2]
                 out.append([_btn(f"{lbl}", f"inf|{cid}|svc|{it[1].split('.')[-1]}")])
                 out.append([_btn("➥ on" if v < 0 else "➥ off", f"sd|{cid}|{it[1]}|t"), _btn("-1", f"sd|{cid}|{it[1]}|-1"),
-                            _btn(f"({max(v, 0)})" if v >= 0 else "(off)", f"inf|{cid}|svc|{it[1].split('.')[-1]}"), _btn("+1", f"sd|{cid}|{it[1]}|1")])
+                            _btn(f"({max(v, 0)})" if v >= 0 else "❌ off", f"inf|{cid}|svc|{it[1].split('.')[-1]}"), _btn("+1", f"sd|{cid}|{it[1]}|1")])
             elif k == "cmdperm":
                 cur = (_val(cid, f"cmdperm.{it[1]}") or "all")
                 out.append([_btn("/" + it[1], f"inf|{cid}|cmd|{it[1]}")] +
@@ -398,18 +423,12 @@ def _expand(cid: int, rows, mid: str, back_cb: str | None):
                 buttons.append(_btn(tog_label(it[2], bool(_val(cid, it[1])), mid), f"t|{cid}|{it[1]}"))
             elif k == "togv":
                 buttons.append(_btn(tog_label(it[2], _val(cid, it[1]) == it[3], mid), f"tv|{cid}|{it[1]}|{it[3]}|{it[4]}"))
-            elif k == "onoff":
-                buttons += _onoff_pair(cid, it[1], on_first=False)
-            elif k == "onoffr":  # "Turn on" first (Magic Stickers)
-                buttons += _onoff_pair(cid, it[1], on_first=True)
-            elif k == "onoff1":
-                buttons.append(_btn(it[2], f"s|{cid}|{it[1]}|0"))
-            elif k == "on1":
-                buttons.append(_btn(it[2], f"s|{cid}|{it[1]}|1"))
+            elif k in ("onoff", "onoffr", "onoff1", "on1"):
+                buttons.append(_onoff_button(cid, it[1]))
             elif k == "opt":
-                buttons.append(_btn(it[3], f"o|{cid}|{it[1]}|{it[2]}"))
+                buttons.append(_btn(_mark(str(_val(cid, it[1])) == str(it[2]), it[3]), f"o|{cid}|{it[1]}|{it[2]}"))
             elif k == "opt1":
-                buttons.append(_btn(it[3], f"o1|{cid}|{it[1]}|{it[2]}|{it[4]}"))
+                buttons.append(_btn(_mark(str(_val(cid, it[1])) == str(it[2]), it[3]), f"o1|{cid}|{it[1]}|{it[2]}|{it[4]}"))
             elif k == "pad":
                 buttons.append(_btn(f"{it[2]}", f"m|{cid}|pad:{it[3]}:{it[1]}"))
             elif k == "num":
@@ -569,7 +588,8 @@ async def edit_menu(q, chat_id: int, menu_id: str):
 
 async def authorize(ctx, user_id: int, chat_id: int, anon: bool = False) -> bool:
     d = database.get()
-    if d.kv_get("reduced", False) and not d.is_bot_admin(user_id):  # maintenance: settings are read-only
+    from .. import config
+    if d.kv_get("reduced", False) and user_id not in config.OWNER_IDS:  # maintenance: settings are read-only
         return False
     _r = d.chat(chat_id)
     if _r and _r["type"] == "channel":
@@ -591,12 +611,12 @@ async def cmd_settings(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str
         return await say(ctx, chat.id, tr(chat.id, "NO_PERMISSION"), kind="reply", reply_to=msg.message_id)
     await log_event(ctx, chat.id, f"⚙️ Settings opened by {esc(user.full_name)}", "settings")
     anonymous = bool(msg.sender_chat and msg.sender_chat.id == chat.id) or user.id == 1087968824
-    if anonymous:  # an anonymous admin has no personal keyboard in the group: use buttons under the message instead
+    if anonymous:  # an anonymous admin cannot own a selective keyboard: the private link is the only safe path
         link = f"https://t.me/{ctx.bot.username}?start=cfg{abs(chat.id)}"
         return await say(ctx, chat.id, tr(chat.id, "PVT_SETTINGS"), reply_to=msg.message_id,
                          thread=msg.message_thread_id if msg.is_topic_message else None,
-                         markup=InlineKeyboardMarkup([[B("⚙️ Open settings here", callback_data=f"m|{chat.id}|main")],
-                                                      [B("🔒 Settings in private chat", url=link)]]))
+                         markup=InlineKeyboardMarkup([[B("🔒 Settings in private chat", url=link)]]))
+    # rk.show posts a selective keyboard: only the admin who ran /settings sees the panel and every screen after it
     from . import rk
     kb = InlineKeyboardMarkup([[B("⚙️ Open settings here", callback_data=f"m|{chat.id}|main")],
                                [B("🔒 Settings in private chat", callback_data="x|pvt")]])
@@ -621,7 +641,8 @@ async def private_settings(update, ctx, target: int | None = None, page: int = 0
         if not await authorize(ctx, user.id, target):
             return await ctx.bot.send_message(chat.id, tr(None, "NO_PERMISSION"))
         return await send_menu(ctx, chat.id, target, "main")
-    found = []
+    found = []  # (chat row, resident Bot) - resident None means this bot itself manages the chat
+    from .clones import bot_for
     for c in d.q("SELECT chat_id,title,type,owner_id FROM chats WHERE active=1 AND type!='private' LIMIT 400"):
         ok = False
         try:
@@ -631,17 +652,37 @@ async def private_settings(update, ctx, target: int | None = None, page: int = 0
             pass
         mine = c["type"] == "channel" and (c["owner_id"] == user.id or user.id in d.settings(c["chat_id"])["ch"].get("vadmins", []))
         if (ok or mine) and await authorize(ctx, user.id, c["chat_id"]):
-            found.append(c)
+            found.append((c, None))
+            continue
+        # another family bot (clone or main) may live there: ask the resident bot whether the user administers it
+        for r in d.q("SELECT bot_id FROM bot_chats WHERE chat_id=? AND active=1 AND bot_id<>?", (c["chat_id"], ctx.bot.id)):
+            b = bot_for(r["bot_id"])
+            if b is None:
+                continue
+            try:
+                m = await b.get_chat_member(c["chat_id"], user.id)
+            except TelegramError:
+                continue
+            if m.status in ("administrator", "creator") or mine:
+                if await authorize(types.SimpleNamespace(bot=b, bot_data={}), user.id, c["chat_id"]):
+                    found.append((c, b))
+                    break
     if not found:
         return await ctx.bot.send_message(chat.id, tr(None, "NO_GROUPS"))
     key = lambda c: (c["title"] or str(c["chat_id"])).lower()  # noqa: E731
-    channels = sorted([c for c in found if c["type"] == "channel"], key=key)
-    groups = sorted([c for c in found if c["type"] != "channel"], key=key)
-    items = [("📢", c) for c in channels] + [("👥", c) for c in groups]
+    channels = sorted([(c, b) for c, b in found if c["type"] == "channel"], key=lambda x: key(x[0]))
+    groups = sorted([(c, b) for c, b in found if c["type"] != "channel"], key=lambda x: key(x[0]))
+    items = [("📢 ", c, b) for c, b in channels] + [("👥 ", c, b) for c, b in groups]
     pages = max(1, -(-len(items) // 5))  # ceil
     page = max(0, min(page, pages - 1))
     shown = items[page * 5: page * 5 + 5]
-    rows = [[B(f"{icon} " + (c["title"] or str(c["chat_id"])), callback_data=f"m|{c['chat_id']}|main")] for icon, c in shown]
+    rows = []
+    for icon, c, b in shown:
+        label = icon + (c["title"] or str(c["chat_id"]))
+        if b is not None and b.username:  # managed by a clone: jump straight into that bot's settings
+            rows.append([B(f"{label} (@{b.username})", url=f"https://t.me/{b.username}?start=cfg{abs(c['chat_id'])}")])
+        else:
+            rows.append([B(label, callback_data=f"m|{c['chat_id']}|main")])
     if pages > 1:
         nav = []
         if page > 0:
@@ -659,9 +700,15 @@ async def private_settings(update, ctx, target: int | None = None, page: int = 0
 
 # ------------------------------------------------------------------ callbacks
 def _set(cid: int, path: str, value):
-    database.get().set_path(cid, path, value)
+    d = database.get()
+    if path == "approval.mode":
+        d.set_path(cid, "approval.auto", value == "auto")
+        d.set_path(cid, "approval.captcha", value == "verify")
+        d.set_path(cid, "approval.on", value != "manual")
+        return
+    d.set_path(cid, path, value)
     if path.startswith("other.anon_perms"):  # the owner customised the anonymous-admin rights
-        database.get().set_path(cid, "other.anon_set", True)
+        d.set_path(cid, "other.anon_set", True)
 
 
 def _num(v: str):
@@ -860,7 +907,7 @@ async def in_num(update, ctx, pend, msg):
         try:
             v = int(raw)
         except ValueError:
-            await msg.reply_text("⚠️ That's not a number — send digits only, like 5.")
+            await msg.reply_text("⚠️ That's not a number - send digits only, like 5.")
             return True
         lo, hi = meta[3]
         if not lo <= v <= hi:
@@ -875,7 +922,7 @@ async def in_num(update, ctx, pend, msg):
             try:
                 raw = int(raw)
             except ValueError:
-                await msg.reply_text("⚠️ That's not a number — send digits only, like 5.")
+                await msg.reply_text("⚠️ That's not a number - send digits only, like 5.")
                 return True
         d.set_path(cid, path, raw)
     clear_pending(pend["user_id"], pend["chat_id"])
@@ -970,7 +1017,7 @@ async def in_list(update, ctx, pend, msg):
             cur.append(line)
     d.set_path(pend["target"], pend["key"], cur)
     clear_pending(pend["user_id"], pend["chat_id"])
-    await msg.reply_text(f"✅ Saved — {len(cur)} in the list")
+    await msg.reply_text(f"✅ Saved - {len(cur)} in the list")
     await send_menu(ctx, msg.chat.id, pend["target"], owner_of(pend["target"], pend["key"]))
     return True
 
@@ -983,7 +1030,7 @@ async def in_list_rem(update, ctx, pend, msg):
     cur = [x for x in cur if str(x).lower() not in gone]
     d.set_path(pend["target"], pend["key"], cur)
     clear_pending(pend["user_id"], pend["chat_id"])
-    await msg.reply_text(f"✅ Saved — {len(cur)} in the list")
+    await msg.reply_text(f"✅ Saved - {len(cur)} in the list")
     await send_menu(ctx, msg.chat.id, pend["target"], owner_of(pend["target"], pend["key"]))
     return True
 
@@ -1006,7 +1053,7 @@ async def do_cancel(ctx, chat, user):
         from .home import send_home
         await send_home(ctx, user.id)
         return
-    await ctx.bot.send_message(chat.id, "✖️ Cancelled — nothing was changed.")
+    await ctx.bot.send_message(chat.id, "✖️ Cancelled - nothing was changed.")
 
 
 async def handle_pending(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -1018,6 +1065,10 @@ async def handle_pending(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool
     if not pend:
         return False
     if msg.text and msg.text.strip().lower() in ("/cancel", "!cancel", ";cancel", ".cancel"):
+        await do_cancel(ctx, msg.chat, user)
+        return True
+    from .. import core_ui
+    if msg.text and core_ui.is_nav(msg.text):  # a Back/Cancel/menu tap while a prompt is open cancels it, never feeds it
         await do_cancel(ctx, msg.chat, user)
         return True
     fn = INPUTS.get(pend["kind"])

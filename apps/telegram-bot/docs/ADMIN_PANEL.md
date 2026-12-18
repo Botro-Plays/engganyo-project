@@ -1,36 +1,23 @@
-# Developer admin panel
+# Platform admin panel
 
-Open it by sending **`/panel`** (aliases `/dev`, `/devpanel`; `/admin` in private also works) to the bot **in private chat**.
-Only these users can open it:
+Platform administration lives on the **engganyo.com web admin panel** (`SUPER_ADMIN` accounts only). There is no admin panel inside the bot itself - no `/panel`, `/dev`, `/gban`, `/ungban` or `/broadcast` commands, and no bot-side admin list or audit log.
 
-* **Owners** — Telegram ids in `OWNER_IDS` (.env). Full access.
-* **Bot admins** — added by an owner in *Panel ➜ Bot admins*. Everything except: bot-admin management, audit log, DB backup.
+The bot keeps only what the web panel needs at runtime:
 
-Everyone else gets no reply at all. Every sensitive action is written to the **audit log**.
+* delivering announcements and `/mentionall` posts,
+* recording each bot's users, groups and channels so the web directory stays current,
+* mirroring its blocklist, runtime state and announcement inventory into the platform database so the panel reads fast without calling the bot,
+* executing the commands queued for it through the admin bridge (`admin_bridge.py`).
 
-## Sections
-| Button | What you can do |
+## Web admin sections
+| Section | What you can do |
 |---|---|
-| 📊 **Stats** | active/total groups, users, started-bot users, tracked members, messages today, active warns, blocklist size, clones, open tickets |
-| 🏘 **Groups** | paginated list ▸ group card: title/id/type/members/owner/lang/tz/flags. Actions: **ban chat** (bot leaves and refuses re-adds), unban, leave, export invite link, reset settings. *Export all (CSV)* |
-| 🔎 / 👤 **Find** | search group by title/id; user by id/@username (shows groups, blocklist state, one-tap blocklist) |
-| 🚷 **Global blocklist** | add (id + optional duration + reason; many lines allowed), import a list of ids, remove. Listed users are banned/punished on join in **every** group (each group can set the punishment or disable it) |
-| 📣 **Announce** | The single place to reach people (it replaces the old Broadcast). ➕ New announcement (text/media) ▸ 🤖 **Bots**: all bots, only the main Engganyo bot, or any mix of clone bots (private chats) ▸ 🏘 **Groups**: all groups or hand-picked ones (paged) ▸ 🔘 **Buttons**: the same move/edit/delete button dashboard as channel posts ▸ 👁 Preview ▸ 🚀 **Send now** (confirm, throttled, per-bot ✅/❌ report). 📢 **/mentionall** toggle: the announcement is posted in a group only right after a group *admin* tags everyone, at most once an hour per group (only in the picked groups when some are picked). `/broadcast users|groups|both` (reply to a message) opens it here. Developers only. |
-| 🤖 **Clones** | list, start/stop, remove user-created clones |
-| ⚙️ **System** | **Reduced mode** (members can't change settings during maintenance), send DB backup (owners), clear caches |
-| 👥 **Bot admins** *(owners)* | add/remove developer admins |
-| 📜 **Audit log** *(owners)* | last 25 sensitive actions with time & admin id |
-
-## Quick commands (private chat unless noted)
-| Command | Effect |
-|---|---|
-| `/gban <id> [duration] [reason]` | add to the global blocklist (works from any chat) |
-| `/ungban <id>` | remove |
-| `/broadcast [groups\|users\|both]` | reply to a message to broadcast it |
+| 📣 **Announcements** | friendly composer (text, formatting toolbar, attachments), audience pick: everyone, clone owners only, or specific people/bots/groups; send now or via `/mentionall`; live directory tables; the saved inventory is mirrored in the platform database |
+| 🚷 **Access Control** | global blocklist (add with reason and expiry, remove, import) and whitelist, shown as tables mirrored from the bot |
+| ⚙️ **System** | reduced mode, clear caches, database backup to owners; current values read from the platform database |
+| 📜 **Command Log** | table of every command this panel queues for the bot, with status and errors |
 
 ## Security notes
-* The database holds clone tokens — protect `data/guardbot.db` and `.env`.
-* Clone owners get no panel access unless you list them in `OWNER_IDS` or add them as bot admins.
-* Banning a chat from the panel makes the bot leave immediately and refuse future invitations.
-
-**Announcement frequency:** in an announcement, **🔁 Every N** (1, 2, 3, 5, 10, 20) sets how often it follows `/mentionall`: with *Every 5* it appears on the 5th, 10th, 15th… use in each group. Announcements only go to private chats and groups, never channels.
+* The database holds clone tokens - protect `data/guardbot.db` and `.env`.
+* Announcements go to private chats and groups only, never channels.
+* Only the configured platform owners keep elevated powers inside the bot itself; every other admin action is done on the website.

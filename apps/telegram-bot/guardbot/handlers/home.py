@@ -5,7 +5,7 @@ from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeybo
 from telegram.constants import ParseMode
 from telegram.ext import ApplicationHandlerStop, ContextTypes, MessageHandler, filters as F
 
-from .. import database
+from .. import config, database
 from ..core.registry import COMMANDS, command, on_input
 from .menu import clear_pending, prompt
 from .rk import CUR_BOT  # noqa: F401
@@ -17,10 +17,10 @@ BTN_PROFILE = "👤 My Profile"
 BTN_LANG = "🌐 Language"
 BTN_SUPPORT = "💬 Support"
 BTN_CLONES = "🤖 My Bots"
-BTN_ADMIN = "🛠 Admin"
 BTN_STUDIO = "🎨 Start Studio"
+BTN_JOIN = "🤩 Join Us"
 MENU_TITLE = "👇 Main menu"
-ALL_BUTTONS = {BTN_STUDIO, BTN_ADD, BTN_GROUPS, BTN_GUIDE, BTN_PROFILE, BTN_LANG, BTN_SUPPORT, BTN_CLONES, BTN_ADMIN}
+ALL_BUTTONS = {BTN_STUDIO, BTN_ADD, BTN_GROUPS, BTN_GUIDE, BTN_PROFILE, BTN_LANG, BTN_SUPPORT, BTN_CLONES, BTN_JOIN}
 
 ADD_URL = ("https://t.me/{bot}?startgroup=true&admin=delete_messages+restrict_members+pin_messages+invite_users+manage_chat")
 
@@ -38,11 +38,9 @@ def _tx(text: str) -> str:
 
 
 def home_keyboard(user_id: int) -> ReplyKeyboardMarkup:
-    rows = [[BTN_ADD], [BTN_GROUPS, BTN_GUIDE], [BTN_PROFILE, BTN_LANG], [BTN_SUPPORT, BTN_CLONES]]
-    if database.get().is_bot_admin(user_id):
-        rows.append([BTN_ADMIN])
+    rows = [[BTN_ADD], [BTN_GROUPS, BTN_GUIDE], [BTN_PROFILE, BTN_LANG], [BTN_SUPPORT, BTN_CLONES], [BTN_JOIN]]
     bid = CUR_BOT.get()
-    if bid and database.get().one("SELECT 1 FROM clones WHERE bot_id=? AND (owner_id=? OR ?)", (bid, user_id, 1 if database.get().is_bot_admin(user_id) else 0)):
+    if bid and database.get().one("SELECT 1 FROM clones WHERE bot_id=? AND (owner_id=? OR ?)", (bid, user_id, 1 if user_id in config.OWNER_IDS else 0)):
         rows.append([BTN_STUDIO])  # the owner of a clone bot designs its welcome here
     rows = [[_t(b) for b in r] for r in rows]
     return ReplyKeyboardMarkup(rows, resize_keyboard=True, is_persistent=True, input_field_placeholder=_tx("Pick an option…"))
@@ -78,7 +76,11 @@ async def hm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def send_contact(ctx, chat_id: int):
     """Support = the Engganyo.com contact channels (website, email, Telegram)."""
     from .. import config
-    rows = [[B(_t("🌐 Engganyo.com Support"), url=config.SUPPORT_URL)]]
+    # Land on the site with the support chat already open (?chat=open is
+    # read by the web ChatWidget on load).
+    sep = "&" if "?" in config.SUPPORT_URL else "?"
+    support_url = config.SUPPORT_URL + sep + "chat=open" if "chat=" not in config.SUPPORT_URL else config.SUPPORT_URL
+    rows = [[B(_t("🌐 Engganyo.com Support"), url=support_url)]]
     if config.SUPPORT_EMAIL:
         rows.append([B(_t("✉️ Email Us"), url="mailto:" + config.SUPPORT_EMAIL)])
     if config.SUPPORT_TELEGRAM:
@@ -88,6 +90,67 @@ async def send_contact(ctx, chat_id: int):
     m = await ctx.bot.send_message(chat_id, _tx("💬 <b>Support</b>\n<blockquote>Questions, ideas or problems? The Engganyo team is one tap away.</blockquote>"),
                                    reply_markup=InlineKeyboardMarkup(rows), disable_web_page_preview=True)
     rk._save(chat_id, chat_id, {}, "support", m.message_id)
+
+
+async def join_stats() -> dict:
+    """Live platform numbers for the Join Us promo - empty dict when unreachable."""
+    from .. import platform_api
+    try:
+        return await platform_api.get_public_stats() or {}
+    except Exception:
+        return {}
+
+
+def _num(v) -> str | None:
+    try:
+        return f"{int(v):,}"
+    except (TypeError, ValueError):
+        return None
+
+
+def site_url() -> str:
+    return config.SUPPORT_URL.split("?")[0]  # promo links the homepage, not the chat deep-link
+
+
+async def send_join_promo(bot, chat_id: int):
+    """Group version of the Join Us promo: pitch + live stats + engganyo.com button, in the chat's language."""
+    from ..lang import tr
+    stats = await join_stats()
+    text = tr(chat_id, "JOIN_PROMO")
+    if stats:
+        text += "\n\n" + tr(chat_id, "JOIN_STATS", users=_num(stats.get("totalUsers")) or "0",
+                            tasks=_num(stats.get("totalTaskCompletions")) or "0",
+                            countries=_num(stats.get("totalCountries")) or "0")
+    me = bot.username or ""
+    kb = [[B(tr(chat_id, "JOIN_MENU"), url=f"https://t.me/{me}?start=menu"),
+           B(tr(chat_id, "JOIN_SETTINGS"), url=f"https://t.me/{me}?start=cfg{abs(chat_id)}")],
+          [B(tr(chat_id, "JOIN_BTN"), url=site_url())]]
+    await bot.send_message(chat_id, text, parse_mode="HTML", disable_web_page_preview=True,
+                           reply_markup=InlineKeyboardMarkup(kb))
+
+
+async def send_join_us(ctx, chat_id: int):
+    """Join Us promo: short pitch + live platform stats + engganyo.com link."""
+    stats = await join_stats()
+    lines = []
+    for emoji, label, value in (("👥", "creators", stats.get("totalUsers")),
+                                ("✅", "tasks done", stats.get("totalTaskCompletions")),
+                                ("🌍", "countries", stats.get("totalCountries"))):
+        n = _num(value)
+        if n is not None:
+            lines.append(f"{emoji} <b>{n}</b> {label}")
+    stats_block = _tx("\n\n📈 <b>Live right now:</b>\n") + "\n".join(lines) if lines else ""
+    rows = [[B(_t("🌐 Join Engganyo"), url=site_url())]]
+    from . import rk
+    await rk._forget_previous(ctx.bot, chat_id, chat_id)
+    m = await ctx.bot.send_message(
+        chat_id,
+        _tx("🤩 <b>Join Engganyo!</b>\n"
+            "<blockquote>A Social Media Exchange platform where you engage with other creators posts to earn credits. "
+            "Use your credits to exchange for likes, follows, shares, and comments on your own posts.</blockquote>")
+        + stats_block,
+        reply_markup=InlineKeyboardMarkup(rows), disable_web_page_preview=True)
+    rk._save(chat_id, chat_id, {}, "join_us", m.message_id)
 
 
 @command("menu", "home", role="👥", desc="Show the main menu buttons", private=False)
@@ -141,6 +204,8 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await COMMANDS["lang"](update, ctx, "")
     elif label == BTN_SUPPORT:
         await send_contact(ctx, chat.id)
+    elif label == BTN_JOIN:
+        await send_join_us(ctx, chat.id)
     elif label == BTN_CLONES:
         await COMMANDS["clones"](update, ctx, "")
     elif label == BTN_STUDIO:
@@ -149,9 +214,6 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             from . import rk
             await rk._forget_previous(ctx.bot, chat.id, user.id)
             await show(ctx, None, user.id)
-    elif label == BTN_ADMIN:
-        if database.get().is_bot_admin(user.id):
-            await COMMANDS["panel"](update, ctx, "")
     raise ApplicationHandlerStop
 
 

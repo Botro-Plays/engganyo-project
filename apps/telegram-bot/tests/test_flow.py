@@ -12,6 +12,7 @@ os.environ["OWNER_IDS"] = "42"
 os.environ["SCREEN_PICTURES"] = "0"  # the picture-on-top behaviour has its own test
 
 from telegram import Bot, Update
+from telegram.error import Forbidden
 from telegram.ext import ExtBot
 from guardbot import config, database, lang
 from guardbot.app import build_application
@@ -20,6 +21,7 @@ from guardbot.handlers.menu import build
 CHAT = -1001111111111
 CREATOR, ADMIN, BOT, MOD_TARGET, USER, BOB, CAROL = 1, 2, 999, 5, 10, 20, 30
 JOINED: set[int] = set()
+FAIL_SEND: set[int] = set()  # chat ids that refuse sendMessage/sendPhoto (e.g. a user who never opened the bot)
 calls: list[tuple[str, dict]] = []
 _mid = [1000]
 NAMES = {CREATOR: "Founder", ADMIN: "Adm", USER: "Usr", BOB: "Bob", CAROL: "Carol", MOD_TARGET: "ModGuy", 42: "Dev"}
@@ -55,13 +57,21 @@ async def fake_post(self, endpoint, data, **kw):
         return member(int(data["user_id"]))
     if ep in ("sendMessage", "sendPhoto", "sendDocument", "sendSticker", "copyMessage", "forwardMessage", "sendDice",
               "editMessageText", "sendAnimation", "sendVideo"):
+        if int(data.get("chat_id") or 0) in FAIL_SEND:
+            raise Forbidden("bot can't initiate conversation with a user")
         _mid[0] += 1
         if ep == "copyMessage":
             return {"message_id": _mid[0]}
-        return {"message_id": _mid[0], "date": int(time.time()), "chat": {"id": int(data.get("chat_id", CHAT)), "type": "supergroup", "title": "G"},
-                "from": u(BOT), "text": data.get("text", "")}
+        res = {"message_id": _mid[0], "date": int(time.time()), "chat": {"id": int(data.get("chat_id", CHAT)), "type": "supergroup", "title": "G"},
+               "from": u(BOT), "text": data.get("text", "")}
+        if ep == "sendDice":  # like Telegram: the answer carries the rolled value
+            res["dice"] = {"emoji": data.get("emoji", "🎲"), "value": 3}
+        return res
     if ep == "getChat":
-        return {"id": int(data["chat_id"]), "type": "supergroup", "title": "G", "accent_color_id": 1, "max_reaction_count": 11,
+        chat_id = int(data["chat_id"])
+        if chat_id == -1005550001:
+            return {"id": chat_id, "type": "channel", "title": "News", "accent_color_id": 1, "max_reaction_count": 11}
+        return {"id": chat_id, "type": "supergroup", "title": "G", "accent_color_id": 1, "max_reaction_count": 11,
                 "permissions": {"can_send_messages": True}}
     if ep == "getUserProfilePhotos":
         return {"total_count": 0, "photos": []}
@@ -143,7 +153,7 @@ async def main():
         d.x("INSERT OR REPLACE INTO users(user_id,first_name,username,first_seen,last_seen,started) VALUES(?,?,?,?,?,1)",
             (uid, NAMES[uid], NAMES[uid].lower(), int(time.time()), int(time.time())))
 
-    print("— moderation commands")
+    print("- moderation commands")
     reset(); await feed(msg_update(CREATOR, "/ban @bob 3 hours spam"))
     b = sent("banChatMember")
     check("/ban @bob 3 hours → banChatMember", b and b[0]["user_id"] == BOB and abs(int(b[0]["until_date"]) - (time.time() + 10800)) < 120, b)
@@ -167,7 +177,7 @@ async def main():
     reset(); await feed(msg_update(CREATOR, "/ban @founder"))
     check("cannot ban staff", not sent("banChatMember"))
 
-    print("— roles")
+    print("- roles")
     reset(); await feed(msg_update(CREATOR, "/mod @modguy 2 hours helper"))
     check("/mod timed + plate saved", d.one("SELECT plate,until FROM roles WHERE user_id=?", (MOD_TARGET,)) and
           d.one("SELECT plate FROM roles WHERE user_id=?", (MOD_TARGET,))["plate"] == "helper")
@@ -180,7 +190,7 @@ async def main():
     reset(); await feed(msg_update(CREATOR, "/staff"))
     check("/staff lists", any("Founder" in (m.get("text") or "") for m in sent("sendMessage")))
 
-    print("— protections")
+    print("- protections")
     d.set_path(CHAT, "flood.p", {"a": "mute", "t": 300, "d": 1}); d.set_path(CHAT, "flood.msgs", 4)
     reset()
     for i in range(4):
@@ -223,7 +233,7 @@ async def main():
     reset(); await feed(msg_update(CREATOR, "/unsilence"))
     check("/unsilence", d.chat(CHAT)["silence"] == 0)
 
-    print("— custom commands")
+    print("- custom commands")
     reset(); await feed(msg_update(CREATOR, "/personal hello Hi {NAME}, welcome to {GROUPNAME}!"))
     reset(); await feed(msg_update(USER, "!hello"))
     check("personal command via !prefix + variables", any("Hi Usr" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
@@ -237,11 +247,12 @@ async def main():
     reset(); await feed(msg_update(USER, "/ban@OtherBot @bob"))
     check("commands for other bots ignored", not calls)
 
-    print("— settings menu")
+    print("- settings menu")
     reset(); await feed(msg_update(CREATOR, "/settings"))
     sm = sent("sendMessage")
     check("/settings in group → 'Open privately' button", sm and "Where do you want to open them?" in sm[0]["text"]
           and "Settings in Private Chat" in str(sm[0]["reply_markup"]), sm)
+    check("group: settings keyboard is selective (initiator only)", sm and sm[0]["reply_markup"].selective is True, sm)
     reset(); await feed(msg_update(CREATOR, "⚙️ Open Settings Here"))
     gs = sent("sendMessage")
     check("group: bottom button opens the settings for the admin", gs and "Control Panel" in gs[0]["text"] and gs[0]["reply_markup"].selective is True and "reply_parameters" in gs[0])
@@ -258,7 +269,7 @@ async def main():
     pm = sent("sendMessage")
     check("private /start cfg_ opens the main menu (own style)", pm and pm[0]["text"].startswith("<b>Control Panel</b>") and "Group: <code>G</code>" in pm[0]["text"], pm)
     rows = [[(b.text if hasattr(b, "text") else b) for b in r] for r in pm[0]["reply_markup"].keyboard]
-    check("main menu layout", rows[0] == ["🛡 Spam", "🌊 Flood", "🧩 Verify"] and "⏭ More" in rows[-1] and "❌ Close" in rows[-1] and len(rows) <= 10, rows)
+    check("main menu layout", rows[0] == ["🐕 Verify", "🚪 Portal", "🪪 Require"] and "⏭ More" in rows[-1] and "❌ Close" in rows[-1] and len(rows) <= 10, rows)
     check("private settings use bottom (reply) buttons", "ReplyKeyboardMarkup" in type(pm[0]["reply_markup"]).__name__)
     reset(); await feed(msg_update(CREATOR, "🛡 Spam", chat=CREATOR, chat_type="private"))
     ps = sent("sendMessage")
@@ -272,8 +283,8 @@ async def main():
     reset(); await feed(msg_update(CREATOR, "❌ Close", chat=CREATOR, chat_type="private"))
     check("Close returns to the Main menu buttons", any("Main menu" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(msg_update(CREATOR, f"/start cfg_{CHAT}", chat=CREATOR, chat_type="private"))
-    reset(); await feed(msg_update(CREATOR, "🧩 Verify", chat=CREATOR, chat_type="private"))
-    reset(); await feed(msg_update(CREATOR, "🔘 Activate", chat=CREATOR, chat_type="private"))
+    reset(); await feed(msg_update(CREATOR, "🐕 Verify", chat=CREATOR, chat_type="private"))
+    reset(); await feed(msg_update(CREATOR, "🔴 Off", chat=CREATOR, chat_type="private"))
     check("a toggle through bottom buttons changes the setting", d.get_path(CHAT, "captcha.on") is True and sent("sendMessage"), sent("sendMessage"))
     reset(); await feed(msg_update(CREATOR, "hello there", chat=CREATOR, chat_type="private"))
     check("other text is ignored", not sent("sendMessage"))
@@ -318,7 +329,7 @@ async def main():
     check("service-message stepper +1", d.get_path(CHAT, "delete.service.join") == 1)
     d.set_path(CHAT, "delete.service.join", -1)
 
-    print("— join / captcha / welcome")
+    print("- join / captcha / welcome")
     d.set_path(CHAT, "welcome.on", True); d.set_path(CHAT, "captcha.on", True); d.set_path(CHAT, "captcha.kind", "math")
     reset(); await feed(member_update(BOB + 1, "left", "member"))
     check("captcha: user muted + question sent", sent("restrictChatMember") and any("reply_markup" in m for m in sent("sendMessage")))
@@ -338,9 +349,31 @@ async def main():
         bot = app.bot; bot_data = app.bot_data; application = app
     await mm.captcha_sweep(Ctx())
     check("expired captcha → default penalty (mute)", sent("restrictChatMember"))
+
+    # a dead forum topic must not silence the check: the threaded send fails, the note still reaches the group floor
+    d.set_path(CHAT, "captcha.on", True); d.set_path(CHAT, "captcha.kind", "button"); d.set_path(CHAT, "captcha.topic", 77)
+    from telegram.error import TelegramError
+    orig_post = Bot._do_post
+    def flaky_post(self, endpoint, data=None, **kw):
+        if (data or {}).get("message_thread_id"):
+            raise TelegramError("thread not found")
+        return orig_post(self, endpoint, data, **kw)
+    Bot._do_post = ExtBot._do_post = flaky_post
+    try:
+        reset(); await feed(member_update(BOB + 4, "left", "member"))
+        check("a dead topic can't silence the verify note: it still posts to the group floor",
+              any(m.get("reply_markup") and not m.get("message_thread_id") for m in sent("sendMessage")), sent("sendMessage")[-4:])
+        d.set_path(CHAT, "captcha.where", "group")
+        reset(); await feed(member_update(BOB + 5, "left", "member"))
+        check("group-mode check also survives a dead topic",
+              any(m.get("reply_markup") and not m.get("message_thread_id") for m in sent("sendMessage")), sent("sendMessage")[-4:])
+    finally:
+        Bot._do_post = ExtBot._do_post = orig_post
+    d.x("DELETE FROM captcha_pending WHERE user_id IN (?,?)", (BOB + 4, BOB + 5))
+    d.set_path(CHAT, "captcha.topic", 0); d.set_path(CHAT, "captcha.where", "dm")
     d.set_path(CHAT, "captcha.on", False)
 
-    print("— multijoin & leave blocks")
+    print("- multijoin & leave blocks")
     d.set_path(CHAT, "blocks.multijoin", {"a": "ban", "t": 0, "d": 0, "n": 3, "secs": 60})
     reset()
     for i in range(3):
@@ -348,7 +381,7 @@ async def main():
     check("raid protection bans the 3rd join", sent("banChatMember"))
     d.set_path(CHAT, "blocks.multijoin", {"a": "off", "t": 0, "d": 0, "n": 3, "secs": 60})
 
-    print("— scheduler")
+    print("- scheduler")
     from guardbot.handlers import scheduler as sc
     from guardbot.core.punish import schedule_delete
     schedule_delete(CHAT, 4242, 1); d.x("UPDATE scheduled_deletes SET at=?", (int(time.time()) - 1,))
@@ -361,7 +394,7 @@ async def main():
     reset(); await sc._recurring_tick(Ctx())
     check("recurring not repeated before interval", not sent("sendMessage"))
 
-    print("— backup / blacklist")
+    print("- backup / blacklist")
     from guardbot.handlers import misc
     bk = misc.make_backup(CHAT, {"settings", "welcome", "rules", "commands", "media", "roles", "recurring", "all"})
     n_p = len(bk["commands"]["personals"])
@@ -372,26 +405,7 @@ async def main():
     reset(); await feed(member_update(666, "left", "member"))
     check("global blocklist bans on join", sent("banChatMember") and sent("banChatMember")[0]["user_id"] == 666)
 
-    print("— developer admin panel")
-    reset(); await feed(msg_update(42, "/admin", chat=42, chat_type="private"))
-    pm = sent("sendMessage")
-    check("owner gets panel", pm and "Developer panel" in pm[0]["text"] and "reply_markup" in pm[0], pm)
-    reset(); await feed(msg_update(USER, "/admin", chat=USER, chat_type="private"))
-    check("non-admin is told it is not allowed and gets no panel (QA F26)", sent("sendMessage") and "Not allowed" in sent("sendMessage")[0]["text"] and "Developer panel" not in sent("sendMessage")[0]["text"], sent("sendMessage"))
-    reset(); await feed(cb_update(42, "ad|stats", chat=42))
-    check("stats screen", sent("sendMessage") and "Statistics" in sent("sendMessage")[0]["text"], sent("sendMessage"))
-    reset(); await feed(cb_update(USER, "ad|stats", chat=USER))
-    check("panel callbacks locked for non-admins", not sent("editMessageText"))
-    reset(); await feed(msg_update(42, f"/gban {CAROL} raider", chat=42, chat_type="private"))
-    check("/gban adds to global blocklist", d.one("SELECT 1 FROM global_blocklist WHERE user_id=?", (CAROL,)))
-    reset(); await feed(cb_update(42, f"ad|g|{CHAT}", chat=42))
-    check("group detail view", sent("sendMessage"))
-    reset(); await feed(cb_update(42, f"ad|gban|{CHAT}", chat=42))
-    check("admin can ban a chat (leaves)", sent("leaveChat") and d.chat(CHAT)["banned"] == 1)
-    d.set_chat(CHAT, banned=0, active=1)
-
-
-    print("— media / forwards / service / self-destruct")
+    print("- media / forwards / service / self-destruct")
     def raw(user, extra, chat=CHAT):
         _uid[0] += 1; _mid[0] += 1
         m = {"message_id": _mid[0], "date": int(time.time()), "chat": {"id": chat, "type": "supergroup", "title": "G"}, "from": u(user), **extra}
@@ -423,7 +437,7 @@ async def main():
     check("self-destruct schedules deletion", d.one("SELECT COUNT(*) c FROM scheduled_deletes")["c"] == n0 + 1)
     d.set_path(CHAT, "delete.selfdestruct.on", False)
 
-    print("— @admin / link / pin / send / lang / backup")
+    print("- @admin / link / pin / send / lang / backup")
     reset(); await feed(msg_update(USER, "@admin someone is spamming", reply_to=BOB))
     check("@admin report reaches founder + confirms", any(m["chat_id"] == CREATOR for m in sent("sendMessage")) and
           any("staff" in (m.get("text") or "").lower() for m in sent("sendMessage")), sent("sendMessage"))
@@ -446,7 +460,7 @@ async def main():
     reset(); await feed(msg_update(CREATOR, "/purge 3"))
     check("/purge deletes range", sent("deleteMessages") or sent("deleteMessage"))
 
-    print("— approval mode / force-add / night")
+    print("- approval mode / force-add / night")
     def join_req(user):
         _uid[0] += 1
         return Update.de_json({"update_id": _uid[0], "chat_join_request": {"chat": {"id": CHAT, "type": "supergroup", "title": "G"},
@@ -483,6 +497,131 @@ async def main():
     check("Join Check: Verify First alone sends the check and does not accept yet",
           sent("sendPhoto") and any(m.get("chat_id") == 8007 for m in sent("sendMessage")) and not sent("approveChatJoinRequest"), calls[-4:])
     d.set_path(CHAT, "approval.captcha", False); d.set_path(CHAT, "approval.pre_on", False)
+    # the requester never opened the bot: the private chat refuses the check, so the group
+    # gets the note + button whose deep link carries them into the bot's private chat
+    d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
+    FAIL_SEND.add(8008)
+    reset(); await feed(join_req(8008))
+    note = [m for m in sent("sendMessage") if m["chat_id"] == CHAT and "reply_markup" in m]
+    check("Verify First: unreachable private chat → group note with the verify link",
+          note and not sent("approveChatJoinRequest"), calls[-4:])
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8008")
+    check("Verify First: the pending check waits for the deep link", pend and pend["join_request"] and not pend["msg_id"])
+    FAIL_SEND.discard(8008)  # they tapped the button and the bot can write to them now
+    reset(); await feed(msg_update(8008, f"/start vfy{abs(CHAT)}", chat=8008, chat_type="private"))
+    check("the deep link delivers the check in private chat",
+          any(m.get("chat_id") == 8008 and "reply_markup" in m for m in sent("sendMessage")), calls[-4:])
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8008")
+    reset(); await feed(cb_update(8008, f"cp|{CHAT}|8008|{pend['answer']}", chat=8008))
+    check("Verify First: solved through the deep link approves the request", sent("approveChatJoinRequest"))
+    # a check delivered in private chat must keep its INLINE answer buttons and survive the tidy sweep:
+    # before, the reply-keyboard conversion ate the buttons and /start vfy deleted the check itself
+    d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
+    d.set_path(CHAT, "captcha.kind", "math")
+    reset(); await feed(join_req(8009))
+    chk = [m for m in sent("sendMessage") if m.get("chat_id") == 8009]
+    rm = chk and chk[0].get("reply_markup")
+    check("Verify First: the check keeps inline answer buttons in private chat",
+          chk and hasattr(rm, "inline_keyboard"), calls[-4:])
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8009")
+    reset(); await feed(msg_update(8009, f"/start vfy{abs(CHAT)}", chat=8009, chat_type="private"))
+    gone = [m.get("message_id") for m in sent("deleteMessage") if m.get("chat_id") == 8009]
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8009")
+    fresh = [m for m in sent("sendMessage") if m.get("chat_id") == 8009 and "reply_markup" in m]
+    check("/start vfy re-delivers the check so the button always lands on a live one",
+          fresh and pend and pend["msg_id"] not in gone and pend["answer"], calls[-4:])
+    # a random typed message in the DM must not wipe the check either
+    reset(); await feed(msg_update(8009, "hello?", chat=8009, chat_type="private"))
+    gone = [m for m in sent("deleteMessage") if m.get("chat_id") == 8009]
+    check("typing in the DM keeps the waiting check alive",
+          not any(m.get("message_id") == pend["msg_id"] for m in gone), calls[-4:])
+    # Check Mode: no time limit (timer off) -> the pending check never expires
+    d.set_path(CHAT, "captcha.timeout", 0)
+    reset(); await feed(join_req(8010))
+    chk = [m for m in sent("sendMessage") if m.get("chat_id") == 8010]
+    pend0 = d.one("SELECT * FROM captcha_pending WHERE user_id=8010")
+    check("timer off: the check says no time limit and never expires",
+          chk and "unlimited" in chk[0].get("text", "").lower() and pend0 and pend0["expires"] > time.time() + 86400 * 365,
+          calls[-4:] + [pend0])
+    # Check Mode Introduction: a requester cannot write in the group, so their intro text in the DM solves it
+    d.set_path(CHAT, "captcha.timeout", 180)
+    d.set_path(CHAT, "captcha.kind", "presentation")
+    reset(); await feed(join_req(8011))
+    reset(); await feed(msg_update(8011, "hi I am a real person from the forum", chat=8011, chat_type="private"))
+    check("Introduction: writing the intro in private chat approves the request", sent("approveChatJoinRequest"), calls[-4:])
+    d.set_path(CHAT, "captcha.kind", "button")
+    # the mode picker offers every supported kind
+    from guardbot.handlers.menu import build as _mbuild
+    _t, _kb = _mbuild(CHAT, "capmode")
+    _lbls = [b.text for r in _kb.inline_keyboard for b in r]
+    check("mode picker offers all check kinds including Emoji",
+          all(any(x in l for l in _lbls) for x in ("Button", "Recaptcha", "Presentation", "Rules", "Math", "Quiz", "Emoji")), _lbls)
+    # Check Mode In Group for join requests: the check itself posts in the group (not the
+    # private-chat redirect note), plus a copy in the requester's DM with the same answer
+    # token so a tap on either surface solves it
+    d.set_path(CHAT, "captcha.kind", "math"); d.set_path(CHAT, "captcha.where", "group")
+    d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
+    reset(); await feed(join_req(8012))
+    gchk = [m for m in sent("sendMessage") if m.get("chat_id") == CHAT and "reply_markup" in m
+            and not any(b.url for r in m["reply_markup"].inline_keyboard for b in r)]
+    dchk = [m for m in sent("sendMessage") if m.get("chat_id") == 8012 and "reply_markup" in m]
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8012")
+    check("Verify First In Group: the check posts in the group, not a private redirect",
+          gchk and dchk and pend and pend["msg_id"], calls[-5:])
+    want = f"cp|{CHAT}|8012|{pend['answer'] if pend else ''}"
+    check("Verify First In Group: both surfaces carry the same answer token",
+          pend and all(want in [b.callback_data for r in m["reply_markup"].inline_keyboard for b in r]
+                       for m in gchk + dchk), calls[-3:])
+    dmmsg = json.loads(pend["extra"] or "{}").get("dmmsg")
+    reset(); await feed(cb_update(8012, f"cp|{CHAT}|8012|{pend['answer']}", chat=CHAT))
+    check("Verify First In Group: solving in the group approves the request", sent("approveChatJoinRequest"))
+    gone = [m.get("message_id") for m in sent("deleteMessage") if m.get("chat_id") == 8012]
+    check("Verify First In Group: the spare DM copy is removed on solve", dmmsg in gone, calls[-4:])
+    # re-applying replaces the earlier note + check instead of stacking a second pair
+    d.set_path(CHAT, "captcha.where", "dm"); d.set_path(CHAT, "captcha.kind", "button")
+    reset(); await feed(join_req(8014))
+    old = d.one("SELECT * FROM captcha_pending WHERE user_id=8014")
+    reset(); await feed(join_req(8014))
+    gone = [m.get("message_id") for m in sent("deleteMessage")]
+    ox = json.loads(old["extra"] or "{}")
+    notes = [m for m in sent("sendMessage") if m.get("chat_id") == CHAT and "reply_markup" in m]
+    check("re-applying removes the old note and check, then posts exactly one fresh note",
+          ox.get("gmsg") in gone and old["msg_id"] in gone and len(notes) == 1, calls[-5:])
+    # the member-join update that follows a Verify First approval must not re-run the check
+    # or post the welcome a second time
+    d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
+    d.set_path(CHAT, "captcha.on", False); d.set_path(CHAT, "captcha.where", "dm")
+    d.set_path(CHAT, "welcome", {"on": True, "msg": {"text": "Welcome aboard {NAME}"}, "where": "group",
+                                 "mode": "always", "del_prev": True, "topic": 0})
+    d.x("DELETE FROM kv WHERE key LIKE 'jrqok:%'")
+    reset(); await feed(join_req(8020))
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8020")
+    reset(); await feed(cb_update(8020, f"cp|{CHAT}|8020|{pend['answer']}", chat=8020))
+    check("Verify First approval posts the welcome exactly once",
+          len([m for m in sent("sendMessage") if "Welcome aboard" in (m.get("text") or "")]) == 1, sent("sendMessage"))
+    reset(); await feed(member_update(8020, "left", "member"))
+    check("the member-join after approval does not post a second welcome or a new check",
+          not sent("sendMessage"), sent("sendMessage"))
+    # a Back/Cancel/menu tap while a question is open cancels it instead of feeding the label as an answer
+    set_pending(CREATOR, CREATOR, CHAT, "tz", "")
+    reset(); await feed(msg_update(CREATOR, "⬅️ Back", chat=CREATOR, chat_type="private"))
+    check("a Back tap in private cancels the open prompt instead of answering it",
+          d.one("SELECT 1 FROM pending_inputs WHERE user_id=?", (CREATOR,)) is None, calls[-3:])
+    set_pending(CREATOR, CHAT, CHAT, "tz", "")
+    reset(); await feed(msg_update(CREATOR, "⬅️ Back"))
+    check("a Back tap in the group cancels the prompt instead of a bogus answer",
+          d.one("SELECT 1 FROM pending_inputs WHERE user_id=?", (CREATOR,)) is None, calls[-3:])
+    check("the group cancel is acknowledged", any("Cancelled" in (m.get("text") or "") for m in sent("sendMessage")))
+    # callback alerts cannot render markup: the wrong-answer alert must arrive without tags
+    d.set_path(CHAT, "captcha.on", True); d.set_path(CHAT, "captcha.kind", "button"); d.set_path(CHAT, "captcha.where", "group")
+    reset(); await feed(member_update(8021, "left", "member"))
+    pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8021")
+    reset(); await feed(cb_update(8021, f"cp|{CHAT}|8021|not-the-answer", chat=CHAT))
+    aq = [m for m in sent("answerCallbackQuery")]
+    check("the wrong-answer alert arrives without markup tags",
+          aq and "<" not in (aq[0].get("text") or "") and ">" not in (aq[0].get("text") or ""), aq)
+    d.set_path(CHAT, "captcha.on", False)
+    d.set_path(CHAT, "approval", {"on": False, "captcha": False, "auto": False, "pre_on": True})
     d.set_path(CHAT, "fsub", {"on": True, "channel": -100777, "link": "https://t.me/ch", "p": {"a": "del", "t": 0, "d": 0}, "mute": False})
     reset(); await feed(msg_update(USER, "hello"))
     check("force join: non-subscriber's message deleted + notice with Join button",
@@ -520,7 +659,7 @@ async def main():
     check("night mode ends outside window", d.chat(CHAT)["night_active"] == 0)
     d.set_path(CHAT, "night.on", False)
 
-    print("— leave blocks / info / warns UI")
+    print("- leave blocks / info / warns UI")
     d.set_path(CHAT, "blocks.ban_on_leave", True)
     reset(); await feed(member_update(8100, "member", "left"))
     check("ban on leave", sent("banChatMember"))
@@ -536,9 +675,9 @@ async def main():
     reset(); await feed(cb_update(CREATOR, f"ia|{CHAT}|{BOB}|mute"))
     check("info mute button", sent("restrictChatMember"))
 
-    print("— support / pro / staff group")
+    print("- support / pro / staff group")
     reset(); await feed(msg_update(USER, "/support help me please", chat=USER, chat_type="private"))
-    check("/support shows the contact links, no ticket is created", any("engganyo.com" in str(m.get("reply_markup")).lower() for m in sent("sendMessage")) and not d.one("SELECT 1 FROM tickets"), sent("sendMessage"))
+    check("/support shows the contact links, no ticket is created", any("engganyo.com" in str(m.get("reply_markup")).lower() for m in sent("sendMessage")) and not d.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tickets'"), sent("sendMessage"))
     check("the Support screen has a Main Menu button (no dead end)", any("hm|menu" in str(m.get("reply_markup")) for m in sent("sendMessage")), sent("sendMessage"))
     from guardbot import cards as _cards
     check("pictures are drawn in the person's language", _cards.section_card("support", "it") != _cards.section_card("support", "en") and _cards.TR["es"]["guide"][0] == "Guía")
@@ -550,10 +689,11 @@ async def main():
     reset(); await feed(msg_update(USER, "/start help", chat=USER, chat_type="private"))
     hk = sent("sendMessage")
     check("/start help → help menu with 5 sections", hk and "Getting Started" in str(hk[0]["reply_markup"]) and "Make Your Own Bot" in str(hk[0]["reply_markup"]))
+    check("guide home links to the full docs", hk and "Full Docs" in str(hk[0]["reply_markup"]))
     reset(); await feed(cb_update(USER, "hp|start", chat=USER))
     check("help page 'Basic Commands'", sent("sendMessage") and "Getting started" in sent("sendMessage")[0]["text"])
 
-    print("— channel mode")
+    print("- channel mode")
     CH = -1005550001
     d.ensure_chat(CH, "News", "channel", owner_id=CREATOR)
     d.set_chat(CH, active=1)
@@ -583,7 +723,7 @@ async def main():
           "old_chat_member": {"status": "left", "user": u(USER)}, "new_chat_member": {"status": "member", "user": u(USER)}}}, app.bot))
     check("channel: a join is recorded", d.one("SELECT 1 FROM members WHERE chat_id=? AND user_id=?", (CH, USER)))
 
-    print("— channel suite")
+    print("- channel suite")
     reset(); await feed(cb_update(CREATOR, f"a|{CH}|c_post", chat=CREATOR))
     reset(); await feed(msg_update(CREATOR, "Hello channel <b>world</b>", chat=CREATOR, chat_type="private"))
     cm = sent("sendMessage")
@@ -643,7 +783,7 @@ async def main():
     reset(); await chposts.tick(app)
     check("scheduled channel post is sent when due", any(c[0] == "sendMessage" and c[1].get("chat_id") == CH and "later" in c[1].get("text", "") for c in calls), calls[-3:])
 
-    print("— every channel screen renders")
+    print("- every channel screen renders")
     d.set_path(CH, "ch.sets", [{"name": "S1", "on": True, "sig": "x", "head": "", "buttons": "", "react": [], "sticker": "", "replace": {}, "del_after": 0, "flt": {}}])
     for act_ in ("c_ac", "c_fw", "c_jf", "c_wl", "c_by", "c_cs", "c_myposts", "c_multipost"):
         reset(); await feed(cb_update(CREATOR, f"a|{CH}|{act_}", chat=CREATOR))
@@ -654,14 +794,14 @@ async def main():
         reset(); await feed(cb_update(CREATOR, data, chat=CREATOR))
         check(f"sub-screen {data.split('|')[1]}/{data.split('|')[3]} renders", sent("sendMessage"), calls[-2:])
     reset(); await feed(cb_update(CREATOR, f"chx|cs|{CH}|menu", chat=CREATOR))
-    check("Back from a channel tool returns to the panel", sent("sendMessage") and "Channel panel" in sent("sendMessage")[0]["text"], calls[-2:])
+    check("Back from a channel tool returns to the panel", any("Channel panel" in c.get("text", "") for c in sent("sendMessage")), calls[-2:])
     reset(); await feed(cb_update(CREATOR, f"chx|ac|{CH}|tog|0", chat=CREATOR))
     check("auto-complete set can be switched off", d.settings(CH)["ch"]["sets"][0]["on"] is False)
     reset(); await feed(cb_update(CREATOR, f"chx|jf|{CH}|total", chat=CREATOR))
     check("join filter toggle saves", d.settings(CH)["ch"]["join"]["total"] is True)
     d.set_path(CH, "ch.join.total", False)
 
-    print("— button dashboard")
+    print("- button dashboard")
     import json as _j
     from guardbot.handlers.chposts import _move, parse_grid, grid_raw
     g = [[["A", "a.com"], ["B", "b.com"]], [["C", "c.com"]]]
@@ -698,13 +838,13 @@ async def main():
     check("No buttons clears them", stt["post"]["buttons"] == "")
     reset(); await feed(cb_update(CREATOR, "cmp|cancel", chat=CREATOR))
 
-    print("— anonymous admins")
+    print("- anonymous admins")
     ANON = 1087968824
     from guardbot.core import perms as _P
     d.set_path(CHAT, "other.anon_set", False)
     reset(); await feed(msg_update(ANON, "/settings", sender_chat=CHAT))
     am = sent("sendMessage")
-    check("anonymous admin: /settings answers with buttons under the message", am and "InlineKeyboardMarkup" in type(am[0]["reply_markup"]).__name__ and "Open settings here" in str(am[0]["reply_markup"]), am)
+    check("anonymous admin: /settings points to the private panel only", am and "InlineKeyboardMarkup" in type(am[0]["reply_markup"]).__name__ and "start=cfg" in str(am[0]["reply_markup"]) and "Open settings here" not in str(am[0]["reply_markup"]), am)
     reset(); await feed(msg_update(ANON, "/ban @bob 1 hour spam", sender_chat=CHAT))
     check("anonymous admin can moderate by default", sent("banChatMember"), calls[-3:])
     reset(); await feed(msg_update(ANON, "@all anon call", sender_chat=CHAT))
@@ -723,7 +863,7 @@ async def main():
     check("when the owner switches the anonymous-admin right off it is respected", not sent("banChatMember"))
     d.set_path(CHAT, "other.anon_perms.ban", True); d.set_path(CHAT, "other.anon_set", False)
 
-    print("— tag everyone: recognising people")
+    print("- tag everyone: recognising people")
     from guardbot.handlers import tagall as _tg
     for uid_ in (92001, 92002, 92003):
         d.x("DELETE FROM members WHERE chat_id=? AND user_id=?", (CHAT, uid_))
@@ -749,7 +889,7 @@ async def main():
     d.x("DELETE FROM members WHERE chat_id=? AND user_id>=95000 AND user_id<95200", (CHAT,))
     d.set_path(CHAT, "tagall.hide", False)
 
-    print("— my communities + token cloning")
+    print("- my communities + token cloning")
     reset(); await feed(msg_update(CREATOR, "🏘 My Communities", chat=CREATOR, chat_type="private"))
     mc = sent("sendMessage")
     labels = [b.text for r in mc[0]["reply_markup"].keyboard for b in r] if mc else []
@@ -785,7 +925,7 @@ async def main():
     check("someone else's registered bot is refused", d.one("SELECT owner_id FROM clones WHERE token=?", (tok,))["owner_id"] == USER)
     _cl.Bot = _orig
 
-    print("— tag everyone")
+    print("- tag everyone")
     for i, (uname, fn) in enumerate((("alice_t", "Alice"), (None, "Nameless"), ("carl_t", "Carl"))):
         uid_ = 70001 + i
         d.x("INSERT OR REPLACE INTO users(user_id,first_name,username,is_bot) VALUES(?,?,?,0)", (uid_, fn, uname))
@@ -808,14 +948,15 @@ async def main():
     reset(); await feed(cb_update(CREATOR, f"m|{CHAT}|tagall", chat=CREATOR))
     check("tag everyone settings screen opens", sent("sendMessage") and "Tag everyone" in sent("sendMessage")[0]["text"], calls[-2:])
 
-    print("— announcements")
+    print("- announcements")
     d.x("DELETE FROM announcements")
-    reset(); await feed(cb_update(42, "anc|home", chat=42))
-    check("admin panel announcements screen opens", any("Announcements" in (m.get("text") or "") for m in sent("sendMessage") + sent("editMessageText")), calls[-2:])
-    reset(); await feed(cb_update(USER, "anc|home", chat=USER))
-    check("announcements refused for non-admins", not any("Announcements" in (m.get("text") or "") for m in sent("sendMessage") + sent("editMessageText")))
-    aid = d.x("INSERT INTO announcements(data,bots,grp,active,created) VALUES(?,?,1,1,?)",
-              (json.dumps({"text": "Visit Engganyo.com", "media": None}), json.dumps(["all"]), int(time.time())))
+    import types as _types
+    from guardbot.handlers import announcements as _ann
+    _actx = _types.SimpleNamespace(bot=app.bot, application=app, bot_data=app.bot_data)
+    reset(); await feed(msg_update(USER, "/announcements", chat=USER, chat_type="private"))
+    check("the bot no longer has an announcements menu (it lives on the website admin)", not any("Announcements" in (m.get("text") or "") for m in sent("sendMessage") + sent("editMessageText")))
+    aid = d.x("INSERT INTO announcements(data,bots,groups,grp,active,created) VALUES(?,?,?,1,1,?)",
+              (json.dumps({"text": "Visit Engganyo.com", "media": None}), json.dumps(["all"]), json.dumps(["all"]), int(time.time())))
     d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
     reset(); await feed(msg_update(USER, "/mentionall"))
     check("members' tag never triggers announcement", not [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
@@ -830,20 +971,51 @@ async def main():
     d.set_path(CHAT, "tagall.who", "all"); d.set_path(CHAT, "tagall.hide", False)
     reset(); await feed(msg_update(CREATOR, "/mentionall"))
     check("announcement follows an admin /mentionall", [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")], sent("sendMessage"))
-    d.x("UPDATE announcements SET every=3 WHERE id=?", (aid,)); d.x("DELETE FROM kv WHERE key LIKE 'annuse:%'")
+    d.x("UPDATE announcements SET every=3 WHERE id=?", (aid,)); d.x("DELETE FROM kv WHERE key LIKE 'annuse:%'"); d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
     shown = []
     for _ in range(6):
         reset(); await feed(msg_update(CREATOR, "/mentionall"))
         shown.append(bool([m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")]))
-    check("with 'every 3' the announcement follows only each 3rd /mentionall", shown == [False, False, True, False, False, True], shown)
+        d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
+    check("a fresh announcement shows on the next /mentionall, then repeats every 3 uses", shown == [True, False, False, True, False, False], shown)
+    d.set_path(CHAT, "tagall.ann", False)
+    d.x("DELETE FROM kv WHERE key LIKE 'annuse:%'"); d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
+    reset(); await feed(msg_update(CREATOR, "/mentionall"))
+    check("group announcements can be switched off per group", not [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")], sent("sendMessage")[-4:])
+    d.set_path(CHAT, "tagall.ann", True)
+    aid3 = d.x("INSERT INTO announcements(data,bots,groups,grp,active,created) VALUES(?,?,?,1,1,?)",
+               (json.dumps({"text": "Nowhere promo", "media": None}), json.dumps(["all"]), "[]", int(time.time())))
+    d.x("DELETE FROM kv WHERE key LIKE 'annuse:%'"); d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
+    reset(); await feed(msg_update(CREATOR, "/mentionall"))
+    check("an announcement with no groups picked shows nowhere (empty is not all)", not [m for m in sent("sendMessage") if "Nowhere promo" in (m.get("text") or "")])
+    check("but the earlier valid one still shows", [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
+    d.x("DELETE FROM announcements WHERE id=?", (aid3,))
     d.x("UPDATE announcements SET every=1 WHERE id=?", (aid,))
     d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'"); d.x("UPDATE announcements SET bots=? WHERE id=?", (json.dumps([12345]), aid))
     reset(); await feed(msg_update(CREATOR, "/mentionall"))
-    check("announcement respects the chosen bots", not [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
-    reset(); await feed(cb_update(42, f"anc|bt|{aid}|all", chat=42))
-    check("choosing all bots saved", json.loads(d.one("SELECT bots FROM announcements WHERE id=?", (aid,))["bots"]) == ["all"])
+    check("mention delivery follows groups even when private bot audience is narrow", [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
+    uses_before_cooldown = int(d.kv_get(f"annuse:{CHAT}", 0) or 0)
+    reset(); await feed(msg_update(CREATOR, "/mentionall"))
+    check("with every=1 the announcement shows on back-to-back /mentionall uses",
+          [m for m in sent("sendMessage") if "Engganyo.com" in (m.get("text") or "")])
+    check("mention attempts still count toward the frequency", int(d.kv_get(f"annuse:{CHAT}", 0) or 0) == uses_before_cooldown + 1)
+    # a group where nobody can be tagged yet must still get the announcement
+    from guardbot.handlers import tagall as _tag
+    async def _empty_collect(ctx, chat, thread, exclude):
+        return []
+    _tag.collect, _keep_collect = _empty_collect, _tag.collect
+    try:
+        d.x("DELETE FROM kv WHERE key LIKE 'annuse:%'"); d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
+        reset(); await feed(msg_update(CREATOR, "/mentionall"))
+        check("the announcement still posts when nobody can be tagged yet",
+              any("Engganyo.com" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+        check("the 'nobody to tag yet' note still shows", any("Nobody to tag" in (m.get("text") or "") for m in sent("sendMessage")))
+    finally:
+        _tag.collect = _keep_collect
+    d.x("UPDATE announcements SET bots=? WHERE id=?", (json.dumps(["all"]), aid))
+    d.x("INSERT OR IGNORE INTO users(user_id,started) VALUES(77001,1)")
     d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,0)", (BOT, 77001))
-    reset(); await feed(cb_update(42, f"anc|s|{aid}|go", chat=42)); await asyncio.sleep(0.6)
+    reset(); await _ann._deliver(_actx, aid, 42)
     check("private delivery reaches the bot's audience", any(m.get("chat_id") in (77001, "77001") and "Engganyo.com" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage")[-3:])
     check("delivery counted", d.one("SELECT sent FROM announcements WHERE id=?", (aid,))["sent"] >= 1)
     check("the bot remembers the groups it works in", d.one("SELECT 1 FROM bot_chats WHERE bot_id=? AND chat_id=?", (BOT, CHAT)), [dict(r) for r in d.q("SELECT * FROM bot_chats")])
@@ -852,14 +1024,25 @@ async def main():
     d.x("DELETE FROM kv WHERE key LIKE 'annlast:%'")
     reset(); await feed(msg_update(CREATOR, "/mentionall"))
     check("a group-limited announcement skips other groups", not [m for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")])
-    reset(); await feed(cb_update(42, f"anc|ga|{aid2}|0", chat=42))
-    check("All groups can be selected", json.loads(d.one("SELECT groups FROM announcements WHERE id=?", (aid2,))["groups"]) == ["all"])
-    reset(); await feed(cb_update(42, f"anc|s|{aid2}|go", chat=42)); await asyncio.sleep(0.8)
-    gm = [m for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")]
-    check("send now posts to the chosen groups with its buttons", gm and "example.com" in str(gm[0].get("reply_markup")), sent("sendMessage")[-3:])
+    d.x("UPDATE announcements SET groups=? WHERE id=?", (json.dumps(["all"]), aid2))
+    reset(); await _ann._deliver(_actx, aid2, 42)
+    check("send now with only groups picked refuses (groups get announcements through /mentionall)", not [m for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")])
+    d.x("INSERT OR IGNORE INTO chats(chat_id,title,type,lang,tz,settings,owner_id,added_at,active,banned,member_count) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (-1008888, "Promo Channel", "channel", "en", "UTC", "{}", 42, int(time.time()), 1, 0, 500))
+    d.x("INSERT OR IGNORE INTO bot_chats(bot_id,chat_id,ts) VALUES(?,?,?)", (BOT, -1008888, int(time.time())))
+    d.x("UPDATE announcements SET groups=?, channels=?, bots=? WHERE id=?", ("[-1009999]", json.dumps([-1008888]), json.dumps([BOT]), aid2))
+    reset(); await _ann._deliver(_actx, aid2, 42)
+    check("send now never posts to channels or groups", not [m for m in sent("sendMessage") if m.get("chat_id") in (-1008888, "-1008888", -1009999, "-1009999") and "Group promo" in (m.get("text") or "")], sent("sendMessage")[-4:])
+    check("send now still reaches the private audience of the picked bot", any(m.get("chat_id") in (77001, "77001") and "Group promo" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage")[-4:])
+    d.x("INSERT OR IGNORE INTO users(user_id,started) VALUES(77002,1)")
+    d.x("INSERT OR IGNORE INTO bot_users(bot_id,user_id,ts) VALUES(?,?,0)", (BOT, 77002))
+    d.x("UPDATE announcements SET users=?, groups='[]', channels='[]' WHERE id=?", (json.dumps([f"{BOT}:77002", f"{BOT}:99999999"]), aid2))
+    reset(); await _ann._deliver(_actx, aid2, 42)
+    got = {m.get("chat_id") for m in sent("sendMessage") if "Group promo" in (m.get("text") or "")}
+    check("picked people receive it and nobody else (unknown ids are ignored)", got & {77002, "77002"} and not got & {77001, "77001", 99999999, "99999999"}, got)
     d.x("DELETE FROM announcements")
 
-    print("— invite contest")
+    print("- invite contest")
     from guardbot.handlers import invites as _iv
     d.x("DELETE FROM invite_joins"); d.x("DELETE FROM invite_bonus"); d.x("DELETE FROM invite_links")
     reset(); await feed(msg_update(USER, "/mylink"))
@@ -893,7 +1076,7 @@ async def main():
     for k in range(25):
         d.x("INSERT OR REPLACE INTO invite_joins(chat_id,joined_id,inviter_id,ts,valid) VALUES(?,?,?,?,1)", (CHAT, 91000 + k, 95000 + k, 1))
     t1, m1 = _iv.board(CHAT, 0, USER)
-    check("ranking shows 10 per page with Next", t1.count("—") >= 10 and "Next" in str(m1) and "page 1/" in t1, t1)
+    check("ranking shows 10 per page with Next", t1.count("-") >= 10 and "Next" in str(m1) and "page 1/" in t1, t1)
     t3, m3 = _iv.board(CHAT, 2, USER)
     check("last page has Prev but no Next", "Prev" in str(m3) and "Next" not in str(m3))
     reset(); await feed(msg_update(USER, "/topinvites"))
@@ -903,7 +1086,7 @@ async def main():
     reset(); await feed(cb_update(CREATOR, f"ivr|{CHAT}|go"))
     check("the founder can reset the contest", not _iv.ranking(CHAT))
 
-    print("— portal")
+    print("- portal")
     d.ensure_chat(-100777, "Portal G", "supergroup", CREATOR); d.set_path(-100777, "portal.on", True); d.set_path(-100777, "portal.verify", "button")
     reset(); await feed(msg_update(USER, f"/start portal_-100777", chat=USER, chat_type="private"))
     check("portal link starts a check in private chat", any("Verify you're human" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
@@ -922,7 +1105,7 @@ async def main():
     reset(); await feed(cb_update(USER, f"ptl|ok|-100777", chat=USER))
     check("a closed portal gives no link", not sent("createChatInviteLink"))
 
-    print("— portal /setup")
+    print("- portal /setup")
     d.x("DELETE FROM kv WHERE key LIKE 'psetup:%' OR key LIKE 'pvf:%'")
     def shared(user_, request_id, chat_id_):
         _uid[0] += 1; _mid[0] += 1
@@ -936,8 +1119,8 @@ async def main():
     reset(); await feed(shared(CREATOR, 2, CH))
     check("before posting, the creator can customise (media, text, buttons)", any("almost complete" in (m.get("text") or "") for m in sent("sendMessage")) and "Create Portal" in str(sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(cb_update(CREATOR, "pts|create", chat=CREATOR))
-    gate = [m for m in sent("sendPhoto") if m.get("chat_id") == CH and "Tap to verify" in str(m.get("reply_markup"))]
-    check("Create Portal posts the picture card with a Tap to verify button in the channel", gate and "start=portal" in str(gate[0]["reply_markup"]) and "portal_" not in str(gate[0]["reply_markup"]) and "protected by" in (gate[0].get("caption") or ""), sent("sendPhoto"))
+    gate = [m for m in sent("sendPhoto") if m.get("chat_id") == CH and "Verify in private" in str(m.get("reply_markup"))]
+    check("Create Portal posts the picture card with a private-verify button in the channel", gate and "start=portal" in str(gate[0]["reply_markup"]) and "portal_" not in str(gate[0]["reply_markup"]) and "protected by" in (gate[0].get("caption") or ""), sent("sendPhoto"))
     check("the portal is switched on and remembers its channel", d.get_path(CHAT, "portal.on") is True and d.get_path(CHAT, "portal.host") == CH)
     check("the creator is told the portal exists", any("portal has been created" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
     d.set_path(CHAT, "portal.on", False)
@@ -952,23 +1135,25 @@ async def main():
     check("Portal picker: Cancel goes back to the Main menu", sent("sendMessage") or sent("sendPhoto"), calls[-4:])
     check("Portal picker: Cancel clears the setup state", d.kv_get(f"psetup:{CREATOR}", None) in (None, {}))
 
-    print("— start studio")
+    print("- start studio")
     d.x("DELETE FROM kv WHERE key LIKE 'start:%'")
-    reset(); await feed(msg_update(42, "/setstart Hi %name%, welcome!", chat=42, chat_type="private"))
+    reset(); await feed(cb_update(42, "sst|msg", chat=42))
+    await feed(msg_update(42, "Hi %name%, welcome!", chat=42, chat_type="private"))
     from guardbot.handlers import studio as _st
     cfg_ = _st.cfg_of(BOT)
-    check("/setstart saves the text, switches the custom start on and opens the studio", cfg_["on"] and "welcome" in cfg_["text"] and any("Start Studio" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
+    check("the studio message prompt saves the text and switches the custom start on", cfg_["on"] and "welcome" in cfg_["text"] and any("Start Studio" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/start", chat=USER, chat_type="private"))
     st_msgs = [m for m in sent("sendMessage") if "welcome" in (m.get("text") or "")]
     check("people get the custom start with the Add-me button", st_msgs and "Hi Usr" in st_msgs[0]["text"] and "startgroup" in str(st_msgs[0].get("reply_markup")), sent("sendMessage"))
-    reset(); await feed(msg_update(USER, "/setstart hacked", chat=USER, chat_type="private"))
+    reset(); await feed(cb_update(USER, "sst|msg", chat=USER))
+    await feed(msg_update(USER, "hacked", chat=USER, chat_type="private"))
     check("only the owner can change it", "hacked" not in _st.cfg_of(BOT)["text"])
     reset(); await feed(cb_update(42, "sst|on", chat=42))
     check("the studio switch turns the custom start off", not _st.cfg_of(BOT)["on"])
-    check("/prostart is gone", "prostart" not in __import__("guardbot.core.registry", fromlist=["COMMANDS"]).COMMANDS)
+    check("/setstart is gone, the studio button covers it", "setstart" not in __import__("guardbot.core.registry", fromlist=["COMMANDS"]).COMMANDS)
     d.x("DELETE FROM kv WHERE key LIKE 'start:%'")
 
-    print("— one message at a time")
+    print("- one message at a time")
     d.x("DELETE FROM kv WHERE key LIKE 'trk:%'")
     reset(); await feed(msg_update(BOB, "/myinfo", chat=BOB, chat_type="private"))
     first_ids = [m.get("message_id") for e, m in calls if e == "sendMessage"]
@@ -980,7 +1165,7 @@ async def main():
     reset(); await feed(msg_update(USER, "/support hello team", chat=USER, chat_type="private"))
     check("notifications to other chats are not tracked", not d.kv_get(f"trk:{BOT}:42", None))
 
-    print("— keyboard never stays gone")
+    print("- keyboard never stays gone")
     from telegram import ForceReply as _FR
     reset(); await app.bot.send_message(USER, "question?", reply_markup=_FR(selective=True))
     reset(); await app.bot.send_message(USER, "thanks, saved")
@@ -988,7 +1173,7 @@ async def main():
     reset(); await app.bot.send_message(USER, "another plain one")
     check("every plain answer in the person's own chat carries them (no dead ends)", "ReplyKeyboardMarkup" in str(sent("sendMessage")[0].get("reply_markup")))
 
-    print("— welcome before join")
+    print("- welcome before join")
     d.set_path(CHAT, "approval.on", True); d.set_path(CHAT, "approval.pre_on", True); d.set_path(CHAT, "approval.pre_title", "Hello there"); d.set_path(CHAT, "approval.pre_text", "You are about to enter a friendly group.")
     _uid[0] += 1
     reset(); await feed(Update.de_json({"update_id": _uid[0], "chat_join_request": {"chat": {"id": CHAT, "type": "supergroup", "title": "G"}, "from": u(USER), "user_chat_id": USER, "date": int(time.time())}}, app.bot))
@@ -999,7 +1184,7 @@ async def main():
     reset(); await feed(Update.de_json({"update_id": _uid[0], "chat_join_request": {"chat": {"id": CHAT, "type": "supergroup", "title": "G"}, "from": u(USER), "user_chat_id": USER, "date": int(time.time())}}, app.bot))
     check("with it switched off no picture is sent", not [m for m in sent("sendPhoto") if m.get("chat_id") == USER])
 
-    print("— pictures on screens")
+    print("- pictures on screens")
     config.SCREEN_PICTURES = True
     reset(); await feed(msg_update(USER, "/menu", chat=USER, chat_type="private"))
     ph = sent("sendPhoto")
@@ -1009,7 +1194,7 @@ async def main():
     check("a settings screen comes with its section picture", ph and "Control Panel" in (ph[0].get("caption") or ""), [list(x.keys()) for x in ph])
     config.SCREEN_PICTURES = False
 
-    print("— security")
+    print("- security")
     from guardbot.handlers.misc import apply_backup
     d.x("INSERT OR REPLACE INTO personals(chat_id,name,data) VALUES(?,?,?)", (CHAT, "keepme", "{}"))
     try:
@@ -1020,14 +1205,16 @@ async def main():
     reset(); await feed(msg_update(USER, "my token 5550007777:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", chat=USER, chat_type="private"))
     check("a token message is deleted even when the token is not valid", sent("deleteMessage"), calls[-3:])
     reset(); await feed(cb_update(USER, "anc|home", chat=USER)); await feed(cb_update(USER, "ad|stats", chat=USER)); await feed(cb_update(USER, "sst|rsgo", chat=USER))
-    check("developer / studio buttons refuse ordinary users", not any("Announcements" in (m.get("text") or "") or "Statistics" in (m.get("text") or "") for m in sent("sendMessage") + sent("editMessageText")))
+    check("buttons left over from the removed developer panel do nothing", not sent("sendMessage") + sent("editMessageText"), sent("sendMessage") + sent("editMessageText"))
 
-    print("— stale bottom buttons")
+    print("- stale bottom buttons")
     d.x("DELETE FROM kv WHERE key LIKE 'rk:%'")
     reset(); await feed(msg_update(USER, "⬅️ Back", chat=USER, chat_type="private"))
     check("tapping an old Back button still leads somewhere (Main menu)", any("Main menu" in (m.get("text") or m.get("caption") or "") for m in sent("sendMessage") + sent("sendPhoto")), sent("sendMessage"))
+    reset(); await feed(msg_update(USER, "❌ Cancel", chat=USER, chat_type="private"))
+    check("tapping an old Cancel button still leads somewhere (Main menu)", any("Main menu" in (m.get("text") or m.get("caption") or "") for m in sent("sendMessage") + sent("sendPhoto")), sent("sendMessage"))
 
-    print("— fans DM asks first")
+    print("- fans DM asks first")
     from guardbot.handlers.menu import set_pending
     d.x("INSERT OR REPLACE INTO members(chat_id,user_id,msgs,last_msg,left) VALUES(?,?,?,?,0)", (CH, BOB, 1, int(time.time())))
     set_pending(CREATOR, CREATOR, CH, "c_bc", "")
@@ -1036,7 +1223,7 @@ async def main():
     reset(); await feed(cb_update(CREATOR, "fbc|go", chat=CREATOR)); await asyncio.sleep(0.3)
     check("confirming sends it", [m for m in sent("sendMessage") if m.get("chat_id") == BOB and "hello fans" in (m.get("text") or "")], sent("sendMessage"))
 
-    print("— press every button of every screen")
+    print("- press every button of every screen")
     import logging as _lg
     from guardbot.settings_schema import MENUS as _MENUS
     errs = []
@@ -1108,7 +1295,7 @@ async def main():
     check(f"{pressed} buttons pressed without a single error", not errs, errs[:3])
     check(f"no dead ends after any of those buttons ({len(dead)} found)", not dead, dead[:12])
 
-    print("— developer panel + guide screens")
+    print("- guide screens")
     errs2 = []
 
     class _H2(_lg.Handler):
@@ -1117,15 +1304,16 @@ async def main():
                 errs2.append(rec.getMessage())
     _h2 = _H2()
     _lg.getLogger("guardbot").addHandler(_h2)
-    for data in ("ad|stats", "ad|groups|0", "ad|bl|0", "ad|tk|0", "ad|gw", "ad|clones|0", "ad|sys", "ad|admins", "ad|audit",
-                 "hp|home", "hp|start", "hp|staff", "hp|roles", "hp|r_founder", "hp|r_cofounder", "hp|r_admin", "hp|r_mod", "hp|r_cleaner",
+    for data in ("hp|home", "hp|start", "hp|staff", "hp|roles", "hp|r_founder", "hp|r_cofounder", "hp|r_admin", "hp|r_mod", "hp|r_cleaner",
                  "hp|r_muter", "hp|r_helper", "hp|r_free", "hp|clone"):
-        reset(); await feed(cb_update(42 if data.startswith("ad|") else USER, data, chat=42 if data.startswith("ad|") else USER))
+        reset(); await feed(cb_update(USER, data, chat=USER))
         check(f"screen {data} opens", (sent("sendMessage") or sent("editMessageText")) and not errs2, errs2[:2])
         errs2.clear()
+    reset(); await feed(cb_update(42, "ad|stats", chat=42))
+    check("developer panel callbacks no longer exist for anyone", not sent("sendMessage") + sent("editMessageText"))
     _lg.getLogger("guardbot").removeHandler(_h2)
 
-    print("— many people at once")
+    print("- many people at once")
     import time as _t
     reset()
     t0 = _t.time()
@@ -1137,7 +1325,7 @@ async def main():
     check("15 quick taps of the same person do not break (kept in order)", len(sent("sendMessage")) >= 1)
     check("the crowd was handled fast", _t.time() - t0 < 60, round(_t.time() - t0, 1))
 
-    print("— private language picker")
+    print("- private language picker")
     reset(); await feed(msg_update(USER, "🌐 Language", chat=USER, chat_type="private"))
     lm = sent("sendMessage")
     check("language list has a Close button", lm and "Close" in str(lm[0]["reply_markup"]), lm)
@@ -1148,7 +1336,7 @@ async def main():
     reset(); await feed(cb_update(USER, "ul|en", chat=USER))
     reset(); await feed(cb_update(USER, "ul|en", chat=USER))
 
-    print("— private chat")
+    print("- private chat")
     reset(); await feed(msg_update(USER, "/start", chat=USER, chat_type="private"))
     check("/start in private", sent("sendMessage"))
     check("/start also shows the Main menu keyboard", any("keyboard" in str(m.get("reply_markup")) and "Add Me to a Group" in str(m.get("reply_markup")) for m in sent("sendMessage")),
@@ -1164,7 +1352,7 @@ async def main():
     reset(); await feed(msg_update(USER, "💬 Support", chat=USER, chat_type="private"))
     check("menu button 💬 Support shows the Engganyo.com contact links", sent("sendMessage") and "engganyo.com" in str(sent("sendMessage")[0]["reply_markup"]).lower(), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/support I need help with captcha", chat=USER, chat_type="private"))
-    check("/support never opens a ticket, it points to the website / Telegram", "t.me/Engganyo" in str(sent("sendMessage")) and not d.one("SELECT 1 FROM tickets"), sent("sendMessage"))
+    check("/support never opens a ticket, it points to the website / Telegram", "t.me/Engganyo" in str(sent("sendMessage")) and not d.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tickets'"), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "🏘 My Communities", chat=USER, chat_type="private"))
     check("menu button 🏘 My Communities lists groups or guides", sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/menu", chat=USER, chat_type="private"))
@@ -1176,20 +1364,20 @@ async def main():
     reset(); await feed(msg_update(USER, "/myinfo", chat=USER, chat_type="private"))
     check("friendly /myinfo answers", sent("sendMessage"))
 
-    print("— second QA round: indicators, flows and texts")
+    print("- second QA round: indicators, flows and texts")
     from guardbot import style as _sty, cards as _cards
     from guardbot.handlers.menu import build as _build
     # colours: every on/off word and both Turn buttons show the state
-    d.set_path(CHAT, "approval.on", False); d.set_path(CHAT, "approval.auto", False)
-    t_, kb_ = _build(CHAT, "approval"); t2_, kb2_ = _sty.restyle("approval", t_, kb_)
-    check("Join approval status lines have a colour dot", "Join approval: Off 🔴" in t2_ and "Instant approval: Off 🔴" in t2_, t2_[-160:])
-    check("Instant Approval button shows its state", any("Instant Approval" in b.text and ("🟢" in b.text or "🔴" in b.text or "✔" in b.text or "✖" in b.text) for r in kb2_.inline_keyboard for b in r), [[b.text for b in r] for r in kb2_.inline_keyboard])
+    d.set_path(CHAT, "approval", {"on": False, "captcha": False, "auto": False, "pre_on": True, "pre_title": "", "pre_text": "", "pre_media": None})
+    t_, kb_ = _build(CHAT, "guardian"); t2_, kb2_ = _sty.restyle("guardian", t_, kb_)
+    check("Join & Verify entry line shows the mode", "Entry: ✋ by hand" in t2_, t2_[-160:])
+    check("entry buttons show the selected state", any("By Hand" in b.text and "▸" in b.text for r in kb2_.inline_keyboard for b in r), [[b.text for b in r] for r in kb2_.inline_keyboard])
     d.set_path(CHAT, "tag.on", False)
     _, kb_ = _build(CHAT, "tag"); labs_ = [b.text for r in kb_.inline_keyboard for b in r]
-    check("Turn off / Turn on: the active one is coloured (off = red)", "🔴 Turn off" in labs_ and not any("🟢" in l for l in labs_), labs_)
+    check("single on/off button shows the state (off = red)", "🔴 Off" in labs_ and "🟢 On" not in labs_, labs_)
     d.set_path(CHAT, "tag.on", True)
     _, kb_ = _build(CHAT, "tag"); labs_ = [b.text for r in kb_.inline_keyboard for b in r]
-    check("Turn off / Turn on: on = green", "🟢 Turn on" in labs_ and not any("🔴" in l for l in labs_), labs_)
+    check("single on/off button: on = green", "🟢 On" in labs_ and "🔴 Off" not in labs_, labs_)
     d.set_path(CHAT, "tag.on", False)
     check("a bold on/off/yes/no gets its colour everywhere", _sty.colour_states("🧩 Captcha: <b>on</b> · Ban: <b>no</b>") == "🧩 Captcha: <b>🟢 On</b> · Ban: <b>🔴 No</b>", _sty.colour_states("<b>on</b>"))
     # picture titles keep their punctuation
@@ -1209,6 +1397,7 @@ async def main():
     check("empty My Bots shows the steps and a How To button", mb_ and "/newbot" in mb_[0]["text"] and "How To Create a Bot" in str(mb_[0]["reply_markup"]), mb_)
     # the before-join text never promises a check that does not happen
     from guardbot.handlers import prejoin as _pj
+    d.set_chat(CHAT, lang="en")
     d.set_path(CHAT, "approval", {"on": False, "captcha": False, "welcome_in": "private", "auto": True, "pre_on": True, "pre_title": "", "pre_text": "", "pre_media": None})
     check("before-join text with instant entry does not mention a check", "check" not in _pj._texts(CHAT, "G")[1].lower(), _pj._texts(CHAT, "G"))
     d.set_path(CHAT, "approval.auto", False)
@@ -1219,7 +1408,7 @@ async def main():
     reset(); await feed(Update.de_json({"update_id": _uid[0] + 1, "channel_post": {"message_id": 9100, "date": int(time.time()), "chat": {"id": CH, "type": "channel", "title": "News"}, "text": "/reload"}}, app.bot))
     check("/reload post in a channel is removed", any(x.get("message_id") == 9100 for x in sent("deleteMessage")), calls[-3:])
 
-    print("— walk every screen reachable from the bottom buttons (private chat)")
+    print("- walk every screen reachable from the bottom buttons (private chat)")
     from guardbot.handlers import rk as _rk2
     walked, dead2, errs3 = 0, [], []
     noemoji = set()
@@ -1242,7 +1431,7 @@ async def main():
             rec = d.kv_get(_rk2.key(w, w), None) or {}
             for lab, cbd in (rec.get("map") or {}).items():
                 if re.search(r"[A-Za-z]{3}", lab) and not _EMO.search(lab) and not lab.startswith("/"):
-                    noemoji.add(lab)
+                    noemoji.add((lab, _cur3[0]))
                 if cbd not in seen and not any(x in cbd for x in skip3):
                     seen.add(cbd); queue.append(cbd)
         if who3 == CREATOR:  # the settings trees of a group and a channel too
@@ -1264,6 +1453,31 @@ async def main():
     check(f"walked {walked} private screens, errors: {len(errs3)}", not errs3, errs3[:3])
     check(f"every button on every walked screen has an emoji ({len(noemoji)} without)", not noemoji, sorted(noemoji)[:30])
     check(f"no dead ends on any walked screen ({len(dead2)} found)", not dead2, dead2[:15])
+
+    print("- run every command: owner and plain member, in the group and in private chat")
+    from guardbot.core.registry import COMMANDS as _CMDS
+    errs4, ran4 = [], 0
+
+    class _H4(_lg.Handler):
+        def emit(self, rec):
+            if rec.levelno >= _lg.ERROR:
+                errs4.append(rec.getMessage() + " :: " + (repr(rec.exc_info[1]) if rec.exc_info else "") + " @ " + str(_cur4[0]))
+    _cur4 = [None]
+    _h4 = _H4()
+    _lg.getLogger("guardbot").addHandler(_h4)
+    for cmd_ in sorted(_CMDS):
+        for who4, where4, ctype4 in ((CREATOR, CHAT, "supergroup"), (USER, CHAT, "supergroup"), (CREATOR, CREATOR, "private"), (USER, USER, "private")):
+            _cur4[0] = f"/{cmd_} by {who4} in {ctype4}"
+            reset()
+            try:
+                await asyncio.wait_for(feed(msg_update(who4, f"/{cmd_}", chat=where4, chat_type=ctype4)), 20)
+            except Exception as e:  # noqa
+                errs4.append(f"{_cur4[0]} raised {e!r}")
+            ran4 += 1
+            from guardbot.handlers.menu import clear_pending as _cp4
+            _cp4(who4, where4)
+    _lg.getLogger("guardbot").removeHandler(_h4)
+    check(f"ran {ran4} command calls ({len(_CMDS)} commands x 4 situations), errors: {len(errs4)}", not errs4, errs4[:5])
 
     await app.shutdown()
     bad = [n for n, ok in results if not ok]

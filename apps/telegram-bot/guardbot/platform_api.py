@@ -34,6 +34,17 @@ EXPECTED_USERNAME = config.ENGGANYO_BOT_USERNAME
 # restarts cannot leak authority between attempts.
 WORKER_ID = uuid.uuid4().hex[:16]
 
+# Shared keep-alive client: one TLS session reused across every platform call
+# instead of a fresh handshake per ingest/apply/complete.
+_client: httpx.AsyncClient | None = None
+
+
+def _http() -> httpx.AsyncClient:
+    global _client
+    if _client is None or _client.is_closed:
+        _client = httpx.AsyncClient(base_url=API_BASE, timeout=15)
+    return _client
+
 
 def enabled() -> bool:
     return bool(API_BASE and SERVICE_KEY and EXPECTED_USERNAME)
@@ -48,23 +59,13 @@ async def verify_identity(bot) -> None:
             f"expected @{EXPECTED_USERNAME}. Refusing to start the platform channel."
         )
     log.info("platform channel: verified bot identity @%s", me.username)
-
-
-_shared: httpx.AsyncClient | None = None
-
-
-def _client() -> httpx.AsyncClient:
-    """One client for the process: keep-alive connections skip the per-call TLS handshake."""
-    global _shared
-    if _shared is None or _shared.is_closed:
-        _shared = httpx.AsyncClient(base_url=API_BASE, timeout=15,
-                                    limits=httpx.Limits(max_connections=32, max_keepalive_connections=16))
-    return _shared
+    # print too: deploy-bot.sh greps container logs and LOG_LEVEL could hide the info line
+    print(f"platform channel: verified bot identity @{me.username}", flush=True)
 
 
 async def _post(path: str, payload: dict) -> dict | None:
     try:
-        r = await _client().post(path, json=payload, headers={"X-Telegram-Bot-Key": SERVICE_KEY})
+        r = await _http().post(path, json=payload, headers={"X-Telegram-Bot-Key": SERVICE_KEY}, timeout=15)
         if r.status_code >= 400:
             log.warning("platform %s -> %s", path, r.status_code)
             return None
@@ -118,3 +119,60 @@ async def fail(update_id: int, claim_token: str, error: str) -> dict | None:
     server's release confirmation or None."""
     return await _post("/telegram/bot/updates/fail",
                 {"updateId": update_id, "claimToken": claim_token, "error": error})
+
+
+async def claim_admin_commands(limit: int = 3) -> list[dict] | None:
+    """Claim website-originated admin commands. The per-command claimToken
+    fences completion; a lost completion is retried only after the lease
+    expires and effects must therefore stay idempotent."""
+    r = await _post("/telegram/bot/admin-commands/claim", {"workerId": WORKER_ID, "limit": limit})
+    if r is None:
+        return None
+    return r.get("commands", [])
+
+
+async def recover_admin_commands(limit: int = 10) -> dict | None:
+    return await _post("/telegram/bot/admin-commands/recover", {"workerId": WORKER_ID, "limit": limit})
+
+
+async def complete_admin_command(command_id: str, claim_token: str, result: dict) -> dict | None:
+    return await _post("/telegram/bot/admin-commands/complete", {
+        "commandId": command_id, "claimToken": claim_token, "result": result,
+    })
+
+
+async def fail_admin_command(command_id: str, claim_token: str, error: str) -> dict | None:
+    return await _post("/telegram/bot/admin-commands/fail", {
+        "commandId": command_id, "claimToken": claim_token, "error": error[:500],
+    })
+
+
+async def get_public_stats() -> dict | None:
+    """Realtime platform counters for the Join Us promo. The endpoint is
+    public (no service key) - it only exposes totals."""
+    if not API_BASE:
+        return None
+    try:
+        r = await _http().get("/analytics/public-stats", timeout=10)
+        if r.status_code >= 400:
+            log.warning("platform public-stats -> %s", r.status_code)
+            return None
+        body = r.json()
+        return body.get("data", body)
+    except Exception as e:  # noqa: BLE001 - stats are decorative; never break the promo
+        log.warning("platform public-stats failed: %s", e)
+        return None
+
+
+async def fetch_attachment(attachment_id: str) -> dict | None:
+    """Download an admin-uploaded announcement file (base64 JSON) for upload to Telegram."""
+    try:
+        r = await _http().get(f"/telegram/bot/attachments/{attachment_id}", headers={"X-Telegram-Bot-Key": SERVICE_KEY}, timeout=90)
+        if r.status_code >= 400:
+            log.warning("platform attachment %s -> %s", attachment_id, r.status_code)
+            return None
+        body = r.json()
+        return body.get("data", body)
+    except Exception as e:  # noqa: BLE001 - a missing file fails that delivery, nothing else
+        log.warning("platform attachment %s failed: %s", attachment_id, e)
+        return None

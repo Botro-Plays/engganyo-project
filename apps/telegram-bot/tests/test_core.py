@@ -6,6 +6,7 @@ os.environ["BOT_TOKEN"] = "123456:TESTTOKENTESTTOKENTESTTOKENTESTTOKEN12"
 os.environ["OWNER_IDS"] = "42"
 
 from guardbot import config, database, lang
+from guardbot.strings_en import STRINGS as EN_STRINGS
 from guardbot.core import detect, utils, nsfw
 from guardbot.settings_schema import MENUS, DEFAULT_SETTINGS
 from guardbot.handlers import menu
@@ -37,6 +38,13 @@ check("link<code> and link_<code> both give the code", _eng.link_code_of("linkAB
 check("other /start arguments are not link codes", not any(_eng.link_code_of(a) for a in ("", "help", "anon", "lk5", "portal1003886243881", "cfg1003886243881", "link", "link_", "linkx", "link_AB 12")))
 check("wrong code says so, not 'could not reach'", "not valid" in _eng._fmt_outcome({"outcome": "code_invalid"}) and "reach" not in _eng._fmt_outcome({"outcome": "code_invalid"}))
 check("info outcome explains the commands", "/connect" in _eng._fmt_outcome({"outcome": "info"}))
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ovd = os.path.join(_root, "tools", "locale_overrides")
+for _name in sorted(os.listdir(_ovd)) if os.path.isdir(_ovd) else []:
+    _ov = json.load(open(os.path.join(_ovd, _name), encoding="utf-8"))
+    _loc = json.load(open(os.path.join(_root, "locales", _name), encoding="utf-8"))
+    check(f"hand-checked fixes in tools/locale_overrides/{_name} are present in locales/{_name} (the builder re-applies them on every rebuild)",
+          all(_loc.get(_p, {}).get(_k) == _v for _p in ("strings", "ui") for _k, _v in _ov.get(_p, {}).items()))
 check("every platform outcome has its own reply", all("reach" not in _eng._fmt_outcome({"outcome": o}) for o in ("claim_recorded", "code_invalid", "code_expired", "code_used", "already_linked", "linked", "unlinked", "not_linked", "info")))
 check("usernames", detect.find_usernames("hi @alice_b and a@b.com") == ["alice_b"])
 check("whitelist", detect.whitelisted("docs.example.com", ["example.com"]) and not detect.whitelisted("evil.com", ["example.com"]))
@@ -59,7 +67,6 @@ check("defaults", s["warn"]["max"] == 3 and s["flood"]["msgs"] == 5)
 d.set_path(-100, "spam.links", {"a": "ban", "t": 60, "d": 1})
 d._settings_cache.clear()
 check("persist", d.get_path(-100, "spam.links.a") == "ban" and d.get_path(-100, "spam.photo") is None)
-check("admin", d.is_bot_admin(42) and not d.is_bot_admin(43))
 
 # --- every menu renders & every callback_data fits Telegram's 64-byte limit
 n_btn = 0
@@ -79,7 +86,7 @@ from guardbot.app import build_application
 app = build_application(config.BOT_TOKEN, False)
 from guardbot.core.registry import COMMANDS, ACTIONS, INPUTS
 check("many commands", len(COMMANDS) >= 120)
-need_cmds = "ban unban kick mute unmute warn unwarn warns info infopvt settings config reload help staff rules link pin npin spin editpin delpin repin unpin unpinall pinned send del logdel delall delallgo multidel mdel purge personal remove reply unreply alias magic unmagic block unblock silence unsilence mban mkick mmute munban munmute delban delkick delwarn delmute sban skick smute swarn wm backup lang me translate trad support admin gban graphic trend top10 views list inactives lotteria slot dice game cofounder admin mod muter cleaner helper free listroles report chatid geturl topic_default staffgroup".split()
+need_cmds = "ban unban kick mute unmute warn unwarn warns info infopvt settings config reload help staff rules link pin npin spin editpin delpin repin unpin unpinall pinned send del logdel delall delallgo multidel mdel purge personal remove reply unreply alias magic unmagic block unblock silence unsilence mban mkick mmute munban munmute delban delkick delwarn delmute sban skick smute swarn wm backup lang me translate trad support admin graphic trend top10 views list inactives lotteria slot dice game cofounder admin mod muter cleaner helper free listroles report chatid geturl topic_default staffgroup".split()
 missing = [c for c in need_cmds if c not in COMMANDS]
 check(f"commands missing: {missing}", not missing)
 used_actions = {it[1] for m in MENUS.values() for r in m["rows"] for it in r if it[0] == "act"} - {"close"}
@@ -95,11 +102,32 @@ check("nsfw blue ok", nsfw.nsfw_score(buf.getvalue()) < 0.6)
 # --- punishment label & i18n
 check("pun label", utils.pun_label({"a": "mute", "t": 3600, "d": 1}) == "🔇 mute 1h +🗑")
 lang.load_locales()
+_advertised = [code for code, _name in lang.LANGS if code != "en"]
+_missing_locales = [code for code in _advertised if code not in lang._strings]
+check(f"advertised languages without locale files: {_missing_locales}", not _missing_locales)
+_incomplete = [code for code in _advertised if set(lang._strings.get(code, {})) != set(EN_STRINGS)]
+check(f"locales with missing or extra message keys: {_incomplete}", not _incomplete)
+_empty = [code for code in _advertised if any(not str(v).strip() for v in lang._strings.get(code, {}).values())]
+check(f"locales with empty messages: {_empty}", not _empty)
+_inline_label = "📖 How To Create a Bot"  # built with the handlers' B(...) alias of InlineKeyboardButton
+_unlabelled = [code for code in _advertised if not lang._ui.get(code, {}).get(_inline_label)]
+check(f"inline buttons built with the B alias are translated in every language (missing: {_unlabelled})", not _unlabelled)
 check("tr", "Warning" in lang.tr(-100, "AUTO_WARNED", user="u", n=1, max=3, reason="r"))
+d.x("INSERT OR REPLACE INTO users(user_id,first_name,lang,started) VALUES(?,?,?,1)", (7, "Ann", "tl"))
+check("tr_user uses the saved user language", lang.tr_user(7, "LANG_OK", lang="x") == lang._strings["tl"]["LANG_OK"].format(lang="x"))
+_bad_patterns = [f"{code}:{src}" for code in _advertised for src, loc in lang._ui.get(code, {}).items()
+                 if "{}" in src and (not str(loc).strip() or loc.count("{}") != src.count("{}"))]
+check(f"dynamic message patterns keep every placeholder: {_bad_patterns[:3]}", not _bad_patterns)
+lang.VIEW_LANG.set("tl")
+_dynamic = lang.ui(None, "✅ <b>You are already in test</b>")
+_dynamic_helper = lang.ui(None, "<b>test</b> is being protected by Engganyo\n\nClick below to verify you're human")
+lang.VIEW_LANG.set(None)
+check("dynamic literal text is translated while keeping inserted values", _dynamic != "✅ <b>You are already in test</b>" and "test" in _dynamic)
+check("dynamic helper text is translated while keeping inserted values", _dynamic_helper != "<b>test</b> is being protected by Engganyo\n\nClick below to verify you're human" and "test" in _dynamic_helper)
 # --- Support links work however they were written in the settings
 from guardbot import config as _cfg
 for raw_, want_ in (("Engganyo", "Engganyo"), ("@Engganyo", "Engganyo"), ("t.me/Engganyo", "Engganyo"), ("https://t.me/Engganyo/", "Engganyo"),
                     ("http://telegram.me/Engganyo?x=1", "Engganyo"), ("", "Engganyo"), ("bad name!", "Engganyo"), (" @Some_Name ", "Some_Name")):
     check(f"support telegram {raw_!r} -> {want_}", _cfg.clean_telegram(raw_) == want_)
 check("support url gets https://", _cfg.clean_url("engganyo.com", "x") == "https://engganyo.com" and _cfg.clean_url("", "https://engganyo.com") == "https://engganyo.com")
-print(f"OK — {ok} checks passed, {n_btn} menu buttons validated, {len(COMMANDS)} commands, {len(MENUS)} menus")
+print(f"OK - {ok} checks passed, {n_btn} menu buttons validated, {len(COMMANDS)} commands, {len(MENUS)} menus")

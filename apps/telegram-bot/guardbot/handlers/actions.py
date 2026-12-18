@@ -83,7 +83,7 @@ async def in_log(update, ctx, pend, msg):
             raise TelegramError("not admin")
         await ctx.bot.send_message(ch.id, tr(pend["target"], "LOG_READY"))
     except TelegramError:
-        await msg.reply_text("⚠️ I'm not an admin of that channel yet — make me admin there, then try again.")
+        await msg.reply_text("⚠️ I'm not an admin of that channel yet - make me admin there, then try again.")
         return True
     d = database.get()
     d.set_chat(pend["target"], log_channel=ch.id)
@@ -161,7 +161,7 @@ async def cmd_stat(update, ctx, args):
     for r in rows:
         day = d.one("SELECT SUM(joins) j,SUM(leaves) l,SUM(messages) m FROM stats_daily WHERE chat_id=? AND day>=date('now','-7 day')",
                     (r["chat_id"],))
-        lines.append(f"• <b>{esc(r['title'] or '')}</b> — 👥 {r['member_count'] or '?'} | 7d: ➕{day['j'] or 0} ➖{day['l'] or 0} 💬{day['m'] or 0}")
+        lines.append(f"• <b>{esc(r['title'] or '')}</b> - 👥 {r['member_count'] or '?'} | 7d: ➕{day['j'] or 0} ➖{day['l'] or 0} 💬{day['m'] or 0}")
     await say(ctx, chat.id, "📊\n" + "\n".join(lines))
 
 
@@ -201,8 +201,8 @@ async def rec_item_view(q, cid: int, idx: int):
         return await rec_view(q, cid)
     it = json.loads(r["data"])
     t = lambda b: "✅" if b else "❌"  # noqa: E731
-    text = (f"🕑 <b>#{idx}</b> — {_desc(it)}\nDays: {it.get('days') or 'all'} · window: {it.get('from', '—')}–{it.get('to', '—')} · "
-            f"end: {it.get('end') or '—'} · topic: {it.get('topic') or '—'}")
+    text = (f"🕑 <b>#{idx}</b> - {_desc(it)}\nDays: {it.get('days') or 'all'} · window: {it.get('from', '-')}–{it.get('to', '-')} · "
+            f"end: {it.get('end') or '-'} · topic: {it.get('topic') or '-'}")
     kb = [[B(f"{t(it.get('on', True))} Active", callback_data=f"rc|{cid}|{idx}|on"),
            B(f"{t(it.get('pin'))} Pin", callback_data=f"rc|{cid}|{idx}|pin"),
            B(f"{t(it.get('del_prev'))} Del prev", callback_data=f"rc|{cid}|{idx}|dp")],
@@ -264,7 +264,7 @@ async def in_rec_new(update, ctx, pend, msg):
     cid = pend["target"]
     n = d.one("SELECT COALESCE(MAX(idx),0)+1 n, COUNT(*) c FROM recurring WHERE chat_id=?", (cid,))
     if n["c"] >= 50:
-        await msg.reply_text("⚠️ Limit reached — you can have up to 50 timed posts.")
+        await msg.reply_text("⚠️ Limit reached - you can have up to 50 timed posts.")
         return True
     item = {"msg": msg_to_data(msg), "every_min": 60, "on": True}
     if msg.poll:
@@ -320,7 +320,7 @@ async def in_rec_int(update, ctx, pend, msg):
     d.x("UPDATE recurring SET data=?, next_at=? WHERE chat_id=? AND idx=?",
         (json.dumps(it), now() + step, cid, idx))
     clear_pending(pend["user_id"], pend["chat_id"])
-    await msg.reply_text(f"✅ Saved — {_desc(it)}")
+    await msg.reply_text(f"✅ Saved - {_desc(it)}")
     return True
 
 
@@ -440,7 +440,7 @@ async def cmd_bllist(update, ctx, args):
     lines = []
     for r in rows:
         c = d.one("SELECT COUNT(*) c FROM personal_bl_users WHERE code=?", (r["code"],))["c"]
-        lines.append(f"• <b>{esc(r['name'])}</b> — <code>{r['code']}</code> ({c})")
+        lines.append(f"• <b>{esc(r['name'])}</b> - <code>{r['code']}</code> ({c})")
     await ctx.bot.send_message(update.effective_chat.id, "\n".join(lines) or tr(None, "BL_NONE"), parse_mode=ParseMode.HTML)
 
 
@@ -489,7 +489,7 @@ async def act_bl_list(update, ctx, cid, q):
     d = database.get()
     rows = d.q("SELECT code FROM chat_bl WHERE chat_id=?", (cid,))
     await q.answer(("\n".join(f"{r['code']} ({d.one('SELECT COUNT(*) c FROM personal_bl_users WHERE code=?', (r['code'],))['c']})"
-                              for r in rows) or "—")[:190], show_alert=True)
+                              for r in rows) or "-")[:190], show_alert=True)
 
 
 @action("bl_ban_all")
@@ -507,7 +507,7 @@ async def act_bl_ban_all(update, ctx, cid, q):
 @action("roles_list")
 async def act_roles_list(update, ctx, cid, q):
     rows = database.get().q("SELECT name,perms FROM custom_roles WHERE chat_id=?", (cid,))
-    await q.answer(("\n".join(f"{r['name']}: {', '.join(json.loads(r['perms']))}" for r in rows) or "—")[:190], show_alert=True)
+    await q.answer(("\n".join(f"{r['name']}: {', '.join(json.loads(r['perms']))}" for r in rows) or "-")[:190], show_alert=True)
 
 
 def register(app):

@@ -313,6 +313,26 @@ def parse_buttons(text: str, chat_id: int, user_id: int | None = None):
     return "\n".join(out_lines).strip(), (InlineKeyboardMarkup(rows) if rows else None)
 
 
+_WEBFILE_CACHE: dict = {}
+
+
+async def _webfile(file_id: str):
+    """An admin-uploaded announcement attachment as a Telegram InputFile (small cache: one send reaches many people)."""
+    import base64
+    from telegram import InputFile
+    from .. import platform_api
+    hit = _WEBFILE_CACHE.get(file_id)
+    if hit is None:
+        got = await platform_api.fetch_attachment(file_id)
+        if not got or not got.get("dataBase64"):
+            return None
+        hit = (base64.b64decode(got["dataBase64"]), got.get("filename") or "file")
+        if len(_WEBFILE_CACHE) >= 3:
+            _WEBFILE_CACHE.pop(next(iter(_WEBFILE_CACHE)))
+        _WEBFILE_CACHE[file_id] = hit
+    return InputFile(hit[0], filename=hit[1])
+
+
 async def send_msgdata(bot, chat_id: int, data: dict | None, *, user: User | None = None, group_title: str = "",
                        reply_to: int | None = None, thread: int | None = None, store_chat: int | None = None,
                        user_id: int | None = None, name: str = "", extra_markup=None,
@@ -344,6 +364,10 @@ async def send_msgdata(bot, chat_id: int, data: dict | None, *, user: User | Non
                                           link_preview_options=LinkPreviewOptions(is_disabled=disable_preview),
                                           **kw)
         mt, fid = media["type"], media["id"]
+        if isinstance(fid, str) and fid.startswith("webfile:"):
+            fid = await _webfile(fid[8:])
+            if fid is None:
+                return None
         sender = {"photo": bot.send_photo, "video": bot.send_video, "animation": bot.send_animation,
                   "document": bot.send_document, "audio": bot.send_audio, "voice": bot.send_voice,
                   "sticker": bot.send_sticker, "video_note": bot.send_video_note}[mt]

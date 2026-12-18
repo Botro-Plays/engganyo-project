@@ -54,13 +54,9 @@ CREATE TABLE IF NOT EXISTS stats_daily(
   chat_id INTEGER, day TEXT, joins INTEGER DEFAULT 0, leaves INTEGER DEFAULT 0,
   messages INTEGER DEFAULT 0, members INTEGER DEFAULT 0, PRIMARY KEY(chat_id,day));
 CREATE TABLE IF NOT EXISTS global_blocklist(user_id INTEGER PRIMARY KEY, reason TEXT, until INTEGER DEFAULT 0, ts INTEGER);
-CREATE TABLE IF NOT EXISTS bot_admins(user_id INTEGER PRIMARY KEY, added_by INTEGER, ts INTEGER);
 CREATE TABLE IF NOT EXISTS clones(
   id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE, bot_id INTEGER, username TEXT,
   owner_id INTEGER, active INTEGER DEFAULT 1, ts INTEGER);
-CREATE TABLE IF NOT EXISTS tickets(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, chat_id INTEGER, kind TEXT, text TEXT,
-  status TEXT DEFAULT 'open', reply TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS personal_bl(code TEXT PRIMARY KEY, owner_id INTEGER, name TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS personal_bl_users(code TEXT, user_id INTEGER, PRIMARY KEY(code,user_id));
 CREATE TABLE IF NOT EXISTS personal_bl_admins(code TEXT, user_id INTEGER, PRIMARY KEY(code,user_id));
@@ -81,7 +77,7 @@ CREATE TABLE IF NOT EXISTS cposts(
 CREATE TABLE IF NOT EXISTS announcements(
   id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT, bots TEXT DEFAULT '[]', dm INTEGER DEFAULT 0, grp INTEGER DEFAULT 0,
   active INTEGER DEFAULT 1, created INTEGER, sent INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, shown INTEGER DEFAULT 0,
-  last_at INTEGER DEFAULT 0, by_admin INTEGER, groups TEXT DEFAULT '[]', every INTEGER DEFAULT 1);
+  last_at INTEGER DEFAULT 0, by_admin INTEGER, groups TEXT DEFAULT '[]', every INTEGER DEFAULT 1, channels TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS bot_users(
   bot_id INTEGER, user_id INTEGER, ts INTEGER, PRIMARY KEY(bot_id,user_id));
 CREATE TABLE IF NOT EXISTS invite_links(chat_id INTEGER, user_id INTEGER, link TEXT, PRIMARY KEY(chat_id,user_id));
@@ -93,8 +89,11 @@ CREATE TABLE IF NOT EXISTS bot_chats(bot_id INTEGER, chat_id INTEGER, ts INTEGER
 CREATE TABLE IF NOT EXISTS pending_inputs(
   user_id INTEGER, chat_id INTEGER, target INTEGER, kind TEXT, key TEXT, extra TEXT DEFAULT '{}',
   ts INTEGER, PRIMARY KEY(user_id,chat_id));
-CREATE TABLE IF NOT EXISTS audit(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, admin_id INTEGER, action TEXT, detail TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS web_delivery_jobs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT UNIQUE, announcement_id INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued', attempt INTEGER NOT NULL DEFAULT 0,
+  progress TEXT NOT NULL DEFAULT '{}', report_chat INTEGER NOT NULL DEFAULT 0,
+  error TEXT, created_at INTEGER, started_at INTEGER, finished_at INTEGER, updated_at INTEGER);
 """
 
 
@@ -115,11 +114,11 @@ class DB:
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.execute("PRAGMA synchronous=NORMAL")
-        self.con.execute("PRAGMA busy_timeout=5000")   # wait on a writer instead of "database is locked"
-        self.con.execute("PRAGMA cache_size=-32000")   # ~32 MB page cache: hot rows stay in memory
-        self.con.execute("PRAGMA temp_store=MEMORY")   # temp tables never hit the disk
+        self.con.execute("PRAGMA busy_timeout=5000")
+        self.con.execute("PRAGMA cache_size=-32000")
+        self.con.execute("PRAGMA temp_store=MEMORY")
         self.con.executescript(SCHEMA)
-        for ddl in ("ALTER TABLE members ADD COLUMN joins INTEGER DEFAULT 0", "ALTER TABLE announcements ADD COLUMN groups TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN every INTEGER DEFAULT 1"):  # lightweight migrations
+        for ddl in ("ALTER TABLE members ADD COLUMN joins INTEGER DEFAULT 0", "ALTER TABLE announcements ADD COLUMN groups TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN every INTEGER DEFAULT 1", "ALTER TABLE announcements ADD COLUMN channels TEXT DEFAULT '[]'", "ALTER TABLE announcements ADD COLUMN users TEXT DEFAULT '[]'", "ALTER TABLE bot_chats ADD COLUMN active INTEGER DEFAULT 1"):  # lightweight migrations
             try:
                 self.con.execute(ddl)
             except sqlite3.OperationalError:
@@ -169,7 +168,7 @@ class DB:
 
     def bots_in(self, chat_id: int) -> set:
         """Bot ids inside a chat (bot_chats tracking; untracked chats fall back to chats.bot_id)."""
-        ids = {r["bot_id"] for r in self.q("SELECT bot_id FROM bot_chats WHERE chat_id=?", (chat_id,))}
+        ids = {r["bot_id"] for r in self.q("SELECT bot_id FROM bot_chats WHERE chat_id=? AND active=1", (chat_id,))}
         row = self.chat(chat_id)
         if not ids and row and row["bot_id"]:
             ids.add(row["bot_id"])
@@ -232,16 +231,6 @@ class DB:
 
     def user(self, user_id: int):
         return self.one("SELECT * FROM users WHERE user_id=?", (user_id,))
-
-    # ---- bot admins
-    def is_bot_admin(self, user_id: int) -> bool:
-        if user_id in config.OWNER_IDS:
-            return True
-        return self.one("SELECT 1 FROM bot_admins WHERE user_id=?", (user_id,)) is not None
-
-    def audit(self, admin_id: int, action: str, detail: str = ""):
-        self.x("INSERT INTO audit(admin_id,action,detail,ts) VALUES(?,?,?,?)",
-               (admin_id, action, detail[:500], int(time.time())))
 
 
 db: DB | None = None

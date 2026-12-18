@@ -20,4 +20,4 @@ check("link is deleted", sent("deleteMessage"))
 2. `/protection`, then send a link from a second account → deleted. `/warn` ×3 → muted.
 3. `/settings` → Captcha → on (math) → join with a second account → question appears; try wrong/right answers.
 4. `/personal hello Hi {NAME}` → `!hello`. `/alias bye ban 1 hour` → `/bye @user`.
-5. Developer: `/panel` in private → Stats, Groups, Broadcast preview.
+5. Platform admin: check Stats, Groups and Announcements on the engganyo.com admin panel.

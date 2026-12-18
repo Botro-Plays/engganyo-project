@@ -287,7 +287,7 @@ async def check_nsfw(ctx, msg, s, chat_id):
         try:
             f = await ctx.bot.get_file(file_obj.file_id)
             data = bytes(await f.download_as_bytearray())
-            bad = await asyncio.to_thread(nsfw.is_nsfw, data)  # Pillow work stays off the event loop
+            bad = await asyncio.to_thread(nsfw.is_nsfw, data)
         except Exception as e:  # noqa
             log.debug("nsfw download failed: %s", e)
             return None
