@@ -6,7 +6,6 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, Loader2, Package, Store } from 'lucide-react';
 
 import { apiClient } from '@/lib/api';
-import { formatCredits } from '@/lib/utils';
 import type { ApiResponse } from '@/types';
 import { SellPanel } from './_components/sell-panel';
 import { MyListings } from './_components/my-listings';
@@ -95,22 +94,16 @@ export default function MarketplacePage() {
         </div>
       )}
 
-      {/* Internal-test rules - owner-approved settings stay visible */}
+      {/* Marketplace rules - keep visible and plain */}
       {config && (
         <div className="mb-6 rounded-xl border border-brand-500/25 bg-brand-500/5 px-4 py-3">
           <p className="text-xs font-semibold text-brand-300 uppercase tracking-wide mb-1">
-            {config.awaitingOwnerConfirmation
-              ? 'Internal test - settings awaiting owner confirmation'
-              : 'Internal test - marketplace rules'}
+            {config.awaitingOwnerConfirmation ? 'Marketplace rules - settings pending' : 'Marketplace rules'}
           </p>
           <ul className="text-xs text-sc-text/80 space-y-0.5 list-disc list-inside">
             {config.notes.map((n) => (
               <li key={n}>{n}</li>
             ))}
-            <li>
-              Price range {formatCredits(config.minUnitPrice)}–{formatCredits(config.maxUnitPrice)} credits/unit ·{' '}
-              {config.maxActiveListingsPerSeller} active listings per seller · manual relisting
-            </li>
           </ul>
         </div>
       )}

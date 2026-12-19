@@ -62,11 +62,11 @@ export function getMarketplacePublicConfig() {
     excludedCategories: [StoreCategory.COSMETIC],
     activityRewardTradable: 'whitelist' as const,
     notes: [
-      'Only unused BOOST and CONVENIENCE consumables can be listed; loot boxes and cosmetics are excluded.',
-      'Credits-only purchases; no permanent seller fee (0% test fee).',
-      'Listings expire after 7 days; relisting is manual.',
-      'At most 5 active listings per seller.',
-      'Verified-activity reward items are tradable only when the catalog item is explicitly whitelisted (metadata.activityRewardTradable).',
+      'Sell unused boost and convenience items. Loot boxes and cosmetics cannot be listed.',
+      'Payments are in credits only. No seller fee during the test.',
+      'Listings expire after 7 days. Relist manually.',
+      'Up to 5 active listings per seller. Price 10-100,000 credits per unit.',
+      'Some reward items cannot be resold.',
     ],
   };
 }

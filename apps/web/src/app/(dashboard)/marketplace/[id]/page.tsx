@@ -352,10 +352,10 @@ export default function MarketplaceListingPage() {
                   <span className="font-medium">Unconfirmed purchase attempt.</span>{' '}
                   {lookupChecking
                     ? 'Checking whether it already completed…'
-                    : 'If it already completed, your order is shown instead. Otherwise, confirming retries the same order - you will not be charged twice.'}
+                    : 'If it completed, your order appears below. Retrying never charges twice.'}
                   {pending.quantity > listing.remainingQuantity && (
                     <span className="block mt-1 text-amber-300/90">
-                      Note: only {listing.remainingQuantity} unit(s) remain - if the original attempt did not complete, this retry may fail.
+                      Only {listing.remainingQuantity} unit(s) remain - a retry may fail.
                     </span>
                   )}
                 </div>

@@ -1460,7 +1460,7 @@ function TasksPageInner() {
                         ) : canSubmit ? (
                           DISABLED_TASK_TYPES.has(offer.taskType) ? (
                             <div
-                              title="This task type is disabled for platform-policy compliance and cannot earn rewards"
+                              title="This task type is disabled and earns no rewards"
                               className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-sc-text/10 border border-sc-border/20 text-sc-text cursor-not-allowed"
                             >
                               Disabled
