@@ -2294,7 +2294,7 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
       this.prisma.wheelSpin.count({ where: { userId } }),
       this.prisma.transaction.aggregate({
         _sum: { amount: true },
-        where: { userId, type: TransactionType.EARN_WHEEL_SPIN },
+        where: { type: TransactionType.EARN_WHEEL_SPIN, wallet: { userId } },
       }),
       this.prisma.wheelSpin.findFirst({
         where: { userId },
@@ -2312,7 +2312,7 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
       paidSpinsRemaining: Math.max(0, GamificationService.WHEEL_MAX_PAID_PER_DAY - usage.paidUsed),
       costPerSpin: GamificationService.WHEEL_PAID_COST,
       totalSpins,
-      creditsWonTotal: wonAgg._sum.amount ?? 0,
+      creditsWonTotal: wonAgg._sum?.amount ?? 0,
       lastPrize,
     };
   }
