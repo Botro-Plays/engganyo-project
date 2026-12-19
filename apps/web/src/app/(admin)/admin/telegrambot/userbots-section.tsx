@@ -703,7 +703,7 @@ export function UserbotsSection() {
                 <select className={inputCls + ' mt-1'} value={route} disabled={busy}
                   onChange={(e) => setRoute(e.target.value)}>
                   {reloginAccount?.proxy && <option value="current">Keep Current: {reloginAccount.proxy}</option>}
-                  <option value="auto">Auto: fastest working proxy in the phone's country</option>
+                  <option value="auto">Auto: fastest working proxy matching the phone country</option>
                   <option value="manual">Manual Proxy</option>
                   {pool.filter((p) => p.inPool !== false && countryMatch(p)
                     && (proxyReady(p) || route === `proxy:${proxyLabel(p)}`)).map((p) =>

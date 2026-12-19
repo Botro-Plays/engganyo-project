@@ -156,7 +156,7 @@ describe('crypto approval gate - evidence before credit', () => {
   it('dangerous order: attacker submits real hash first; admin approval produces zero credit', async () => {
     prisma.deposit.findUnique.mockResolvedValue(atkDeposit());
     await expect(svc.reviewDeposit('admin-1', 'dep-atk', { status: 'COMPLETED' } as never))
-      .rejects.toThrow('ownership is not proven');
+      .rejects.toThrow('Verify the wallet that sent the payment');
     expect(walletSvc.verifyCryptoDeposit).not.toHaveBeenCalled();
     expect(walletSvc.completeDeposit).not.toHaveBeenCalled(); // zero credits, zero ledger
   });
