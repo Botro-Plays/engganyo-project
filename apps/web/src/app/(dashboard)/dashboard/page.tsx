@@ -234,10 +234,17 @@ function DashboardPageInner() {
     }
   }, [stats?.credits?.balance, updateCreditBalance]);
 
-  const activityData = (stats?.dailyActivity ?? []).map((d) => ({
-    date: new Date(d.day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-    Tasks: d.count,
-  }));
+  const activityByDay = new Map(
+    (stats?.dailyActivity ?? []).map((d) => [new Date(d.day).toDateString(), d.count]),
+  );
+  const activityData = Array.from({ length: 30 }, (_, i) => {
+    const day = new Date();
+    day.setDate(day.getDate() - (29 - i));
+    return {
+      date: day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      Tasks: activityByDay.get(day.toDateString()) ?? 0,
+    };
+  });
 
   const levelInfo = gamStats ? getLevelProgress(gamStats.xp) : null;
 
@@ -342,15 +349,17 @@ function DashboardPageInner() {
               : 'bg-brand-500/10 border border-brand-500/25 hover:bg-brand-500/15 hover:border-brand-500/40'
           }`}
         >
-          <div className="flex items-center gap-4">
-            <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${nextAction.muted ? 'bg-surface-hover border-surface-border' : 'bg-brand-500/20 border-brand-500/30'}`}>
-              <CheckSquare className={`w-5 h-5 ${nextAction.muted ? 'text-sc-text' : 'text-brand-300'}`} />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+            <div className="flex items-center gap-4 flex-1 min-w-0">
+              <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${nextAction.muted ? 'bg-surface-hover border-surface-border' : 'bg-brand-500/20 border-brand-500/30'}`}>
+                <CheckSquare className={`w-5 h-5 ${nextAction.muted ? 'text-sc-text' : 'text-brand-300'}`} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className={`font-semibold text-base ${nextAction.muted ? 'text-sc-text' : 'text-sc-text'}`}>{nextAction.title}</p>
+                <p className="text-sm text-sc-muted mt-0.5 leading-snug">{nextAction.body}</p>
+              </div>
             </div>
-            <div className="flex-1 min-w-0">
-              <p className={`font-semibold text-base ${nextAction.muted ? 'text-sc-text' : 'text-sc-text'}`}>{nextAction.title}</p>
-              <p className="text-sm text-sc-muted mt-0.5 leading-snug">{nextAction.body}</p>
-            </div>
-            <span className={`shrink-0 inline-flex items-center gap-1 text-sm font-semibold transition-colors ${nextAction.muted ? 'text-sc-muted group-hover:text-sc-text' : 'text-brand-300 group-hover:text-brand-200'}`}>
+            <span className={`shrink-0 inline-flex items-center gap-1 text-sm font-semibold transition-colors pl-[3.75rem] sm:pl-0 ${nextAction.muted ? 'text-sc-muted group-hover:text-sc-text' : 'text-brand-300 group-hover:text-brand-200'}`}>
               {nextAction.cta}
               <ChevronRight className="w-4 h-4" />
             </span>
@@ -483,7 +492,7 @@ function DashboardPageInner() {
         <div className="card-glass rounded-xl p-6">
           <h2 className="font-semibold text-sc-text mb-1">Task Activity</h2>
           <p className="text-xs text-sc-text mb-4">Verified completions - last 30 days</p>
-          {activityData.length > 0 ? (
+          {activityByDay.size > 0 ? (
             <ResponsiveContainer width="100%" height={160}>
               <AreaChart data={activityData}>
                 <defs>
@@ -492,7 +501,7 @@ function DashboardPageInner() {
                     <stop offset="95%" stopColor="#1F62F0" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="date" tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} />
+                <XAxis dataKey="date" tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={24} />
                 <YAxis tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={{ background: '#121C38', border: '1px solid #27407A', borderRadius: 0, fontSize: 12 }} />
                 <Area type="monotone" dataKey="Tasks" stroke="#1F62F0" fill="url(#gradActivity)" strokeWidth={2} />

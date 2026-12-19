@@ -1384,16 +1384,16 @@ function TasksPageInner() {
                   const platformColor = PLATFORM_COLORS[platform] ?? 'text-sc-muted bg-sc-text/10';
                   const canSubmit = effStatus === 'ASSIGNED' || effStatus === 'IN_PROGRESS';
                   return (
-                    <div key={task.id} className="card-glass rounded-xl px-5 py-4 flex items-start sm:items-center gap-3 sm:gap-4">
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${platformColor}`}>
-                        {TASK_TYPE_LABELS[offer.taskType]?.split(' · ')[0] ?? platform}
-                      </span>
-                      <div className="flex-1 min-w-0">
+                    <div key={task.id} className="card-glass rounded-xl px-5 py-4 flex flex-wrap items-start sm:items-center gap-3 sm:gap-4">
+                      <div className="flex-1 min-w-[10rem]">
                         <div className="flex items-start gap-2">
                           <p className="text-sm font-medium text-sc-text min-w-0 break-words">{offer.title}</p>
                           <span className="text-xs font-semibold text-green-400 shrink-0">+{formatCredits(offer.creditPerTask)}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${platformColor}`}>
+                            {TASK_TYPE_LABELS[offer.taskType]?.split(' · ')[0] ?? platform}
+                          </span>
                           <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-current/20 text-[10px] font-semibold uppercase tracking-wide ${st.color}`}>
                             <st.icon className={`w-3 h-3 ${st.spin ? 'animate-spin' : ''}`} />
                             {st.label}
@@ -1443,7 +1443,7 @@ function TasksPageInner() {
                           )}
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
+                      <div className="text-right shrink-0 ml-auto">
                         {effStatus === 'VERIFIED' ? (
                           <div className="flex items-center gap-1 text-green-400 text-sm font-semibold">
                             <CheckCircle2 className="w-3.5 h-3.5" />
