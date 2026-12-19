@@ -8,13 +8,14 @@ import asyncio
 import glob
 import logging
 import os
+import random
 import tempfile
 
 from telegram import Update
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from .. import userbot
+from .. import database, userbot
 from ..core.punish import say
 from ..core.registry import command
 from ..lang import tr
@@ -24,6 +25,32 @@ log = logging.getLogger(__name__)
 RESULTS = 5          # hits to try in order until one downloads and sends
 MAX_SECONDS = 600    # skip uploads longer than 10 minutes
 MAX_BYTES = 45 * 1024 * 1024   # stay under the 50 MB Bot-API upload cap
+CACHE_MAX = 5000     # file_id rows kept in the kv table (each is ~100 bytes)
+
+
+def _cache_get(key: str) -> dict | None:
+    try:
+        v = database.get().kv_get(key)
+        return v if isinstance(v, dict) and v.get("f") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cache_put(key: str, msg, title: str, performer: str, duration: int):
+    """Telegram keeps the uploaded file forever; we keep only its file_id so a
+    second request for the same track never downloads again."""
+    fid = getattr(getattr(msg, "audio", None), "file_id", None)
+    if not fid:
+        return
+    try:
+        db = database.get()
+        db.kv_set(key, {"f": fid, "t": title, "p": performer, "d": duration})
+        if random.random() < 0.01:
+            db.x("DELETE FROM kv WHERE key LIKE 'mu:%' AND rowid NOT IN "
+                 "(SELECT rowid FROM kv WHERE key LIKE 'mu:%' ORDER BY rowid DESC LIMIT ?)",
+                 (CACHE_MAX,))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _yt_opts(**extra):
@@ -74,17 +101,28 @@ async def _yt_download(entry: dict, workdir: str) -> tuple[str | None, dict]:
 
 
 async def _send(ctx, chat_id: int, reply_to: int, path: str, title: str,
-                performer: str, duration: int) -> bool:
+                performer: str, duration: int):
     ext = os.path.splitext(path)[1] or ".m4a"
     try:
         with open(path, "rb") as f:
-            await ctx.bot.send_audio(
+            return await ctx.bot.send_audio(
                 chat_id, audio=f, filename=f"{title[:48]}{ext}", title=title[:64],
                 performer=(performer or "")[:64], duration=duration or None,
                 reply_to_message_id=reply_to, allow_sending_without_reply=True)
-        return True
     except TelegramError as e:
         log.info("music send failed: %s", e)
+        return None
+
+
+async def _send_cached(ctx, chat_id: int, reply_to: int, hit: dict) -> bool:
+    try:
+        await ctx.bot.send_audio(
+            chat_id, audio=hit["f"], title=(hit.get("t") or "")[:64],
+            performer=(hit.get("p") or "")[:64], duration=hit.get("d") or None,
+            reply_to_message_id=reply_to, allow_sending_without_reply=True)
+        return True
+    except TelegramError as e:
+        log.info("music cached send failed: %s", e)
         return False
 
 
@@ -129,13 +167,22 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
             dur = int(e.get("duration") or 0)
             if dur > MAX_SECONDS:
                 continue
+            key = f"mu:yt:{e['id']}" if e.get("id") else None
+            hit = _cache_get(key) if key else None
+            if hit and await _send_cached(ctx, chat.id, msg.message_id, hit):
+                sent = True
+                break
             path, info = await _yt_download(e, workdir)
             if not path:
                 continue
             title = (e.get("title") or info.get("title") or "Music")[:64]
             performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")[:64]
-            if await _send(ctx, chat.id, msg.message_id, path, title, performer, dur or int(info.get("duration") or 0)):
+            sent_msg = await _send(ctx, chat.id, msg.message_id, path, title,
+                                   performer, dur or int(info.get("duration") or 0))
+            if sent_msg:
                 sent = True
+                if key:
+                    _cache_put(key, sent_msg, title, performer, dur or int(info.get("duration") or 0))
                 break
             try:
                 os.remove(path)
@@ -151,17 +198,23 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
         except Exception as e:  # noqa: BLE001
             log.info("music tg search crashed: %s", e)
         for m in hits or []:
+            tkey = f"mu:tg:{getattr(m, 'chat_id', 0) or 0}:{getattr(m, 'id', 0)}"
+            hit = _cache_get(tkey)
+            if hit and await _send_cached(ctx, chat.id, msg.message_id, hit):
+                sent = True
+                break
             data = await userbot.music_download(m)
             if not data or len(data) > MAX_BYTES:
                 continue
             title, performer, duration = _tg_meta(m)
             try:
-                await ctx.bot.send_audio(
+                sent_msg = await ctx.bot.send_audio(
                     chat.id, audio=data, filename=f"{title[:48]}.mp3", title=title[:64],
                     performer=performer, duration=duration or None,
                     reply_to_message_id=msg.message_id,
                     allow_sending_without_reply=True)
                 sent = True
+                _cache_put(tkey, sent_msg, title, performer, duration)
                 break
             except TelegramError as e:
                 log.info("music send failed: %s", e)
