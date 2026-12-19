@@ -837,9 +837,8 @@ export class CampaignsService {
     // page rows and restore the shuffled order. Seed = viewer + day, so the
     // same viewer sees one stable order all day; different viewers see
     // different orders; tomorrow it rotates for everyone.
-    const idRows = await this.prisma.campaign.findMany({ where, select: { id: true } });
-    const ids = idRows.map((r) => r.id);
-    const total = ids.length;
+    const idRows = await this.prisma.campaign.findMany({ where, select: { id: true, isPlatformTask: true } });
+    const total = idRows.length;
 
     let h = 2166136261;
     const seedKey = `${excludeUserId}:${seedDay}`;
@@ -852,9 +851,27 @@ export class CampaignsService {
       h ^= h + Math.imul(h ^ (h >>> 7), h | 61);
       return ((h ^ (h >>> 14)) >>> 0) / 4294967296;
     };
-    for (let i = ids.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+    const shuffle = (arr: string[]) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+    };
+
+    // Fair exposure: platform tasks have effectively endless slots, so a pure
+    // shuffle lets them swamp the list forever. Shuffle each bucket, then
+    // interleave 1:1 starting with a creator campaign - every page mixes both.
+    const userIds: string[] = [];
+    const platformIds: string[] = [];
+    for (const r of idRows) {
+      (r.isPlatformTask ? platformIds : userIds).push(r.id);
+    }
+    shuffle(userIds);
+    shuffle(platformIds);
+    const ids: string[] = [];
+    for (let i = 0; i < Math.max(userIds.length, platformIds.length); i++) {
+      if (i < userIds.length) ids.push(userIds[i]);
+      if (i < platformIds.length) ids.push(platformIds[i]);
     }
 
     const pageIds = ids.slice(skip, skip + limit);
