@@ -6,11 +6,11 @@ import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { CheckSquare, Megaphone, Flame, Trophy, Loader2, Award, RotateCcw, Users, Link2, ChevronRight, Crown } from 'lucide-react';
+import { CheckSquare, Megaphone, Flame, Trophy, Loader2, Award, RotateCcw, Users, Link2, ChevronRight, Crown, Gift } from 'lucide-react';
 import { SpinWheelModal } from '@/components/spin-wheel-modal';
 import { DailyStreakCard } from '@/components/daily-streak-card';
 import { useAuthStore } from '@/store/auth.store';
-import { formatCredits, creditLabel, getLevelProgress } from '@/lib/utils';
+import { formatCredits, creditLabel, getLevelProgress, formatRelativeTime } from '@/lib/utils';
 import { apiClient, getApiErrorMessage, createSpinIdempotencyKey } from '@/lib/api';
 import { useSocketEvent } from '@/hooks/use-socket';
 import { useRefetchOnVisible } from '@/hooks/use-refetch-on-visible';
@@ -180,7 +180,7 @@ function DashboardPageInner() {
   const { data: wheelStatus } = useQuery({
     queryKey: ['gamification', 'wheel', 'status'],
     queryFn: async () => {
-      const res = await apiClient.get<ApiResponse<{ freeSpinAvailable: boolean; paidSpinsToday: number; paidSpinsRemaining: number; costPerSpin: number; totalSpins?: number; creditsWonTotal?: number; lastPrize?: string | null }>>('gamification/wheel/status');
+      const res = await apiClient.get<ApiResponse<{ freeSpinAvailable: boolean; paidSpinsToday: number; paidSpinsRemaining: number; costPerSpin: number; totalSpins?: number; creditsWonTotal?: number; lastPrize?: string | null; lastSpinAt?: string | null }>>('gamification/wheel/status');
       return res.data.data;
     },
     refetchInterval: 30_000,
@@ -414,15 +414,20 @@ function DashboardPageInner() {
               </span>
             )}
           </div>
-          <div className="mt-3 flex items-center flex-wrap gap-x-3 gap-y-1 text-xs">
-            <span className="text-sc-dim">
+          <div className="mt-3 space-y-1.5 text-xs">
+            <p className="text-sc-dim">
               <span className="text-sc-text font-semibold">{(wheelStatus.totalSpins ?? 0).toLocaleString()}</span> spins
-            </span>
-            <span className="text-sc-dim">
+              {' · '}
               <span className="text-green-400 font-semibold">+{formatCredits(wheelStatus.creditsWonTotal ?? 0)}</span> won
-            </span>
+            </p>
             {wheelStatus.lastPrize && (
-              <span className="text-sc-dim truncate">Last: <span className="text-sc-text">{wheelStatus.lastPrize}</span></span>
+              <p className="text-sc-dim flex items-center gap-1.5">
+                <Gift className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                <span className="truncate">
+                  You won <span className="text-sc-text">{wheelStatus.lastPrize}</span>
+                  {wheelStatus.lastSpinAt && ` · ${formatRelativeTime(wheelStatus.lastSpinAt)}`}
+                </span>
+              </p>
             )}
           </div>
           <div className="mt-3 sm:mt-auto sm:flex sm:justify-center">

@@ -2299,7 +2299,7 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
       this.prisma.wheelSpin.findFirst({
         where: { userId },
         orderBy: { createdAt: 'desc' },
-        select: { result: true },
+        select: { result: true, createdAt: true },
       }),
     ]);
     const lastPrize = lastSpin
@@ -2314,6 +2314,7 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
       totalSpins,
       creditsWonTotal: wonAgg._sum?.amount ?? 0,
       lastPrize,
+      lastSpinAt: lastSpin?.createdAt.toISOString() ?? null,
     };
   }
 }
