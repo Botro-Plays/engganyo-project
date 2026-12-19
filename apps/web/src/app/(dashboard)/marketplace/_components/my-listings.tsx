@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Tag, XCircle } from 'lucide-react';
+import { Check, Loader2, Pencil, Tag, X, XCircle } from 'lucide-react';
 
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { useToast } from '@/components/toast-provider';
@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { formatCredits } from '@/lib/utils';
 import type { ApiResponse } from '@/types';
 import type { MarketplaceListing } from './types';
+import { MARKETPLACE_MIN_PRICE, MARKETPLACE_MAX_PRICE } from './types';
 
 const STATUS_STYLES: Record<string, string> = {
   ACTIVE: 'bg-green-500/10 text-green-400 border-green-500/20',
@@ -24,6 +25,9 @@ export function MyListings() {
   const queryClient = useQueryClient();
   const { addToast } = useToast();
   const [cancelTarget, setCancelTarget] = useState<MarketplaceListing | null>(null);
+  const [editTarget, setEditTarget] = useState<MarketplaceListing | null>(null);
+  const [editPrice, setEditPrice] = useState('');
+  const [editQty, setEditQty] = useState('');
 
   const { data: listings, isLoading } = useQuery({
     queryKey: ['marketplace', 'my-listings'],
@@ -50,6 +54,37 @@ export function MyListings() {
     },
   });
 
+  const editMutation = useMutation({
+    mutationFn: async ({ id, body }: { id: string; body: { unitPrice?: number; quantity?: number } }) => {
+      const res = await apiClient.patch<ApiResponse<unknown>>(`marketplace/listings/${id}`, body);
+      return res.data.data;
+    },
+    onSuccess: () => {
+      addToast('Listing updated.', 'success');
+      setEditTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ['marketplace'], type: 'all' });
+      void queryClient.invalidateQueries({ queryKey: ['store', 'inventory'] });
+    },
+    onError: (err) => addToast(getApiErrorMessage(err), 'error'),
+  });
+
+  const openEdit = (l: MarketplaceListing) => {
+    setEditTarget(l);
+    setEditPrice(String(l.unitPrice));
+    setEditQty(String(l.remainingQuantity));
+  };
+
+  const saveEdit = () => {
+    if (!editTarget) return;
+    const body: { unitPrice?: number; quantity?: number } = {};
+    const price = Number(editPrice);
+    const qty = Number(editQty);
+    if (Number.isFinite(price) && price !== editTarget.unitPrice) body.unitPrice = Math.trunc(price);
+    if (Number.isFinite(qty) && qty !== editTarget.remainingQuantity) body.quantity = Math.trunc(qty);
+    if (!body.unitPrice && !body.quantity) { setEditTarget(null); return; }
+    editMutation.mutate({ id: editTarget.id, body });
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -75,11 +110,13 @@ export function MyListings() {
         const paused = l.status === 'PAUSED';
         const cancellable = active || paused;
         const sold = l.originalQuantity - l.remainingQuantity;
+        const editing = editTarget?.id === l.id;
         return (
           <div
             key={l.id}
-            className="rounded-xl border border-surface-border bg-surface-hover/40 p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+            className="rounded-xl border border-surface-border bg-surface-hover/40 p-4 flex flex-col gap-3"
           >
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sc-text font-semibold text-sm">{l.itemName}</h3>
@@ -110,6 +147,15 @@ export function MyListings() {
               )}
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {active && !editing && (
+                <button
+                  onClick={() => openEdit(l)}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-500/10 hover:bg-brand-500/20 text-brand-300 border border-brand-500/20 transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Edit
+                </button>
+              )}
               {cancellable && (
                 <button
                   onClick={() => setCancelTarget(l)}
@@ -120,6 +166,55 @@ export function MyListings() {
                 </button>
               )}
             </div>
+          </div>
+          {editing && (
+            <div className="border-t border-surface-border pt-3">
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                <label className="block">
+                  <span className="text-[10px] uppercase tracking-wide text-sc-dim">Price / unit</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={MARKETPLACE_MIN_PRICE}
+                    max={MARKETPLACE_MAX_PRICE}
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(e.target.value)}
+                    className="mt-1 w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-1.5 text-sm text-sc-text focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[10px] uppercase tracking-wide text-sc-dim">Units for sale</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    value={editQty}
+                    onChange={(e) => setEditQty(e.target.value)}
+                    className="mt-1 w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-1.5 text-sm text-sc-text focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  />
+                </label>
+                <div className="flex items-end gap-2">
+                  <button
+                    onClick={saveEdit}
+                    disabled={editMutation.isPending}
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-green-500/10 hover:bg-green-500/20 text-green-400 border border-green-500/20 transition-colors disabled:opacity-50"
+                  >
+                    {editMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                    Save
+                  </button>
+                  <button
+                    onClick={() => setEditTarget(null)}
+                    className="flex items-center justify-center px-3 py-1.5 rounded-lg text-xs text-sc-muted bg-sc-soft/10 hover:bg-sc-soft/20 transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <p className="text-[11px] text-sc-dim mt-2">
+                Lower the count to return units to inventory; raise it to sell more from your stack. To fully withdraw use Cancel.
+              </p>
+            </div>
+          )}
           </div>
         );
       })}

@@ -612,6 +612,112 @@ export class MarketplaceService {
     return this.getListingDetail(listingId, userId);
   }
 
+  /**
+   * Seller edit of a live listing: reprice, or resize the escrowed quantity.
+   * Shrinking returns the delta to inventory; growing pulls more units from
+   * the same provenance stack into escrow. Cannot revive a dead listing -
+   * edits only apply while ACTIVE/PAUSED and unexpired.
+   */
+  async updateListing(userId: string, listingId: string, dto: { unitPrice?: number; quantity?: number }) {
+    if (dto.unitPrice == null && dto.quantity == null) {
+      throw new BadRequestException('Nothing to update');
+    }
+    if (dto.unitPrice != null &&
+      (!Number.isInteger(dto.unitPrice) || dto.unitPrice < MARKETPLACE_CONFIG.MIN_UNIT_PRICE || dto.unitPrice > MARKETPLACE_CONFIG.MAX_UNIT_PRICE)) {
+      throw new BadRequestException(
+        `Unit price must be between ${MARKETPLACE_CONFIG.MIN_UNIT_PRICE} and ${MARKETPLACE_CONFIG.MAX_UNIT_PRICE} credits`,
+      );
+    }
+    if (dto.quantity != null && (!Number.isInteger(dto.quantity) || dto.quantity < 1)) {
+      throw new BadRequestException('Quantity must be a positive integer');
+    }
+
+    const updated = await this.withTxRetry(async (tx) => {
+      // Same lock order as cancel: listing row -> ownership slots -> inventory row.
+      await tx.$executeRaw`SELECT id FROM marketplace_listings WHERE id = ${listingId} FOR UPDATE`;
+      const listing = await tx.marketplaceListing.findUnique({ where: { id: listingId } });
+      if (!listing) throw new NotFoundException('Listing not found');
+      if (listing.sellerId !== userId) throw new ForbiddenException('Not your listing');
+      if (listing.status !== MarketplaceListingStatus.ACTIVE && listing.status !== MarketplaceListingStatus.PAUSED) {
+        throw new BadRequestException(`Listing is already ${listing.status.toLowerCase()}`);
+      }
+      if (listing.expiresAt <= new Date()) {
+        throw new BadRequestException('Listing has expired - cancelled listings return units to inventory');
+      }
+
+      await lockOwnershipSlots(tx, [{ userId, itemId: listing.itemId }]);
+
+      let remaining = listing.remainingQuantity;
+      if (dto.quantity != null && dto.quantity !== remaining) {
+        const delta = dto.quantity - remaining;
+        if (delta > 0) {
+          // Grow escrow: pull the delta out of the same provenance stack.
+          const invRow = await tx.userInventory.findUnique({
+            where: {
+              userId_itemId_provenance: { userId, itemId: listing.itemId, provenance: listing.provenance },
+            },
+          });
+          if (!invRow || invRow.quantity < delta) {
+            throw new BadRequestException(`Only ${invRow?.quantity ?? 0} unit(s) available to add`);
+          }
+          if (invRow.consumedAt) throw new BadRequestException('That inventory stack was consumed');
+          await tx.$executeRaw`SELECT id FROM user_inventory WHERE id = ${invRow.id} FOR UPDATE`;
+          const newInvQty = invRow.quantity - delta;
+          if (newInvQty <= 0) {
+            await tx.userInventory.delete({ where: { id: invRow.id } });
+          } else {
+            await tx.userInventory.update({ where: { id: invRow.id }, data: { quantity: newInvQty } });
+          }
+          await tx.inventoryMovement.create({
+            data: {
+              userId, itemId: listing.itemId, inventoryId: invRow.id,
+              delta: -delta, quantityAfter: Math.max(newInvQty, 0),
+              reason: 'marketplace_edit', refType: 'marketplace_listing', refId: listing.id,
+              provenance: listing.provenance,
+            },
+          });
+        } else {
+          // Shrink escrow: return the freed units to inventory.
+          const giveBack = -delta;
+          await tx.userInventory.upsert({
+            where: {
+              userId_itemId_provenance: { userId, itemId: listing.itemId, provenance: listing.provenance },
+            },
+            create: { userId, itemId: listing.itemId, quantity: giveBack, provenance: listing.provenance },
+            update: { quantity: { increment: giveBack }, consumedAt: null },
+          });
+          await tx.inventoryMovement.create({
+            data: {
+              userId, itemId: listing.itemId,
+              delta: giveBack, quantityAfter: null,
+              reason: 'marketplace_edit', refType: 'marketplace_listing', refId: listing.id,
+              provenance: listing.provenance,
+            },
+          });
+        }
+        remaining = dto.quantity!;
+      }
+
+      return tx.marketplaceListing.update({
+        where: { id: listingId },
+        data: {
+          ...(dto.unitPrice != null ? { unitPrice: dto.unitPrice } : {}),
+          remainingQuantity: remaining,
+          // Shift original by the same delta so "sold = original - remaining"
+          // still counts real purchases, not edited-out units.
+          originalQuantity: listing.originalQuantity - listing.remainingQuantity + remaining,
+        },
+      });
+    });
+
+    this.eventsService.emitToUser(userId, 'marketplace:listing_updated', {
+      listingId: updated.id,
+      unitPrice: updated.unitPrice,
+      remainingQuantity: updated.remainingQuantity,
+    });
+    return this.getListingDetail(listingId, userId);
+  }
+
   /** Hourly sweep: close expired ACTIVE listings and return escrow. */
   @Cron(CronExpression.EVERY_HOUR)
   async sweepExpiredListings(): Promise<void> {

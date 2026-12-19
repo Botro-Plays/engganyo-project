@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { StoreCategory } from '@prisma/client';
 
@@ -10,6 +10,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { CreateListingDto } from './dto/create-listing.dto';
+import { UpdateListingDto } from './dto/update-listing.dto';
 import { PurchaseListingDto } from './dto/purchase-listing.dto';
 import { TakedownListingDto } from './dto/takedown-listing.dto';
 import { ActivityRewardIssuanceDto, ResaleSuspensionDto } from './dto/operational-switches.dto';
@@ -93,6 +94,14 @@ export class MarketplaceController {
   @HttpCode(HttpStatus.CREATED)
   async createListing(@CurrentUser() user: JwtPayload, @Body() dto: CreateListingDto) {
     return this.marketplaceService.createListing(user.sub, dto);
+  }
+
+  @Patch('listings/:id')
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 30, ttl: 60 } })
+  @HttpCode(HttpStatus.OK)
+  async updateListing(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: UpdateListingDto) {
+    return this.marketplaceService.updateListing(user.sub, id, dto);
   }
 
   @Delete('listings/:id')

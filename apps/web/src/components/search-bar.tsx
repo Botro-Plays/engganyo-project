@@ -104,11 +104,11 @@ export function SearchBar() {
       {!open ? (
         <button
           onClick={() => { setOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}
-          className="flex items-center gap-2 w-auto sm:w-60 lg:w-80 px-3 py-1.5 rounded-lg bg-surface-hover border border-surface-border text-sc-dim hover:text-sc-text hover:border-sc-line transition-all text-sm text-left"
+          className="flex items-center gap-2.5 w-auto sm:w-72 lg:w-96 px-3.5 py-2 rounded-xl bg-surface-hover border border-surface-border text-sc-dim hover:text-sc-text hover:border-brand-500/40 transition-all text-sm text-left"
         >
-          <Search className="w-4 h-4 shrink-0" />
-          <span className="hidden sm:inline flex-1 text-xs truncate">Search...</span>
-          <kbd className="hidden lg:inline text-[10px] px-1 py-0.5 rounded bg-sc-panel-2 text-sc-dim border border-sc-line shrink-0">
+          <Search className="w-5 h-5 shrink-0" />
+          <span className="hidden sm:inline flex-1 text-sm truncate">Search...</span>
+          <kbd className="hidden lg:inline-flex items-center gap-0.5 text-xs font-semibold px-2 py-1 rounded-md bg-sc-panel-2 text-sc-muted border border-sc-line shrink-0">
             Ctrl K
           </kbd>
         </button>
@@ -121,7 +121,7 @@ export function SearchBar() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search users, campaigns, forum..."
-            className="w-56 sm:w-72 lg:w-96 pl-9 pr-8 py-1.5 rounded-lg bg-surface-hover border border-surface-border text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
+            className="w-56 sm:w-72 lg:w-96 pl-9 pr-8 py-2 rounded-xl bg-surface-hover border border-surface-border text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
           {query && (
             <button
