@@ -947,14 +947,14 @@ function TasksPageInner() {
                   const available = task.totalSlots - task.completedSlots - task.pendingSlots;
                   const isOwner = user?.id === task.user.id;
                   return (
-                    <div key={task.id} className="card-glass rounded-xl p-5 flex flex-col">
+                    <div key={task.id} className="card-glass rounded-xl p-4 flex flex-col">
                       {/* Reading order: required action → reward → proof → action button */}
-                      <p className="text-sm font-semibold text-sc-text mb-1 line-clamp-2">{task.title}</p>
-                      <p className="text-lg font-bold text-green-400 leading-tight mb-2">
+                      <p className="text-sm font-semibold leading-snug text-sc-text mb-1 line-clamp-2">{task.title}</p>
+                      <p className="text-lg font-bold text-green-400 leading-tight mb-1.5">
                         +{formatCredits(task.creditPerTask)}
                         <span className="text-[11px] font-medium text-green-400/70 ml-1">{creditLabel(task.creditPerTask)}</span>
                       </p>
-                      <div className="flex items-center gap-2 mb-3 flex-wrap">
+                      <div className="flex items-center gap-2 mb-2 flex-wrap">
                         <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${platformColor}`}>
                           {TASK_TYPE_LABELS[task.taskType] ?? task.taskType}
                         </span>
@@ -971,7 +971,7 @@ function TasksPageInner() {
                       </div>
                       {/* What proof the creator requires - visible BEFORE accepting */}
                       {task.requiresProof ? (
-                        <p className="text-[11px] leading-snug text-amber-300/90 flex items-start gap-1.5 mb-3">
+                        <p className="text-[11px] leading-snug text-amber-300/90 flex items-start gap-1.5 mb-2">
                           <Upload className="w-3.5 h-3.5 shrink-0 mt-px" />
                           <span>
                             <span className="font-medium">Proof required</span>
@@ -981,9 +981,9 @@ function TasksPageInner() {
                           </span>
                         </p>
                       ) : (
-                        <div className="mb-3" />
+                        <div className="mb-2" />
                       )}
-                      <div className="flex items-center justify-between text-xs text-sc-text mb-3 mt-auto">
+                      <div className="flex items-center justify-between text-xs text-sc-text mb-2 mt-auto">
                         <span>{available} slots left</span>
                         <UserLink user={task.user} showAvatar={false} />
                       </div>
@@ -1315,15 +1315,15 @@ function TasksPageInner() {
             </div>
           )}
 
-          {/* One segmented row: All / Pending / Done / History - full width, nothing nested */}
-          <div className="grid grid-cols-4 gap-1 p-1 mb-4 bg-surface-hover rounded-lg" role="tablist" aria-label="My tasks view">
+          {/* One segmented row: All / Pending / Done / History - hugged to content width, scrolls if it ever overflows */}
+          <div className="flex gap-1 p-1 mb-4 bg-surface-hover rounded-lg w-fit max-w-full overflow-x-auto" role="tablist" aria-label="My tasks view">
             {(['all', 'pending', 'done', 'history'] as const).map((v) => (
               <button
                 key={v}
                 role="tab"
                 aria-selected={myView === v}
                 onClick={() => { setMyView(v); setMyPage(1); }}
-                className={`px-2 py-2.5 min-h-11 rounded-md text-xs font-medium transition-all ${
+                className={`px-4 py-2.5 min-h-11 rounded-md text-xs font-medium whitespace-nowrap transition-all ${
                   myView === v
                     ? 'bg-brand-500 text-sc-text'
                     : 'text-sc-muted hover:text-sc-text'

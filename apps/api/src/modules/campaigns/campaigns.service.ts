@@ -764,8 +764,14 @@ export class CampaignsService {
     const skip = (page - 1) * limit;
     const term = filters.search?.trim();
 
+    // Fair-rotation seed: deterministic per viewer + UTC day, so each user
+    // gets a stable shuffled list (pagination + cache stay coherent) while
+    // every campaign surfaces equally across days instead of the newest and
+    // platform tasks pinning the top forever.
+    const seedDay = new Date().toISOString().slice(0, 10);
+
     // ── Cache-aside: build cache key from user + filter params ──────────
-    const cacheKey = `campaigns:browse:${excludeUserId}:${filters.taskType ?? '_'}:${filters.platformPrefix ?? '_'}:${filters.country ?? '_'}:${term ?? '_'}:${page}:${limit}`;
+    const cacheKey = `campaigns:browse:${excludeUserId}:${seedDay}:${filters.taskType ?? '_'}:${filters.platformPrefix ?? '_'}:${filters.country ?? '_'}:${term ?? '_'}:${page}:${limit}`;
     const cached = await this.redisService.get(cacheKey);
     if (cached) {
       try {
@@ -827,16 +833,41 @@ export class CampaignsService {
       ...taskTypeWhere,
     };
 
-    const [items, total] = await Promise.all([
-      this.prisma.campaign.findMany({
-        where,
-        select: CAMPAIGN_SELECT,
-        orderBy: [{ isPlatformTask: 'desc' }, { createdAt: 'desc' }],
-        skip,
-        take: limit,
-      }),
-      this.prisma.campaign.count({ where }),
-    ]);
+    // Seeded Fisher-Yates over matching ids (cheap: ids only), then fetch the
+    // page rows and restore the shuffled order. Seed = viewer + day, so the
+    // same viewer sees one stable order all day; different viewers see
+    // different orders; tomorrow it rotates for everyone.
+    const idRows = await this.prisma.campaign.findMany({ where, select: { id: true } });
+    const ids = idRows.map((r) => r.id);
+    const total = ids.length;
+
+    let h = 2166136261;
+    const seedKey = `${excludeUserId}:${seedDay}`;
+    for (let i = 0; i < seedKey.length; i++) {
+      h ^= seedKey.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const rand = () => {
+      h = Math.imul(h ^ (h >>> 15), h | 1);
+      h ^= h + Math.imul(h ^ (h >>> 7), h | 61);
+      return ((h ^ (h >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+
+    const pageIds = ids.slice(skip, skip + limit);
+    const rows = pageIds.length
+      ? await this.prisma.campaign.findMany({
+          where: { id: { in: pageIds } },
+          select: CAMPAIGN_SELECT,
+        })
+      : [];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const items = pageIds
+      .map((id) => byId.get(id))
+      .filter((r): r is NonNullable<typeof r> => r != null);
 
     const result = {
       items,

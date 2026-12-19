@@ -411,7 +411,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             {user && (
               <Link
                 href="/wallet?tab=deposit"
-                className="mx-4 mt-4 px-4 py-2.5 panel-2 hover:bg-sc-soft transition-all group shadow-pixel-sm"
+                className="mx-3 mt-3 px-3 py-2 panel-2 hover:bg-sc-soft transition-all group shadow-pixel-sm"
                 title="Open wallet to top up"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -420,7 +420,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     Top up <Plus className="w-3 h-3" />
                   </span>
                 </div>
-                <p className="text-xl font-bold text-brand-300 tabular-nums">
+                <p className="text-lg font-bold text-brand-300 tabular-nums">
                   {formatCredits(wallet?.balance ?? user.creditBalance)}
                 </p>
               </Link>
@@ -579,7 +579,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               role="dialog"
               aria-modal="true"
               aria-label="More navigation"
-              className="fixed bottom-[57px] left-0 right-0 z-[45] md:hidden bg-sc-panel border-t border-sc-border shadow-2xl animate-fade-in max-h-[calc(100dvh-130px)] overflow-y-auto"
+              className="fixed bottom-[57px] left-0 right-0 z-[45] md:hidden bg-sc-panel border-t border-sc-border shadow-2xl animate-fade-in max-h-[calc(100dvh-130px)] overflow-y-auto scrollbar-thin"
             >
               <div className="flex items-center justify-between px-4 pt-3 pb-1">
                 <p className="text-xs font-semibold text-sc-dim uppercase tracking-wider">More</p>

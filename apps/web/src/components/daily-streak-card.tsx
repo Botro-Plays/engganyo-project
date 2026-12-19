@@ -178,7 +178,7 @@ export function DailyStreakCard({
           )}
         </div>
       ) : (
-        <div className="mt-3">
+        <div className="mt-3 sm:flex sm:justify-center">
           <button
             onClick={onClaim}
             disabled={!claimable}

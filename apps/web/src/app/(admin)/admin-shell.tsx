@@ -140,7 +140,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-thin">
           {navItems.map((item) => {
             const isActive = item.exact ? pathname === item.href : pathname.startsWith(item.href);
             return (
@@ -238,7 +238,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <span className="px-1.5 py-0.5 bg-red-500/10 text-red-400 rounded text-xs shrink-0">{user?.role}</span>
           </div>
         </header>
-        <main className="flex-1 overflow-auto p-6 pb-[calc(1.5rem_+_var(--consent-bar-h))] [scroll-padding-bottom:calc(1rem_+_var(--consent-bar-h))]">
+        <main className="flex-1 overflow-auto scrollbar-thin p-6 pb-[calc(1.5rem_+_var(--consent-bar-h))] [scroll-padding-bottom:calc(1rem_+_var(--consent-bar-h))]">
           {pinStatus?.hasPin && !adminPin ? (
             <div className="h-full flex items-center justify-center text-sc-dim text-sm">
               Admin access requires PIN verification
@@ -271,7 +271,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto scrollbar-thin">
               {navItems.map((item) => {
                 const isActive = item.exact ? pathname === item.href : pathname.startsWith(item.href);
                 return (

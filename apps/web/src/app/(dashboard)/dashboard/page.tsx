@@ -378,7 +378,7 @@ function DashboardPageInner() {
       </div>
 
       {/* ── Bonuses row (secondary to the task action) ────── */}
-      <div className="grid sm:grid-cols-2 gap-4 mb-6">
+      <div className="grid sm:grid-cols-2 items-start gap-4 mb-6">
       {/* Daily streak card */}
       {gamStats && (
         <DailyStreakCard

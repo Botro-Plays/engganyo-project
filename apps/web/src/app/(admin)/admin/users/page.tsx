@@ -436,6 +436,108 @@ export default function AdminUsersPage() {
     onError: (err) => setDisable2faError(getApiErrorMessage(err)),
   });
 
+  // Row actions: inline on md+, inside the expanded detail row on phones
+  const renderUserActions = (u: AdminUser) => {
+    const isPrivileged = u.role === 'ADMIN' || u.role === 'SUPER_ADMIN';
+    const canAct = !isPrivileged || isSuperAdmin;
+    const isSelf = u.id === currentAdmin?.id;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {canAct && !isSelf && u.status !== 'SUSPENDED' && u.status !== 'BANNED' && (
+          <button
+            onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'SUSPENDED' })}
+            className="px-2 py-1 text-xs rounded bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 transition-colors"
+            title="Suspend - temporarily restrict the user's access. They cannot log in until reactivated."
+          >
+            Suspend
+          </button>
+        )}
+        {canAct && !isSelf && u.status !== 'BANNED' && (
+          <button
+            onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'BANNED' })}
+            className="px-2 py-1 text-xs rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+            title="Ban - permanently block the user. Their account and data remain but they cannot access the platform."
+          >
+            Ban
+          </button>
+        )}
+        {canAct && !isSelf && (u.status === 'SUSPENDED' || u.status === 'BANNED') && (
+          <button
+            onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'ACTIVE' })}
+            className="px-2 py-1 text-xs rounded bg-green-500/10 text-green-400 hover:bg-green-500/20 transition-colors"
+            title="Activate - restore the user's access and allow them to log in again."
+          >
+            Activate
+          </button>
+        )}
+        {canAct && u.status === 'PENDING_VERIFICATION' && (
+          <button
+            onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'ACTIVE' })}
+            className="px-2 py-1 text-xs rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors"
+            title="Approve - manually verify the user's email and activate their account."
+          >
+            Approve
+          </button>
+        )}
+        {canAct && (
+          <button
+            onClick={() => { setSelectedUser(u); setCreditSuccess(false); setCreditError(null); creditForm.reset({ action: 'grant' }); }}
+            className="px-2 py-1 text-xs rounded bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 transition-colors"
+            title="Adjust Credits - grant or deduct credits from this user's wallet balance."
+          >
+            <Coins className="w-3 h-3" />
+          </button>
+        )}
+        {canAct && (
+          <button
+            onClick={() => { setTrustUser(u); setTrustSuccess(false); setTrustError(null); trustForm.reset({ action: 'add' }); }}
+            className="px-2 py-1 text-xs rounded bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 transition-colors"
+            title="Adjust Trust Score - add or subtract trust score points to influence the user's platform reputation."
+          >
+            <Shield className="w-3 h-3" />
+          </button>
+        )}
+        {isSuperAdmin && !isSelf && u.role !== 'SUPER_ADMIN' && (
+          <button
+            onClick={() => { setRoleUser(u); setRoleSuccess(false); setRoleError(null); roleForm.reset({ role: u.role as typeof ASSIGNABLE_ROLES[number] }); }}
+            className="px-2 py-1 text-xs rounded bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 transition-colors"
+            title="Change Role - assign a different platform role (USER, CREATOR, MODERATOR, ADMIN)."
+          >
+            <ShieldCheck className="w-3 h-3" />
+          </button>
+        )}
+        {isSuperAdmin && (
+          <button
+            onClick={() => { setEditUser(u); setEditSuccess(false); setEditError(null); userDetailsForm.reset({ email: u.email, username: u.username, displayName: u.displayName ?? '' }); }}
+            className="px-2 py-1 text-xs rounded bg-sc-soft/10 text-sc-muted hover:bg-sc-soft/20 transition-colors"
+            title="Edit - update the user's basic info such as email, username, and display name."
+          >
+            Edit
+          </button>
+        )}
+        {canAct && !isSelf && u.hasTwoFactor && (
+          <button
+            onClick={() => { setDisable2faUser(u); setDisable2faError(null); }}
+            className="px-2 py-1 text-xs rounded bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors"
+            title="Disable 2FA - remove two-factor authentication from this user's account."
+          >
+            <ShieldOff className="w-3 h-3" />
+          </button>
+        )}
+        {isSuperAdmin && !isSelf && u.role !== 'SUPER_ADMIN' && (
+          <button
+            onClick={() => { setDeleteUser(u); setDeleteError(null); }}
+            className="px-2 py-1 text-xs rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+            title="Delete - permanently remove this user and all associated data. Referrals linked to this user are also cleaned up."
+          >
+            <Trash2 className="w-3 h-3" />
+          </button>
+        )}
+        {!canAct && <span className="text-xs text-sc-dim italic">Protected</span>}
+      </div>
+    );
+  };
+
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
@@ -470,19 +572,19 @@ export default function AdminUsersPage() {
 
       {/* Table */}
       <div className="card-glass rounded-xl overflow-hidden overflow-x-auto">
-        <table className="w-full text-sm min-w-[880px]">
+        <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-surface-border text-xs text-sc-dim uppercase tracking-wide">
               <th className="text-left px-4 py-3">User</th>
               <th className="text-left px-4 py-3">Role</th>
               <th className="text-left px-4 py-3">Status</th>
-              <th className="text-left px-4 py-3">Level</th>
-              <th className="text-left px-4 py-3">Credits</th>
-              <th className="text-left px-4 py-3">Tasks</th>
-              <th className="text-left px-4 py-3">Flags</th>
-              <th className="text-left px-4 py-3">Country</th>
-              <th className="text-left px-4 py-3">Joined</th>
-              <th className="text-left px-4 py-3">Actions</th>
+              <th className="text-left px-4 py-3 hidden md:table-cell">Level</th>
+              <th className="text-left px-4 py-3 hidden md:table-cell">Credits</th>
+              <th className="text-left px-4 py-3 hidden lg:table-cell">Tasks</th>
+              <th className="text-left px-4 py-3 hidden lg:table-cell">Flags</th>
+              <th className="text-left px-4 py-3 hidden lg:table-cell">Country</th>
+              <th className="text-left px-4 py-3 hidden md:table-cell">Joined</th>
+              <th className="text-left px-4 py-3 hidden md:table-cell">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -514,125 +616,29 @@ export default function AdminUsersPage() {
                       {u.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-sc-text">{u.level}</td>
-                  <td className="px-4 py-3 text-sc-text">{formatCredits(u.creditBalance)}</td>
-                  <td className="px-4 py-3 text-sc-text">{u._count.completions}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 text-sc-text hidden md:table-cell">{u.level}</td>
+                  <td className="px-4 py-3 text-sc-text hidden md:table-cell">{formatCredits(u.creditBalance)}</td>
+                  <td className="px-4 py-3 text-sc-text hidden lg:table-cell">{u._count.completions}</td>
+                  <td className="px-4 py-3 hidden lg:table-cell">
                     <span className={u._count.abuseFlags > 0 ? 'text-red-400' : 'text-sc-dim'}>
                       {u._count.abuseFlags}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-sc-dim text-xs">
+                  <td className="px-4 py-3 text-sc-dim text-xs hidden lg:table-cell">
                     {u.ipRecords?.[0]?.country ?? 'None'}
                     {u.ipRecords?.[0]?.region && <span className="text-sc-dim"> · {u.ipRecords[0].region}</span>}
                   </td>
-                  <td className="px-4 py-3 text-sc-dim">{formatDate(u.createdAt)}</td>
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                    {(() => {
-                      const isPrivileged = u.role === 'ADMIN' || u.role === 'SUPER_ADMIN';
-                      const canAct = !isPrivileged || isSuperAdmin;
-                      const isSelf = u.id === currentAdmin?.id;
-                      return (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {canAct && !isSelf && u.status !== 'SUSPENDED' && u.status !== 'BANNED' && (
-                            <button
-                              onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'SUSPENDED' })}
-                              className="px-2 py-1 text-xs rounded bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 transition-colors"
-                              title="Suspend - temporarily restrict the user's access. They cannot log in until reactivated."
-                            >
-                              Suspend
-                            </button>
-                          )}
-                          {canAct && !isSelf && u.status !== 'BANNED' && (
-                            <button
-                              onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'BANNED' })}
-                              className="px-2 py-1 text-xs rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
-                              title="Ban - permanently block the user. Their account and data remain but they cannot access the platform."
-                            >
-                              Ban
-                            </button>
-                          )}
-                          {canAct && !isSelf && (u.status === 'SUSPENDED' || u.status === 'BANNED') && (
-                            <button
-                              onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'ACTIVE' })}
-                              className="px-2 py-1 text-xs rounded bg-green-500/10 text-green-400 hover:bg-green-500/20 transition-colors"
-                              title="Activate - restore the user's access and allow them to log in again."
-                            >
-                              Activate
-                            </button>
-                          )}
-                          {canAct && u.status === 'PENDING_VERIFICATION' && (
-                            <button
-                              onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'ACTIVE' })}
-                              className="px-2 py-1 text-xs rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors"
-                              title="Approve - manually verify the user's email and activate their account."
-                            >
-                              Approve
-                            </button>
-                          )}
-                          {canAct && (
-                            <button
-                              onClick={() => { setSelectedUser(u); setCreditSuccess(false); setCreditError(null); creditForm.reset({ action: 'grant' }); }}
-                              className="px-2 py-1 text-xs rounded bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 transition-colors"
-                              title="Adjust Credits - grant or deduct credits from this user's wallet balance."
-                            >
-                              <Coins className="w-3 h-3" />
-                            </button>
-                          )}
-                          {canAct && (
-                            <button
-                              onClick={() => { setTrustUser(u); setTrustSuccess(false); setTrustError(null); trustForm.reset({ action: 'add' }); }}
-                              className="px-2 py-1 text-xs rounded bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 transition-colors"
-                              title="Adjust Trust Score - add or subtract trust score points to influence the user's platform reputation."
-                            >
-                              <Shield className="w-3 h-3" />
-                            </button>
-                          )}
-                          {isSuperAdmin && !isSelf && u.role !== 'SUPER_ADMIN' && (
-                            <button
-                              onClick={() => { setRoleUser(u); setRoleSuccess(false); setRoleError(null); roleForm.reset({ role: u.role as typeof ASSIGNABLE_ROLES[number] }); }}
-                              className="px-2 py-1 text-xs rounded bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 transition-colors"
-                              title="Change Role - assign a different platform role (USER, CREATOR, MODERATOR, ADMIN)."
-                            >
-                              <ShieldCheck className="w-3 h-3" />
-                            </button>
-                          )}
-                          {isSuperAdmin && (
-                            <button
-                              onClick={() => { setEditUser(u); setEditSuccess(false); setEditError(null); userDetailsForm.reset({ email: u.email, username: u.username, displayName: u.displayName ?? '' }); }}
-                              className="px-2 py-1 text-xs rounded bg-sc-soft/10 text-sc-muted hover:bg-sc-soft/20 transition-colors"
-                              title="Edit - update the user's basic info such as email, username, and display name."
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canAct && !isSelf && u.hasTwoFactor && (
-                            <button
-                              onClick={() => { setDisable2faUser(u); setDisable2faError(null); }}
-                              className="px-2 py-1 text-xs rounded bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors"
-                              title="Disable 2FA - remove two-factor authentication from this user's account."
-                            >
-                              <ShieldOff className="w-3 h-3" />
-                            </button>
-                          )}
-                          {isSuperAdmin && !isSelf && u.role !== 'SUPER_ADMIN' && (
-                            <button
-                              onClick={() => { setDeleteUser(u); setDeleteError(null); }}
-                              className="px-2 py-1 text-xs rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
-                              title="Delete - permanently remove this user and all associated data. Referrals linked to this user are also cleaned up."
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          )}
-                          {!canAct && <span className="text-xs text-sc-dim italic">Protected</span>}
-                        </div>
-                      );
-                    })()}
+                  <td className="px-4 py-3 text-sc-dim hidden md:table-cell">{formatDate(u.createdAt)}</td>
+                  <td className="px-4 py-3 hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
+                    {renderUserActions(u)}
                   </td>
                 </tr>
                 {expandedUserId === u.id && (
                   <tr className="border-b border-surface-border">
                     <td colSpan={10} className="p-0">
+                      <div className="md:hidden px-4 py-3 border-t border-surface-border bg-sc-panel/60" onClick={(e) => e.stopPropagation()}>
+                        {renderUserActions(u)}
+                      </div>
                       <UserDetailPanel userId={u.id} />
                     </td>
                   </tr>
