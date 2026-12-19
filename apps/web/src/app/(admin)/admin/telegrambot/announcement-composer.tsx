@@ -821,7 +821,7 @@ export function AnnouncementComposer({
         </div>
         {mode === 'owners' && (
           <div className="mt-2 overflow-x-auto rounded-lg border border-surface-border">
-            <table className="w-full divide-y divide-surface-border text-sm">
+            <table className="w-full min-w-[480px] divide-y divide-surface-border text-sm">
               <thead className="bg-surface-hover/50">
                 <tr>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sc-dim">
@@ -1271,6 +1271,7 @@ export function AnnouncementInventory({
       ) : (
         <div className="mt-3">
           <DataTable
+            minTableWidth="min-w-[600px]"
             headers={[
               { label: '#', className: 'w-10' },
               'Message',

@@ -17,18 +17,22 @@ export function DataTable({
   rows,
   empty,
   maxHeight = '65vh',
+  minTableWidth = 'min-w-[420px]',
 }: {
   headers: DataColumn[];
   rows: DataRow[];
   empty: string;
   maxHeight?: string;
+  // Keep columns readable on phones: the wrapper scrolls horizontally
+  // instead of squeezing every column into a word-per-line strip.
+  minTableWidth?: string;
 }) {
   return (
     <div
       className="overflow-auto rounded-lg border border-surface-border"
       style={maxHeight ? { maxHeight } : undefined}
     >
-      <table className="w-full divide-y divide-surface-border text-sm">
+      <table className={`w-full ${minTableWidth} divide-y divide-surface-border text-sm`}>
         <thead className="sticky top-0 z-10 bg-surface-hover">
           <tr>
             {headers.map((h) => (

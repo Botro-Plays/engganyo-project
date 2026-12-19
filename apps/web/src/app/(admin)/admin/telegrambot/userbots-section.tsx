@@ -536,7 +536,7 @@ export function UserbotsSection() {
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr className="border-b border-surface-border text-xs uppercase tracking-wide text-sc-muted">
                 <th className="py-2 pr-4">Account</th>
@@ -844,7 +844,7 @@ export function UserbotsSection() {
           Show Failed, Slow And Untested Candidates
         </label>
         <div className="max-h-96 overflow-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[680px] text-left text-sm">
             <thead>
               <tr className="border-b border-surface-border text-xs text-sc-muted">
                 <th scope="col" className="p-2">Proxy</th>

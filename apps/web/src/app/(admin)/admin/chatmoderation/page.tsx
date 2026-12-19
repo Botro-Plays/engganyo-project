@@ -202,7 +202,7 @@ export default function ChatModerationPage() {
       {/* Messages Table */}
       <div className="bg-surface border border-surface-border rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b border-surface-border text-sc-dim text-left">
                 <th className="px-4 py-3 font-medium">Message</th>

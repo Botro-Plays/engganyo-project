@@ -106,7 +106,7 @@ function SocialGraphPanel({ userId, onClose }: { userId: string; onClose: () => 
             <span className="text-xs text-sc-dim">Trust Score</span>
             <span className={`text-lg font-bold ${trustColor}`}>{trustScore.score.toFixed(0)}</span>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
             <div><span className="text-sc-dim">Level</span><p className="text-sc-text">{trustScore.level}</p></div>
             <div><span className="text-sc-dim">Completion</span><p className="text-sc-text">{(trustScore.completionRate * 100).toFixed(0)}%</p></div>
             <div><span className="text-sc-dim">Socials</span><p className="text-sc-text">{trustScore.verifiedSocials}</p></div>
@@ -294,7 +294,7 @@ export default function AdminAbusePage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[680px] text-sm">
                 <thead>
                   <tr className="border-b border-surface-border">
                     {['User', 'Type', 'Severity', 'Description', 'Status', 'Date', 'Actions'].map((h) => (

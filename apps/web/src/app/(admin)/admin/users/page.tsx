@@ -470,7 +470,7 @@ export default function AdminUsersPage() {
 
       {/* Table */}
       <div className="card-glass rounded-xl overflow-hidden overflow-x-auto">
-        <table className="w-full text-sm min-w-[640px]">
+        <table className="w-full text-sm min-w-[880px]">
           <thead>
             <tr className="border-b border-surface-border text-xs text-sc-dim uppercase tracking-wide">
               <th className="text-left px-4 py-3">User</th>
@@ -533,7 +533,7 @@ export default function AdminUsersPage() {
                       const canAct = !isPrivileged || isSuperAdmin;
                       const isSelf = u.id === currentAdmin?.id;
                       return (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {canAct && !isSelf && u.status !== 'SUSPENDED' && u.status !== 'BANNED' && (
                             <button
                               onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'SUSPENDED' })}

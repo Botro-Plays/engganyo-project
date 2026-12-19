@@ -600,7 +600,7 @@ export function AudienceDirectory() {
       </div>
 
       <div className="mt-3 max-h-[65vh] overflow-auto rounded-lg border border-surface-border">
-        <table className="min-w-full divide-y divide-surface-border text-sm">
+        <table className="w-full min-w-[720px] divide-y divide-surface-border text-sm">
           <thead className="sticky top-0 z-10 bg-surface-hover">
             <tr>
               <th className="w-10 px-3 py-2">

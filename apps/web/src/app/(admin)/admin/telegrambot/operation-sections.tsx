@@ -120,6 +120,7 @@ function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: (
         </p>
       ) : (
         <DataTable
+          minTableWidth="min-w-[520px]"
           headers={[
             'User',
             { label: 'User ID', className: 'hidden md:table-cell' },
@@ -287,6 +288,7 @@ export function AccessControlSection() {
             </p>
           ) : (
             <DataTable
+              minTableWidth="min-w-[600px]"
               headers={[
                 'User',
                 'Name',

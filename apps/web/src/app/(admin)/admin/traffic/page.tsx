@@ -364,7 +364,7 @@ export default function VisitorTrafficPage() {
         ) : (
           <>
             <div className="overflow-x-auto -mx-2 px-2">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[600px] text-sm">
                 <thead>
                   <tr className="border-b border-surface-border">
                     {SORT_COLUMNS.map((col) => (
@@ -449,7 +449,7 @@ export default function VisitorTrafficPage() {
             <p className="text-sm text-sc-dim py-6 text-center">No beacon events recorded yet.</p>
           ) : (
             <div className="overflow-x-auto -mx-2 px-2">
-              <table className="w-full text-xs">
+              <table className="w-full min-w-[560px] text-xs">
                 <thead>
                   <tr className="border-b border-surface-border text-sc-dim">
                     <th className="text-left py-2 pr-3 font-medium">Time (UTC)</th>

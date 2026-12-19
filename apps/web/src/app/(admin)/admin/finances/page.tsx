@@ -666,7 +666,7 @@ export default function FinancesPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[680px] text-sm">
                 <thead>
                   <tr className="border-b border-surface-border">
                     {['User', 'Method', 'Amount / Rate', 'Credits', 'Status', 'Date', 'Action'].map((h) => (

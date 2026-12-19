@@ -212,7 +212,7 @@ export default function AdminNotificationsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[640px] text-left">
               <thead>
                 <tr className="border-b border-surface-border text-xs text-sc-dim uppercase tracking-wider">
                   <th className="px-4 py-3 font-medium">Type</th>

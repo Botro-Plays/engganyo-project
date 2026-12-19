@@ -216,7 +216,7 @@ export default function AdminReportsPage() {
                                 <ChevronRight className="w-3 h-3" />
                               </button>
                               {deductOpen.has(r.id) && (
-                                <div className="absolute top-0 left-full ml-1 z-30 bg-surface border border-surface-border rounded-lg shadow-xl overflow-hidden min-w-[80px]">
+                                <div className="absolute top-0 right-full mr-1 z-30 bg-surface border border-surface-border rounded-lg shadow-xl overflow-hidden min-w-[80px]">
                                   {[5, 10, 15, 20, 25, 30, 40, 50].map((v) => (
                                     <button
                                       key={v}

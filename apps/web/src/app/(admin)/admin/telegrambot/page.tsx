@@ -137,6 +137,7 @@ function CommandLogSection() {
           </div>
         ) : (
           <DataTable
+            minTableWidth="min-w-[560px]"
             headers={[
               'Type',
               'Status',

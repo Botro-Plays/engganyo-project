@@ -389,7 +389,7 @@ export default function AdminCampaignsPage() {
   return (
     <div>
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-sc-text">Campaigns</h1>
           <p className="text-sc-muted text-sm mt-1">Review user campaigns or manage platform tasks.</p>
@@ -461,10 +461,10 @@ export default function AdminCampaignsPage() {
               {ptData.items.map((t) => {
                 const available = t.totalSlots - t.completedSlots - t.pendingSlots;
                 return (
-                  <div key={t.id} className="card-glass rounded-xl p-5 flex items-start justify-between gap-4 flex-wrap">
+                  <div key={t.id} className="card-glass rounded-xl p-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sc-text truncate">{t.title}</p>
-                      <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
+                      <dl className="mt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
                         <div><dt className="inline text-sc-dim">Type: </dt><dd className="inline text-sc-text">{t.taskType.replace(/_/g, ' ')}</dd></div>
                         <div><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(t.creditPerTask)} {creditLabel(t.creditPerTask)} / completion</dd></div>
                         <div><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{t.completedSlots} done · {t.pendingSlots} pending · {available} free of {t.totalSlots}</dd></div>
@@ -472,12 +472,12 @@ export default function AdminCampaignsPage() {
                         <div><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(t.createdAt)}</dd></div>
                       </dl>
                       <a href={t.targetUrl} target="_blank" rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-sc-dim hover:text-brand-400 mt-1.5 transition-colors">
+                        className="inline-flex max-w-full items-center gap-1 break-all text-xs text-sc-dim hover:text-brand-400 mt-1.5 transition-colors">
                         {t.targetUrl.slice(0, 55)}{t.targetUrl.length > 55 ? '…' : ''}
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button onClick={() => openEdit(t)}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 text-xs font-medium transition-all">
                         <Loader2 className="w-3 h-3 hidden" /> Edit
@@ -559,33 +559,33 @@ export default function AdminCampaignsPage() {
               {ucData.items.map((c) => {
                 const available = c.totalSlots - c.completedSlots - c.pendingSlots;
                 return (
-                  <div key={c.id} className="card-glass rounded-xl p-5 flex items-start justify-between gap-4 flex-wrap">
+                  <div key={c.id} className="card-glass rounded-xl p-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-semibold text-sc-text truncate">{c.title}</p>
+                        <p className="font-semibold text-sc-text break-words">{c.title}</p>
                         <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-semibold ${STATUS_CHIP[c.status] ?? 'bg-surface-hover text-sc-muted border-surface-border'}`}>
                           {c.status.replace(/_/g, ' ')}
                         </span>
                       </div>
-                      <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
+                      <dl className="mt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
                         <div><dt className="inline text-sc-dim">Type: </dt><dd className="inline text-sc-text">{c.taskType.replace(/_/g, ' ')}</dd></div>
                         <div><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(c.creditPerTask)} {creditLabel(c.creditPerTask)} / completion</dd></div>
                         <div><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{c.completedSlots} done · {c.pendingSlots} pending · {available} free of {c.totalSlots}</dd></div>
                         <div><dt className="inline text-sc-dim">Budget: </dt><dd className="inline text-sc-text">{formatCredits(c.totalCost)} {creditLabel(c.totalCost)}</dd></div>
                         <div><dt className="inline text-sc-dim">Created by: </dt><dd className="inline text-sc-text">@{c.user.username}</dd></div>
                         <div><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(c.createdAt)}</dd></div>
-                        <div className="col-span-2 sm:col-span-3"><dt className="inline text-sc-dim">Targeting: </dt><dd className="inline text-sc-text">
+                        <div className="sm:col-span-3"><dt className="inline text-sc-dim">Targeting: </dt><dd className="inline text-sc-text">
                           {(c.targetCountries ?? []).length ? `Countries: ${c.targetCountries.join(', ')}` : 'Worldwide'}
                           {c.targetLanguages?.length ? ` · Languages: ${c.targetLanguages.join(', ')}` : ''}
                         </dd></div>
                       </dl>
                       <a href={c.targetUrl} target="_blank" rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-sc-dim hover:text-brand-400 mt-1.5 transition-colors">
+                        className="inline-flex max-w-full items-center gap-1 break-all text-xs text-sc-dim hover:text-brand-400 mt-1.5 transition-colors">
                         {c.targetUrl.slice(0, 55)}{c.targetUrl.length > 55 ? '…' : ''}
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Link
                         href={`/campaigns/${c.id}/analytics`}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-hover text-sc-muted hover:text-sc-text text-xs font-medium transition-all"
@@ -705,7 +705,7 @@ export default function AdminCampaignsPage() {
 
                   {expandedIds.has(s.id) && (
                     <div className="mt-4 pt-4 border-t border-surface-border space-y-2 text-xs text-sc-muted">
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div><span className="text-sc-dim">Campaign:</span> <span className="text-sc-text">{s.campaign.title}</span></div>
                         <div><span className="text-sc-dim">Creator:</span> <span className="text-sc-text">@{s.campaign.user.username}</span></div>
                         <div><span className="text-sc-dim">Target:</span> <a href={s.campaign.targetUrl} target="_blank" rel="noopener noreferrer" className="text-brand-400 hover:underline">{s.campaign.targetUrl.slice(0, 50)}{s.campaign.targetUrl.length > 50 ? '…' : ''}</a></div>
@@ -719,12 +719,12 @@ export default function AdminCampaignsPage() {
                     </div>
                   )}
 
-                  <div className="flex gap-2 items-center mt-3">
+                  <div className="flex flex-wrap gap-2 items-center mt-3">
                     <input
                       value={rejReasons[s.id] ?? ''}
                       onChange={(e) => setRejReasons((r) => ({ ...r, [s.id]: e.target.value }))}
                       placeholder="Rejection reason (optional)..."
-                      className="flex-1 bg-surface-hover border border-surface-border rounded-lg px-3 py-1.5 text-xs text-sc-text placeholder-sc-dim focus:outline-none focus:ring-1 focus:ring-red-500"
+                      className="flex-1 min-w-[10rem] bg-surface-hover border border-surface-border rounded-lg px-3 py-1.5 text-xs text-sc-text placeholder-sc-dim focus:outline-none focus:ring-1 focus:ring-red-500"
                     />
                     <button
                       onClick={() => reviewSubmissionMutation.mutate({ id: s.id, action: 'approve' })}

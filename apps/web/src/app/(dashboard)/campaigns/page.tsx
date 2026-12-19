@@ -1014,7 +1014,7 @@ export default function CampaignsPage() {
 
                     {expandedIds.has(s.id) && (
                       <div className="mt-3 pt-3 border-t border-surface-border space-y-2 text-xs text-sc-muted">
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div><span className="text-sc-dim">Assigned:</span> <span className="text-sc-text">{formatDate(s.assignedAt)}</span></div>
                           <div><span className="text-sc-dim">Reputation:</span> <span className="text-sc-text">{s.user.reputationScore} pts · Lv.{s.user.level}</span></div>
                           <div><span className="text-sc-dim">Completion time:</span> <span className="text-sc-text">{s.completionSeconds ? `${Math.floor(s.completionSeconds / 60)}m ${s.completionSeconds % 60}s` : 'N/A'}</span></div>

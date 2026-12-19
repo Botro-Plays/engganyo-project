@@ -158,7 +158,7 @@ export default function RevenuePage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[480px] text-sm">
                 <thead>
                   <tr className="border-b border-surface-border text-left">
                     <th className="px-5 py-3 text-xs font-medium text-sc-dim uppercase">Date</th>
@@ -266,7 +266,7 @@ export default function RevenuePage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[480px] text-sm">
                 <thead>
                   <tr className="border-b border-surface-border text-left">
                     <th className="px-5 py-3 text-xs font-medium text-sc-dim uppercase">Date</th>
