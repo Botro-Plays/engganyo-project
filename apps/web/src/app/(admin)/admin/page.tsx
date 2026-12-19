@@ -152,7 +152,7 @@ export default function AdminOverviewPage() {
         </div>
       ) : null}
 
-      <div className="mt-6 grid sm:grid-cols-3 gap-4">
+      <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
           { href: '/admin/users', label: 'Manage Users', desc: 'Search, ban, suspend, grant credits' },
           { href: '/admin/campaigns', label: 'Review Campaigns', desc: 'Approve or reject pending campaigns' },

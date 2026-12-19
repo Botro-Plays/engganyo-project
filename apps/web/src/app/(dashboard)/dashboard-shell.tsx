@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Megaphone,
+  Search,
   Wallet,
   Compass,
   Trophy,
@@ -57,9 +58,9 @@ const navGroups = [
     label: 'Work',
     items: [
       { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-      { href: '/tasks', icon: ListTodo, label: 'Find tasks' },
-      { href: '/tasks?tab=mine', icon: ListTodo, label: 'My tasks' },
+      { href: '/tasks', icon: Search, label: 'Find tasks' },
       { href: '/campaigns', icon: Megaphone, label: 'My campaigns' },
+      { href: '/tasks?tab=mine', icon: ListTodo, label: 'My tasks' },
       { href: '/wallet', icon: Wallet, label: 'Wallet' },
       { href: '/store/inventory', icon: Package, label: 'Inventory' },
     ],
@@ -92,7 +93,7 @@ const allNavItems = navGroups.flatMap((g) => g.items);
 // 5 primary mobile bottom-nav items (home + the 4 core P2P actions)
 const mobileNavPrimary = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Home' },
-  { href: '/tasks', icon: ListTodo, label: 'Find' },
+  { href: '/tasks', icon: Search, label: 'Find' },
   { href: '/tasks?tab=mine', icon: ListTodo, label: 'My tasks' },
   { href: '/campaigns', icon: Megaphone, label: 'Campaigns' },
   { href: '/wallet', icon: Wallet, label: 'Wallet' },

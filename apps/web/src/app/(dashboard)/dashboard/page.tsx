@@ -363,16 +363,16 @@ function DashboardPageInner() {
         {statCards.slice(0, 4).map((s) => (
           <div key={s.label} className="card-glass rounded-xl px-4 py-3">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-[11px] text-sc-text uppercase tracking-wide font-medium">{s.label}</p>
-              {s.icon && <s.icon className={`w-3.5 h-3.5 ${s.color}`} />}
+              <p className="text-xs text-sc-text uppercase tracking-wide font-medium">{s.label}</p>
+              {s.icon && <s.icon className={`w-4 h-4 ${s.color}`} />}
             </div>
-            <p className={`text-xl font-bold tabular-nums ${s.color}`}>{typeof s.value === 'number' ? s.value.toLocaleString() : s.value}</p>
+            <p className={`text-2xl font-bold tabular-nums ${s.color}`}>{typeof s.value === 'number' ? s.value.toLocaleString() : s.value}</p>
             {s.progress !== undefined && (
               <div className="mt-1.5 h-0.5 bg-sc-panel-2 rounded-full overflow-hidden">
                 <div className="h-full bg-brand-400 rounded-full transition-all" style={{ width: `${s.progress}%` }} />
               </div>
             )}
-            <p className="text-[11px] text-sc-dim mt-0.5 truncate">{s.sub}</p>
+            <p className="text-xs text-sc-dim mt-1 truncate">{s.sub}</p>
           </div>
         ))}
       </div>
@@ -391,29 +391,36 @@ function DashboardPageInner() {
         />
       )}
 
-      {/* Spin the Wheel (Sprint 3) */}
+      {/* Spin the Wheel (Sprint 3) - same shape as the streak card: header up top, action pinned to the bottom */}
       {wheelStatus && (
-        <div className="card-glass rounded-xl p-4 flex flex-col justify-center">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-brand-500/10 border border-brand-500/20 flex items-center justify-center">
-                <RotateCcw className="w-4 h-4 text-brand-400" />
+        <div className="card-glass rounded-xl p-4 sm:p-5 flex flex-col">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-lg bg-brand-500/10 border border-brand-500/20 flex items-center justify-center shrink-0">
+                <RotateCcw className="w-5 h-5 text-brand-400" />
               </div>
-              <div>
-                <h2 className="font-semibold text-sc-text text-sm">Spin the Wheel</h2>
-                <p className="text-xs text-sc-text">
+              <div className="min-w-0">
+                <h2 className="font-semibold text-sc-text">Spin the Wheel</h2>
+                <p className="text-xs text-sc-dim">
                   {wheelStatus.freeSpinAvailable
                     ? 'Free spin today · up to 100 credits'
                     : `${wheelStatus.paidSpinsRemaining} paid left · ${wheelStatus.costPerSpin}cr each`}
                 </p>
               </div>
             </div>
+            {wheelStatus.freeSpinAvailable && (
+              <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-brand-500/15 text-brand-300 border border-brand-500/30">
+                Free spin
+              </span>
+            )}
+          </div>
+          <div className="mt-3 sm:mt-auto sm:flex sm:justify-center">
             <button
               onClick={() => setWheelOpen(true)}
               disabled={!wheelStatus.freeSpinAvailable && wheelStatus.paidSpinsRemaining === 0}
-              className="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-400 hover:bg-brand-500/20 text-xs font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 py-2.5 px-8 rounded-lg bg-brand-500/15 border border-brand-500/30 text-brand-300 hover:bg-brand-500/25 text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Spin
+              <RotateCcw className="w-4 h-4" /> Spin now
             </button>
           </div>
           {spinError && <p className="text-xs text-red-400 mt-3">{spinError}</p>}
