@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 
 from telegram import (ChatAdministratorRights, InlineKeyboardButton as B, InlineKeyboardMarkup, KeyboardButton,
-                      KeyboardButtonRequestChat, ReplyKeyboardMarkup, ReplyKeyboardRemove, Update)
+                      KeyboardButtonRequestChat, ReplyKeyboardMarkup, Update)
 from telegram.constants import ChatMemberStatus
 from telegram.error import TelegramError
 from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, ContextTypes, MessageHandler, filters as F
@@ -47,6 +47,11 @@ def _nav_row(back: bool = False):
         row.append(KeyboardButton("⬅️ Back"))
     row.append(KeyboardButton(CANCEL))
     return [row, [KeyboardButton("🏠 Main Menu")]]
+
+
+def _home_kb() -> ReplyKeyboardMarkup:
+    """Dead ends are not allowed: a failed step still leaves a Main Menu button to tap."""
+    return ReplyKeyboardMarkup([[KeyboardButton("🏠 Main Menu")]], resize_keyboard=True)
 
 
 def kb_target() -> ReplyKeyboardMarkup:
@@ -93,7 +98,7 @@ async def on_shared(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         raise
     except Exception as e:  # noqa: BLE001  never stay silent: the person just confirmed Telegram's dialog
         log.warning("portal setup: %s", e)
-        await ctx.bot.send_message(msg.chat.id, "⚠️ <b>Something went wrong</b>" + chr(10) + "Send /setup and try again.", reply_markup=ReplyKeyboardRemove())
+        await ctx.bot.send_message(msg.chat.id, "⚠️ <b>Something went wrong</b>" + chr(10) + "Send /setup and try again.", reply_markup=_home_kb())
     raise ApplicationHandlerStop
 
 
@@ -106,7 +111,7 @@ async def _on_shared(ctx, msg, user, cs):
         st = _state(user.id)
         target = st.get("target")
         if not target:
-            return await ctx.bot.send_message(msg.chat.id, "⚠️ Start again with /setup", reply_markup=ReplyKeyboardRemove())
+            return await ctx.bot.send_message(msg.chat.id, "⚠️ Start again with /setup", reply_markup=_home_kb())
         await finish(ctx, user, msg.chat.id, target, cs.chat_id)
 
 
@@ -121,7 +126,7 @@ async def finish(ctx, user, pm: int, target: int, host: int):
     except TelegramError:
         _save(user.id, None)
         return await ctx.bot.send_message(pm, "⚠️ <b>I need to be an admin there</b>\nMake me admin with <b>Invite users</b> in the protected chat, then send /setup again.",
-                                          reply_markup=ReplyKeyboardRemove())
+                                          reply_markup=_home_kb())
     d.ensure_chat(target, tch.title or "", tch.type, owner_id=user.id)
     _save(user.id, {"target": target, "host": host, "msg": {"text": None, "media": None}, "buttons": ""})
     await show_draft(ctx, user.id, pm)

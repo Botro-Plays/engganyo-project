@@ -404,6 +404,7 @@ async def show(bot, chat_id: int, text: str, markup, *, user_id: int | None = No
                     markup = InlineKeyboardMarkup(rows_)
             m = await bot.send_message(chat_id, text, parse_mode=parse_mode, reply_markup=markup, **kw)
             labels = {_tl("⬅️ Back"): back} if back else {}
+            labels[_tl("🏠 Main Menu")] = "hm|menu"
             labels[_tl("❌ Close")] = "a|0|close"
             kb = ReplyKeyboardMarkup([list(labels)], resize_keyboard=True, is_persistent=True, input_field_placeholder=_ph())
             await bot.send_message(chat_id, "👇", reply_markup=kb)
@@ -414,6 +415,7 @@ async def show(bot, chat_id: int, text: str, markup, *, user_id: int | None = No
             back = next((b.callback_data for r in markup.inline_keyboard for b in r
                          if b.callback_data and b.text.strip().lstrip("⬅️◀️🔙 ").startswith("Back")), None)
             labels = {"⬅️ Back": back} if back else {}
+            labels["🏠 Main Menu"] = "hm|menu"
             labels["❌ Close"] = "a|0|close"
             kb = ReplyKeyboardMarkup([list(labels)], resize_keyboard=True, selective=True, input_field_placeholder=_ph())
             await bot.send_message(chat_id, "👇", reply_markup=kb, reply_to_message_id=reply_to)

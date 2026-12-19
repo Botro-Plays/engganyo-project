@@ -69,6 +69,20 @@ async def cmd_resetstring(update, ctx, args):
     await ctx.bot.send_message(update.effective_chat.id, "✅ Reset to default")
 
 
+@command("mystrings", role="👥", desc="List the custom strings you saved with /edit", private=True)
+async def cmd_mystrings(update, ctx, args):
+    rows = database.get().q("SELECT key, text FROM lang_custom WHERE owner_id=? ORDER BY key LIMIT 40",
+                            (update.effective_user.id,))
+    if not rows:
+        return await ctx.bot.send_message(update.effective_chat.id,
+                                          "✏️ No custom strings saved - every message shows its default text.")
+    lines = [f"<code>{r['key']}</code>\n{esc(r['text'][:140])}" for r in rows]
+    await ctx.bot.send_message(update.effective_chat.id,
+                               "✏️ <b>Your custom strings</b>\n\n" + "\n\n".join(lines) +
+                               "\n\n<i>/resetstring KEY restores the default.</i>",
+                               parse_mode=ParseMode.HTML)
+
+
 @command("strings", role="👥", desc="Export all strings you can edit", private=True)
 async def cmd_strings(update, ctx, args):
     bio = io.BytesIO("\n".join(f"{k}\t{v}" for k, v in EN.items()).encode("utf-8"))

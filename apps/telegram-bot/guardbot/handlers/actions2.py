@@ -182,7 +182,10 @@ async def _wipe_chat(ctx, cid: int, where: int, who):
                 await status.edit_text(tr(cid, "DELETE_ALL_PROGRESS", done=max(done, 0), top=top, n=max(removed, 0)))
             except TelegramError:
                 pass
-    keep_ids = {status.message_id} if status else None
+    # keep the progress message only when it sits inside the chat being wiped -
+    # a DM status id fed to a channel sweep would (rarely) collide with a real
+    # message id and silently spare that one message
+    keep_ids = {status.message_id} if status and where == cid else None
     try:
         ub = await userbot.wipe_chat(cid, progress=_ub_progress, keep_ids=keep_ids)
     except Exception as e:  # noqa: BLE001

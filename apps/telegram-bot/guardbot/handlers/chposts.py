@@ -877,7 +877,8 @@ async def _rec(ctx, q, uid, st, parts):
             [("🗓 Month days", "rec|mdays"), ("🕐 Time slot", "rec|slot")],
             [("▶️ Start date", "rec|start"), ("⏹ End date", "rec|end")],
             [(tg("♻️ Keep last only", r["keep_last"]), "rec|keep"), ("🗑 Deletion timer", "rec|delafter")],
-            [("💾 Done", "rec|save"), ("🚫 Turn off", "rec|off")]]
+            [("💾 Done", "rec|save"), ("🚫 Turn off", "rec|off")],
+            [("⬅️ Back", "home")]]
     await put(ctx, q, uid, text, rows_of(P, rows))
 
 
