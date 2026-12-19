@@ -180,7 +180,7 @@ function DashboardPageInner() {
   const { data: wheelStatus } = useQuery({
     queryKey: ['gamification', 'wheel', 'status'],
     queryFn: async () => {
-      const res = await apiClient.get<ApiResponse<{ freeSpinAvailable: boolean; paidSpinsToday: number; paidSpinsRemaining: number; costPerSpin: number }>>('gamification/wheel/status');
+      const res = await apiClient.get<ApiResponse<{ freeSpinAvailable: boolean; paidSpinsToday: number; paidSpinsRemaining: number; costPerSpin: number; totalSpins?: number; creditsWonTotal?: number; lastPrize?: string | null }>>('gamification/wheel/status');
       return res.data.data;
     },
     refetchInterval: 30_000,
@@ -366,7 +366,7 @@ function DashboardPageInner() {
               <p className="text-xs text-sc-text uppercase tracking-wide font-medium">{s.label}</p>
               {s.icon && <s.icon className={`w-4 h-4 ${s.color}`} />}
             </div>
-            <p className={`text-2xl font-bold tabular-nums ${s.color}`}>{typeof s.value === 'number' ? s.value.toLocaleString() : s.value}</p>
+            <p className={`text-3xl font-bold tabular-nums ${s.color}`}>{typeof s.value === 'number' ? s.value.toLocaleString() : s.value}</p>
             {s.progress !== undefined && (
               <div className="mt-1.5 h-0.5 bg-sc-panel-2 rounded-full overflow-hidden">
                 <div className="h-full bg-brand-400 rounded-full transition-all" style={{ width: `${s.progress}%` }} />
@@ -412,6 +412,17 @@ function DashboardPageInner() {
               <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-brand-500/15 text-brand-300 border border-brand-500/30">
                 Free spin
               </span>
+            )}
+          </div>
+          <div className="mt-3 flex items-center flex-wrap gap-x-3 gap-y-1 text-xs">
+            <span className="text-sc-dim">
+              <span className="text-sc-text font-semibold">{(wheelStatus.totalSpins ?? 0).toLocaleString()}</span> spins
+            </span>
+            <span className="text-sc-dim">
+              <span className="text-green-400 font-semibold">+{formatCredits(wheelStatus.creditsWonTotal ?? 0)}</span> won
+            </span>
+            {wheelStatus.lastPrize && (
+              <span className="text-sc-dim truncate">Last: <span className="text-sc-text">{wheelStatus.lastPrize}</span></span>
             )}
           </div>
           <div className="mt-3 sm:mt-auto sm:flex sm:justify-center">

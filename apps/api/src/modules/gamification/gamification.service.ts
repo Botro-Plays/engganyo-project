@@ -2011,6 +2011,15 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
 
   private static readonly WHEEL_PAID_COST = 20;
   private static readonly WHEEL_MAX_PAID_PER_DAY = 10;
+  private static readonly WHEEL_PRIZES = [
+    { id: 'credits_5',     name: '5 Credits',        weight: 30, credits: 5 },
+    { id: 'credits_10',    name: '10 Credits',       weight: 25, credits: 10 },
+    { id: 'credits_25',    name: '25 Credits',       weight: 15, credits: 25 },
+    { id: 'xp_boost_1h',   name: 'XP Boost (1h)',    weight: 10, effect: 'xp_boost', hours: 1 },
+    { id: 'loot_box',      name: 'Mystery Gift Box', weight: 10, effect: 'loot_box' },
+    { id: 'streak_freeze', name: 'Streak Freeze',    weight: 8,  effect: 'streak_freeze' },
+    { id: 'credits_100',   name: '100 Credits',      weight: 2,  credits: 100 },
+  ];
 
   // Idempotent wrapper: the attempt key + recoverable result live in
   // `wheel_spin_attempts` inside the SAME transaction as the spin settlement
@@ -2177,15 +2186,7 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
     }
 
     // Prize weight table
-    const PRIZES = [
-      { id: 'credits_5',     name: '5 Credits',        weight: 30, credits: 5 },
-      { id: 'credits_10',    name: '10 Credits',       weight: 25, credits: 10 },
-      { id: 'credits_25',    name: '25 Credits',       weight: 15, credits: 25 },
-      { id: 'xp_boost_1h',   name: 'XP Boost (1h)',    weight: 10, effect: 'xp_boost', hours: 1 },
-      { id: 'loot_box',      name: 'Mystery Gift Box', weight: 10, effect: 'loot_box' },
-      { id: 'streak_freeze', name: 'Streak Freeze',    weight: 8,  effect: 'streak_freeze' },
-      { id: 'credits_100',   name: '100 Credits',      weight: 2,  credits: 100 },
-    ];
+    const PRIZES = GamificationService.WHEEL_PRIZES;
 
     const totalWeight = PRIZES.reduce((s, p) => s + p.weight, 0);
     const roll = Math.random() * totalWeight;
@@ -2288,11 +2289,31 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
       ? { freeUsed: allowance.freeUsed, paidUsed: allowance.paidUsed }
       : await this.dailyAllowanceUsage(userId, day, this.prisma);
 
+    // Lifetime summary for the dashboard card
+    const [totalSpins, wonAgg, lastSpin] = await Promise.all([
+      this.prisma.wheelSpin.count({ where: { userId } }),
+      this.prisma.transaction.aggregate({
+        _sum: { amount: true },
+        where: { userId, type: TransactionType.EARN_WHEEL_SPIN },
+      }),
+      this.prisma.wheelSpin.findFirst({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: { result: true },
+      }),
+    ]);
+    const lastPrize = lastSpin
+      ? (GamificationService.WHEEL_PRIZES.find((p) => p.id === lastSpin.result)?.name ?? lastSpin.result)
+      : null;
+
     return {
       freeSpinAvailable: !usage.freeUsed,
       paidSpinsToday: usage.paidUsed,
       paidSpinsRemaining: Math.max(0, GamificationService.WHEEL_MAX_PAID_PER_DAY - usage.paidUsed),
       costPerSpin: GamificationService.WHEEL_PAID_COST,
+      totalSpins,
+      creditsWonTotal: wonAgg._sum.amount ?? 0,
+      lastPrize,
     };
   }
 }
