@@ -164,7 +164,7 @@ export function DailyStreakCard({
 
       {/* Result / CTA */}
       {rewardResult ? (
-        <div className="mt-3 sm:mt-auto rounded-lg bg-green-500/10 border border-green-500/20 px-3 py-2.5">
+        <div className="mt-4 sm:mt-auto rounded-lg bg-green-500/10 border border-green-500/20 px-3 py-2.5">
           <p className="text-sm font-semibold text-green-400">
             +{formatCredits(rewardResult.creditReward)} {creditLabel(rewardResult.creditReward)} · +{rewardResult.xpReward} XP · Day {rewardResult.newStreak}
           </p>
@@ -179,12 +179,12 @@ export function DailyStreakCard({
         </div>
       ) : !claimable && !isPending ? (
         // Claimed state is a status, not an action - plain centered line, no boxed button
-        <div className="mt-3 sm:mt-auto flex items-center justify-center gap-2 text-sm text-sc-dim">
+        <div className="mt-5 sm:mt-auto sm:pt-3 flex items-center justify-center gap-2 text-sm text-sc-dim">
           <Check className="w-4 h-4 text-green-400 shrink-0" />
           <span>{nextClaimAt ? `Claimed · next ${formatNextClaim(nextClaimAt)}` : 'Claimed today'}</span>
         </div>
       ) : (
-        <div className="mt-3 sm:mt-auto sm:flex sm:justify-center">
+        <div className="mt-4 sm:mt-auto sm:flex sm:justify-center">
           <button
             onClick={onClaim}
             disabled={!claimable}
