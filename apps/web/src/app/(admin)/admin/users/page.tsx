@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useState, Fragment } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, ChevronLeft, ChevronRight, ChevronDown, X, Loader2, Coins, ShieldCheck, Shield, Trash2, AlertTriangle, ShieldOff, Copy, Check } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, ChevronDown, X, Loader2, Coins, ShieldCheck, Shield, Trash2, AlertTriangle, ShieldOff, Copy, Check, Ban, CheckCircle2, Pencil } from 'lucide-react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -436,105 +437,78 @@ export default function AdminUsersPage() {
     onError: (err) => setDisable2faError(getApiErrorMessage(err)),
   });
 
-  // Row actions: inline on md+, inside the expanded detail row on phones
+  // Row actions: compact dropdown at every size so rows keep one-line height.
+  // Radix portals the menu to <body>, so it escapes the table's overflow-x.
   const renderUserActions = (u: AdminUser) => {
     const isPrivileged = u.role === 'ADMIN' || u.role === 'SUPER_ADMIN';
     const canAct = !isPrivileged || isSuperAdmin;
     const isSelf = u.id === currentAdmin?.id;
+    const itemCls = 'flex items-center gap-2 px-3 py-1.5 text-xs rounded-md cursor-pointer outline-none data-[highlighted]:bg-surface-hover';
     return (
-      <div className="flex flex-wrap items-center gap-1.5">
-        {canAct && !isSelf && u.status !== 'SUSPENDED' && u.status !== 'BANNED' && (
-          <button
-            onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'SUSPENDED' })}
-            className="px-2 py-1 text-xs rounded bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 transition-colors"
-            title="Suspend - temporarily restrict the user's access. They cannot log in until reactivated."
-          >
-            Suspend
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button className="flex items-center gap-1 px-2.5 py-1 text-xs rounded-md bg-surface-hover border border-surface-border text-sc-muted hover:text-sc-text hover:border-sc-line transition-colors whitespace-nowrap">
+            Actions <ChevronDown className="w-3 h-3" />
           </button>
-        )}
-        {canAct && !isSelf && u.status !== 'BANNED' && (
-          <button
-            onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'BANNED' })}
-            className="px-2 py-1 text-xs rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
-            title="Ban - permanently block the user. Their account and data remain but they cannot access the platform."
-          >
-            Ban
-          </button>
-        )}
-        {canAct && !isSelf && (u.status === 'SUSPENDED' || u.status === 'BANNED') && (
-          <button
-            onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'ACTIVE' })}
-            className="px-2 py-1 text-xs rounded bg-green-500/10 text-green-400 hover:bg-green-500/20 transition-colors"
-            title="Activate - restore the user's access and allow them to log in again."
-          >
-            Activate
-          </button>
-        )}
-        {canAct && u.status === 'PENDING_VERIFICATION' && (
-          <button
-            onClick={() => statusMutation.mutate({ userId: u.id, newStatus: 'ACTIVE' })}
-            className="px-2 py-1 text-xs rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors"
-            title="Approve - manually verify the user's email and activate their account."
-          >
-            Approve
-          </button>
-        )}
-        {canAct && (
-          <button
-            onClick={() => { setSelectedUser(u); setCreditSuccess(false); setCreditError(null); creditForm.reset({ action: 'grant' }); }}
-            className="px-2 py-1 text-xs rounded bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 transition-colors"
-            title="Adjust Credits - grant or deduct credits from this user's wallet balance."
-          >
-            <Coins className="w-3 h-3" />
-          </button>
-        )}
-        {canAct && (
-          <button
-            onClick={() => { setTrustUser(u); setTrustSuccess(false); setTrustError(null); trustForm.reset({ action: 'add' }); }}
-            className="px-2 py-1 text-xs rounded bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 transition-colors"
-            title="Adjust Trust Score - add or subtract trust score points to influence the user's platform reputation."
-          >
-            <Shield className="w-3 h-3" />
-          </button>
-        )}
-        {isSuperAdmin && !isSelf && u.role !== 'SUPER_ADMIN' && (
-          <button
-            onClick={() => { setRoleUser(u); setRoleSuccess(false); setRoleError(null); roleForm.reset({ role: u.role as typeof ASSIGNABLE_ROLES[number] }); }}
-            className="px-2 py-1 text-xs rounded bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 transition-colors"
-            title="Change Role - assign a different platform role (USER, CREATOR, MODERATOR, ADMIN)."
-          >
-            <ShieldCheck className="w-3 h-3" />
-          </button>
-        )}
-        {isSuperAdmin && (
-          <button
-            onClick={() => { setEditUser(u); setEditSuccess(false); setEditError(null); userDetailsForm.reset({ email: u.email, username: u.username, displayName: u.displayName ?? '' }); }}
-            className="px-2 py-1 text-xs rounded bg-sc-soft/10 text-sc-muted hover:bg-sc-soft/20 transition-colors"
-            title="Edit - update the user's basic info such as email, username, and display name."
-          >
-            Edit
-          </button>
-        )}
-        {canAct && !isSelf && u.hasTwoFactor && (
-          <button
-            onClick={() => { setDisable2faUser(u); setDisable2faError(null); }}
-            className="px-2 py-1 text-xs rounded bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors"
-            title="Disable 2FA - remove two-factor authentication from this user's account."
-          >
-            <ShieldOff className="w-3 h-3" />
-          </button>
-        )}
-        {isSuperAdmin && !isSelf && u.role !== 'SUPER_ADMIN' && (
-          <button
-            onClick={() => { setDeleteUser(u); setDeleteError(null); }}
-            className="px-2 py-1 text-xs rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
-            title="Delete - permanently remove this user and all associated data. Referrals linked to this user are also cleaned up."
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
-        )}
-        {!canAct && <span className="text-xs text-sc-dim italic">Protected</span>}
-      </div>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-[180px] bg-surface border border-surface-border rounded-lg shadow-xl p-1">
+            {!canAct && (
+              <DropdownMenu.Item disabled className="px-3 py-1.5 text-xs text-sc-dim italic">Protected</DropdownMenu.Item>
+            )}
+            {canAct && !isSelf && u.status !== 'SUSPENDED' && u.status !== 'BANNED' && (
+              <DropdownMenu.Item className={`${itemCls} text-yellow-400`} onSelect={() => statusMutation.mutate({ userId: u.id, newStatus: 'SUSPENDED' })}>
+                <AlertTriangle className="w-3.5 h-3.5" /> Suspend
+              </DropdownMenu.Item>
+            )}
+            {canAct && !isSelf && u.status !== 'BANNED' && (
+              <DropdownMenu.Item className={`${itemCls} text-red-400`} onSelect={() => statusMutation.mutate({ userId: u.id, newStatus: 'BANNED' })}>
+                <Ban className="w-3.5 h-3.5" /> Ban
+              </DropdownMenu.Item>
+            )}
+            {canAct && !isSelf && (u.status === 'SUSPENDED' || u.status === 'BANNED') && (
+              <DropdownMenu.Item className={`${itemCls} text-green-400`} onSelect={() => statusMutation.mutate({ userId: u.id, newStatus: 'ACTIVE' })}>
+                <CheckCircle2 className="w-3.5 h-3.5" /> Activate
+              </DropdownMenu.Item>
+            )}
+            {canAct && u.status === 'PENDING_VERIFICATION' && (
+              <DropdownMenu.Item className={`${itemCls} text-blue-400`} onSelect={() => statusMutation.mutate({ userId: u.id, newStatus: 'ACTIVE' })}>
+                <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+              </DropdownMenu.Item>
+            )}
+            {canAct && (
+              <DropdownMenu.Item className={`${itemCls} text-brand-400`} onSelect={() => { setSelectedUser(u); setCreditSuccess(false); setCreditError(null); creditForm.reset({ action: 'grant' }); }}>
+                <Coins className="w-3.5 h-3.5" /> Adjust credits
+              </DropdownMenu.Item>
+            )}
+            {canAct && (
+              <DropdownMenu.Item className={`${itemCls} text-orange-400`} onSelect={() => { setTrustUser(u); setTrustSuccess(false); setTrustError(null); trustForm.reset({ action: 'add' }); }}>
+                <Shield className="w-3.5 h-3.5" /> Adjust trust score
+              </DropdownMenu.Item>
+            )}
+            {isSuperAdmin && !isSelf && u.role !== 'SUPER_ADMIN' && (
+              <DropdownMenu.Item className={`${itemCls} text-brand-400`} onSelect={() => { setRoleUser(u); setRoleSuccess(false); setRoleError(null); roleForm.reset({ role: u.role as typeof ASSIGNABLE_ROLES[number] }); }}>
+                <ShieldCheck className="w-3.5 h-3.5" /> Change role
+              </DropdownMenu.Item>
+            )}
+            {isSuperAdmin && (
+              <DropdownMenu.Item className={`${itemCls} text-sc-muted`} onSelect={() => { setEditUser(u); setEditSuccess(false); setEditError(null); userDetailsForm.reset({ email: u.email, username: u.username, displayName: u.displayName ?? '' }); }}>
+                <Pencil className="w-3.5 h-3.5" /> Edit details
+              </DropdownMenu.Item>
+            )}
+            {canAct && !isSelf && u.hasTwoFactor && (
+              <DropdownMenu.Item className={`${itemCls} text-amber-400`} onSelect={() => { setDisable2faUser(u); setDisable2faError(null); }}>
+                <ShieldOff className="w-3.5 h-3.5" /> Disable 2FA
+              </DropdownMenu.Item>
+            )}
+            {isSuperAdmin && !isSelf && u.role !== 'SUPER_ADMIN' && (
+              <DropdownMenu.Item className={`${itemCls} text-red-400`} onSelect={() => { setDeleteUser(u); setDeleteError(null); }}>
+                <Trash2 className="w-3.5 h-3.5" /> Delete user
+              </DropdownMenu.Item>
+            )}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     );
   };
 
@@ -572,11 +546,11 @@ export default function AdminUsersPage() {
 
       {/* Table */}
       <div className="card-glass rounded-xl overflow-hidden overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm md:min-w-[720px] lg:min-w-[860px]">
           <thead>
             <tr className="border-b border-surface-border text-xs text-sc-dim uppercase tracking-wide">
               <th className="text-left px-4 py-3">User</th>
-              <th className="text-left px-4 py-3">Role</th>
+              <th className="text-left px-4 py-3 hidden sm:table-cell">Role</th>
               <th className="text-left px-4 py-3">Status</th>
               <th className="text-left px-4 py-3 hidden md:table-cell">Level</th>
               <th className="text-left px-4 py-3 hidden md:table-cell">Credits</th>
@@ -584,7 +558,7 @@ export default function AdminUsersPage() {
               <th className="text-left px-4 py-3 hidden lg:table-cell">Flags</th>
               <th className="text-left px-4 py-3 hidden lg:table-cell">Country</th>
               <th className="text-left px-4 py-3 hidden md:table-cell">Joined</th>
-              <th className="text-left px-4 py-3 hidden md:table-cell">Actions</th>
+              <th className="text-left px-4 py-3">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -606,7 +580,7 @@ export default function AdminUsersPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 hidden sm:table-cell">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${ROLE_COLORS[u.role] ?? 'text-sc-muted bg-sc-soft/10'}`}>
                       {u.role}
                     </span>
@@ -629,16 +603,13 @@ export default function AdminUsersPage() {
                     {u.ipRecords?.[0]?.region && <span className="text-sc-dim"> · {u.ipRecords[0].region}</span>}
                   </td>
                   <td className="px-4 py-3 text-sc-dim hidden md:table-cell">{formatDate(u.createdAt)}</td>
-                  <td className="px-4 py-3 hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     {renderUserActions(u)}
                   </td>
                 </tr>
                 {expandedUserId === u.id && (
                   <tr className="border-b border-surface-border">
                     <td colSpan={10} className="p-0">
-                      <div className="md:hidden px-4 py-3 border-t border-surface-border bg-sc-panel/60" onClick={(e) => e.stopPropagation()}>
-                        {renderUserActions(u)}
-                      </div>
                       <UserDetailPanel userId={u.id} />
                     </td>
                   </tr>

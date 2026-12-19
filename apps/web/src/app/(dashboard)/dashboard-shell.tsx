@@ -411,16 +411,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             {user && (
               <Link
                 href="/wallet?tab=deposit"
-                className="mx-3 mt-3 px-3 py-2 panel-2 hover:bg-sc-soft transition-all group shadow-pixel-sm"
+                className="mx-4 mt-3 px-4 py-2.5 panel-2 hover:bg-sc-soft transition-all group shadow-pixel-sm"
                 title="Open wallet to top up"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[10px] text-sc-dim uppercase tracking-wide font-medium">Credits</p>
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-brand-300 opacity-80 group-hover:opacity-100 transition-opacity">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-500/15 border border-brand-500/25 text-[10px] font-semibold text-brand-300 group-hover:bg-brand-500/25 transition-all">
                     Top up <Plus className="w-3 h-3" />
                   </span>
                 </div>
-                <p className="text-lg font-bold text-brand-300 tabular-nums">
+                <p className="text-xl font-bold text-brand-300 tabular-nums">
                   {formatCredits(wallet?.balance ?? user.creditBalance)}
                 </p>
               </Link>

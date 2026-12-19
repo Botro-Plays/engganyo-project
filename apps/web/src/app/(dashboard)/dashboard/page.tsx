@@ -317,7 +317,7 @@ function DashboardPageInner() {
   return (
     <div>
       {/* ── Greeting + next action ─────────────────────────── */}
-      <div className="mb-6">
+      <div className="mb-4">
         <p className="text-sm text-sc-text mb-0.5">
           {isWelcome ? "Welcome to Engganyo" : `Good to see you${user ? `, @${user.username}` : ''}`}
         </p>
@@ -378,7 +378,7 @@ function DashboardPageInner() {
       </div>
 
       {/* ── Bonuses row (secondary to the task action) ────── */}
-      <div className="grid sm:grid-cols-2 items-start gap-4 mb-6">
+      <div className="grid sm:grid-cols-2 gap-4 mb-6">
       {/* Daily streak card */}
       {gamStats && (
         <DailyStreakCard
@@ -393,7 +393,7 @@ function DashboardPageInner() {
 
       {/* Spin the Wheel (Sprint 3) */}
       {wheelStatus && (
-        <div className="card-glass rounded-xl p-4">
+        <div className="card-glass rounded-xl p-4 flex flex-col justify-center">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg bg-brand-500/10 border border-brand-500/20 flex items-center justify-center">

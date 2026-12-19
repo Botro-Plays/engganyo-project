@@ -55,7 +55,7 @@ export function DailyStreakCard({
   const claimable = dailyRewardAvailable && !rewardResult && !isPending;
 
   return (
-    <div className="card-glass rounded-xl p-4 sm:p-5" data-tour="daily-reward">
+    <div className="card-glass rounded-xl p-4 sm:p-5 flex flex-col" data-tour="daily-reward">
       {/* Header: identity + today's status */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -164,7 +164,7 @@ export function DailyStreakCard({
 
       {/* Result / CTA */}
       {rewardResult ? (
-        <div className="mt-3 rounded-lg bg-green-500/10 border border-green-500/20 px-3 py-2.5">
+        <div className="mt-3 sm:mt-auto rounded-lg bg-green-500/10 border border-green-500/20 px-3 py-2.5">
           <p className="text-sm font-semibold text-green-400">
             +{formatCredits(rewardResult.creditReward)} {creditLabel(rewardResult.creditReward)} · +{rewardResult.xpReward} XP · Day {rewardResult.newStreak}
           </p>
@@ -178,7 +178,7 @@ export function DailyStreakCard({
           )}
         </div>
       ) : (
-        <div className="mt-3 sm:flex sm:justify-center">
+        <div className="mt-3 sm:mt-auto sm:flex sm:justify-center">
           <button
             onClick={onClaim}
             disabled={!claimable}
