@@ -58,6 +58,11 @@ const DISABLED_TASK_TYPES = new Set([
   'YOUTUBE_SUBSCRIBE', 'YOUTUBE_LIKE', 'YOUTUBE_COMMENT', 'YOUTUBE_WATCH',
 ]);
 
+// sessionStorage record for the pinned "task accepted" panel: keeps the panel
+// across reloads and records whether the return-visit proof prompt already ran.
+const JUST_ACCEPTED_KEY = 'tasks:justAccepted';
+type JustAcceptedRecord = { task: MyTask; prompted: boolean };
+
 const PLATFORM_LABEL: Record<string, string> = {
   YOUTUBE: 'YouTube', TIKTOK: 'TikTok', INSTAGRAM: 'Instagram',
   TWITTER: 'Twitter', FACEBOOK: 'Facebook', TWITCH: 'Twitch', SPOTIFY: 'Spotify',
@@ -322,7 +327,24 @@ function TasksPageInner() {
   const assignInFlight = useRef(false);
   // Completion returned by a successful assign - pinned above the browse grid
   // so the user can open the target and submit proof without leaving Find tasks.
-  const [justAccepted, setJustAccepted] = useState<MyTask | null>(null);
+  // Persisted to sessionStorage so the panel is still there when they come
+  // back from the task's link, even after a reload.
+  const [justAccepted, setJustAccepted] = useState<MyTask | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = sessionStorage.getItem(JUST_ACCEPTED_KEY);
+      return raw ? (JSON.parse(raw) as JustAcceptedRecord).task : null;
+    } catch {
+      return null;
+    }
+  });
+  const pinAccepted = (task: MyTask | null) => {
+    setJustAccepted(task);
+    try {
+      if (task) sessionStorage.setItem(JUST_ACCEPTED_KEY, JSON.stringify({ task, prompted: false } satisfies JustAcceptedRecord));
+      else sessionStorage.removeItem(JUST_ACCEPTED_KEY);
+    } catch { /* storage unavailable */ }
+  };
   // Set when the browser blocked the post-accept tab - the pinned panel then
   // explains that the Open button is the way to reach the task.
   const [popupBlocked, setPopupBlocked] = useState(false);
@@ -624,7 +646,7 @@ function TasksPageInner() {
     assignMutation.mutate(task.id, {
       onSuccess: (res) => {
         const c = res?.data?.data as MyTask | undefined;
-        if (c?.id && c?.campaign) setJustAccepted(c);
+        if (c?.id && c?.campaign) pinAccepted(c);
         if (win) {
           try {
             win.opener = null;
@@ -674,7 +696,11 @@ function TasksPageInner() {
       }),
     onSuccess: (_res, vars) => {
       // The pinned card is only for the task just submitted.
-      setJustAccepted((j) => (j && offerOf(j)?.id === vars.campaignId ? null : j));
+      setJustAccepted((j) => {
+        if (!j || offerOf(j)?.id !== vars.campaignId) return j;
+        try { sessionStorage.removeItem(JUST_ACCEPTED_KEY); } catch { /* noop */ }
+        return null;
+      });
       void queryClient.invalidateQueries({ queryKey: ['tasks'] });
       void queryClient.invalidateQueries({ queryKey: ['wallet'] });
       proofForm.reset();
@@ -690,6 +716,32 @@ function TasksPageInner() {
   });
 
   const [recheckResult, setRecheckResult] = useState<{ status: string; message?: string } | null>(null);
+
+  // Return-from-task: accepting opens the target link in a new tab, and most
+  // users never find My tasks on their own - so the first time they come back
+  // to this tab after leaving, open the submit-proof dialog for them. Once
+  // per acceptance (recorded in sessionStorage); dismissing never reopens it.
+  useEffect(() => {
+    if (!justAccepted || !acceptedOffer || DISABLED_TASK_TYPES.has(acceptedOffer.taskType)) return;
+    let leftTab = false;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') { leftTab = true; return; }
+      if (!leftTab) return;
+      try {
+        const raw = sessionStorage.getItem(JUST_ACCEPTED_KEY);
+        const pinned = raw ? (JSON.parse(raw) as JustAcceptedRecord) : null;
+        if (pinned?.prompted) return;
+        sessionStorage.setItem(JUST_ACCEPTED_KEY, JSON.stringify({ task: pinned?.task ?? justAccepted, prompted: true } satisfies JustAcceptedRecord));
+      } catch { /* storage unavailable - prompt anyway once per mount */ }
+      proofForm.reset();
+      setSubmitError(null);
+      setRecheckResult(null);
+      setSubmitting(justAccepted);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [justAccepted, acceptedOffer, proofForm]);
 
   // ─── Defensive mapping: which browse campaigns are already in my tasks ───
   const myTaskStatusMap = useMemo(() => {
@@ -877,7 +929,7 @@ function TasksPageInner() {
                   )}
                 </div>
                 <button
-                  onClick={() => { setJustAccepted(null); setPopupBlocked(false); }}
+                  onClick={() => { pinAccepted(null); setPopupBlocked(false); }}
                   aria-label="Dismiss"
                   className="text-sc-text hover:text-sc-text transition-colors p-1"
                 >
