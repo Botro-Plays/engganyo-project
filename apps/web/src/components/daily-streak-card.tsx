@@ -177,6 +177,12 @@ export function DailyStreakCard({
             <p className="text-[11px] text-sc-dim mt-1">Next: {formatNextClaim(nextClaimAt)}</p>
           )}
         </div>
+      ) : !claimable && !isPending ? (
+        // Claimed state is a status, not an action - plain centered line, no boxed button
+        <div className="mt-3 sm:mt-auto flex items-center justify-center gap-2 text-sm text-sc-dim">
+          <Check className="w-4 h-4 text-green-400 shrink-0" />
+          <span>{nextClaimAt ? `Claimed · next ${formatNextClaim(nextClaimAt)}` : 'Claimed today'}</span>
+        </div>
       ) : (
         <div className="mt-3 sm:mt-auto sm:flex sm:justify-center">
           <button
@@ -186,16 +192,12 @@ export function DailyStreakCard({
           >
             {isPending ? (
               <><Loader2 className="w-4 h-4 animate-spin" /> Claiming…</>
-            ) : claimable ? (
-              streakEnded ? (
-                <><Gift className="w-4 h-4" /> Restart streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
-              ) : currentStreak === 0 ? (
-                <><Gift className="w-4 h-4" /> Start streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
-              ) : (
-                <><Gift className="w-4 h-4" /> Claim Day {nextDay} · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
-              )
+            ) : streakEnded ? (
+              <><Gift className="w-4 h-4" /> Restart streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
+            ) : currentStreak === 0 ? (
+              <><Gift className="w-4 h-4" /> Start streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
             ) : (
-              <><Check className="w-4 h-4" /> {nextClaimAt ? `Claimed · next ${formatNextClaim(nextClaimAt)}` : 'Claimed today'}</>
+              <><Gift className="w-4 h-4" /> Claim Day {nextDay} · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
             )}
           </button>
           {rewardError && (
