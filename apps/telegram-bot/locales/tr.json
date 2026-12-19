@@ -252,7 +252,12 @@
   "PJ_TITLE": "Hoşgeldiniz Welcome Welcome Hoşgeldiniz",
   "PJ_AUTO": "Hemen hemen içinde! You are being let in to to {title} Şu anda.",
   "PJ_CAPTCHA": "Hemen hemen içinde! Katılmak için hızlı çek tamamlayın {title}.",
-  "PJ_MANUAL": "İstekiniz katılmak için {title} gönderildi. Bir yönetici yakında size izin verecektir."
+  "PJ_MANUAL": "İstekiniz katılmak için {title} gönderildi. Bir yönetici yakında size izin verecektir.",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Şu anki:</b> <code>{}</code>",

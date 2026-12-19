@@ -252,7 +252,12 @@
   "PJ_TITLE": "Selamat Datang",
   "PJ_AUTO": "Hampir masuk! Anda sedang membiarkan ke {title} Sekarang.",
   "PJ_CAPTCHA": "Hampir masuk! Selesaikan pemeriksaan cepat untuk bergabung {title}.",
-  "PJ_MANUAL": "Permintaan Anda untuk bergabung {title} dikirim. Sebuah admin akan membiarkan Anda segera."
+  "PJ_MANUAL": "Permintaan Anda untuk bergabung {title} dikirim. Sebuah admin akan membiarkan Anda segera.",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Saat ini:</b> <code>{}</code>",

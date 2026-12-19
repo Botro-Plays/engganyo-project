@@ -19,7 +19,7 @@ from ..lang import tr
 log = logging.getLogger(__name__)
 CMD_RE = re.compile(r"^([/!.;])([A-Za-z0-9_]{1,32})(?:@(\w+))?(?:\s+(.*))?$", re.S)
 # command limitation (seconds, per group) for normal users
-LIMITS = {"link": 30, "report": 30, "staff": 90, "rules": 90}
+LIMITS = {"link": 30, "report": 30, "staff": 90, "rules": 90, "music": 30, "song": 30}
 # commands whose audience can be configured in Settings > Permissions > Commands Permissions
 CMDPERM_COMMANDS = ("staff", "rules", "me", "translate", "link")
 PERSONAL_LIMIT = 20
@@ -38,7 +38,7 @@ def rate_limited(ctx, chat_id: int, key: str, secs: int) -> bool:
 # read-only commands: the user's command message disappears and the bot's answer replaces the previous one
 TIDY_COMMANDS = {"info", "me", "staff", "rules", "top10", "link", "trend", "graphic", "geturl", "pinned", "chatid", "myinvites", "topinvites",
                  "mylink", "help", "lotteria", "views", "growthstats", "invites", "leaderboard", "mymentions", "support",
-                 "queue", "q", "nowplaying", "np"}
+                 "queue", "q", "nowplaying", "np", "music", "song"}
 
 
 async def _tidy_command(ctx, chat_id: int, mid: int):

@@ -252,7 +252,12 @@
   "PJ_TITLE": "Bun venit",
   "PJ_AUTO": "Aproape am ajuns! Eşti lăsat să intri. {title} Chiar acum.",
   "PJ_CAPTCHA": "Aproape am ajuns! Completați verificarea rapidă pentru a se alătura {title}.",
-  "PJ_MANUAL": "Cererea dumneavoastră de a vă alătura {title} a fost trimis. Un administrator te va lăsa să intri în curând."
+  "PJ_MANUAL": "Cererea dumneavoastră de a vă alătura {title} a fost trimis. Un administrator te va lăsa să intri în curând.",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>curent:</b> <code>{}</code>",

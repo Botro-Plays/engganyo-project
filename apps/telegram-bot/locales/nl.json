@@ -252,7 +252,12 @@
   "PJ_TITLE": "Welkom",
   "PJ_AUTO": "Bijna binnen! Je wordt binnengelaten. {title} Nu meteen.",
   "PJ_CAPTCHA": "Bijna binnen! Voltooi de snelle controle om mee te doen {title}.",
-  "PJ_MANUAL": "Uw verzoek om mee te doen {title} werd gestuurd. Een admin zal je binnenkort binnenlaten."
+  "PJ_MANUAL": "Uw verzoek om mee te doen {title} werd gestuurd. Een admin zal je binnenkort binnenlaten.",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Huidig:</b> <code>{}</code>",

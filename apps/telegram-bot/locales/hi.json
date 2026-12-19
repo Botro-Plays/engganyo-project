@@ -252,7 +252,12 @@
   "PJ_TITLE": "स्वागत",
   "PJ_AUTO": "लगभग! आप को दे रहे हैं {title} अभी",
   "PJ_CAPTCHA": "लगभग! जुड़ने के लिए त्वरित चेक पूरा करें {title}.",
-  "PJ_MANUAL": "आपका अनुरोध शामिल होने के लिए {title} भेजा गया था। एक एडमिन जल्द ही आपको दे देगा।"
+  "PJ_MANUAL": "आपका अनुरोध शामिल होने के लिए {title} भेजा गया था। एक एडमिन जल्द ही आपको दे देगा।",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>वर्तमान:</b> <code>{}</code>",

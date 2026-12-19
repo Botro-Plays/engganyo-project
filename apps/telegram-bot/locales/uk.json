@@ -252,7 +252,12 @@
   "PJ_TITLE": "Про нас",
   "PJ_AUTO": "По-перше! Ви відмовляєте {title} прямо зараз.",
   "PJ_CAPTCHA": "По-перше! Завершіть швидкий контроль {title}.",
-  "PJ_MANUAL": "Ваш запит {title} було відправлено. Після того, як адміністратор буде найближчим часом."
+  "PJ_MANUAL": "Ваш запит {title} було відправлено. Після того, як адміністратор буде найближчим часом.",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Поточний час:</b> <code>{}</code>",

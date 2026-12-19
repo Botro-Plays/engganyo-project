@@ -252,7 +252,12 @@
   "PJ_TITLE": "제품 정보",
   "PJ_AUTO": "거의! 당신에 게 {title} 현재 위치",
   "PJ_CAPTCHA": "거의! 빠른 체크를 완료 {title}.",
-  "PJ_MANUAL": "자주 묻는 질문 {title} 견적 요청 관리자가 곧 당신을 데려 갈 것입니다."
+  "PJ_MANUAL": "자주 묻는 질문 {title} 견적 요청 관리자가 곧 당신을 데려 갈 것입니다.",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>현재:</b> <code>{}</code>",

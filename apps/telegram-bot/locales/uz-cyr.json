@@ -252,7 +252,12 @@
   "PJ_TITLE": "Хуш келибсиз",
   "PJ_AUTO": "Деярли! Сизни киришга рухсат беришмоқда  {title} ҳозир. ",
   "PJ_CAPTCHA": "Деярли! Қўшилиш учун тезкор текширувни якунланг  {title}.",
-  "PJ_MANUAL": "Қўшилиш ҳақидаги сўровингиз  {title} юборилди. Тез орада админ сизга рухсат беради. "
+  "PJ_MANUAL": "Қўшилиш ҳақидаги сўровингиз  {title} юборилди. Тез орада админ сизга рухсат беради. ",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Ҳозирги:</b> <code>{}</code>",

@@ -252,7 +252,12 @@
   "PJ_TITLE": "Benvenuto",
   "PJ_AUTO": "Ci siamo quasi! Ti stai facendo entrare {title} Adesso.",
   "PJ_CAPTCHA": "Ci siamo quasi! Completa il controllo rapido per aderire {title}.",
-  "PJ_MANUAL": "La vostra richiesta di aderire {title} è stato mandato. Un amministratore vi farà entrare presto."
+  "PJ_MANUAL": "La vostra richiesta di aderire {title} è stato mandato. Un amministratore vi farà entrare presto.",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Corrente:</b> <code>{}</code>",

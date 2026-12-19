@@ -252,7 +252,12 @@
   "PJ_TITLE": "欢迎",
   "PJ_AUTO": "快进去了! 你被允许进入 {title} 现在",
   "PJ_CAPTCHA": "快进去了! 完成快速检查加入 {title}.",
-  "PJ_MANUAL": "您的加入请求 {title} 被发送。 一个管理员很快就会让你进来的"
+  "PJ_MANUAL": "您的加入请求 {title} 被发送。 一个管理员很快就会让你进来的",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>当前 :</b> <code>{}</code>",

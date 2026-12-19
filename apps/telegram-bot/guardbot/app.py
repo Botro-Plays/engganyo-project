@@ -13,7 +13,7 @@ from telegram.ext import Application, ApplicationBuilder, ContextTypes, Defaults
 from . import admin_bridge, config, database, directory_sync, lang, platform_api, userbot
 from .lang import CUR_LANG, user_lang
 from .handlers import (actions, actions2, announce, clones, custom, dispatch, engganyo, extra_cmds, extras, filters, helpmenu, members, menu, misc,
-                       moderation, roles, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio)
+                       moderation, roles, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, music)
 
 log = logging.getLogger("guardbot")
 ALLOWED_UPDATES = clones.ALLOWED_UPDATES
@@ -110,7 +110,7 @@ def build_application(token: str, is_clone: bool = False) -> Application:
     app.bot_data["is_clone"] = is_clone
     # order matters only through handler *groups* (see each module); register everything
     for mod in (menu, filters, members, dispatch, moderation, roles, custom, misc, actions, actions2, extras, extra_cmds, clones,
-                announce, helpmenu, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, engganyo, userbot):
+                announce, helpmenu, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, engganyo, userbot, music):
         reg = getattr(mod, "register", None)
         if reg:
             reg(app)

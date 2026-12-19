@@ -892,16 +892,17 @@ function TasksPageInner() {
               <div className="flex items-start gap-3">
                 <CheckCircle2 className="w-5 h-5 text-brand-300 shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-sc-text">Task accepted - you can start now</p>
+                  <p className="text-sm font-semibold text-sc-text">Task accepted</p>
                   <p className="text-xs text-sc-muted truncate mt-0.5">
                     {acceptedOffer.title} · +{formatCredits(acceptedOffer.creditPerTask)} {creditLabel(acceptedOffer.creditPerTask)} on approval
                   </p>
-                  <div className="flex flex-wrap items-center gap-2 mt-3">
+                  <p className="text-[11px] text-sc-dim mt-1">Open it, finish it - the proof form pops up when you come back.</p>
+                  <div className="grid grid-cols-2 gap-2 mt-3">
                     <a
                       href={acceptedOffer.targetUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-xs font-semibold transition-colors"
+                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-11 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-xs font-semibold transition-colors ${DISABLED_TASK_TYPES.has(acceptedOffer.taskType) ? 'col-span-2' : ''}`}
                     >
                       Open {PLATFORM_LABEL[getPlatform(acceptedOffer.taskType)] ?? 'task'}
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -909,18 +910,18 @@ function TasksPageInner() {
                     {!DISABLED_TASK_TYPES.has(acceptedOffer.taskType) && (
                       <button
                         onClick={() => { setSubmitting(justAccepted); setSubmitError(null); proofForm.reset(); setRecheckResult(null); }}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 hover:bg-brand-500/20 text-xs font-medium transition-colors"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-11 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 hover:bg-brand-500/20 text-xs font-medium transition-colors"
                       >
                         <Send className="w-3.5 h-3.5" /> Submit proof
                       </button>
                     )}
-                    <Link
-                      href="/tasks?tab=mine"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-lg text-sc-muted hover:text-sc-text text-xs font-medium transition-colors"
-                    >
-                      Track in My tasks
-                    </Link>
                   </div>
+                  <Link
+                    href="/tasks?tab=mine"
+                    className="inline-flex items-center gap-1.5 mt-2.5 text-sc-muted hover:text-sc-text text-xs font-medium transition-colors"
+                  >
+                    Track in My tasks
+                  </Link>
                   {popupBlocked && (
                     <p className="text-xs text-amber-300/90 flex items-center gap-1.5 mt-3">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />

@@ -252,7 +252,12 @@
   "PJ_TITLE": "සාදරයෙන් පිළිගනිමු",
   "PJ_AUTO": "පාහේ ඇත! ඔබට ඇතුල් වීමට ඉඩ දෙනු ලැබේ  {title} දැන්. ",
   "PJ_CAPTCHA": "පාහේ ඇත! සම්බන්ධ වීමට ඉක්මන් චෙක්පත සම්පූර්ණ කරන්න  {title}.",
-  "PJ_MANUAL": "සම්බන්ධ වීමට ඔබගේ ඉල්ලීම  {title} යවන ලදී. පරිපාලකයෙක් ඔබට ඉක්මනින් ඇතුල් වීමට ඉඩ දෙනු ඇත. "
+  "PJ_MANUAL": "සම්බන්ධ වීමට ඔබගේ ඉල්ලීම  {title} යවන ලදී. පරිපාලකයෙක් ඔබට ඉක්මනින් ඇතුල් වීමට ඉඩ දෙනු ඇත. ",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>වත්මන්:</b> <code>{}</code>",

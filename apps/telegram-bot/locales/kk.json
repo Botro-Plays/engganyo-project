@@ -252,7 +252,12 @@
   "PJ_TITLE": "Қош келдіңіз",
   "PJ_AUTO": "Кіруге жақын! Сізді кіргізіп жатыр  {title} дәл қазір. ",
   "PJ_CAPTCHA": "Кіруге жақын! Қосылу үшін жылдам тексеруді аяқтаңыз  {title}.",
-  "PJ_MANUAL": "Сіздің қосылу туралы өтінішіңіз  {title} жіберілді. Жақында админ сізге рұқсат береді. "
+  "PJ_MANUAL": "Сіздің қосылу туралы өтінішіңіз  {title} жіберілді. Жақында админ сізге рұқсат береді. ",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+  "MUSIC_SEARCHING": "🔎 Searching for the song...",
+  "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
+  "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Ағымдағы:</b> <code>{}</code>",

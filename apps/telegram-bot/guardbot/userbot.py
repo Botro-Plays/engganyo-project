@@ -389,6 +389,40 @@ async def any_client():
     return None
 
 
+# ------------------------------------------------------------------ music search
+
+# A /music read that never writes: the helper runs a GLOBAL Telegram search
+# restricted to audio files (the same traffic shape as roster reads - nothing
+# is sent, joined or changed), and the bot itself delivers the file. This is
+# how the account can "send music" without breaking the never-sends posture.
+async def music_search(query: str, limit: int = 5) -> list | None:
+    """Global audio search through the first connected helper.
+    Returns up to `limit` Telethon audio messages, [] when the search came
+    back empty, or None when no helper account is online."""
+    cli = await any_client()
+    if cli is None:
+        return None
+    try:
+        from telethon import types as _t
+        msgs = await asyncio.wait_for(
+            cli.get_messages(None, limit=max(1, min(int(limit), 10)),
+                             search=(query or "")[:128],
+                             filter=_t.InputMessagesFilterMusic()),
+            timeout=30)
+    except Exception as e:  # noqa: BLE001
+        log.info("music search failed: %s", e)
+        return []
+    return [m for m in msgs or [] if getattr(m, "audio", None) is not None]
+
+
+async def music_download(message) -> bytes | None:
+    """Download one searched audio message to memory. Returns None on failure."""
+    try:
+        return await asyncio.wait_for(message.download_media(file=bytes), timeout=120)
+    except Exception as e:  # noqa: BLE001
+        log.info("music download failed: %s", e)
+        return None
+
 def _resolve_about(text: str) -> str:
     return text.replace("{bot}", config.ENGGANYO_BOT_USERNAME or "EngganyoBot")[:MAX_ABOUT]
 
