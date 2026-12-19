@@ -948,8 +948,8 @@ export function AnnouncementComposer({
         </div>
         <p className="mt-1.5 text-xs text-sc-dim">
           {mentionEnabled
-            ? 'Shows on the next /mentionall an admin runs in each picked group, then repeats on the cadence above. At most one announcement per hour per group, one per mention - a long queue can never flood a chat.'
-            : 'Off: this announcement only goes to private chats. On: it also queues for the picked groups and follows an admin\u2019s /mentionall there.'}
+            ? 'Plays on the next /mentionall run in each picked group, then repeats on the cadence above. Max one per hour per group.'
+            : 'Off: private chats only. On: also queues for /mentionall in the picked groups.'}
         </p>
       </div>
 
@@ -977,7 +977,7 @@ export function AnnouncementComposer({
               params={payload}
               label="Create Announcement"
               confirmLabel="Confirm Create"
-              description="Saves the announcement in the bot database. The command ID prevents duplicate creation if the network or worker retries."
+              description="Saves on the bot. The command ID stops duplicates if a send is retried."
               onDone={(result) => {
                 if (result?.announcementId) setCreatedId(Number(result.announcementId));
               }}
@@ -1237,7 +1237,7 @@ export function AnnouncementInventory({
     <OperationCard
       icon={Archive}
       title="Saved announcements"
-      description="Everything saved on the bot, newest first. Search by text or audience, then use a row's buttons. Send again and Delete open a confirmation under the row so nothing is sent or removed by accident."
+      description="Saved on the bot, newest first. Search by text or audience. Send again and Delete ask for confirmation first."
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative min-w-0 flex-1 sm:max-w-xs">

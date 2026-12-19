@@ -469,7 +469,7 @@ export default function CampaignsPage() {
                   {form.formState.errors.taskType && (
                     <p className="text-xs text-red-400 mt-1">{form.formState.errors.taskType.message}</p>
                   )}
-                  <p className="text-[10px] text-sc-dim mt-1">YouTube engagement tasks are disabled for platform-policy compliance.</p>
+                  <p className="text-[10px] text-sc-dim mt-1">YouTube tasks are disabled right now.</p>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-sc-muted mb-1.5">Target URL</label>

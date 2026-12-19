@@ -2462,7 +2462,7 @@ export class AdminService {
           throw new BadRequestException('Provided transaction reference conflicts with the submitted evidence on this deposit');
         }
         if (!deposit.walletVerified) {
-          throw new BadRequestException('Sending-wallet ownership is not proven - the payer must complete wallet verification before credit can be approved');
+          throw new BadRequestException('Verify the wallet that sent the payment before this deposit can be approved');
         }
         const outcome = await this.walletService.verifyCryptoDeposit(deposit.userId, depositId);
         if (outcome.status !== 'COMPLETED') {

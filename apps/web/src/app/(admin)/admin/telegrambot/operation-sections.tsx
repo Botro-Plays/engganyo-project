@@ -274,7 +274,7 @@ export function AccessControlSection() {
       <OperationCard
         icon={Ban}
         title="Global blocklist"
-        description="People blocked from every bot. The bot pushes changes here a few seconds after they happen; removing an entry sends a command back to the bot."
+        description="People blocked from every bot. Changes sync a few seconds after they happen."
       >
         <SyncStamp value={blocklist.data?.syncedAt} />
         <div className="mt-3">

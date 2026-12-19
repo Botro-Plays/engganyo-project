@@ -160,7 +160,7 @@ const EXPORT_TABLES = [
   { key: 'users',        label: 'Users',             icon: Users,     description: 'All user accounts with role, status, XP, and credits' },
   { key: 'campaigns',    label: 'Campaigns',         icon: Megaphone, description: 'All campaigns with type, status, slots, and cost' },
   { key: 'completions',  label: 'Task Completions',  icon: CheckCircle2, description: 'All task completion records with status and credits earned' },
-  { key: 'transactions', label: 'Transactions',      icon: Coins,     description: 'Full credit transaction ledger' },
+  { key: 'transactions', label: 'Transactions',      icon: Coins,     description: 'All credit transactions' },
   { key: 'audit_logs',   label: 'Audit Logs',        icon: ScrollText, description: 'Admin action audit trail (latest 50,000 rows)' },
 ];
 
