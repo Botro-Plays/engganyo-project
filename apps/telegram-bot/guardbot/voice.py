@@ -23,6 +23,14 @@ _last_errors: dict[int, str] = {}  # chat_id -> last play failure, shown by Chec
 _bots: dict[int, object] = {}      # chat_id -> the PTB bot serving that group
 _bot = None                        # fallback PTB bot (any family bot can see our own groups)
 _on_track_end = None               # async cb(chat_id) -> advance + panel refresh
+_start_locks: dict[int, asyncio.Lock] = {}
+
+
+def _start_lock(chat_id: int) -> asyncio.Lock:
+    """Serialise starts per chat: two /music calls must never both pass the
+    'nothing playing' check - the second play() would hot-swap the first
+    track's source right under it."""
+    return _start_locks.setdefault(chat_id, asyncio.Lock())
 
 
 class Player:
@@ -183,21 +191,20 @@ async def _try_join(cli, chat_id: int) -> str | None:
 
 
 async def _promote(cli, chat_id: int) -> str | None:
-    """Grant the Helper full admin rights - it needs 'manage video chats'
-    to open the call, and the same standing a mention-all assistant gets so
-    nothing else ever holds it back. Returns None on success, a short
-    failure reason otherwise."""
+    """Grant the Helper the same admin rights the serving bot itself holds
+    here - the shared mirror that wipe and mention-all already use, so the
+    Helper is always a full admin wherever it works. Returns None on
+    success, a short failure reason otherwise."""
+    from . import userbot
     bot = _bot_for(chat_id)
     if bot is None:
         return "no bot bound"
     try:
         me = await cli.get_me()
-        await bot.promote_chat_member(
-            chat_id, me.id, can_manage_chat=True, can_manage_video_chats=True,
-            can_delete_messages=True, can_restrict_members=True,
-            can_promote_members=True, can_change_info=True,
-            can_invite_users=True, can_pin_messages=True, can_manage_topics=True)
-        return None
+        res = await userbot.promote_in_chat(bot, chat_id, me.id)
+        if res is True:
+            return None
+        return "bot lacks 'Add admins'" if res == "no_rights" else "promote failed"
     except Exception as e:  # noqa: BLE001
         log.info("voice helper promote failed in %s: %s", chat_id, e)
         return f"{type(e).__name__}: {e}"
@@ -286,16 +293,17 @@ async def enqueue(chat_id: int, track: dict, bot=None) -> str:
     if len(p.queue) >= MAX_QUEUE:
         return "full"
     p.queue.append(track)
-    if p.now is not None:
-        return "queued"
-    try:
-        await _start_track(app, cli, chat_id, p)
-    except Exception as e:  # noqa: BLE001
-        log.info("voice play failed in %s: %s", chat_id, e)
-        _last_errors[chat_id] = f"{type(e).__name__}: {e}"
-        while p.queue:  # the failed track is already out; the caller still holds it
-            cleanup(p.queue.popleft())
-        return "novoice"
+    async with _start_lock(chat_id):
+        if p.now is not None:
+            return "queued"
+        try:
+            await _start_track(app, cli, chat_id, p)
+        except Exception as e:  # noqa: BLE001
+            log.info("voice play failed in %s: %s", chat_id, e)
+            _last_errors[chat_id] = f"{type(e).__name__}: {e}"
+            while p.queue:  # the failed track is already out; the caller still holds it
+                cleanup(p.queue.popleft())
+            return "novoice"
     _last_errors.pop(chat_id, None)
     return "playing"
 
@@ -306,25 +314,28 @@ async def _advance(chat_id: int) -> bool:
     p = get(chat_id)
     if p is None:
         return False
-    cleanup(p.now)
-    p.now = None
-    pair = await _app()
-    if pair is None:
-        return False
-    app, cli = pair
-    if p.queue:
+    async with _start_lock(chat_id):
+        cleanup(p.now)
+        p.now = None
+        pair = await _app()
+        if pair is None:
+            return False
+        app, cli = pair
+        if p.queue:
+            failed = p.queue[0]
+            try:
+                await _start_track(app, cli, chat_id, p)
+                return True
+            except Exception as e:  # noqa: BLE001
+                log.info("voice advance failed in %s: %s", chat_id, e)
+                cleanup(failed)  # _start_track already popped it off the queue
+        while p.queue:
+            cleanup(p.queue.popleft())
+        p.paused = False
         try:
-            await _start_track(app, cli, chat_id, p)
-            return True
-        except Exception as e:  # noqa: BLE001
-            log.info("voice advance failed in %s: %s", chat_id, e)
-    while p.queue:
-        cleanup(p.queue.popleft())
-    p.paused = False
-    try:
-        await app.leave_call(chat_id)
-    except Exception:  # noqa: BLE001
-        pass
+            await app.leave_call(chat_id)
+        except Exception:  # noqa: BLE001
+            pass
     return False
 
 
@@ -351,17 +362,18 @@ async def stop(chat_id: int) -> None:
     p = get(chat_id)
     if p is None:
         return
-    cleanup(p.now)
-    p.now = None
-    p.paused = False
-    while p.queue:
-        cleanup(p.queue.popleft())
-    pair = await _app()
-    if pair is not None:
-        try:
-            await pair[0].leave_call(chat_id)
-        except Exception:  # noqa: BLE001
-            pass
+    async with _start_lock(chat_id):
+        cleanup(p.now)
+        p.now = None
+        p.paused = False
+        while p.queue:
+            cleanup(p.queue.popleft())
+        pair = await _app()
+        if pair is not None:
+            try:
+                await pair[0].leave_call(chat_id)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def queue_lines(p: "Player", limit: int = 10) -> list[str]:

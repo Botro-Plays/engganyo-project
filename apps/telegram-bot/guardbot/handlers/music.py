@@ -18,8 +18,10 @@ from telegram.error import TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from .. import database, userbot, voice
+from ..core import perms as P
 from ..core.punish import say
 from ..core.registry import action, command
+from ..core.utils import esc, fullname, mention
 from ..lang import tr
 
 log = logging.getLogger(__name__)
@@ -111,7 +113,7 @@ async def _send(ctx, chat_id: int, reply_to: int, path: str, title: str,
                 chat_id, audio=f, filename=f"{title[:48]}{ext}", title=title[:64],
                 performer=(performer or "")[:64], duration=duration or None,
                 reply_to_message_id=reply_to, allow_sending_without_reply=True)
-    except TelegramError as e:
+    except (TelegramError, OSError) as e:
         log.info("music send failed: %s", e)
         return None
 
@@ -123,7 +125,7 @@ async def _send_cached(ctx, chat_id: int, reply_to: int, hit: dict) -> bool:
             performer=(hit.get("p") or "")[:64], duration=hit.get("d") or None,
             reply_to_message_id=reply_to, allow_sending_without_reply=True)
         return True
-    except TelegramError as e:
+    except (TelegramError, OSError) as e:
         log.info("music cached send failed: %s", e)
         return False
 
@@ -199,11 +201,11 @@ def _panel_text(chat_id: int, p: "voice.Player") -> str:
         return tr(chat_id, "MUSIC_DONE")
     dur = t["duration"]
     duration = f"{dur // 60}:{dur % 60:02d}" if dur else "?:??"
-    queued = tr(chat_id, "MUSIC_NEXT", title=p.queue[0]["title"][:48]) if p.queue else ""
+    queued = tr(chat_id, "MUSIC_NEXT", title=esc(p.queue[0]["title"][:48])) if p.queue else ""
     paused = " ⏸" if p.paused else ""
-    title = f'<a href="{t["url"]}">{t["title"]}</a>' if t.get("url") else t["title"]
-    return tr(chat_id, "MUSIC_PANEL", title=title, performer=t["performer"] or "-",
-              duration=duration, queued=queued, paused=paused)
+    title = f'<a href="{t["url"]}">{esc(t["title"])}</a>' if t.get("url") else esc(t["title"])
+    return tr(chat_id, "MUSIC_PANEL", title=title, performer=esc(t["performer"] or "-"),
+              duration=duration, queued=queued, paused=paused, by=t.get("by") or "-")
 
 
 def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
@@ -254,6 +256,9 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.answer(text, show_alert=True)
     if p is None or p.now is None:
         return await q.answer(tr(cid, "MUSIC_NOTHING"))
+    perms = await P.sender_perms(update, ctx)
+    if perms.level < 2:
+        return await q.answer(tr(cid, "MUSIC_ADMIN_ONLY"), show_alert=True)
     if op == "p":
         paused = await voice.pause_toggle(cid)
         if paused is None:
@@ -285,6 +290,8 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     track = await _resolve(query)
 
     if track is not None:
+        u = update.effective_user
+        track["by"] = mention(u.id, fullname(u)) if u else ""
         res = "novoice"
         if database.get().get_path(chat.id, "music.vc", True):
             res = await voice.enqueue(chat.id, track, ctx.bot)
@@ -306,13 +313,16 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
                     p.panel_id = panel.message_id
             return
         if res == "queued" and p is not None:
+            text = tr(chat.id, "MUSIC_QUEUED", n=len(p.queue), title=esc(track["title"]))
             if status is not None:
                 try:
                     await ctx.bot.edit_message_text(
                         chat_id=chat.id, message_id=status.message_id,
-                        text=tr(chat.id, "MUSIC_QUEUED", n=len(p.queue), title=track["title"]))
+                        text=text, parse_mode="HTML")
                 except TelegramError:
                     pass
+            else:
+                await say(ctx, chat.id, text)
             await _refresh_panel(ctx.bot, chat.id)
             return
         # "novoice" / "full" - the voice chat is not reachable: send the file
