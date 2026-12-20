@@ -60,6 +60,24 @@ def _cache_put(key: str, msg, title: str, performer: str, duration: int):
         pass
 
 
+_BAD_TITLE = ("lyric", "karaoke", "cover", "sped up", "speed up", "slowed",
+              "reverb", "nightcore", "8d audio", "1 hour", "10 hours", "loop",
+              "remix", "fan made", "amv", "bass boosted", "tiktok")
+
+
+def _track_penalty(e: dict) -> int:
+    """Lower is a more accurate real track: official/Topic/VEVO first,
+    lyric/cover/sped-up uploads last (still usable when nothing better exists)."""
+    title = (e.get("title") or "").lower()
+    chan = (e.get("uploader") or e.get("channel") or "").lower()
+    pen = sum(2 for bad in _BAD_TITLE if bad in title)
+    if "live" in title:
+        pen += 2
+    if "official" in title or "vevo" in chan or chan.endswith("- topic"):
+        pen -= 2
+    return pen
+
+
 def _yt_opts(**extra):
     return {"quiet": True, "noplaylist": True, "noprogress": True, **extra}
 
@@ -157,7 +175,7 @@ async def _resolve(query: str) -> dict | None:
     except Exception as e:  # noqa: BLE001
         log.info("music yt search crashed: %s", e)
         entries = []
-    for e in entries or []:
+    for e in sorted(entries or [], key=_track_penalty):
         dur = int(e.get("duration") or 0)
         if dur > MAX_SECONDS:
             continue
@@ -168,7 +186,10 @@ async def _resolve(query: str) -> dict | None:
             shutil.rmtree(tmpdir, ignore_errors=True)
             continue
         title = (e.get("title") or info.get("title") or "Music")[:64]
-        performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")[:64]
+        performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")
+        if performer.endswith(" - Topic"):
+            performer = performer[:-8]
+        performer = performer[:64]
         vid = e.get("id")
         track = voice.new_track(title, performer, dur or int(info.get("duration") or 0),
                                 path, tmpdir, url=f"https://www.youtube.com/watch?v={vid}" if vid else "")
@@ -222,7 +243,8 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
         [B("⏯ Pause", callback_data=f"mu|{chat_id}|p"),
          B("⏭ Next", callback_data=f"mu|{chat_id}|n"),
          B("⏹ Stop", callback_data=f"mu|{chat_id}|s")],
-        [B("📃 Queue", callback_data=f"mu|{chat_id}|q")],
+        [B("📃 Queue", callback_data=f"mu|{chat_id}|q"),
+         B("⏱ Progress", callback_data=f"mu|{chat_id}|t")],
     ])
 
 
@@ -248,7 +270,10 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
     except TelegramError:
         return
     try:
-        await rk.show(bot, chat_id, "🎛 Controls", _panel_kb(chat_id, p),
+        # the mention in the text anchors the selective keyboard too: the
+        # requester sees their controls even when their /music message is gone
+        await rk.show(bot, chat_id, f"🎛 Controls — {t.get('by') or 'requester'}",
+                      _panel_kb(chat_id, p),
                       user_id=t.get("uid") or None, reply_to=t.get("cmd_mid"),
                       allow_sending_without_reply=True)
         p.kb_uid, p.kb_reply, p.kb_track = t.get("uid"), t.get("cmd_mid"), t
@@ -366,6 +391,11 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif op == "s":
         await q.answer(tr(cid, "MUSIC_STOPPED"))
         await voice.stop(cid)
+    elif op == "t":
+        db = database.get()
+        on = not db.get_path(cid, "music.progress", True)
+        db.set_path(cid, "music.progress", on)
+        await q.answer("⏱ " + ("ON" if on else "OFF"))
     else:
         return await q.answer()
     await _refresh_panel(bot, cid)
