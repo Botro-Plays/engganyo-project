@@ -18,7 +18,6 @@ from telegram.error import TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from .. import database, userbot, voice
-from ..core import perms as P
 from ..core.punish import say
 from ..core.registry import action, command
 from ..core.utils import esc, fullname, mention
@@ -219,16 +218,25 @@ async def _resolve(query: str) -> dict | None:
 
 
 # ------------------------------------------------------------------ player panel
+BAR_CELLS = 12
+
+
+def _bar(el: int, dur: int) -> str:
+    """01:20 ━━━●───────── 04:19 - the knob rides the track's real position."""
+    pos = min(BAR_CELLS, max(0, round(el / dur * BAR_CELLS))) if dur else 0
+    return "━" * pos + "●" + "─" * (BAR_CELLS - pos)
+
+
 def _panel_text(chat_id: int, p: "voice.Player") -> str:
     t = p.now
     if t is None:
         return tr(chat_id, "MUSIC_DONE")
     dur = t["duration"]
     total = f"{dur // 60}:{dur % 60:02d}" if dur else "?:??"
-    duration = total
+    duration = f"🕒 {total}"
     if database.get().get_path(chat_id, "music.progress", True) and t.get("started"):
         el = int(voice.elapsed(t))
-        duration = f"{el // 60}:{el % 60:02d} / {total}"
+        duration = f"{'⏸' if p.paused else '▶'} {el // 60}:{el % 60:02d} {_bar(el, dur)} {total}"
     queued = tr(chat_id, "MUSIC_NEXT", title=esc(p.queue[0]["title"][:48])) if p.queue else ""
     paused = " ⏸" if p.paused else ""
     title = f'<a href="{t["url"]}">{esc(t["title"])}</a>' if t.get("url") else esc(t["title"])
@@ -243,8 +251,7 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
         [B("⏯ Pause", callback_data=f"mu|{chat_id}|p"),
          B("⏭ Next", callback_data=f"mu|{chat_id}|n"),
          B("⏹ Stop", callback_data=f"mu|{chat_id}|s")],
-        [B("📃 Queue", callback_data=f"mu|{chat_id}|q"),
-         B("⏱ Progress", callback_data=f"mu|{chat_id}|t")],
+        [B("📃 Queue", callback_data=f"mu|{chat_id}|q")],
     ])
 
 
@@ -375,11 +382,9 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.answer(text, show_alert=True)
     if p is None or p.now is None:
         return await q.answer(tr(cid, "MUSIC_NOTHING"))
-    # the requester always controls their own track; anyone else needs admin level
+    # only the requester controls their track - nobody else, not even admins
     if q.from_user.id != p.now.get("uid"):
-        perms = await P.sender_perms(update, ctx)
-        if perms.level < 2:
-            return await q.answer(tr(cid, "MUSIC_ADMIN_ONLY"), show_alert=True)
+        return await q.answer(tr(cid, "MUSIC_REQUESTER_ONLY"), show_alert=True)
     if op == "p":
         paused = await voice.pause_toggle(cid)
         if paused is None:
@@ -391,11 +396,6 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif op == "s":
         await q.answer(tr(cid, "MUSIC_STOPPED"))
         await voice.stop(cid)
-    elif op == "t":
-        db = database.get()
-        on = not db.get_path(cid, "music.progress", True)
-        db.set_path(cid, "music.progress", on)
-        await q.answer("⏱ " + ("ON" if on else "OFF"))
     else:
         return await q.answer()
     await _refresh_panel(bot, cid)
