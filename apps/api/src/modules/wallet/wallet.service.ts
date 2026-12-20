@@ -522,14 +522,6 @@ export class WalletService {
       });
     } catch (err) {
       if ((err as { code?: string })?.code === 'P2002') {
-        // Two unique guards can trip here: the paymentRef hash claim and the
-        // deposits_one_open_per_user partial index (concurrent initiate race).
-        const target = String((err as { meta?: { target?: unknown } })?.meta?.target ?? '');
-        if (target.includes('one_open_per_user') || target.includes('user_id')) {
-          throw new BadRequestException(
-            'You already have a pending or processing deposit. Please complete or cancel it before creating a new one.',
-          );
-        }
         throw new BadRequestException('This transaction hash has already been submitted');
       }
       throw err;
