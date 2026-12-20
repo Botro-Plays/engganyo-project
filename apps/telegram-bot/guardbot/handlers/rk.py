@@ -99,8 +99,14 @@ def _loc_text(chat_id, text):
     return colour_states(ui(chat_id, text))
 
 
-def key(chat_id: int, user_id: int) -> str:
-    return f"rk:{CUR_BOT.get()}:{chat_id}:{user_id}"
+def key(chat_id: int, user_id: int, bot_id: int | None = None) -> str:
+    return f"rk:{CUR_BOT.get() if bot_id is None else bot_id}:{chat_id}:{user_id}"
+
+
+def bot_id_of(bot) -> int:
+    """The numeric id behind a KBot/ExtBot - for callers outside an update,
+    where CUR_BOT is still the default 0."""
+    return int(getattr(bot, "id", 0) or getattr(getattr(bot, "bot", None), "id", 0) or 0)
 
 
 def _track_key(chat_id) -> str | None:
@@ -183,11 +189,13 @@ async def _photo_value(bot, slug: str, title: str | None = None):
     return InputFile(await asyncio.to_thread(cards.section_card, slug, lang, title), filename=slug.replace(" ", "_") + ".jpg")
 
 
-def untrack(chat_id: int, mid: int):
+def untrack(chat_id: int, mid: int, user_id: int = 0, bot_id: int | None = None):
     """A message that must stay while the user answers prompts (the button dashboard)."""
-    tkey = f"trk:{CUR_BOT.get()}:{chat_id}"
+    bid = CUR_BOT.get() if bot_id is None else bot_id
     d = database.get()
-    d.kv_set(tkey, [m for m in (d.kv_get(tkey, []) or []) if m != mid])
+    # tidy commands track under a per-user key; plain sends under the chat key
+    for tkey in {f"trk:{bid}:{chat_id}", f"trk:{bid}:{chat_id}:{user_id or CUR_USER.get()}"}:
+        d.kv_set(tkey, [m for m in (d.kv_get(tkey, []) or []) if m != mid])
 
 
 def _remember(tkey: str, mid: int):
@@ -314,7 +322,10 @@ def _pack(rows):
     flush()
     if nav:
         rank = lambda x: 0 if _core_ui().only_back(x[1]) else (2 if _core_ui().is_close(x[1]) else 1)  # noqa: E731
-        out.append([(i, fit(l, 17)) for i, l in sorted(nav, key=rank)[:4]])
+        ordered = [(i, fit(l, 17)) for i, l in sorted(nav, key=rank)]
+        # extra nav buttons wrap onto more rows instead of vanishing
+        for i in range(0, len(ordered), 4):
+            out.append(ordered[i:i + 4])
     return out
 
 
@@ -366,8 +377,9 @@ def convert(markup, *, persistent: bool = True, selective: bool = False):
     return kb, seen
 
 
-def _save(chat_id: int, user_id: int, mapping: dict, text: str, mid: int | None, rows: list | None = None):
-    database.get().kv_set(key(chat_id, user_id), {"map": mapping, "text": text[:3500], "mid": mid, "ts": int(time.time()), "rows": rows})
+def _save(chat_id: int, user_id: int, mapping: dict, text: str, mid: int | None, rows: list | None = None,
+          bot_id: int | None = None):
+    database.get().kv_set(key(chat_id, user_id, bot_id), {"map": mapping, "text": text[:3500], "mid": mid, "ts": int(time.time()), "rows": rows})
 
 
 def clear(user_id: int, chat_id: int | None = None):
@@ -375,8 +387,8 @@ def clear(user_id: int, chat_id: int | None = None):
     d.kv_set(key(chat_id if chat_id is not None else user_id, user_id), None)
 
 
-async def _forget_previous(bot, chat_id: int, user_id: int):
-    rec = database.get().kv_get(key(chat_id, user_id), None)
+async def _forget_previous(bot, chat_id: int, user_id: int, bot_id: int | None = None):
+    rec = database.get().kv_get(key(chat_id, user_id, bot_id), None)
     if rec and rec.get("mid"):
         try:
             await bot.delete_message(chat_id, rec["mid"])

@@ -206,8 +206,11 @@ async def button_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Custom inline buttons: popup / del / delu / cmd / cmdu."""
     q = update.callback_query
     parts = q.data.split(":")
-    bid = int(parts[1])
-    only_uid = int(parts[2]) if len(parts) > 2 and parts[2] != "0" else None
+    try:
+        bid = int(parts[1])
+        only_uid = int(parts[2]) if len(parts) > 2 and parts[2] != "0" else None
+    except (ValueError, IndexError):
+        return await q.answer()
     d = database.get()
     b = d.one("SELECT * FROM buttons WHERE id=?", (bid,))
     if not b:

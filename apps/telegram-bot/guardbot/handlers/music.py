@@ -184,9 +184,15 @@ async def _yt_track(e: dict, limit: int, cap: int) -> dict | None:
     dur = int(e.get("duration") or 0)
     if dur > limit:
         return None
-    tmpdir = voice.make_track_dir()
+    try:
+        tmpdir = voice.make_track_dir()
+    except OSError:
+        return None
     path, info = await _yt_download(e, tmpdir, cap)
-    if not path:
+    real_dur = int(info.get("duration") or 0) or dur
+    # pasted links arrive with no duration metadata: check the real one
+    # after the download so an over-limit video does not slip through
+    if not path or (limit and real_dur > limit):
         import shutil
         shutil.rmtree(tmpdir, ignore_errors=True)
         return None
@@ -216,7 +222,11 @@ async def _resolve(query: str, vc: bool = False) -> dict | None:
         url = link.group(0)
         if not url.lower().startswith("http"):
             url = "https://" + url
-        track = await _yt_track({"url": url}, limit, cap)
+        try:
+            track = await _yt_track({"url": url}, limit, cap)
+        except Exception as e:  # noqa: BLE001 - fall through to the telegram search
+            log.info("music link resolve crashed: %s", e)
+            track = None
         if track is not None:
             if not tg_task.done():
                 tg_task.cancel()
@@ -321,18 +331,23 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
         p.panel_id = None
     conv = rk.convert(_panel_kb(chat_id, p), persistent=False, selective=True)
     kb, mapping = conv if conv else (None, {})
+    bid = rk.bot_id_of(bot)
+    uid = t.get("uid") or 0
     try:
         m = await bot.send_message(chat_id, _panel_text(chat_id, p), parse_mode="HTML",
                                    disable_web_page_preview=True, reply_markup=kb)
         p.panel_id = m.message_id
+        # /music is a tidy command - KBot just logged the panel under
+        # trk:{bot}:{chat}:{user}. Pull it back out or the next tidy command
+        # deletes the live panel.
+        rk.untrack(chat_id, m.message_id, uid, bid)
     except TelegramError:
         return
     try:
-        uid = t.get("uid") or 0
-        await rk._forget_previous(bot, chat_id, uid)   # their old screen goes away
+        await rk._forget_previous(bot, chat_id, uid, bid)   # their old screen goes away
         # mid=None on purpose: the panel must never be swept as an rk record
         rk._save(chat_id, uid, mapping, "🎛", None,
-                 [[b.text for b in r] for r in kb.keyboard] if kb else None)
+                 [[b.text for b in r] for r in kb.keyboard] if kb else None, bot_id=bid)
     except Exception as e:  # noqa: BLE001 - a failed keyboard must never break the panel or the progress task
         log.info("music controls keyboard failed in %s: %s", chat_id, e)
     p.kb_uid, p.kb_reply, p.kb_track, p.kb_by = t.get("uid"), t.get("cmd_mid"), t, t.get("by")
@@ -462,15 +477,20 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
 
     vc = database.get().get_path(chat.id, "music.vc", True)
     status = await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])))
-    warm = None
     if vc:
-        # the call engine takes seconds to boot - start it while the song resolves
+        # the call engine takes seconds to boot - start it while the song resolves;
+        # the callback drains any startup error so nothing is left unretrieved
         warm = asyncio.get_running_loop().create_task(voice._app())
+        warm.add_done_callback(lambda t: None if t.cancelled() else t.exception())
     track = await _resolve(query, vc)
 
+    res = None
     if track is not None:
         u = update.effective_user
-        track["by"] = mention(u.id, fullname(u)) if u else ""
+        # @username mentions reliably anchor the selective bottom keyboard;
+        # fall back to a profile-link mention for users without a username
+        track["by"] = (f"@{u.username}" if getattr(u, "username", None)
+                       else mention(u.id, fullname(u))) if u else ""
         track["uid"] = u.id if u else 0
         track["cmd_mid"] = msg.message_id
         res = "novoice"
@@ -500,24 +520,28 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
             await _refresh_panel(ctx.bot, chat.id)
             return
         # "novoice" / "full" - the voice chat is not reachable: send the file
-        oversized = False
-        try:
-            oversized = os.path.getsize(track["path"]) > MAX_BYTES
-        except OSError:
-            oversized = True
-        hit = None if oversized else (_cache_get(track["key"]) if track.get("key") else None)
-        if hit and await _send_cached(ctx, chat.id, msg.message_id, hit):
-            sent = True
-        elif oversized:
-            sent = False   # a vc-length file can't ride send_audio
+        if res == "full":
+            sent = False   # queue is full - say so below, do not pretend the song was missing
+            voice.cleanup(track)
         else:
-            sent_msg = await _send(ctx, chat.id, msg.message_id, track["path"],
-                                   track["title"], track["performer"], track["duration"])
-            sent = sent_msg is not None
-            if sent_msg and track.get("key"):
-                _cache_put(track["key"], sent_msg, track["title"],
-                           track["performer"], track["duration"])
-        voice.cleanup(track)
+            oversized = False
+            try:
+                oversized = os.path.getsize(track["path"]) > MAX_BYTES
+            except OSError:
+                oversized = True
+            hit = None if oversized else (_cache_get(track["key"]) if track.get("key") else None)
+            if hit and await _send_cached(ctx, chat.id, msg.message_id, hit):
+                sent = True
+            elif oversized:
+                sent = False   # a vc-length file can't ride send_audio
+            else:
+                sent_msg = await _send(ctx, chat.id, msg.message_id, track["path"],
+                                       track["title"], track["performer"], track["duration"])
+                sent = sent_msg is not None
+                if sent_msg and track.get("key"):
+                    _cache_put(track["key"], sent_msg, track["title"],
+                               track["performer"], track["duration"])
+            voice.cleanup(track)
     else:
         sent = False
 
@@ -527,7 +551,8 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
         except TelegramError:
             pass
     if not sent:
-        await say(ctx, chat.id, tr(chat.id, "MUSIC_NOT_FOUND"))
+        key = "MUSIC_FULL" if track is not None and res == "full" else "MUSIC_NOT_FOUND"
+        await say(ctx, chat.id, tr(chat.id, key))
 
 
 @action("music_status")

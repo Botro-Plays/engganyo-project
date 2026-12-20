@@ -79,6 +79,7 @@ STRINGS = {
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
+    "MUSIC_FULL": "🚧 <b>Queue is full</b>\n<i>Wait for a slot to free up, or /music again after a track ends.</i>",
     "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>",
     "MUSIC_PANEL": "🎧 <b>Now playing{paused}</b>\n🎼 {title}\n🎙 {performer}\n{duration}\n👥 {by}\n{queued}",
     "MUSIC_NEXT": "\n⏭ <b>Up next:</b> {title}",

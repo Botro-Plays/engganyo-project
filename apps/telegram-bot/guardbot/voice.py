@@ -119,9 +119,11 @@ async def _app():
                         if call is not None and call.playback != Call.Status.IDLE:
                             # ...unless the state is a zombie: a real track that ran
                             # past its full duration + grace ends no matter what
-                            # ntgcalls reports
+                            # ntgcalls reports. No duration means we cannot
+                            # time-bound it - trust the stream_end instead of
+                            # ignoring every end forever.
                             dur = (p.now or {}).get("duration") or 0
-                            if not dur or elapsed(p.now) < dur + 15:
+                            if dur and elapsed(p.now) < dur + 15:
                                 return
                     except Exception:  # noqa: BLE001
                         pass
@@ -136,7 +138,15 @@ async def _app():
         # search and enqueue()'s own _app() land on the same PyTgCalls
         task = asyncio.get_running_loop().create_task(_make())
         _apps[key] = task
-    return await task
+    try:
+        return await task
+    except BaseException:
+        # a failed or cancelled startup must not be cached - the next caller
+        # would keep re-awaiting the same dead task and voice stays broken
+        # until a restart. Evict so the next call retries cleanly.
+        if _apps.get(key) is task:
+            _apps.pop(key, None)
+        raise
 
 
 async def _member(cli, chat_id: int) -> bool:
@@ -323,16 +333,32 @@ async def enqueue(chat_id: int, track: dict, bot=None) -> str:
     async with _start_lock(chat_id):
         if p.now is not None:
             return "queued"
+        own_track = p.queue[0] is track
         try:
             await _start_track(app, cli, chat_id, p)
         except Exception as e:  # noqa: BLE001
             log.info("voice play failed in %s: %s", chat_id, e)
             _last_errors[chat_id] = f"{type(e).__name__}: {e}"
-            while p.queue:  # the failed track is already out; the caller still holds it
-                cleanup(p.queue.popleft())
-            return "novoice"
+            if own_track:
+                cleanup(track)
+                return "novoice"
+            # an earlier queued track was the failure - keep trying the rest
+            # so one bad download does not drop everyone else's requests
+            while p.queue:
+                failed = p.queue[0]
+                try:
+                    await _start_track(app, cli, chat_id, p)
+                    _last_errors.pop(chat_id, None)
+                    return "playing" if p.now is track else "queued"
+                except Exception as e2:  # noqa: BLE001
+                    log.info("voice fallback play failed in %s: %s", chat_id, e2)
+                    if failed is track:
+                        cleanup(track)
+                        return "novoice"
+                    cleanup(failed)
+            return "queued"  # our track was already consumed+failed above... unreachable
     _last_errors.pop(chat_id, None)
-    return "playing"
+    return "playing" if p.now is track else "queued"
 
 
 async def call_alive(chat_id: int) -> bool:
@@ -362,7 +388,9 @@ async def _advance(chat_id: int) -> bool:
         if pair is None:
             return False
         app, cli = pair
-        if p.queue:
+        # skip failed tracks instead of draining the queue - one bad download
+        # must not cost everyone else their queued songs
+        while p.queue:
             failed = p.queue[0]
             try:
                 await _start_track(app, cli, chat_id, p)
@@ -370,8 +398,6 @@ async def _advance(chat_id: int) -> bool:
             except Exception as e:  # noqa: BLE001
                 log.info("voice advance failed in %s: %s", chat_id, e)
                 cleanup(failed)  # _start_track already popped it off the queue
-        while p.queue:
-            cleanup(p.queue.popleft())
         p.paused = False
         try:
             await app.leave_call(chat_id)
@@ -387,20 +413,25 @@ async def pause_toggle(chat_id: int) -> bool | None:
     if p is None or p.now is None or pair is None:
         return None
     app = pair[0]
-    try:
-        import time
-        if p.paused:
-            await app.resume(chat_id)
-            held = p.now.pop("held", None)
-            if held:
-                p.now["started"] += time.time() - held  # shift start so the pause never counts
-            p.paused = False
-        else:
-            await app.pause(chat_id)
-            p.now["held"] = time.time()
-            p.paused = True
-    except Exception:  # noqa: BLE001
-        return None
+    # the same lock _advance/stop take: without it a pause can land on a
+    # track that is mid-swap and stamp 'held' onto the wrong p.now
+    async with _start_lock(chat_id):
+        if p.now is None:
+            return None
+        try:
+            import time
+            if p.paused:
+                await app.resume(chat_id)
+                held = p.now.pop("held", None)
+                if held:
+                    p.now["started"] += time.time() - held  # shift start so the pause never counts
+                p.paused = False
+            else:
+                await app.pause(chat_id)
+                p.now["held"] = time.time()
+                p.paused = True
+        except Exception:  # noqa: BLE001
+            return None
     return p.paused
 
 

@@ -847,10 +847,10 @@ async def menu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if op == "xs":
         part = parts[3] if len(parts) > 3 else "text"
         data = d.get_path(cid, arg) or {}
-        await q.answer()
         val = data.get(part) if isinstance(data, dict) else None
         if not val:
             return await q.answer("Nothing set", show_alert=True)
+        await q.answer()
         if part == "media":
             return await send_msgdata(ctx.bot, chat_here, {"media": val, "text": ""}, store_chat=cid)
         return await ctx.bot.send_message(chat_here, f"<code>{esc(str(val))}</code>", parse_mode=ParseMode.HTML)
@@ -916,12 +916,21 @@ async def in_num(update, ctx, pend, msg):
     d = database.get()
     path, cid = pend["key"], pend["target"]
     raw = (msg.text or "").strip()
-    meta = None
-    for mm in MENUS.values():
-        for row in mm["rows"]:
+    def _find_num(rows):
+        for row in rows:
             for it in row:
+                if not isinstance(it, tuple):
+                    continue
                 if it[0] == "num" and it[1] == path:
-                    meta = it
+                    return it
+                # if/ifeq tuples carry nested row lists - hunt inside them too
+                for part in it[2:]:
+                    if isinstance(part, list) and part and isinstance(part[0], list):
+                        hit = _find_num(part)
+                        if hit:
+                            return hit
+        return None
+    meta = next((m for mm in MENUS.values() if (m := _find_num(mm["rows"])) is not None), None)
     if meta:
         try:
             v = int(raw)
@@ -1094,7 +1103,7 @@ async def handle_pending(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool
     if not fn:
         clear_pending(user.id, msg.chat.id)
         return False
-    if msg.text and msg.text[:1] in "/!.;" and msg.chat.type == "private":
+    if msg.text and msg.text[:1] in "/!.;":
         m = re.match(r"^[/!.;]([A-Za-z0-9_]{1,32})", msg.text.strip())
         if m and m.group(1).lower() in COMMANDS:  # a real command typed while a prompt is open: run it normally
             clear_pending(user.id, msg.chat.id)
