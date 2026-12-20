@@ -187,7 +187,7 @@ test.describe('authenticated pages', () => {
     }
   });
 
-  test('search results link campaigns to /tasks while detail route is unavailable', async ({ page }) => {
+  test('search results link campaigns to filtered /tasks while detail route is unavailable', async ({ page }) => {
     await page.route('**/api/search*', (route) =>
       route.fulfill(
         json({
@@ -212,7 +212,7 @@ test.describe('authenticated pages', () => {
 
     await page.goto('/search?q=searchable');
     const link = page.getByRole('link', { name: /Searchable Campaign/ });
-    await expect(link).toHaveAttribute('href', '/tasks');
+    await expect(link).toHaveAttribute('href', '/tasks?q=Searchable%20Campaign');
   });
 
   test('campaign cards expose an Analytics link to /campaigns/{id}/analytics', async ({ page }) => {
