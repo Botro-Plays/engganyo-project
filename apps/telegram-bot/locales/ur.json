@@ -253,7 +253,7 @@
     "PJ_AUTO": "تقریباً میں! آپ کو اجازت دی جا رہی ہے {title} ابھی.",
     "PJ_CAPTCHA": "تقریباً میں! شامل کرنے کے لئے تیز کلک کريں {title}.",
     "PJ_MANUAL": "آپ کے ساتھ شامل ہونے کی درخواست {title} بھیجا گیا۔ ایک اشتہار آپ کو جلد ہی اجازت دے گا۔",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1284,5 +1284,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>کیا آپ کو یاد ہے ؟…</b>\n• سرینام: {{checks.no_surname:pen}}\n• جگہ {{checks.no_username:pen}}\n• پرو فا ئل: {{checks.no_pic:pen}}\n• اپنے چینل میں شامل: {{fsub.p:pen}}\n• دعوت: {{fadd.p:pen}}\n\n<b>نام بدل دئے گئے ہیں</b>\n• عربی: {{checks.name_arabic:pen}}\n• چین: {{checks.name_chinese:pen}}\n• روسی: {{checks.name_russian:pen}}\n• سپرمی: {{checks.name_spam:pen}}\n\n🚪 <b>داخل پر چیک کرو</b>\nجب اُوپر دیے گئے اصولوں پر غور کِیا جاتا ہے تو اُس لمحے کا جائزہ بھی لیا جاتا ہے ۔\n<b>ابھی:</b> {{checks.mode:joinchk}}\n\n<b>🧹 پیغامات حذف کریں</b>\nجبکہ ان اصولوں کو توڑنے والے ارکان کے پیغامات ہٹا دیے جاتے ہیں۔\n<b>ابھی:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>پوشیدہ ابلاغ</b>\nفرض کریں کہ آپ کا بچہ آپ سے بہت پیار کرتا ہے ۔ میں نے ان کے حقیقی حقوق نہیں دیکھ سکتے.\n\n<i>میں نہیں پہچان سکتا جس کا کوئی دستوری عنوان نہیں ہے یا جس کے عنوان سے ایک اور اننگزادمین کے مقابلے ہوتے ہیں۔</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }

@@ -253,7 +253,7 @@
     "PJ_AUTO": "По-перше! Ви відмовляєте {title} прямо зараз.",
     "PJ_CAPTCHA": "По-перше! Завершіть швидкий контроль {title}.",
     "PJ_MANUAL": "Ваш запит {title} було відправлено. Після того, як адміністратор буде найближчим часом.",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1284,5 +1284,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>МОБІЛЬНІ МОЖЦІ…</b>\n• Назва: {{checks.no_surname:pen}}\n• Ім'я користувача: {{checks.no_username:pen}}\n• Профіль фото: {{checks.no_pic:pen}}\n• Приєднався до свого каналу: {{fsub.p:pen}}\n• Запрошені друзі: {{fadd.p:pen}}\n\n<b>БЛОКОВАНІ НАМКИ</b>\n• Арабська: {{checks.name_arabic:pen}}\n• Китайська: {{checks.name_chinese:pen}}\n• російська: {{checks.name_russian:pen}}\n• Спамати: {{checks.name_spam:pen}}\n\n🚪 <b>Вступ</b>\nПри цьому правила, які надходять, також перевіряють той момент, хто приєднується, не просто коли вони написати.\n<b>Зараз:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Видалити повідомлення</b>\nПри видаленні повідомлень від членів, які порушують ці правила.\n<b>Зараз:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>Приховані адміністратори</b>\nВстановити які анонімні адміністратори можуть зробити. Я не можу бачити свої реальні права.\n\n<i>Я не можу розпізнати анонімний адміністратор, який не має права на користувацьку назву, або назву якого відповідає іншому анонімному адміністратору.</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }

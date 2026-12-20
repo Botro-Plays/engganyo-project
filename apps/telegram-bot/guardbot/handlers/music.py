@@ -29,10 +29,16 @@ log = logging.getLogger(__name__)
 PROGRESS_EVERY = 20    # seconds between panel edits while a track plays
 _progress_tasks: dict[int, asyncio.Task] = {}
 
-RESULTS = 5          # hits to try in order until one downloads and sends
-MAX_SECONDS = 600    # skip uploads longer than 10 minutes
+RESULTS = 6          # hits to try in order until one downloads and sends
+MAX_SECONDS = 600    # uploads longer than 10 minutes are too slow to send as files
+VC_MAX_SECONDS = 4 * 3600   # but a voice chat streams fine for hours
 MAX_BYTES = 45 * 1024 * 1024   # stay under the 50 MB Bot-API upload cap
+VC_MAX_BYTES = 300 * 1024 * 1024   # a multi-hour stream never goes through send_audio
 CACHE_MAX = 5000     # file_id rows kept in the kv table (each is ~100 bytes)
+_YT_LINK = re.compile(
+    r"(?:https?://)?(?:www\.|m\.|music\.)?"
+    r"(?:youtube\.com/(?:watch|shorts|live|embed)|youtu\.be/)[\w?&=%./#-]*",
+    re.I)
 
 
 def _cache_get(key: str) -> dict | None:
@@ -108,7 +114,7 @@ async def _yt_search(query: str, limit: int) -> list | None:
         return []
 
 
-async def _yt_download(entry: dict, workdir: str) -> tuple[str | None, dict]:
+async def _yt_download(entry: dict, workdir: str, max_bytes: int = MAX_BYTES) -> tuple[str | None, dict]:
     """Download bestaudio without conversion (no ffmpeg in the image).
     Returns (file_path, info) or (None, {})."""
     import yt_dlp
@@ -118,18 +124,18 @@ async def _yt_download(entry: dict, workdir: str) -> tuple[str | None, dict]:
     opts = _yt_opts(
         format="bestaudio[ext=m4a]/bestaudio",
         outtmpl=os.path.join(workdir, "%(id)s.%(ext)s"),
-        max_filesize=MAX_BYTES,
+        max_filesize=max_bytes,
     )
     try:
         def _run():
             with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(url, download=True)
-        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=180)
+        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=600)
     except Exception as e:  # noqa: BLE001
         log.info("yt music download failed: %s", e)
         return None, {}
     files = [f for f in glob.glob(os.path.join(workdir, "*"))
-             if 0 < os.path.getsize(f) <= MAX_BYTES]
+             if 0 < os.path.getsize(f) <= max_bytes]
     return (files[0], info or {}) if files else (None, {})
 
 
@@ -173,38 +179,60 @@ def _tg_meta(m):
     return title[:64], (performer or "")[:64], duration
 
 
-async def _resolve(query: str) -> dict | None:
-    """Best-effort local file for the query: YouTube download first, global
-    Telegram audio search through the Helper second. Both searches run in
-    parallel - when YouTube wins the helper search is simply cancelled."""
+async def _yt_track(e: dict, limit: int, cap: int) -> dict | None:
+    """Download one yt entry and shape it into a track, or None."""
+    dur = int(e.get("duration") or 0)
+    if dur > limit:
+        return None
+    tmpdir = voice.make_track_dir()
+    path, info = await _yt_download(e, tmpdir, cap)
+    if not path:
+        import shutil
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        return None
+    title = _clean_title(e.get("title") or info.get("title") or "Music")
+    performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")
+    if performer.endswith(" - Topic"):
+        performer = performer[:-8]
+    performer = performer[:64]
+    vid = e.get("id") or info.get("id")
+    track = voice.new_track(title, performer, dur or int(info.get("duration") or 0),
+                            path, tmpdir, url=f"https://www.youtube.com/watch?v={vid}" if vid else "")
+    track["key"] = f"mu:yt:{vid}" if vid else None
+    return track
+
+
+async def _resolve(query: str, vc: bool = False) -> dict | None:
+    """Best-effort local file for the query: a pasted YouTube link downloads
+    directly; otherwise YouTube search first, global Telegram audio search
+    through the Helper second - both in parallel, loser gets cancelled.
+    Voice-chat playback allows hours-long streams; the send-file path keeps
+    the Bot-API friendly caps."""
+    limit = VC_MAX_SECONDS if vc else MAX_SECONDS
+    cap = VC_MAX_BYTES if vc else MAX_BYTES
     tg_task = asyncio.create_task(userbot.music_search(query, RESULTS))
-    try:
-        entries = await _yt_search(query, RESULTS)
-    except Exception as e:  # noqa: BLE001
-        log.info("music yt search crashed: %s", e)
-        entries = []
-    for e in sorted(entries or [], key=_track_penalty):
-        dur = int(e.get("duration") or 0)
-        if dur > MAX_SECONDS:
-            continue
-        tmpdir = voice.make_track_dir()
-        path, info = await _yt_download(e, tmpdir)
-        if not path:
-            import shutil
-            shutil.rmtree(tmpdir, ignore_errors=True)
-            continue
-        title = _clean_title(e.get("title") or info.get("title") or "Music")
-        performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")
-        if performer.endswith(" - Topic"):
-            performer = performer[:-8]
-        performer = performer[:64]
-        vid = e.get("id")
-        track = voice.new_track(title, performer, dur or int(info.get("duration") or 0),
-                                path, tmpdir, url=f"https://www.youtube.com/watch?v={vid}" if vid else "")
-        track["key"] = f"mu:yt:{vid}" if vid else None
-        if not tg_task.done():
-            tg_task.cancel()   # YouTube won - the helper search is no longer needed
-        return track
+    link = _YT_LINK.search(query)
+    if link:
+        url = link.group(0)
+        if not url.lower().startswith("http"):
+            url = "https://" + url
+        track = await _yt_track({"url": url}, limit, cap)
+        if track is not None:
+            if not tg_task.done():
+                tg_task.cancel()
+            return track
+    else:
+        try:
+            entries = await _yt_search(query, RESULTS)
+        except Exception as e:  # noqa: BLE001
+            log.info("music yt search crashed: %s", e)
+            entries = []
+        for e in sorted(entries or [], key=_track_penalty):
+            track = await _yt_track(e, limit, cap)
+            if track is not None:
+                if not tg_task.done():
+                    tg_task.cancel()   # YouTube won - the helper search is no longer needed
+                return track
     try:
         hits = await tg_task
     except asyncio.CancelledError:
@@ -217,7 +245,7 @@ async def _resolve(query: str) -> dict | None:
             tg_task.cancel()
     for m in hits or []:
         data = await userbot.music_download(m)
-        if not data or len(data) > MAX_BYTES:
+        if not data or len(data) > cap:
             continue
         title, performer, duration = _tg_meta(m)
         tmpdir = voice.make_track_dir()
@@ -432,12 +460,13 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     if not query:
         return await say(ctx, chat.id, tr(chat.id, "MUSIC_USAGE"))
 
+    vc = database.get().get_path(chat.id, "music.vc", True)
     status = await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])))
     warm = None
-    if database.get().get_path(chat.id, "music.vc", True):
+    if vc:
         # the call engine takes seconds to boot - start it while the song resolves
         warm = asyncio.get_running_loop().create_task(voice._app())
-    track = await _resolve(query)
+    track = await _resolve(query, vc)
 
     if track is not None:
         u = update.effective_user
@@ -445,7 +474,7 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
         track["uid"] = u.id if u else 0
         track["cmd_mid"] = msg.message_id
         res = "novoice"
-        if database.get().get_path(chat.id, "music.vc", True):
+        if vc:
             res = await voice.enqueue(chat.id, track, ctx.bot)
         p = voice.get(chat.id)
         if res == "playing" and p is not None:
@@ -471,9 +500,16 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
             await _refresh_panel(ctx.bot, chat.id)
             return
         # "novoice" / "full" - the voice chat is not reachable: send the file
-        hit = _cache_get(track["key"]) if track.get("key") else None
+        oversized = False
+        try:
+            oversized = os.path.getsize(track["path"]) > MAX_BYTES
+        except OSError:
+            oversized = True
+        hit = None if oversized else (_cache_get(track["key"]) if track.get("key") else None)
         if hit and await _send_cached(ctx, chat.id, msg.message_id, hit):
             sent = True
+        elif oversized:
+            sent = False   # a vc-length file can't ride send_audio
         else:
             sent_msg = await _send(ctx, chat.id, msg.message_id, track["path"],
                                    track["title"], track["performer"], track["duration"])

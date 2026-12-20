@@ -253,7 +253,7 @@
     "PJ_AUTO": "Bijna binnen! Je wordt binnengelaten. {title} Nu meteen.",
     "PJ_CAPTCHA": "Bijna binnen! Voltooi de snelle controle om mee te doen {title}.",
     "PJ_MANUAL": "Uw verzoek om mee te doen {title} werd gestuurd. Een admin zal je binnenkort binnenlaten.",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1242,5 +1242,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>De leden moeten…</b>\n• Naam: {{checks.no_surname:pen}}\n• Gebruikersnaam: {{checks.no_username:pen}}\n• Profielfoto: {{checks.no_pic:pen}}\n• Uw kanaal is verbonden: {{fsub.p:pen}}\n• Uitgenodigde vrienden: {{fadd.p:pen}}\n\n<b>GEHOEKTE NAMEN</b>\n• Arabisch: {{checks.name_arabic:pen}}\n• Chinees: {{checks.name_chinese:pen}}\n• Russisch: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Controleren bij invoer</b>\nWanneer aan, worden de bovenstaande regels ook gecontroleerd op het moment dat iemand toetreedt, niet alleen wanneer ze schrijven.\n<b>Nu:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Berichten verwijderen</b>\nDe berichten van leden die deze regels overtreden, worden verwijderd.\n<b>Nu:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>Verborgen beheerders</b>\nStel in wat anonieme beheerders kunnen doen. Ik zie hun echte rechten niet.\n\n<i>Ik kan geen anonieme admin herkennen die geen aangepaste titel heeft, of wiens titel overeenkomt met een andere anonieme admin.</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }

@@ -253,7 +253,7 @@
     "PJ_AUTO": "Почти готово! Вас впускают в {title} Прямо сейчас.",
     "PJ_CAPTCHA": "Почти готово! Заполните быстрый чек, чтобы присоединиться {title}.",
     "PJ_MANUAL": "Ваша просьба присоединиться {title} Его послали. В скором времени вас впустит администратор.",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1281,5 +1281,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>Люди должны быть…</b>\n• Фамилия: {{checks.no_surname:pen}}\n• Имя пользователя: {{checks.no_username:pen}}\n• Фото профиля: {{checks.no_pic:pen}}\n• Присоединяйтесь к своему каналу: {{fsub.p:pen}}\n• Приглашенные друзья: {{fadd.p:pen}}\n\n<b>Заблокированные имена</b>\n• Арабский: {{checks.name_arabic:pen}}\n• Китайцы: {{checks.name_chinese:pen}}\n• Русский: {{checks.name_russian:pen}}\n• Спам: {{checks.name_spam:pen}}\n\n🚪 <b>Проверьте вход</b>\nПри включении вышеупомянутые правила также проверяются в тот момент, когда кто-то присоединяется, а не только когда он пишет.\n<b>Теперь:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Удалить сообщения</b>\nПри включении сообщения от членов, которые нарушают эти правила, удаляются.\n<b>Теперь:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>Скрытые администраторы</b>\nУстановите, что могут делать анонимные администраторы. Я не вижу их реальных прав.\n\n<i>Я не могу распознать анонимного администратора, у которого нет пользовательского названия, или чье название совпадает с другим анонимным администратором.</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }

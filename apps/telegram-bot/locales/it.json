@@ -253,7 +253,7 @@
     "PJ_AUTO": "Ci siamo quasi! Ti stai facendo entrare {title} Adesso.",
     "PJ_CAPTCHA": "Ci siamo quasi! Completa il controllo rapido per aderire {title}.",
     "PJ_MANUAL": "La vostra richiesta di aderire {title} è stato mandato. Un amministratore vi farà entrare presto.",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1262,5 +1262,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>I MEMBRI DEVONO AVERE…</b>\n• Cognome: {{checks.no_surname:pen}}\n• Nome utente: {{checks.no_username:pen}}\n• Foto del profilo: {{checks.no_pic:pen}}\n• Si è iscritto al tuo canale: {{fsub.p:pen}}\n• Amici invitati: {{fadd.p:pen}}\n\n<b>NOMI BLOCCATI</b>\n• Arabo: {{checks.name_arabic:pen}}\n• Cinese: {{checks.name_chinese:pen}}\n• russo: {{checks.name_russian:pen}}\n• Spam: {{checks.name_spam:pen}}\n\n🚪 <b>Verifica all'ingresso</b>\nQuando è attiva, le regole di cui sopra vengono verificate anche nel momento in cui qualcuno si unisce, non solo quando scrive.\n<b>Ora:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Elimina messaggi</b>\nQuando è attiva, i messaggi dei membri che infrangono queste regole vengono rimossi.\n<b>Ora:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>Amministratori nascosti</b>\nImposta cosa possono fare gli amministratori anonimi. Non riesco a vedere i loro reali diritti.\n\n<i>Non riesco a riconoscere un amministratore anonimo che non ha un titolo personalizzato o il cui titolo corrisponde a quello di un altro amministratore anonimo.</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }

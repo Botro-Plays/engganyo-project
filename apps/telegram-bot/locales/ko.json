@@ -253,7 +253,7 @@
     "PJ_AUTO": "거의! 당신에 게 {title} 현재 위치",
     "PJ_CAPTCHA": "거의! 빠른 체크를 완료 {title}.",
     "PJ_MANUAL": "자주 묻는 질문 {title} 견적 요청 관리자가 곧 당신을 데려 갈 것입니다.",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1284,5 +1284,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>회원 가입…</b>\n• 이름: {{checks.no_surname:pen}}\n• 사용자 이름: {{checks.no_username:pen}}\n• 단면도 사진: {{checks.no_pic:pen}}\n• 채널에 가입: {{fsub.p:pen}}\n• 초대된 친구: {{fadd.p:pen}}\n\n<b>비밀번호</b>\n• 유형: {{checks.name_arabic:pen}}\n• 중국: {{checks.name_chinese:pen}}\n• 러시아어: {{checks.name_russian:pen}}\n• 스파미: {{checks.name_spam:pen}}\n\n🚪 <b>자주 묻는 질문</b>\n때, 위의 규칙은 또한 현재 누군가가 가입, 그들은 쓰기 때.\n<b>현재:</b> {{checks.mode:joinchk}}\n\n<b>🧹 메시지 삭제</b>\n언제, 이러한 규칙을 깨는 구성원의 메시지가 제거됩니다.\n<b>현재:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>숨겨진 admins</b>\n익명 관리자가 할 수있는 것을 설정하십시오. 실제 권리를 볼 수 없습니다.\n\n<i>사용자 정의 제목이 없거나 제목이 다른 익명 관리자와 일치하지 않는 익명 관리자를 인식 할 수 없습니다.</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }

@@ -253,7 +253,7 @@
     "PJ_AUTO": "প্রায় এসে গেছি! আপনি আসতে যাচ্ছে {title} এখনই.",
     "PJ_CAPTCHA": "প্রায় এসে গেছি! সুসংগতি কর্ম সমাপ্ত হয়েছে {title}.",
     "PJ_MANUAL": "আপনার সাথে যোগদান করার অনুরোধ {title} পাঠানো হয়েছিল. একজন প্রশাসক তোমাকে শীঘ্রই ভেতরে আসতে দেবে।",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1283,5 +1283,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>প্রকাশক…</b>\n• পদবি: {{checks.no_surname:pen}}\n• ব্যবহারকারীর নাম: {{checks.no_username:pen}}\n• প্রোফাইলের ছবি: {{checks.no_pic:pen}}\n• আপনার চ্যানেলে যোগ দিন: {{fsub.p:pen}}\n• আমন্ত্রণ জানানো হয়েছে: {{fadd.p:pen}}\n\n<b>ইংরেজি</b>\n• আরবি: {{checks.name_arabic:pen}}\n• চীনি: {{checks.name_chinese:pen}}\n• রুশ: {{checks.name_russian:pen}}\n• স্প্যাম: {{checks.name_spam:pen}}\n\n🚪 <b>এনট্রি পরীক্ষা করুন</b>\nএ ছাড়া, ওপরে দেওয়া নিয়ম সেই মুহূর্তেও পরীক্ষা করা হয়, যখন তারা লিখে থাকে ।\n<b>এখন:</b> {{checks.mode:joinchk}}\n\n<b>🧹 বার্তা মুছে ফেলো</b>\nযারা এই নিয়ম ভঙ্গ করে তাদের কাছ থেকে বার্তা মুছে ফেলা হয়।\n<b>এখন:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>লুক-অফ-পোর্ট</b>\nনামবিহীন প্রশাসন কী করতে পারে সেট করুন। আমি তাদের আসল অধিকার দেখতে পাচ্ছি না।\n\n<i>আমি নাম প্রকাশ করতে পারছি না, তার কোন স্বনির্ধারিত উপাধি নেই, অথবা তার নাম অন্য নামও নেই।</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }

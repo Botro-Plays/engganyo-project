@@ -253,7 +253,7 @@
     "PJ_AUTO": "Gati brenda! Ju jeni duke u lejuar për të {title} Tani.",
     "PJ_CAPTCHA": "Gati brenda! Plotëso kontrollin e shpejtë për t'u bashkuar {title}.",
     "PJ_MANUAL": "Kërkesa juaj për t'u bashkuar {title} U dërgua. Një reklamë do të të lërë të hysh së shpejti.",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1250,5 +1250,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>MJEKU I MJEKUT…</b>\n• Emri: {{checks.no_surname:pen}}\n• Përdoruesi: {{checks.no_username:pen}}\n• Fotografia e profilit: {{checks.no_pic:pen}}\n• U bashkua me kanalin tuaj: {{fsub.p:pen}}\n• Miqtë e ftuar: {{fadd.p:pen}}\n\n<b>EMRI I BLOKUAR</b>\n• Arabisht: {{checks.name_arabic:pen}}\n• Kineze: {{checks.name_chinese:pen}}\n• Ruse: {{checks.name_russian:pen}}\n• Spammi: {{checks.name_spam:pen}}\n\n🚪 <b>Kontrollo tek hyrja</b>\nKur vazhdon, rregullat e mësipërme kontrollohen edhe në momentin kur dikush bashkohet, jo vetëm kur shkruan.\n<b>Tani:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Elemino mesazhet</b>\nKur është e tutje, hiqen mesazhet nga anëtarët që thyejnë këto rregulla.\n<b>Tani:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>unit-format</b>\nVendos çfarë mund të bëjnë adminët anonimë. Nuk mund të shoh të drejtat e tyre të vërteta.\n\n<i>Nuk mund të njoh një reklamë anonime që nuk ka titull të personalizuar, ose titulli i së cilës përputhet me një tjetër admin anonim.</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }

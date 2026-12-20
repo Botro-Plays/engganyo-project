@@ -75,7 +75,7 @@ STRINGS = {
     "PIN_USAGE": "📌 <b>How to pin</b>\nReply to a message with /pin, or type /pin followed by your text.",
     "UNPINNED_ALL": "📌 <b>Done</b> - everything is unpinned.", "SEND_USAGE": "📤 <b>How to send</b>\nType /send followed by your text, or reply to a message with /send.",
     "TRANSLATE_USAGE": "🌍 <b>How to translate</b>\nReply to a message with /translate and a language code, e.g. <code>/translate es</code>.", "TRANSLATE_FAIL": "⚠️ <b>Translation unavailable</b>\n<i>Please try again later.</i>",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",

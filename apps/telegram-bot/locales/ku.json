@@ -253,7 +253,7 @@
     "PJ_AUTO": "نزیکە لە! ڕێگەت پێدەدرێت بچیتە ناو...  {title} ئێستا. ",
     "PJ_CAPTCHA": "نزیکە لە! پشکنینی خێرا تەواو بکە بۆ بەشداریکردن  {title}.",
     "PJ_MANUAL": "داواکاری ئێوە بۆ بەشداریکردن  {title} نێردراوە. بەم زووانە ئەدمینێک ڕێگەت پێدەدات بچیتە ژوورەوە. ",
-    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code> or reply to a message with /music.",
+    "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
@@ -1284,5 +1284,6 @@
     "🪪 <b>MEMBERS MUST HAVE…</b>\n• Surname: {{checks.no_surname:pen}}\n• Username: {{checks.no_username:pen}}\n• Profile photo: {{checks.no_pic:pen}}\n• Joined your channel: {{fsub.p:pen}}\n• Invited friends: {{fadd.p:pen}}\n\n<b>BLOCKED NAMES</b>\n• Arabic: {{checks.name_arabic:pen}}\n• Chinese: {{checks.name_chinese:pen}}\n• Russian: {{checks.name_russian:pen}}\n• Spammy: {{checks.name_spam:pen}}\n\n🚪 <b>Check on entry</b>\nWhen on, the rules above are also checked the moment someone joins, not just when they write.\n<b>Now:</b> {{checks.mode:joinchk}}\n\n<b>🧹 Delete messages</b>\nWhen on, messages from members who break these rules are removed.\n<b>Now:</b> {{checks.del:chk}}": "🪪 <b>ئەندامان دەبێ هەیانبێت…</b>\n• ناوی بنەماڵە: {{checks.no_surname:pen}}\n• ناوی بەکارهێنەر: {{checks.no_username:pen}}\n• وێنەی پڕۆفایلی: {{checks.no_pic:pen}}\n• بەشداری کەناڵەکەت کردووە: {{fsub.p:pen}}\n• هاوڕێیانی بانگهێشتکراو: {{fadd.p:pen}}\n\n<b>ناوی بلۆککراو</b>\n• عەرەبی: {{checks.name_arabic:pen}}\n• چینی: {{checks.name_chinese:pen}}\n• بە زمانی ڕووسی: {{checks.name_russian:pen}}\n• سپامی: {{checks.name_spam:pen}}\n\n🚪 <b>لە کاتی چوونە ژوورەوەدا پشکنین بکە</b>\nکاتێک کە لەسەرە، یاساکانی سەرەوەش لەو ساتەدا پشکنینیان بۆ دەکرێت کە کەسێک بەشداری دەکات، نەک تەنها کاتێک دەنووسێت.\n<b>ئێستا:</b> {{checks.mode:joinchk}}\n\n<b>🧹 سڕینەوەی نامەکان</b>\nکاتێک داگیرساوە، نامەکانی ئەو ئەندامانەی کە ئەم یاسایانە دەشکێنن لا دەبرێن.\n<b>ئێستا:</b> {{checks.del:chk}}",
     "🫥 <b>Hidden admins</b>\nSet what anonymous admins may do. I can't see their real rights.\n\n<i>I can't recognise an anonymous admin who has no custom title, or whose title matches another anonymous admin's.</i>": "🫥 <b>ئەدمینە شاراوەکان</b>\nڕێکبخە کە ڕەنگە ئەدمینە بێناوەکان چی بکەن. من ناتوانم مافی ڕاستەقینەی ئەوان ببینم.\n\n<i>ناتوانم ئەدمینێکی بێناو بناسمەوە کە هیچ ناونیشانێکی تایبەت بەخۆی نەبێت، یان ناونیشانەکەی لەگەڵ ئەدمینێکی بێناوێکی تردا بگونجێت.</i>"
   },
-  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}"
+  "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music."
 }
