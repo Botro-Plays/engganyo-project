@@ -234,11 +234,18 @@ async def _resolve(query: str) -> dict | None:
 
 
 # ------------------------------------------------------------------ player panel
-BAR_CELLS = 12
+BAR_CELLS = 9
+
+
+def _fmt(sec: int) -> str:
+    """0:00 up to 1:00:00 - bounded width even for multi-hour streams."""
+    if sec >= 3600:
+        return f"{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
+    return f"{sec // 60}:{sec % 60:02d}"
 
 
 def _bar(el: int, dur: int) -> str:
-    """01:20 ━━━●───────── 04:19 - the knob rides the track's real position."""
+    """01:20 ━━━●───── 04:19 - the knob rides the track's real position."""
     pos = min(BAR_CELLS, max(0, round(el / dur * BAR_CELLS))) if dur else 0
     return "━" * pos + "●" + "─" * (BAR_CELLS - pos)
 
@@ -248,11 +255,11 @@ def _panel_text(chat_id: int, p: "voice.Player") -> str:
     if t is None:
         return tr(chat_id, "MUSIC_DONE")
     dur = t["duration"]
-    total = f"{dur // 60}:{dur % 60:02d}" if dur else "?:??"
+    total = _fmt(dur) if dur else "?:??"
     duration = f"🕒 {total}"
     if database.get().get_path(chat_id, "music.progress", True) and t.get("started"):
         el = int(voice.elapsed(t))
-        duration = f"{'⏸' if p.paused else '▶'} {el // 60}:{el % 60:02d} {_bar(el, dur)} {total}"
+        duration = f"{'⏸' if p.paused else '▶'} {_fmt(el)} {_bar(el, dur)} {total}"
     queued = tr(chat_id, "MUSIC_NEXT", title=esc(p.queue[0]["title"][:48])) if p.queue else ""
     paused = " ⏸" if p.paused else ""
     title = f'<a href="{t["url"]}">{esc(t["title"])}</a>' if t.get("url") else esc(t["title"])
