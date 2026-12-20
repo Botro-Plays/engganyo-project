@@ -20,7 +20,8 @@ MAX_QUEUE = 25
 _apps: dict[int, object] = {}      # id(telethon client) -> PyTgCalls
 _players: dict[int, "Player"] = {}
 _last_errors: dict[int, str] = {}  # chat_id -> last play failure, shown by Check Helper
-_bot = None                        # PTB bot, bound once by the handler module
+_bots: dict[int, object] = {}      # chat_id -> the PTB bot serving that group
+_bot = None                        # fallback PTB bot (any family bot can see our own groups)
 _on_track_end = None               # async cb(chat_id) -> advance + panel refresh
 
 
@@ -41,6 +42,12 @@ def get(chat_id: int) -> "Player | None":
 def bind(bot, on_track_end) -> None:
     global _bot, _on_track_end
     _bot, _on_track_end = bot, on_track_end
+
+
+def _bot_for(chat_id: int):
+    """The bot that handles this group - family bots only see their own chats,
+    so a clone must never lend its handle to another bot's group."""
+    return _bots.get(chat_id) or _bot
 
 
 def new_track(title: str, performer: str, duration: int, path: str,
@@ -117,13 +124,14 @@ async def _try_join(cli, chat_id: int) -> str | None:
     """The helper joins the group through a fresh invite link - voice chats
     only accept members, this is the classic assistant-joins-via-invite step.
     Returns None on success, a short failure reason otherwise."""
-    if _bot is None:
+    bot = _bot_for(chat_id)
+    if bot is None:
         return "no bot bound"
     try:
         from telethon.errors import (InviteRequestSentError,
                                      UserAlreadyParticipantError)
         from telethon.tl.functions.messages import ImportChatInviteRequest
-        link = await _bot.create_chat_invite_link(chat_id)
+        link = await bot.create_chat_invite_link(chat_id)
         h = (link.invite_link or "").rsplit("/", 1)[-1].lstrip("+")
         if not h:
             return "empty invite link"
@@ -136,7 +144,7 @@ async def _try_join(cli, chat_id: int) -> str | None:
             # membership - the bot admin can approve the Helper right away
             me = await cli.get_me()
             try:
-                await _bot.approve_chat_join_request(chat_id, me.id)
+                await bot.approve_chat_join_request(chat_id, me.id)
             except Exception as e:  # noqa: BLE001
                 return f"join approval: {type(e).__name__}"
         await asyncio.sleep(1)  # let the membership land before re-probing
@@ -146,7 +154,7 @@ async def _try_join(cli, chat_id: int) -> str | None:
     # invite route failed - public groups also let the Helper join straight
     # through the username, no invite needed
     try:
-        username = (await _bot.get_chat(chat_id)).username if _bot is not None else None
+        username = (await bot.get_chat(chat_id)).username
         if not username:
             return f"{type(first).__name__}: {first}"
         from telethon.errors import UserAlreadyParticipantError
@@ -166,20 +174,23 @@ async def _promote(cli, chat_id: int) -> str | None:
     chats' - then pytgcalls' auto_start can open the voice chat itself even
     in groups where members cannot start calls.
     Returns None on success, a short failure reason otherwise."""
-    if _bot is None:
+    bot = _bot_for(chat_id)
+    if bot is None:
         return "no bot bound"
     try:
         me = await cli.get_me()
-        await _bot.promote_chat_member(chat_id, me.id, can_manage_video_chats=True)
+        await bot.promote_chat_member(chat_id, me.id, can_manage_video_chats=True)
         return None
     except Exception as e:  # noqa: BLE001
         log.info("voice helper promote failed in %s: %s", chat_id, e)
         return f"{type(e).__name__}: {e}"
 
 
-async def helper_status(chat_id: int | None = None) -> str:
+async def helper_status(chat_id: int | None = None, bot=None) -> str:
     """One-line diagnostics for admins: is a Helper account reachable and
     ready for this chat's voice chat?"""
+    if bot is not None and chat_id is not None:
+        _bots[chat_id] = bot
     pair = await _app()
     if pair is None:
         return "❌ No Helper account is connected - /music sends files only."
@@ -245,10 +256,12 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     p.paused = False
 
 
-async def enqueue(chat_id: int, track: dict) -> str:
+async def enqueue(chat_id: int, track: dict, bot=None) -> str:
     """"playing" when the track went straight to the call, "queued" when it
     waits behind the current one, "novoice" when voice play is not possible
     (no helper online, no pytgcalls, join refused)."""
+    if bot is not None:
+        _bots[chat_id] = bot
     try:
         pair = await _app()
     except Exception as e:  # noqa: BLE001 - engine start must never break the file path

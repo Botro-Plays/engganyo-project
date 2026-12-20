@@ -218,6 +218,8 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
 
 
 async def _refresh_panel(bot, chat_id: int) -> None:
+    if bot is None:
+        return
     p = voice.get(chat_id)
     if p is None or p.panel_id is None:
         return
@@ -232,7 +234,7 @@ async def _refresh_panel(bot, chat_id: int) -> None:
 
 async def _track_ended(chat_id: int) -> None:
     await voice._advance(chat_id)
-    await _refresh_panel(voice._bot, chat_id)
+    await _refresh_panel(voice._bot_for(chat_id), chat_id)
 
 
 # ------------------------------------------------------------------ callbacks
@@ -285,7 +287,7 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     if track is not None:
         res = "novoice"
         if database.get().get_path(chat.id, "music.vc", True):
-            res = await voice.enqueue(chat.id, track)
+            res = await voice.enqueue(chat.id, track, ctx.bot)
         p = voice.get(chat.id)
         if res == "playing" and p is not None:
             p.panel_id = getattr(status, "message_id", None) or p.panel_id
@@ -339,7 +341,7 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
 
 @action("music_status")
 async def a_music_status(update, ctx, cid, q):
-    await q.answer(await voice.helper_status(cid), show_alert=True)
+    await q.answer(await voice.helper_status(cid, ctx.bot), show_alert=True)
 
 
 def register(app):
