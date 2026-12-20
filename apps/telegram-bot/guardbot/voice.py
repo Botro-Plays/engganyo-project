@@ -113,41 +113,68 @@ async def _call_active(cli, chat_id: int) -> bool:
         return False
 
 
-async def _try_join(cli, chat_id: int) -> bool:
+async def _try_join(cli, chat_id: int) -> str | None:
     """The helper joins the group through a fresh invite link - voice chats
-    only accept members, this is the classic assistant-joins-via-invite step."""
+    only accept members, this is the classic assistant-joins-via-invite step.
+    Returns None on success, a short failure reason otherwise."""
     if _bot is None:
-        return False
+        return "no bot bound"
     try:
-        from telethon.errors import UserAlreadyParticipantError
+        from telethon.errors import (InviteRequestSentError,
+                                     UserAlreadyParticipantError)
         from telethon.tl.functions.messages import ImportChatInviteRequest
         link = await _bot.create_chat_invite_link(chat_id)
         h = (link.invite_link or "").rsplit("/", 1)[-1].lstrip("+")
         if not h:
-            return False
+            return "empty invite link"
         try:
             await asyncio.wait_for(cli(ImportChatInviteRequest(h)), timeout=30)
         except UserAlreadyParticipantError:
             pass  # already inside - that is the goal
-        return True
+        except InviteRequestSentError:
+            # join-approval group: the link minted a join request instead of a
+            # membership - the bot admin can approve the Helper right away
+            me = await cli.get_me()
+            try:
+                await _bot.approve_chat_join_request(chat_id, me.id)
+            except Exception as e:  # noqa: BLE001
+                return f"join approval: {type(e).__name__}"
+        await asyncio.sleep(1)  # let the membership land before re-probing
+        return None
     except Exception as e:  # noqa: BLE001
-        log.info("voice invite-join failed in %s: %s", chat_id, e)
-        return False
+        first = e
+    # invite route failed - public groups also let the Helper join straight
+    # through the username, no invite needed
+    try:
+        username = (await _bot.get_chat(chat_id)).username if _bot is not None else None
+        if not username:
+            return f"{type(first).__name__}: {first}"
+        from telethon.errors import UserAlreadyParticipantError
+        from telethon.tl.functions.channels import JoinChannelRequest
+        peer = await cli.get_entity(username)
+        await asyncio.wait_for(cli(JoinChannelRequest(peer)), timeout=30)
+        return None
+    except UserAlreadyParticipantError:
+        return None
+    except Exception as e:  # noqa: BLE001
+        log.info("voice join failed in %s: %s / %s", chat_id, first, e)
+        return f"{type(first).__name__}: {first}; join: {type(e).__name__}: {e}"
 
 
-async def _promote(cli, chat_id: int) -> bool:
+async def _promote(cli, chat_id: int) -> str | None:
     """Grant the Helper the minimal admin right it needs: 'manage video
     chats' - then pytgcalls' auto_start can open the voice chat itself even
-    in groups where members cannot start calls."""
+    in groups where members cannot start calls.
+    Returns None on success, a short failure reason otherwise."""
     if _bot is None:
-        return False
+        return "no bot bound"
     try:
         me = await cli.get_me()
         await _bot.promote_chat_member(chat_id, me.id, can_manage_video_chats=True)
-        return True
+        return None
     except Exception as e:  # noqa: BLE001
         log.info("voice helper promote failed in %s: %s", chat_id, e)
-        return False
+        return f"{type(e).__name__}: {e}"
 
 
 async def helper_status(chat_id: int | None = None) -> str:
@@ -191,16 +218,24 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     except Exception as first:
         # play auto-starts the call when it can: a member Helper without
         # call rights can only join an already running voice chat
-        if not await _member(cli, chat_id) and not await _try_join(cli, chat_id):
-            raise first
+        join_err = None
+        if not await _member(cli, chat_id):
+            join_err = await _try_join(cli, chat_id)
+        if join_err is not None:
+            raise RuntimeError(f"join failed ({join_err}); play: {first}") from first
         try:
             await _play()
-        except Exception:
+        except Exception as second:
             # inside but still failing: grant 'manage video chats' so the
             # Helper can open the voice chat itself, then retry once
-            if not await _promote(cli, chat_id):
-                raise
-            await _play()
+            promote_err = await _promote(cli, chat_id)
+            if promote_err is not None:
+                raise RuntimeError(
+                    f"promote failed ({promote_err}); play: {second}") from second
+            try:
+                await _play()
+            except Exception as third:
+                raise RuntimeError(f"post-promote play: {third}") from third
     try:
         await app.unmute(chat_id)
     except Exception:  # noqa: BLE001
@@ -217,8 +252,10 @@ async def enqueue(chat_id: int, track: dict) -> str:
         pair = await _app()
     except Exception as e:  # noqa: BLE001 - engine start must never break the file path
         log.info("voice engine start failed: %s", e)
+        _last_errors[chat_id] = f"engine: {type(e).__name__}: {e}"
         pair = None
     if pair is None:
+        _last_errors.setdefault(chat_id, "engine: no connected Helper or pytgcalls missing")
         return "novoice"
     app, cli = pair
     p = _players.setdefault(chat_id, Player())
