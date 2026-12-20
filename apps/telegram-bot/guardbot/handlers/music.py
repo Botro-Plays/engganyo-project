@@ -1,7 +1,9 @@
-"""Music: /music <song> - searches YouTube through yt-dlp (the same approach
-every music bot uses) and the bot sends the audio with title/artist/duration.
-When YouTube is unreachable from the host (datacenter blocks happen), it falls
-back to a global Telegram audio search through the Engganyo Helper userbot."""
+"""Music: /music <song> - plays the track in the group's live voice chat
+through the Helper userbot (pytgcalls), with a real player panel: pause,
+next, stop, queue. When no voice play is possible (no Helper online, no
+voice chat it can reach) the bot sends the audio file instead - the search
+runs on YouTube through yt-dlp first, global Telegram audio search second.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -11,11 +13,11 @@ import os
 import random
 import tempfile
 
-from telegram import Update
+from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, Update
 from telegram.error import TelegramError
-from telegram.ext import ContextTypes
+from telegram.ext import CallbackQueryHandler, ContextTypes
 
-from .. import database, userbot
+from .. import database, userbot, voice
 from ..core.punish import say
 from ..core.registry import command
 from ..lang import tr
@@ -142,7 +144,132 @@ def _tg_meta(m):
     return title[:64], (performer or "")[:64], duration
 
 
-@command("music", "song", role="👥", desc="Search for a song and send it")
+async def _resolve(query: str) -> dict | None:
+    """Best-effort local file for the query: YouTube download first, global
+    Telegram audio search through the Helper second."""
+    try:
+        entries = await _yt_search(query, RESULTS)
+    except Exception as e:  # noqa: BLE001
+        log.info("music yt search crashed: %s", e)
+        entries = []
+    for e in entries or []:
+        dur = int(e.get("duration") or 0)
+        if dur > MAX_SECONDS:
+            continue
+        tmpdir = voice.make_track_dir()
+        path, info = await _yt_download(e, tmpdir)
+        if not path:
+            import shutil
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            continue
+        title = (e.get("title") or info.get("title") or "Music")[:64]
+        performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")[:64]
+        vid = e.get("id")
+        track = voice.new_track(title, performer, dur or int(info.get("duration") or 0),
+                                path, tmpdir, url=f"https://www.youtube.com/watch?v={vid}" if vid else "")
+        track["key"] = f"mu:yt:{vid}" if vid else None
+        return track
+    try:
+        hits = await userbot.music_search(query, RESULTS)
+    except Exception as e:  # noqa: BLE001
+        log.info("music tg search crashed: %s", e)
+        hits = []
+    for m in hits or []:
+        data = await userbot.music_download(m)
+        if not data or len(data) > MAX_BYTES:
+            continue
+        title, performer, duration = _tg_meta(m)
+        tmpdir = voice.make_track_dir()
+        path = os.path.join(tmpdir, "song.mp3")
+        try:
+            with open(path, "wb") as f:
+                f.write(data)
+        except OSError:
+            continue
+        track = voice.new_track(title, performer, duration, path, tmpdir)
+        track["key"] = f"mu:tg:{getattr(m, 'chat_id', 0) or 0}:{getattr(m, 'id', 0)}"
+        return track
+    return None
+
+
+# ------------------------------------------------------------------ player panel
+def _panel_text(chat_id: int, p: "voice.Player") -> str:
+    t = p.now
+    if t is None:
+        return tr(chat_id, "MUSIC_DONE")
+    dur = t["duration"]
+    duration = f"{dur // 60}:{dur % 60:02d}" if dur else "?:??"
+    queued = tr(chat_id, "MUSIC_NEXT", title=p.queue[0]["title"][:48]) if p.queue else ""
+    paused = " ⏸" if p.paused else ""
+    title = f'<a href="{t["url"]}">{t["title"]}</a>' if t.get("url") else t["title"]
+    return tr(chat_id, "MUSIC_PANEL", title=title, performer=t["performer"] or "-",
+              duration=duration, queued=queued, paused=paused)
+
+
+def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
+    if p.now is None:
+        return None
+    return InlineKeyboardMarkup([
+        [B("⏯ Pause" if not p.paused else "▶️ Resume", callback_data=f"mu|{chat_id}|p"),
+         B("⏭ Next", callback_data=f"mu|{chat_id}|n"),
+         B("⏹ Stop", callback_data=f"mu|{chat_id}|s")],
+        [B(f"📃 Queue ({len(p.queue)})", callback_data=f"mu|{chat_id}|q")],
+    ])
+
+
+async def _refresh_panel(bot, chat_id: int) -> None:
+    p = voice.get(chat_id)
+    if p is None or p.panel_id is None:
+        return
+    try:
+        await bot.edit_message_text(
+            chat_id=chat_id, message_id=p.panel_id, text=_panel_text(chat_id, p),
+            reply_markup=_panel_kb(chat_id, p), parse_mode="HTML",
+            disable_web_page_preview=True)
+    except TelegramError:
+        pass
+
+
+async def _track_ended(chat_id: int) -> None:
+    await voice._advance(chat_id)
+    await _refresh_panel(voice._bot, chat_id)
+
+
+# ------------------------------------------------------------------ callbacks
+async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    try:
+        _, scid, op = (q.data or "").split("|")
+        cid = int(scid)
+    except (ValueError, AttributeError):
+        return await q.answer()
+    p = voice.get(cid)
+    bot = ctx.bot
+    if op == "q":
+        lines = voice.queue_lines(p) if p else []
+        text = ("🎵 " + (p.now["title"] if p and p.now else "-") + "\n" +
+                ("\n".join(lines) if lines else "-"))[:190]
+        return await q.answer(text, show_alert=True)
+    if p is None or p.now is None:
+        return await q.answer(tr(cid, "MUSIC_NOTHING"))
+    if op == "p":
+        paused = await voice.pause_toggle(cid)
+        if paused is None:
+            return await q.answer(tr(cid, "MUSIC_NOTHING"))
+        await q.answer(tr(cid, "MUSIC_PAUSED" if paused else "MUSIC_RESUMED"))
+    elif op == "n":
+        await q.answer()
+        await voice._advance(cid)
+    elif op == "s":
+        await q.answer(tr(cid, "MUSIC_STOPPED"))
+        await voice.stop(cid)
+    else:
+        return await q.answer()
+    await _refresh_panel(bot, cid)
+
+
+# ------------------------------------------------------------------ command
+@command("music", "song", role="👥", desc="Play a song in the voice chat or send it")
 async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     chat, msg = update.effective_chat, update.effective_message
     query = (args or "").strip()
@@ -153,71 +280,51 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
         return await say(ctx, chat.id, tr(chat.id, "MUSIC_USAGE"))
 
     status = await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING"))
-    sent = False
+    track = await _resolve(query)
 
-    # Path 1 - YouTube via yt-dlp: flat search, then download bestaudio as-is
-    # (m4a plays in Telegram; no ffmpeg needed).
-    try:
-        entries = await _yt_search(query, RESULTS)
-    except Exception as e:  # noqa: BLE001
-        log.info("music yt search crashed: %s", e)
-        entries = []
-    with tempfile.TemporaryDirectory(prefix="music-") as workdir:
-        for e in entries or []:
-            dur = int(e.get("duration") or 0)
-            if dur > MAX_SECONDS:
-                continue
-            key = f"mu:yt:{e['id']}" if e.get("id") else None
-            hit = _cache_get(key) if key else None
-            if hit and await _send_cached(ctx, chat.id, msg.message_id, hit):
-                sent = True
-                break
-            path, info = await _yt_download(e, workdir)
-            if not path:
-                continue
-            title = (e.get("title") or info.get("title") or "Music")[:64]
-            performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")[:64]
-            sent_msg = await _send(ctx, chat.id, msg.message_id, path, title,
-                                   performer, dur or int(info.get("duration") or 0))
-            if sent_msg:
-                sent = True
-                if key:
-                    _cache_put(key, sent_msg, title, performer, dur or int(info.get("duration") or 0))
-                break
-            try:
-                os.remove(path)
-            except OSError:
-                pass
-
-    # Path 2 - the Helper userbot runs a global Telegram audio search and the
-    # bot re-uploads the file (read-only for the account).
-    hits = None
-    if not sent:
-        try:
-            hits = await userbot.music_search(query, RESULTS)
-        except Exception as e:  # noqa: BLE001
-            log.info("music tg search crashed: %s", e)
-        for m in hits or []:
-            tkey = f"mu:tg:{getattr(m, 'chat_id', 0) or 0}:{getattr(m, 'id', 0)}"
-            hit = _cache_get(tkey)
-            if hit and await _send_cached(ctx, chat.id, msg.message_id, hit):
-                sent = True
-                break
-            data = await userbot.music_download(m)
-            if not data or len(data) > MAX_BYTES:
-                continue
-            title, performer, duration = _tg_meta(m)
-            try:
-                sent_msg = await ctx.bot.send_audio(
-                    chat.id, audio=data, filename=f"{title[:48]}.mp3", title=title[:64],
-                    performer=performer, duration=duration or None,
-                    reply_to_message_id=msg.message_id,
-                    allow_sending_without_reply=True)
-                sent = True
-                _cache_put(tkey, sent_msg, title, performer, duration)
-                break
-            except TelegramError as e:
-                log.info("music send failed: %s", e)
+    if track is not None:
+        res = await voice.enqueue(chat.id, track)
+        p = voice.get(chat.id)
+        if res == "playing" and p is not None:
+            p.panel_id = getattr(status, "message_id", None) or p.panel_id
+            if status is not None:
+                try:
+                    await ctx.bot.edit_message_text(
+                        chat_id=chat.id, message_id=status.message_id,
+                        text=_panel_text(chat.id, p), reply_markup=_panel_kb(chat.id, p),
+                        parse_mode="HTML", disable_web_page_preview=True)
+                except TelegramError:
+                    pass
+            else:
+                panel = await say(ctx, chat.id, _panel_text(chat.id, p),
+                                  markup=_panel_kb(chat.id, p))
+                if panel is not None:
+                    p.panel_id = panel.message_id
+            return
+        if res == "queued" and p is not None:
+            if status is not None:
+                try:
+                    await ctx.bot.edit_message_text(
+                        chat_id=chat.id, message_id=status.message_id,
+                        text=tr(chat.id, "MUSIC_QUEUED", n=len(p.queue), title=track["title"]))
+                except TelegramError:
+                    pass
+            await _refresh_panel(ctx.bot, chat.id)
+            return
+        # "novoice" / "full" - the voice chat is not reachable: send the file
+        hit = _cache_get(track["key"]) if track.get("key") else None
+        if hit and await _send_cached(ctx, chat.id, msg.message_id, hit):
+            sent = True
+        else:
+            sent_msg = await _send(ctx, chat.id, msg.message_id, track["path"],
+                                   track["title"], track["performer"], track["duration"])
+            sent = sent_msg is not None
+            if sent_msg and track.get("key"):
+                _cache_put(track["key"], sent_msg, track["title"],
+                           track["performer"], track["duration"])
+        voice.cleanup(track)
+    else:
+        sent = False
 
     if status is not None:
         try:
@@ -225,4 +332,9 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
         except TelegramError:
             pass
     if not sent:
-        await say(ctx, chat.id, tr(chat.id, "MUSIC_OFFLINE" if entries is None and hits is None else "MUSIC_NOT_FOUND"))
+        await say(ctx, chat.id, tr(chat.id, "MUSIC_NOT_FOUND"))
+
+
+def register(app):
+    voice.bind(app.bot, _track_ended)
+    app.add_handler(CallbackQueryHandler(_mu_cb, pattern=r"^mu\|"))

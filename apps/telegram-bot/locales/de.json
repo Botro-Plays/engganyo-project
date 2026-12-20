@@ -257,7 +257,15 @@
   "MUSIC_SEARCHING": "🔎 Searching for the song...",
   "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
   "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
-  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>"
+  "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>",
+  "MUSIC_PANEL": "🎵 <b>Now playing{paused}</b>\n{title}\n👤 {performer} · ⏱ {duration}\n{queued}",
+  "MUSIC_NEXT": "\nNext: {title}",
+  "MUSIC_QUEUED": "🎶 <b>Queued #{n}</b>: {title}",
+  "MUSIC_DONE": "⏹ <b>Playback stopped</b>",
+  "MUSIC_PAUSED": "⏸ Paused",
+  "MUSIC_RESUMED": "▶️ Resumed",
+  "MUSIC_STOPPED": "⏹ Stopped",
+  "MUSIC_NOTHING": "Nothing is playing right now."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Aktuell:</b> <code>{}</code>",

@@ -1,0 +1,224 @@
+"""Voice-chat player.
+
+A connected Helper account streams the downloaded track into the group's live
+voice chat through pytgcalls (ntgcalls + ffmpeg). The bot owns the player panel
+and the controls; the helper only joins, plays and leaves - it never writes to
+the chat itself. Queues live in memory only: a restart clears them.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import shutil
+import tempfile
+from collections import deque
+
+log = logging.getLogger(__name__)
+
+MAX_QUEUE = 25
+
+_apps: dict[int, object] = {}      # id(telethon client) -> PyTgCalls
+_players: dict[int, "Player"] = {}
+_bot = None                        # PTB bot, bound once by the handler module
+_on_track_end = None               # async cb(chat_id) -> advance + panel refresh
+
+
+class Player:
+    __slots__ = ("queue", "now", "panel_id", "paused")
+
+    def __init__(self):
+        self.queue = deque()
+        self.now = None              # {title, performer, duration, path, tmpdir, url}
+        self.panel_id = None
+        self.paused = False
+
+
+def get(chat_id: int) -> "Player | None":
+    return _players.get(chat_id)
+
+
+def bind(bot, on_track_end) -> None:
+    global _bot, _on_track_end
+    _bot, _on_track_end = bot, on_track_end
+
+
+def new_track(title: str, performer: str, duration: int, path: str,
+              tmpdir: str, url: str = "") -> dict:
+    return {"title": title, "performer": performer, "duration": duration,
+            "path": path, "tmpdir": tmpdir, "url": url}
+
+
+def cleanup(track) -> None:
+    if not track:
+        return
+    try:
+        shutil.rmtree(track["tmpdir"], ignore_errors=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def _app():
+    """(PyTgCalls, telethon client) bound to the first connected Helper."""
+    from . import userbot
+    cli = await userbot.any_client()
+    if cli is None:
+        return None
+    try:
+        from pytgcalls import PyTgCalls
+        from pytgcalls import filters as pfl
+    except ImportError:
+        return None
+    key = id(cli)
+    app = _apps.get(key)
+    if app is None:
+        app = PyTgCalls(cli)
+        await app.start()
+
+        @app.on_update(pfl.stream_end())
+        async def _ended(_client, update):
+            try:
+                if _on_track_end is not None:
+                    await _on_track_end(update.chat_id)
+            except Exception as e:  # noqa: BLE001
+                log.info("voice stream-end handler failed: %s", e)
+
+        _apps[key] = app
+    return app, cli
+
+
+async def _try_join(cli, chat_id: int) -> bool:
+    """The helper joins the group through a fresh invite link - voice chats
+    only accept members, this is the classic assistant-joins-via-invite step."""
+    if _bot is None:
+        return False
+    try:
+        link = await _bot.create_chat_invite_link(chat_id)
+        h = (link.invite_link or "").rsplit("/", 1)[-1].lstrip("+")
+        if not h:
+            return False
+        from telethon.tl.functions.messages import ImportChatInviteRequest
+        await asyncio.wait_for(cli(ImportChatInviteRequest(h)), timeout=30)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.info("voice invite-join failed in %s: %s", chat_id, e)
+        return False
+
+
+async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
+    track = p.queue.popleft()
+    from pytgcalls.types import AudioQuality, MediaStream
+    stream = MediaStream(track["path"], AudioQuality.HIGH,
+                         video_flags=MediaStream.Flags.IGNORE)
+    try:
+        await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
+    except Exception:
+        if not await _try_join(cli, chat_id):
+            raise
+        await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
+    try:
+        await app.unmute(chat_id)
+    except Exception:  # noqa: BLE001
+        pass
+    p.now = track
+    p.paused = False
+
+
+async def enqueue(chat_id: int, track: dict) -> str:
+    """"playing" when the track went straight to the call, "queued" when it
+    waits behind the current one, "novoice" when voice play is not possible
+    (no helper online, no pytgcalls, join refused)."""
+    pair = await _app()
+    if pair is None:
+        return "novoice"
+    app, cli = pair
+    p = _players.setdefault(chat_id, Player())
+    if len(p.queue) >= MAX_QUEUE:
+        return "full"
+    p.queue.append(track)
+    if p.now is not None:
+        return "queued"
+    try:
+        await _start_track(app, cli, chat_id, p)
+    except Exception as e:  # noqa: BLE001
+        log.info("voice play failed in %s: %s", chat_id, e)
+        while p.queue:  # the failed track is already out; the caller still holds it
+            cleanup(p.queue.popleft())
+        return "novoice"
+    return "playing"
+
+
+async def _advance(chat_id: int) -> bool:
+    """Play the next queued track, or leave the call. Returns True when a new
+    track started."""
+    p = get(chat_id)
+    if p is None:
+        return False
+    cleanup(p.now)
+    p.now = None
+    pair = await _app()
+    if pair is None:
+        return False
+    app, cli = pair
+    if p.queue:
+        try:
+            await _start_track(app, cli, chat_id, p)
+            return True
+        except Exception as e:  # noqa: BLE001
+            log.info("voice advance failed in %s: %s", chat_id, e)
+    while p.queue:
+        cleanup(p.queue.popleft())
+    p.paused = False
+    try:
+        await app.leave_call(chat_id)
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+async def pause_toggle(chat_id: int) -> bool | None:
+    """Returns the new paused state, or None when nothing is playing."""
+    p = get(chat_id)
+    pair = await _app()
+    if p is None or p.now is None or pair is None:
+        return None
+    app = pair[0]
+    try:
+        if p.paused:
+            await app.resume(chat_id)
+            p.paused = False
+        else:
+            await app.pause(chat_id)
+            p.paused = True
+    except Exception:  # noqa: BLE001
+        return None
+    return p.paused
+
+
+async def stop(chat_id: int) -> None:
+    p = get(chat_id)
+    if p is None:
+        return
+    cleanup(p.now)
+    p.now = None
+    p.paused = False
+    while p.queue:
+        cleanup(p.queue.popleft())
+    pair = await _app()
+    if pair is not None:
+        try:
+            await pair[0].leave_call(chat_id)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def queue_lines(p: "Player", limit: int = 10) -> list[str]:
+    lines = []
+    for i, t in enumerate(list(p.queue)[:limit], start=1):
+        lines.append(f"{i}. {t['title']}")
+    if len(p.queue) > limit:
+        lines.append(f"… +{len(p.queue) - limit}")
+    return lines
+
+
+def make_track_dir() -> str:
+    return tempfile.mkdtemp(prefix="musicq-")

@@ -190,14 +190,9 @@ export class CampaignsService {
         select: { level: true },
       });
       const trustLevel = trustRecord?.level ?? TrustLevel.NEW;
-      if (trustLevel === TrustLevel.NEW) {
+      if ((trustLevel === TrustLevel.NEW || trustLevel === TrustLevel.LOW) && totalCost > 100) {
         throw new BadRequestException(
-          'Your trust score is too low to create campaigns. Complete tasks and verify social accounts to reach trust level LOW or higher.',
-        );
-      }
-      if (trustLevel === TrustLevel.LOW && totalCost > 100) {
-        throw new BadRequestException(
-          `At trust level LOW, campaign budgets are limited to 100 credits. Increase your trust score to unlock larger campaigns. (Current budget: ${totalCost} credits)`,
+          `Campaigns up to 100 credits are open at your trust level. Complete tasks and verify social accounts to unlock larger campaigns. (Current budget: ${totalCost} credits)`,
         );
       }
     }

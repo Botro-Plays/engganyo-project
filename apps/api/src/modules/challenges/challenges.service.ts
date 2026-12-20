@@ -201,9 +201,9 @@ export class ChallengesService {
         select: { level: true },
       });
       const level = trust?.level ?? TrustLevel.NEW;
-      if (level === TrustLevel.NEW) {
+      if ((level === TrustLevel.NEW || level === TrustLevel.LOW) && dto.rewardCredits > 100) {
         throw new BadRequestException(
-          'Your trust score is too low to create challenges. Complete tasks to reach trust level LOW or higher.',
+          'Challenges up to 100 credits are open at your trust level. Complete tasks to unlock larger challenges.',
         );
       }
     }
