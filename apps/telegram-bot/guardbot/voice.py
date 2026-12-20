@@ -115,7 +115,12 @@ async def _app():
                 try:
                     call = (await client.calls).get(cid)
                     if call is not None and call.playback != Call.Status.IDLE:
-                        return
+                        # ...unless the state is a zombie: a real track that ran
+                        # past its full duration + grace ends no matter what
+                        # ntgcalls reports
+                        dur = (p.now or {}).get("duration") or 0
+                        if not dur or elapsed(p.now) < dur + 15:
+                            return
                 except Exception:  # noqa: BLE001
                     pass
                 if _on_track_end is not None:
@@ -321,6 +326,20 @@ async def enqueue(chat_id: int, track: dict, bot=None) -> str:
             return "novoice"
     _last_errors.pop(chat_id, None)
     return "playing"
+
+
+async def call_alive(chat_id: int) -> bool:
+    """True while the Helper's call in this chat is still registered - when it
+    drops (kick, crash, closed voice chat) no stream_end may ever arrive, so the
+    progress watchdog uses this to notice the silence. An unknown state counts
+    as alive: only a confident miss ends the track."""
+    try:
+        pair = await _app()
+        if pair is None:
+            return True
+        return chat_id in (await pair[0].calls)
+    except Exception:  # noqa: BLE001
+        return True
 
 
 async def _advance(chat_id: int) -> bool:

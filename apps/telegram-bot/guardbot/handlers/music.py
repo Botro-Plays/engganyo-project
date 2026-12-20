@@ -247,10 +247,13 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
         p.panel_id = m.message_id
     except TelegramError:
         return
-    await rk.show(bot, chat_id, "🎛 Controls", _panel_kb(chat_id, p),
-                  user_id=t.get("uid") or None, reply_to=t.get("cmd_mid"),
-                  allow_sending_without_reply=True)
-    p.kb_uid, p.kb_reply, p.kb_track = t.get("uid"), t.get("cmd_mid"), t
+    try:
+        await rk.show(bot, chat_id, "🎛 Controls", _panel_kb(chat_id, p),
+                      user_id=t.get("uid") or None, reply_to=t.get("cmd_mid"),
+                      allow_sending_without_reply=True)
+        p.kb_uid, p.kb_reply, p.kb_track = t.get("uid"), t.get("cmd_mid"), t
+    except Exception as e:  # noqa: BLE001 - a failed keyboard must never break the panel or the progress task
+        log.info("music controls keyboard failed in %s: %s", chat_id, e)
 
 
 async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
@@ -298,9 +301,15 @@ async def _progress_loop(chat_id: int) -> None:
             p = voice.get(chat_id)
             if p is None or (p.now is None and not p.queue):
                 return
+            if p.now is not None and not await voice.call_alive(chat_id):
+                await _track_ended(chat_id)   # the call died without stream_end (kick/crash): move on
+                continue
             if p.now is None or p.paused or not database.get().get_path(chat_id, "music.progress", True):
                 continue
-            await _refresh_panel(voice._bot_for(chat_id), chat_id)
+            try:
+                await _refresh_panel(voice._bot_for(chat_id), chat_id)
+            except Exception as e:  # noqa: BLE001 - one bad edit must never kill the clock
+                log.info("music progress edit failed in %s: %s", chat_id, e)
     except asyncio.CancelledError:
         pass
     finally:
@@ -315,10 +324,13 @@ def _ensure_progress(chat_id: int) -> None:
 
 async def _track_ended(chat_id: int) -> None:
     await voice._advance(chat_id)
-    await _refresh_panel(voice._bot_for(chat_id), chat_id)
     p = voice.get(chat_id)
     if p is not None and p.now is not None:
         _ensure_progress(chat_id)
+    try:
+        await _refresh_panel(voice._bot_for(chat_id), chat_id)
+    except Exception as e:  # noqa: BLE001
+        log.info("music panel refresh failed in %s: %s", chat_id, e)
 
 
 # ------------------------------------------------------------------ callbacks
@@ -388,8 +400,8 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
                     await status.delete()
                 except TelegramError:
                     pass
+            _ensure_progress(chat.id)   # before the panel send: the clock must survive a failed keyboard
             await _show_panel(ctx.bot, chat.id, p)
-            _ensure_progress(chat.id)
             return
         if res == "queued" and p is not None:
             text = tr(chat.id, "MUSIC_QUEUED", n=len(p.queue), title=esc(track["title"]))
