@@ -339,7 +339,7 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
 
 @action("music_status")
 async def a_music_status(update, ctx, cid, q):
-    await q.answer(await voice.helper_status(), show_alert=True)
+    await q.answer(await voice.helper_status(cid), show_alert=True)
 
 
 def register(app):

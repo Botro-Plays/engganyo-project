@@ -19,6 +19,7 @@ MAX_QUEUE = 25
 
 _apps: dict[int, object] = {}      # id(telethon client) -> PyTgCalls
 _players: dict[int, "Player"] = {}
+_last_errors: dict[int, str] = {}  # chat_id -> last play failure, shown by Check Helper
 _bot = None                        # PTB bot, bound once by the handler module
 _on_track_end = None               # async cb(chat_id) -> advance + panel refresh
 
@@ -86,6 +87,32 @@ async def _app():
     return app, cli
 
 
+async def _member(cli, chat_id: int) -> bool:
+    """True when the Helper is already inside the chat."""
+    try:
+        peer = await cli.get_entity(chat_id)
+        await asyncio.wait_for(cli.get_permissions(peer, "me"), timeout=20)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def _call_active(cli, chat_id: int) -> bool:
+    """True when the group already runs a voice chat the Helper could join."""
+    try:
+        from telethon.tl import functions, types
+        peer = await cli.get_entity(chat_id)
+        if isinstance(peer, types.Channel):
+            full = await asyncio.wait_for(
+                cli(functions.channels.GetFullChannelRequest(channel=peer)), timeout=20)
+        else:
+            full = await asyncio.wait_for(
+                cli(functions.messages.GetFullChatRequest(chat_id=peer.id)), timeout=20)
+        return getattr(getattr(full, "full_chat", None), "call", None) is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 async def _try_join(cli, chat_id: int) -> bool:
     """The helper joins the group through a fresh invite link - voice chats
     only accept members, this is the classic assistant-joins-via-invite step."""
@@ -108,23 +135,24 @@ async def _try_join(cli, chat_id: int) -> bool:
         return False
 
 
-async def _try_start_call(cli, chat_id: int) -> bool:
-    """No live voice chat: the Helper starts the group video chat itself.
-    Needs the chat's 'start video chats' permission (admins, or members when
-    the group allows it)."""
+async def _promote(cli, chat_id: int) -> bool:
+    """Grant the Helper the minimal admin right it needs: 'manage video
+    chats' - then pytgcalls' auto_start can open the voice chat itself even
+    in groups where members cannot start calls."""
+    if _bot is None:
+        return False
     try:
-        from telethon.tl.functions.phone import CreateGroupCallRequest
-        peer = await cli.get_input_entity(chat_id)
-        await asyncio.wait_for(cli(CreateGroupCallRequest(peer=peer)), timeout=30)
-        await asyncio.sleep(2)  # let the call register before pytgcalls joins it
+        me = await cli.get_me()
+        await _bot.promote_chat_member(chat_id, me.id, can_manage_video_chats=True)
         return True
     except Exception as e:  # noqa: BLE001
-        log.info("voice start-call failed in %s: %s", chat_id, e)
+        log.info("voice helper promote failed in %s: %s", chat_id, e)
         return False
 
 
-async def helper_status() -> str:
-    """One-line diagnostics for admins: is a Helper account reachable?"""
+async def helper_status(chat_id: int | None = None) -> str:
+    """One-line diagnostics for admins: is a Helper account reachable and
+    ready for this chat's voice chat?"""
     pair = await _app()
     if pair is None:
         return "❌ No Helper account is connected - /music sends files only."
@@ -134,7 +162,19 @@ async def helper_status() -> str:
         who = "@" + me.username if getattr(me, "username", None) else str(getattr(me, "id", ""))
     except Exception:  # noqa: BLE001
         who = "account"
-    return f"✅ Helper connected ({who}) - /music can play in the voice chat."
+    if chat_id is None:
+        return f"✅ Helper connected ({who})."
+    member = await _member(cli, chat_id)
+    if not member:
+        return (f"✅ Helper connected ({who}) - not in this group yet; "
+                "it joins by itself on the next /music.")
+    live = await _call_active(cli, chat_id)
+    err = _last_errors.get(chat_id)
+    out = (f"✅ Helper connected ({who}) - in the group, "
+           + ("voice chat live 🟢" if live else "no live voice chat (the Helper opens one)"))
+    if err:
+        out += f"\nLast error: {err[:140]}"
+    return out
 
 
 async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
@@ -149,14 +189,16 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     try:
         await _play()
     except Exception as first:
-        if not await _try_join(cli, chat_id):
+        # play auto-starts the call when it can: a member Helper without
+        # call rights can only join an already running voice chat
+        if not await _member(cli, chat_id) and not await _try_join(cli, chat_id):
             raise first
         try:
             await _play()
         except Exception:
-            # inside but still not playing: the group may have no live voice
-            # chat - the Helper starts one, then joins it
-            if not await _try_start_call(cli, chat_id):
+            # inside but still failing: grant 'manage video chats' so the
+            # Helper can open the voice chat itself, then retry once
+            if not await _promote(cli, chat_id):
                 raise
             await _play()
     try:
@@ -185,9 +227,11 @@ async def enqueue(chat_id: int, track: dict) -> str:
         await _start_track(app, cli, chat_id, p)
     except Exception as e:  # noqa: BLE001
         log.info("voice play failed in %s: %s", chat_id, e)
+        _last_errors[chat_id] = f"{type(e).__name__}: {e}"
         while p.queue:  # the failed track is already out; the caller still holds it
             cleanup(p.queue.popleft())
         return "novoice"
+    _last_errors.pop(chat_id, None)
     return "playing"
 
 
