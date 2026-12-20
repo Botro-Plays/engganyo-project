@@ -142,14 +142,19 @@ async def handle_join(ctx, chat, user, inviter=None, link_name=None):
         await apply_join_block(ctx, chat, user, s)
         return
     cap = s["captcha"]
+    try:  # Helper accounts are staff: no human check, no greeting, no mute
+        from .. import userbot
+        helper = user.id in userbot.linked_user_ids()
+    except Exception:  # noqa: BLE001
+        helper = False
     skip = cap["skip_added"] and iperm is not None and iperm.level >= 2
-    if cap["on"] and not skip and not user.is_bot:
+    if cap["on"] and not skip and not user.is_bot and not helper:
         await start_captcha(ctx, chat.id, user)
         if not cap["mute_until_solved"] or cap["kind"] == "presentation":
             await apply_join_block(ctx, chat, user, s)
         return
     await apply_join_block(ctx, chat, user, s)
-    if s["welcome"]["on"]:
+    if s["welcome"]["on"] and not helper:
         await send_welcome(ctx, chat.id, user)
 
 
@@ -176,8 +181,13 @@ async def handle_leave(ctx, chat, user):
             except TelegramError:
                 pass
     await log_event(ctx, chat.id, f"➖ {mention(user.id, fullname(user))} (<code>{user.id}</code>)", "leave")
+    try:  # Helper accounts are staff: leave-blocks never ban them
+        from .. import userbot
+        helper = user.id in userbot.linked_user_ids()
+    except Exception:  # noqa: BLE001
+        helper = False
     perms = await P.get_perms(ctx, chat, user.id)
-    if perms.level < 3 and not user.is_bot:
+    if perms.level < 3 and not user.is_bot and not helper:
         b = s["blocks"]
         if b["ban_on_leave"]:
             await ban(ctx, chat.id, user.id)
@@ -187,7 +197,7 @@ async def handle_leave(ctx, chat, user):
         if jl["a"] != "off" and m and m["joined_at"] and now() - m["joined_at"] <= jl["secs"]:
             await ban(ctx, chat.id, user.id, jl.get("t", 0))
     g = s["goodbye"]
-    if g["on"] and not user.is_bot:
+    if g["on"] and not user.is_bot and not helper:
         where = chat.id if g["where"] == "group" else user.id
         if g.get("del_prev") and where == chat.id:
             prev = d.kv_get(f"goodbye:{chat.id}")
