@@ -34,7 +34,7 @@ def _start_lock(chat_id: int) -> asyncio.Lock:
 
 
 class Player:
-    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track")
+    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by")
 
     def __init__(self):
         self.queue = deque()
@@ -42,8 +42,9 @@ class Player:
         self.panel_id = None
         self.paused = False
         self.kb_uid = None           # the requester whose bottom keyboard carries the controls
-        self.kb_reply = None         # their /music message id (the selective keyboard's anchor)
+        self.kb_reply = None         # kept for compat; keyboard now anchors via the panel's mention
         self.kb_track = None         # the track the shown controls belong to
+        self.kb_by = None            # the requester's mention (selective keyboard remove target)
 
 
 def get(chat_id: int) -> "Player | None":
@@ -97,39 +98,45 @@ async def _app():
     except ImportError:
         return None
     key = id(cli)
-    app = _apps.get(key)
-    if app is None:
-        app = PyTgCalls(cli)
-        await app.start()
+    task = _apps.get(key)
+    if task is None:
+        async def _make():
+            app = PyTgCalls(cli)
+            await app.start()
 
-        @app.on_update(pfl.stream_end())
-        async def _ended(client, update):
-            try:
-                cid = update.chat_id
-                p = get(cid)
-                if cid == 0 or p is None or p.now is None:
-                    return  # ghost end (chat_id=0) or nothing of ours playing
-                # a swapped-out source also emits stream_end while the new
-                # track keeps playing - only a truly idle/ended playback counts
-                from pytgcalls.types import Call
+            @app.on_update(pfl.stream_end())
+            async def _ended(client, update):
                 try:
-                    call = (await client.calls).get(cid)
-                    if call is not None and call.playback != Call.Status.IDLE:
-                        # ...unless the state is a zombie: a real track that ran
-                        # past its full duration + grace ends no matter what
-                        # ntgcalls reports
-                        dur = (p.now or {}).get("duration") or 0
-                        if not dur or elapsed(p.now) < dur + 15:
-                            return
-                except Exception:  # noqa: BLE001
-                    pass
-                if _on_track_end is not None:
-                    await _on_track_end(cid)
-            except Exception as e:  # noqa: BLE001
-                log.info("voice stream-end handler failed: %s", e)
+                    cid = update.chat_id
+                    p = get(cid)
+                    if cid == 0 or p is None or p.now is None:
+                        return  # ghost end (chat_id=0) or nothing of ours playing
+                    # a swapped-out source also emits stream_end while the new
+                    # track keeps playing - only a truly idle/ended playback counts
+                    from pytgcalls.types import Call
+                    try:
+                        call = (await client.calls).get(cid)
+                        if call is not None and call.playback != Call.Status.IDLE:
+                            # ...unless the state is a zombie: a real track that ran
+                            # past its full duration + grace ends no matter what
+                            # ntgcalls reports
+                            dur = (p.now or {}).get("duration") or 0
+                            if not dur or elapsed(p.now) < dur + 15:
+                                return
+                    except Exception:  # noqa: BLE001
+                        pass
+                    if _on_track_end is not None:
+                        await _on_track_end(cid)
+                except Exception as e:  # noqa: BLE001
+                    log.info("voice stream-end handler failed: %s", e)
 
-        _apps[key] = app
-    return app, cli
+            return app, cli
+
+        # callers share one startup task: warming the engine during the song
+        # search and enqueue()'s own _app() land on the same PyTgCalls
+        task = asyncio.get_running_loop().create_task(_make())
+        _apps[key] = task
+    return await task
 
 
 async def _member(cli, chat_id: int) -> bool:

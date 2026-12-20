@@ -11,6 +11,7 @@ import glob
 import logging
 import os
 import random
+import re
 import tempfile
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
@@ -77,6 +78,14 @@ def _track_penalty(e: dict) -> int:
     return pen
 
 
+def _clean_title(title: str) -> str:
+    """'Song (Official Music Video)' -> 'Song': tag tails clutter the panel."""
+    t = re.sub(r"\s*[\(\[][^()\[\]]*(official|lyrics?|audio|video|visuali[sz]er|"
+               r"hd|hq|4k|remaster|music video|mtv|lyrical|color coded|eng)[^()\[\]]*[\)\]]",
+               "", title, flags=re.I)
+    return (t.strip() or title)[:64]
+
+
 def _yt_opts(**extra):
     return {"quiet": True, "noplaylist": True, "noprogress": True, **extra}
 
@@ -131,8 +140,7 @@ async def _send(ctx, chat_id: int, reply_to: int, path: str, title: str,
         with open(path, "rb") as f:
             return await ctx.bot.send_audio(
                 chat_id, audio=f, filename=f"{title[:48]}{ext}", title=title[:64],
-                performer=(performer or "")[:64], duration=duration or None,
-                reply_to_message_id=reply_to, allow_sending_without_reply=True)
+                performer=(performer or "")[:64], duration=duration or None)
     except (TelegramError, OSError) as e:
         log.info("music send failed: %s", e)
         return None
@@ -142,8 +150,7 @@ async def _send_cached(ctx, chat_id: int, reply_to: int, hit: dict) -> bool:
     try:
         await ctx.bot.send_audio(
             chat_id, audio=hit["f"], title=(hit.get("t") or "")[:64],
-            performer=(hit.get("p") or "")[:64], duration=hit.get("d") or None,
-            reply_to_message_id=reply_to, allow_sending_without_reply=True)
+            performer=(hit.get("p") or "")[:64], duration=hit.get("d") or None)
         return True
     except (TelegramError, OSError) as e:
         log.info("music cached send failed: %s", e)
@@ -168,7 +175,9 @@ def _tg_meta(m):
 
 async def _resolve(query: str) -> dict | None:
     """Best-effort local file for the query: YouTube download first, global
-    Telegram audio search through the Helper second."""
+    Telegram audio search through the Helper second. Both searches run in
+    parallel - when YouTube wins the helper search is simply cancelled."""
+    tg_task = asyncio.create_task(userbot.music_search(query, RESULTS))
     try:
         entries = await _yt_search(query, RESULTS)
     except Exception as e:  # noqa: BLE001
@@ -184,7 +193,7 @@ async def _resolve(query: str) -> dict | None:
             import shutil
             shutil.rmtree(tmpdir, ignore_errors=True)
             continue
-        title = (e.get("title") or info.get("title") or "Music")[:64]
+        title = _clean_title(e.get("title") or info.get("title") or "Music")
         performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")
         if performer.endswith(" - Topic"):
             performer = performer[:-8]
@@ -193,12 +202,19 @@ async def _resolve(query: str) -> dict | None:
         track = voice.new_track(title, performer, dur or int(info.get("duration") or 0),
                                 path, tmpdir, url=f"https://www.youtube.com/watch?v={vid}" if vid else "")
         track["key"] = f"mu:yt:{vid}" if vid else None
+        if not tg_task.done():
+            tg_task.cancel()   # YouTube won - the helper search is no longer needed
         return track
     try:
-        hits = await userbot.music_search(query, RESULTS)
+        hits = await tg_task
+    except asyncio.CancelledError:
+        hits = []
     except Exception as e:  # noqa: BLE001
         log.info("music tg search crashed: %s", e)
         hits = []
+    finally:
+        if not tg_task.done():
+            tg_task.cancel()
     for m in hits or []:
         data = await userbot.music_download(m)
         if not data or len(data) > MAX_BYTES:
@@ -211,7 +227,7 @@ async def _resolve(query: str) -> dict | None:
                 f.write(data)
         except OSError:
             continue
-        track = voice.new_track(title, performer, duration, path, tmpdir)
+        track = voice.new_track(_clean_title(title), performer, duration, path, tmpdir)
         track["key"] = f"mu:tg:{getattr(m, 'chat_id', 0) or 0}:{getattr(m, 'id', 0)}"
         return track
     return None
@@ -256,9 +272,8 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
 
 
 async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
-    """Panel = its own message (never swept by the 'one message at a time' rule);
-    controls = a tiny second message whose selective bottom keyboard only the
-    requester sees (their /music message anchors it)."""
+    """One clean message carries everything: the panel text and the requester's
+    selective bottom keyboard (the 👥 mention anchors it - no reply needed)."""
     from . import rk
     t = p.now
     if p.kb_reply is not None and p.kb_uid != t.get("uid"):
@@ -269,39 +284,37 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
         except TelegramError:
             pass
         p.panel_id = None
+    conv = rk.convert(_panel_kb(chat_id, p), persistent=False, selective=True)
+    kb, mapping = conv if conv else (None, {})
     try:
         m = await bot.send_message(chat_id, _panel_text(chat_id, p), parse_mode="HTML",
-                                   disable_web_page_preview=True,
-                                   reply_to_message_id=t.get("cmd_mid"), allow_sending_without_reply=True)
+                                   disable_web_page_preview=True, reply_markup=kb)
         p.panel_id = m.message_id
     except TelegramError:
         return
     try:
-        # the mention in the text anchors the selective keyboard too: the
-        # requester sees their controls even when their /music message is gone
-        await rk.show(bot, chat_id, f"🎛 Controls — {t.get('by') or 'requester'}",
-                      _panel_kb(chat_id, p),
-                      user_id=t.get("uid") or None, reply_to=t.get("cmd_mid"),
-                      allow_sending_without_reply=True)
-        p.kb_uid, p.kb_reply, p.kb_track = t.get("uid"), t.get("cmd_mid"), t
+        uid = t.get("uid") or 0
+        await rk._forget_previous(bot, chat_id, uid)   # their old screen goes away
+        # mid=None on purpose: the panel must never be swept as an rk record
+        rk._save(chat_id, uid, mapping, "🎛", None,
+                 [[b.text for b in r] for r in kb.keyboard] if kb else None)
     except Exception as e:  # noqa: BLE001 - a failed keyboard must never break the panel or the progress task
         log.info("music controls keyboard failed in %s: %s", chat_id, e)
+    p.kb_uid, p.kb_reply, p.kb_track, p.kb_by = t.get("uid"), t.get("cmd_mid"), t, t.get("by")
 
 
 async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
-    """Playback ended: the requester's control keyboard and its message go away."""
+    """Playback ended or a new requester: the old requester's keyboard goes away."""
     if p.kb_reply is None:
         return
     from . import rk
-    await rk._forget_previous(bot, chat_id, p.kb_uid)
     try:
-        m = await bot.send_message(chat_id, "🎵", reply_to_message_id=p.kb_reply,
-                                   allow_sending_without_reply=True,
+        m = await bot.send_message(chat_id, f"🎵 {p.kb_by or ''}".strip(), parse_mode="HTML",
                                    reply_markup=ReplyKeyboardRemove(selective=True))
         asyncio.get_running_loop().create_task(rk._later_delete(bot, chat_id, m.message_id, 6))
     except TelegramError:
         pass
-    p.kb_uid = p.kb_reply = p.kb_track = None
+    p.kb_uid = p.kb_reply = p.kb_track = p.kb_by = None
 
 
 async def _refresh_panel(bot, chat_id: int) -> None:
@@ -412,7 +425,11 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     if not query:
         return await say(ctx, chat.id, tr(chat.id, "MUSIC_USAGE"))
 
-    status = await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING"))
+    status = await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])))
+    warm = None
+    if database.get().get_path(chat.id, "music.vc", True):
+        # the call engine takes seconds to boot - start it while the song resolves
+        warm = asyncio.get_running_loop().create_task(voice._app())
     track = await _resolve(query)
 
     if track is not None:
