@@ -5,7 +5,7 @@ import time
 from contextvars import ContextVar
 from typing import Optional
 
-from telegram import Chat, ChatPermissions
+from telegram import Chat, ChatPermissions, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
@@ -44,10 +44,11 @@ def schedule_delete(chat_id: int, message_id: int, secs: int):
 
 
 async def say(ctx: ContextTypes.DEFAULT_TYPE, chat_id: int, text: str, *, kind: str = "reply", thread: int | None = None,
-              reply_to: int | None = None, markup=None, auto_delete: int | None = None):
+              reply_to: int | None = None, markup=None, auto_delete: int | None = None, for_user: int | None = None):
     """Send an HTML message to the group, honouring the 'scheduled deletion' settings.
 
     When a command is configured as "all, in private chat" (Commands Permissions) the answer goes to the user's DM.
+    ``for_user`` turns an inline-markup screen into the person's bottom keyboard (selective: only they see it).
     """
     s = database.get().settings(chat_id)
     kw = {}
@@ -59,6 +60,14 @@ async def say(ctx: ContextTypes.DEFAULT_TYPE, chat_id: int, text: str, *, kind: 
     if reply_to:
         kw["reply_to_message_id"] = reply_to
         kw["allow_sending_without_reply"] = True
+    if for_user and chat_id < 0 and isinstance(markup, InlineKeyboardMarkup):
+        from ..handlers import rk
+        kw.pop("reply_to_message_id", None)   # rk.show takes reply_to= directly
+        m = await rk.show(ctx.bot, chat_id, text, markup, user_id=for_user, reply_to=reply_to, **kw)
+        if m is not None:
+            secs = auto_delete if auto_delete is not None else s["delete"]["sched"].get(kind, 0)
+            schedule_delete(chat_id, m.message_id, secs)
+        return m
     try:
         m = await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
                                        disable_web_page_preview=True, **kw)

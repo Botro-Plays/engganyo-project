@@ -87,9 +87,8 @@ async def send_contact(ctx, chat_id: int):
         rows.append([B(_t("✈️ Telegram Chat"), url="https://t.me/" + config.SUPPORT_TELEGRAM)])
     from . import rk
     await rk._forget_previous(ctx.bot, chat_id, chat_id)
-    m = await ctx.bot.send_message(chat_id, _tx("💬 <b>Support</b>\n<blockquote>Questions, ideas or problems? The Engganyo team is one tap away.</blockquote>"),
-                                   reply_markup=InlineKeyboardMarkup(rows), disable_web_page_preview=True)
-    rk._save(chat_id, chat_id, {}, "support", m.message_id)
+    await ctx.bot.send_message(chat_id, _tx("💬 <b>Support</b>\n<blockquote>Questions, ideas or problems? The Engganyo team is one tap away.</blockquote>"),
+                               reply_markup=InlineKeyboardMarkup(rows), disable_web_page_preview=True)
 
 
 async def join_stats() -> dict:
@@ -143,14 +142,13 @@ async def send_join_us(ctx, chat_id: int):
     rows = [[B(_t("🌐 Join Engganyo"), url=site_url())]]
     from . import rk
     await rk._forget_previous(ctx.bot, chat_id, chat_id)
-    m = await ctx.bot.send_message(
+    await ctx.bot.send_message(
         chat_id,
         _tx("🤩 <b>Join Engganyo!</b>\n"
             "<blockquote>A Social Media Exchange platform where you engage with other creators posts to earn credits. "
             "Use your credits to exchange for likes, follows, shares, and comments on your own posts.</blockquote>")
         + stats_block,
         reply_markup=InlineKeyboardMarkup(rows), disable_web_page_preview=True)
-    rk._save(chat_id, chat_id, {}, "join_us", m.message_id)
 
 
 @command("menu", "home", role="👥", desc="Show the main menu buttons", private=False)

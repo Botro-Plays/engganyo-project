@@ -678,7 +678,7 @@ async def main():
     print("- support / pro / staff group")
     reset(); await feed(msg_update(USER, "/support help me please", chat=USER, chat_type="private"))
     check("/support shows the contact links, no ticket is created", any("engganyo.com" in str(m.get("reply_markup")).lower() for m in sent("sendMessage")) and not d.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tickets'"), sent("sendMessage"))
-    check("the Support screen has a Main Menu button (no dead end)", any("hm|menu" in str(m.get("reply_markup")) for m in sent("sendMessage")), sent("sendMessage"))
+    check("the Support screen has a Main Menu button (no dead end)", any("hm|menu" in str(m.get("reply_markup")) or "Main Menu" in str(m.get("reply_markup")) for m in sent("sendMessage")), sent("sendMessage"))
     from guardbot import cards as _cards
     check("pictures are drawn in the person's language", _cards.section_card("support", "it") != _cards.section_card("support", "en") and _cards.TR["es"]["guide"][0] == "Guía")
     reset(); await feed(msg_update(CREATOR, "/staffgroup"))
@@ -1144,7 +1144,7 @@ async def main():
     check("the studio message prompt saves the text and switches the custom start on", cfg_["on"] and "welcome" in cfg_["text"] and any("Start Studio" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/start", chat=USER, chat_type="private"))
     st_msgs = [m for m in sent("sendMessage") if "welcome" in (m.get("text") or "")]
-    check("people get the custom start with the Add-me button", st_msgs and "Hi Usr" in st_msgs[0]["text"] and "startgroup" in str(st_msgs[0].get("reply_markup")), sent("sendMessage"))
+    check("people get the custom start with the Add-me button", st_msgs and "Hi Usr" in st_msgs[0]["text"] and ("startgroup" in str(st_msgs[0].get("reply_markup")) or "startgroup" in str((d.kv_get(_rk.key(USER, USER), None) or {}).get("map"))), sent("sendMessage"))
     reset(); await feed(cb_update(USER, "sst|msg", chat=USER))
     await feed(msg_update(USER, "hacked", chat=USER, chat_type="private"))
     check("only the owner can change it", "hacked" not in _st.cfg_of(BOT)["text"])
@@ -1352,7 +1352,10 @@ async def main():
     reset(); await feed(msg_update(USER, "💬 Support", chat=USER, chat_type="private"))
     check("menu button 💬 Support shows the Engganyo.com contact links", sent("sendMessage") and "engganyo.com" in str(sent("sendMessage")[0]["reply_markup"]).lower(), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/support I need help with captcha", chat=USER, chat_type="private"))
-    check("/support never opens a ticket, it points to the website / Telegram", "t.me/Engganyo" in str(sent("sendMessage")) and not d.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tickets'"), sent("sendMessage"))
+    rec_ = d.kv_get(_rk.key(USER, USER), None) or {}
+    lab_ = next((k for k in (rec_.get("map") or {}) if "Telegram" in k), None)
+    reset(); await feed(msg_update(USER, lab_ or "✈️ Telegram Chat", chat=USER, chat_type="private"))
+    check("/support never opens a ticket, it points to the website / Telegram", lab_ and "t.me/Engganyo" in str(sent("sendMessage")) and not d.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tickets'"), sent("sendMessage") + [rec_])
     reset(); await feed(msg_update(USER, "🏘 My Communities", chat=USER, chat_type="private"))
     check("menu button 🏘 My Communities lists groups or guides", sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/menu", chat=USER, chat_type="private"))

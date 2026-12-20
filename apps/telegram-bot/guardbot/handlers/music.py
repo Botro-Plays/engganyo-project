@@ -13,7 +13,7 @@ import os
 import random
 import tempfile
 
-from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
 from telegram.error import TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
@@ -25,6 +25,9 @@ from ..core.utils import esc, fullname, mention
 from ..lang import tr
 
 log = logging.getLogger(__name__)
+
+PROGRESS_EVERY = 20    # seconds between panel edits while a track plays
+_progress_tasks: dict[int, asyncio.Task] = {}
 
 RESULTS = 5          # hits to try in order until one downloads and sends
 MAX_SECONDS = 600    # skip uploads longer than 10 minutes
@@ -200,7 +203,11 @@ def _panel_text(chat_id: int, p: "voice.Player") -> str:
     if t is None:
         return tr(chat_id, "MUSIC_DONE")
     dur = t["duration"]
-    duration = f"{dur // 60}:{dur % 60:02d}" if dur else "?:??"
+    total = f"{dur // 60}:{dur % 60:02d}" if dur else "?:??"
+    duration = total
+    if database.get().get_path(chat_id, "music.progress", True) and t.get("started"):
+        el = int(voice.elapsed(t))
+        duration = f"{el // 60}:{el % 60:02d} / {total}"
     queued = tr(chat_id, "MUSIC_NEXT", title=esc(p.queue[0]["title"][:48])) if p.queue else ""
     paused = " ⏸" if p.paused else ""
     title = f'<a href="{t["url"]}">{esc(t["title"])}</a>' if t.get("url") else esc(t["title"])
@@ -212,31 +219,92 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
     if p.now is None:
         return None
     return InlineKeyboardMarkup([
-        [B("⏯ Pause" if not p.paused else "▶️ Resume", callback_data=f"mu|{chat_id}|p"),
+        [B("⏯ Pause", callback_data=f"mu|{chat_id}|p"),
          B("⏭ Next", callback_data=f"mu|{chat_id}|n"),
          B("⏹ Stop", callback_data=f"mu|{chat_id}|s")],
-        [B(f"📃 Queue ({len(p.queue)})", callback_data=f"mu|{chat_id}|q")],
+        [B("📃 Queue", callback_data=f"mu|{chat_id}|q")],
     ])
+
+
+async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
+    """The panel is a plain message; the controls live on the requester's bottom
+    keyboard, selective so only they see it (the track's /music message anchors it)."""
+    from . import rk
+    t = p.now
+    if p.kb_reply is not None and p.kb_uid != t.get("uid"):
+        await _drop_keyboard(bot, chat_id, p)   # a different requester takes over: their keyboard replaces the old one
+    m = await rk.show(bot, chat_id, _panel_text(chat_id, p), _panel_kb(chat_id, p),
+                      user_id=t.get("uid") or None, reply_to=t.get("cmd_mid"),
+                      disable_web_page_preview=True)
+    if m is not None:
+        p.panel_id, p.kb_uid, p.kb_reply, p.kb_track = m.message_id, t.get("uid"), t.get("cmd_mid"), t
+
+
+async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
+    """Playback ended: the requester's control keyboard goes away too."""
+    if p.kb_reply is None:
+        return
+    from . import rk
+    try:
+        m = await bot.send_message(chat_id, "🎵", reply_to_message_id=p.kb_reply,
+                                   allow_sending_without_reply=True,
+                                   reply_markup=ReplyKeyboardRemove(selective=True))
+        asyncio.get_running_loop().create_task(rk._later_delete(bot, chat_id, m.message_id, 6))
+    except TelegramError:
+        pass
+    p.kb_uid = p.kb_reply = p.kb_track = None
 
 
 async def _refresh_panel(bot, chat_id: int) -> None:
     if bot is None:
         return
     p = voice.get(chat_id)
-    if p is None or p.panel_id is None:
+    if p is None:
+        return
+    t = p.now
+    if t is not None and (p.panel_id is None or p.kb_track is not t):
+        return await _show_panel(bot, chat_id, p)   # new track: fresh panel anchored to its requester
+    if p.panel_id is None:
         return
     try:
         await bot.edit_message_text(
             chat_id=chat_id, message_id=p.panel_id, text=_panel_text(chat_id, p),
-            reply_markup=_panel_kb(chat_id, p), parse_mode="HTML",
-            disable_web_page_preview=True)
+            parse_mode="HTML", disable_web_page_preview=True)
     except TelegramError:
         pass
+    if t is None:
+        await _drop_keyboard(bot, chat_id, p)
+
+
+async def _progress_loop(chat_id: int) -> None:
+    """While a track plays, the panel's clock line keeps ticking (music.progress)."""
+    try:
+        while True:
+            await asyncio.sleep(PROGRESS_EVERY)
+            p = voice.get(chat_id)
+            if p is None or (p.now is None and not p.queue):
+                return
+            if p.now is None or p.paused or not database.get().get_path(chat_id, "music.progress", True):
+                continue
+            await _refresh_panel(voice._bot_for(chat_id), chat_id)
+    except asyncio.CancelledError:
+        pass
+    finally:
+        _progress_tasks.pop(chat_id, None)
+
+
+def _ensure_progress(chat_id: int) -> None:
+    task = _progress_tasks.get(chat_id)
+    if task is None or task.done():
+        _progress_tasks[chat_id] = asyncio.get_running_loop().create_task(_progress_loop(chat_id))
 
 
 async def _track_ended(chat_id: int) -> None:
     await voice._advance(chat_id)
     await _refresh_panel(voice._bot_for(chat_id), chat_id)
+    p = voice.get(chat_id)
+    if p is not None and p.now is not None:
+        _ensure_progress(chat_id)
 
 
 # ------------------------------------------------------------------ callbacks
@@ -256,9 +324,11 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.answer(text, show_alert=True)
     if p is None or p.now is None:
         return await q.answer(tr(cid, "MUSIC_NOTHING"))
-    perms = await P.sender_perms(update, ctx)
-    if perms.level < 2:
-        return await q.answer(tr(cid, "MUSIC_ADMIN_ONLY"), show_alert=True)
+    # the requester always controls their own track; anyone else needs admin level
+    if q.from_user.id != p.now.get("uid"):
+        perms = await P.sender_perms(update, ctx)
+        if perms.level < 2:
+            return await q.answer(tr(cid, "MUSIC_ADMIN_ONLY"), show_alert=True)
     if op == "p":
         paused = await voice.pause_toggle(cid)
         if paused is None:
@@ -292,25 +362,20 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     if track is not None:
         u = update.effective_user
         track["by"] = mention(u.id, fullname(u)) if u else ""
+        track["uid"] = u.id if u else 0
+        track["cmd_mid"] = msg.message_id
         res = "novoice"
         if database.get().get_path(chat.id, "music.vc", True):
             res = await voice.enqueue(chat.id, track, ctx.bot)
         p = voice.get(chat.id)
         if res == "playing" and p is not None:
-            p.panel_id = getattr(status, "message_id", None) or p.panel_id
             if status is not None:
                 try:
-                    await ctx.bot.edit_message_text(
-                        chat_id=chat.id, message_id=status.message_id,
-                        text=_panel_text(chat.id, p), reply_markup=_panel_kb(chat.id, p),
-                        parse_mode="HTML", disable_web_page_preview=True)
+                    await status.delete()
                 except TelegramError:
                     pass
-            else:
-                panel = await say(ctx, chat.id, _panel_text(chat.id, p),
-                                  markup=_panel_kb(chat.id, p))
-                if panel is not None:
-                    p.panel_id = panel.message_id
+            await _show_panel(ctx.bot, chat.id, p)
+            _ensure_progress(chat.id)
             return
         if res == "queued" and p is not None:
             text = tr(chat.id, "MUSIC_QUEUED", n=len(p.queue), title=esc(track["title"]))

@@ -34,13 +34,16 @@ def _start_lock(chat_id: int) -> asyncio.Lock:
 
 
 class Player:
-    __slots__ = ("queue", "now", "panel_id", "paused")
+    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track")
 
     def __init__(self):
         self.queue = deque()
-        self.now = None              # {title, performer, duration, path, tmpdir, url}
+        self.now = None              # {title, performer, duration, path, tmpdir, url, by, uid, cmd_mid}
         self.panel_id = None
         self.paused = False
+        self.kb_uid = None           # the requester whose bottom keyboard carries the controls
+        self.kb_reply = None         # their /music message id (the selective keyboard's anchor)
+        self.kb_track = None         # the track the shown controls belong to
 
 
 def get(chat_id: int) -> "Player | None":
@@ -61,7 +64,16 @@ def _bot_for(chat_id: int):
 def new_track(title: str, performer: str, duration: int, path: str,
               tmpdir: str, url: str = "") -> dict:
     return {"title": title, "performer": performer, "duration": duration,
-            "path": path, "tmpdir": tmpdir, "url": url}
+            "path": path, "tmpdir": tmpdir, "url": url, "uid": 0, "cmd_mid": None}
+
+
+def elapsed(track: dict | None) -> float:
+    """Seconds the current track has actually been playing (pauses don't count)."""
+    if not track or not track.get("started"):
+        return 0.0
+    import time
+    end = track.get("held") or time.time()
+    return max(0.0, end - track["started"])
 
 
 def cleanup(track) -> None:
@@ -269,6 +281,9 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
         await app.unmute(chat_id)
     except Exception:  # noqa: BLE001
         pass
+    import time
+    track["started"] = time.time()
+    track.pop("held", None)
     p.now = track
     p.paused = False
 
@@ -347,11 +362,16 @@ async def pause_toggle(chat_id: int) -> bool | None:
         return None
     app = pair[0]
     try:
+        import time
         if p.paused:
             await app.resume(chat_id)
+            held = p.now.pop("held", None)
+            if held:
+                p.now["started"] += time.time() - held  # shift start so the pause never counts
             p.paused = False
         else:
             await app.pause(chat_id)
+            p.now["held"] = time.time()
             p.paused = True
     except Exception:  # noqa: BLE001
         return None

@@ -321,8 +321,9 @@ async def in_adj(update, ctx, pend, msg):
 @action("iv_reset")
 async def act_reset(update, ctx, cid, q):
     await q.answer()
-    await ctx.bot.send_message(q.message.chat.id, "🔄 <b>Reset the Invite Contest?</b>\nEveryone goes back to zero. This cannot be undone.",
-                               reply_markup=InlineKeyboardMarkup([[B("✅ Yes, reset", callback_data=f"ivr|{cid}|go"), B("❌ Close", callback_data="a|0|close")]]))
+    await q.edit_message_text("🔄 <b>Reset the Invite Contest?</b>\nEveryone goes back to zero. This cannot be undone.",
+                              parse_mode=ParseMode.HTML,
+                              reply_markup=InlineKeyboardMarkup([[B("✅ Yes, reset", callback_data=f"ivr|{cid}|go"), B("❌ Close", callback_data="a|0|close")]]))
 
 
 def register(app):

@@ -329,13 +329,14 @@ def convert(markup, *, persistent: bool = True, selective: bool = False):
     for r in markup.inline_keyboard:
         row = []
         for b in r:
-            if b.url or not b.callback_data:
+            if not b.url and not b.callback_data:
                 return None
             label = b.text.strip() or "·"
             if set(label) <= {"➖"}:
                 continue  # decorative separator rows are not buttons
             row.append((len(cbs), label))
-            cbs.append(b.callback_data)
+            # links cannot live on a bottom button: the tap posts the link as a message instead
+            cbs.append("u!" + b.url if b.url else b.callback_data)
         if row:
             rows.append(row)
     if not rows:
@@ -591,7 +592,13 @@ async def on_press(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     clear_pending(user.id, chat.id)
     private = chat.type == "private"
     try:
-        if cb.endswith("|close"):
+        if cb.startswith("u!"):
+            # a link button became a keyboard label: tapping it delivers the link as a message
+            from ..core.utils import esc as _esc
+            link = cb[2:]
+            await ctx.bot.send_message(chat.id, f'🔗 <a href="{link}">{_esc(msg.text)}</a>', parse_mode=ParseMode.HTML,
+                                       **({"reply_to_message_id": msg.message_id} if not private else {}))
+        elif cb.endswith("|close"):
             clear(user.id, chat.id)
             await _forget_previous(ctx.bot, chat.id, user.id)
             if private:

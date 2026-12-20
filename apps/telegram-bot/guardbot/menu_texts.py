@@ -184,7 +184,7 @@ TEXTS["portal"] = ("🚪 <b>Portal</b>\nA verified entrance: people open the por
                    "<i>Share the portal link instead of the public link, or post the portal into the group or a channel.</i>")
 TEXTS["music"] = ("🎵 <b>Music</b>\n<code>/music song name</code> plays a track in the group's live voice chat through the connected Helper account; "
                   "when voice play is off or the Helper is offline the track arrives as an audio file instead.\n\n"
-                  "<b>Play in voice chat:</b> {{music.vc:st}}\n\n"
+                  "<b>Play in voice chat:</b> {{music.vc:st}}\n<b>Live progress:</b> {{music.progress:st}}\n\n"
                   "<i>The Helper starts the voice chat itself when none is running - it only plays and never writes in the chat. "
                   "Tap 🔎 Check Helper to see if an account is connected.</i>")
 TEXTS["c_portal"] = ("🚪 <b>Portal</b>\nA verified entrance to your channel: people open the portal link, pass a quick check in private chat, and get a <b>single-use link that expires</b>.\n\n"

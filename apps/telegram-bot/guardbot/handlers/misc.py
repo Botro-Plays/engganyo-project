@@ -615,7 +615,8 @@ async def cmd_dice(update, ctx, args):
 async def cmd_game(update, ctx, args):
     chat = update.effective_chat
     kb = InlineKeyboardMarkup([[B(e, callback_data=f"gm|{e}") for e in ("🎲", "🎯", "🏀", "⚽", "🎳", "🎰")]])
-    await say(ctx, chat.id, tr(chat.id, "GAME_MENU"), markup=kb, auto_delete=60)
+    await say(ctx, chat.id, tr(chat.id, "GAME_MENU"), markup=kb, auto_delete=60,
+              reply_to=update.effective_message.message_id, for_user=update.effective_user.id)
 
 
 async def game_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -786,7 +787,8 @@ async def backup_doc(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await say(ctx, chat.id, tr(chat.id, "BACKUP_INVALID"))
     ctx.bot_data.setdefault("pending_backups", {})[(chat.id, user.id)] = data
     await say(ctx, chat.id, tr(chat.id, "BACKUP_CONFIRM"), reply_to=msg.message_id, markup=InlineKeyboardMarkup(
-        [[B("✅ Import", callback_data=f"bk|{chat.id}|{user.id}|y"), B("✖️", callback_data=f"bk|{chat.id}|{user.id}|n")]]))
+        [[B("✅ Import", callback_data=f"bk|{chat.id}|{user.id}|y"), B("✖️", callback_data=f"bk|{chat.id}|{user.id}|n")]]),
+        for_user=user.id)
 
 
 async def backup_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):

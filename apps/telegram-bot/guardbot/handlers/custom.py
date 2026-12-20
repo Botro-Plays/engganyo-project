@@ -174,7 +174,8 @@ async def cmd_block(update, ctx, args):
         tok = secrets.token_hex(4)
         d.kv_set(f"blk:{tok}", {"uid": uid, "pack": pack, "chat": chat.id})
         return await say(ctx, chat.id, tr(chat.id, "BLOCK_ASK"), markup=InlineKeyboardMarkup(
-            [[B("🃏 " + tr(chat.id, "BLOCK_ONE"), callback_data=f"sb|{tok}|1"), B("📦 " + tr(chat.id, "BLOCK_PACK"), callback_data=f"sb|{tok}|p")]]))
+            [[B("🃏 " + tr(chat.id, "BLOCK_ONE"), callback_data=f"sb|{tok}|1"), B("📦 " + tr(chat.id, "BLOCK_PACK"), callback_data=f"sb|{tok}|p")]]),
+            reply_to=update.effective_message.message_id, for_user=update.effective_user.id)
     d.x("INSERT OR IGNORE INTO blocked_media(chat_id,file_uid) VALUES(?,?)", (chat.id, uid))
     await say(ctx, chat.id, tr(chat.id, "BLOCK_SAVED"))
 

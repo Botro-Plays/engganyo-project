@@ -753,9 +753,10 @@ MENUS["tagall"] = {"t": "", "parent": "main", "rows": [
     [("tog", "tagall.hide", "🙈 Hide users")],
     [("act", "tagall_emoji", "😀 Hide emoji")],
     [("num", "tagall.size", "👥 Per Message", (1, 12))]]}
-DEFAULT_SETTINGS["music"] = {"vc": True}
+DEFAULT_SETTINGS["music"] = {"vc": True, "progress": True}
 MENUS["music"] = {"t": "", "parent": "main", "rows": [
     [("tog", "music.vc", "🔊 Play in voice chat")],
+    [("tog", "music.progress", "⏱ Show Progress")],
     [("act", "music_status", "🔎 Check Helper")]]}
 
 # ------------------------------------------------------------------------------------------------ channel menus
