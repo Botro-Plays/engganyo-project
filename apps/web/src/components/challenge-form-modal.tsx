@@ -26,6 +26,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
   GOOGLE_REVIEW: 'GOOGLE',
   WEBSITE_VISIT: 'WEBSITE',
+  CUSTOM_LINK: 'CUSTOM',
 };
 
 const DISABLED_TASK_TYPES = new Set([
@@ -37,6 +38,7 @@ const MANAGED_PLATFORMS = new Set(['YOUTUBE', 'TIKTOK', 'INSTAGRAM', 'FACEBOOK',
 
 export const CHALLENGE_TASK_TYPES = [
   { value: 'WEBSITE_VISIT',        label: 'Website · Visit' },
+  { value: 'CUSTOM_LINK',          label: 'Custom · Link' },
   { value: 'TIKTOK_FOLLOW',        label: 'TikTok · Follow' },
   { value: 'TIKTOK_LIKE',          label: 'TikTok · Like' },
   { value: 'TIKTOK_COMMENT',       label: 'TikTok · Comment' },

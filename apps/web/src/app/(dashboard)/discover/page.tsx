@@ -73,6 +73,7 @@ const TASK_ACTION: Record<string, string> = {
   DISCORD_JOIN_SERVER: 'Join',
   TRUSTPILOT_REVIEW: 'Review', GOOGLE_REVIEW: 'Review',
   WEBSITE_VISIT: 'Visit',
+  CUSTOM_LINK: 'Link',
 };
 
 function SectionHeader({ icon: Icon, title, href, linkLabel }: { icon: React.ElementType; title: string; href?: string; linkLabel?: string }) {

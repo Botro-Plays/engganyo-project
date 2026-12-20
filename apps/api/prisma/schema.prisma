@@ -136,6 +136,7 @@ enum TaskType {
   TRUSTPILOT_REVIEW
   GOOGLE_REVIEW
   WEBSITE_VISIT
+  CUSTOM_LINK
 }
 
 enum CompletionStatus {

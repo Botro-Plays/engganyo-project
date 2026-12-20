@@ -36,6 +36,52 @@ function hostMatches(hostname: string, domain: string): boolean {
   return hostname === domain || hostname.endsWith(`.${domain}`);
 }
 
+const URL_SHORTENER_HOSTS = new Set([
+  'bit.ly', 'tinyurl.com', 't.co', 'cutt.ly', 'cutt.us', 'rb.gy', 'is.gd',
+  'tiny.cc', 'shorturl.at', 's.id', 'rebrand.ly', 'clck.ru', 'v.gd',
+  'ouo.io', 'adf.ly', 'bc.vc', 'soo.gd', 'clk.sh', 'linksly.co',
+]);
+
+const PRIVATE_HOSTNAMES = new Set(['localhost', 'ip6-localhost', 'broadcasthost']);
+const PRIVATE_SUFFIXES = ['.local', '.internal', '.lan', '.corp', '.home', '.intranet', '.localhost'];
+
+function isIpLiteralHost(hostname: string): boolean {
+  if (hostname.startsWith('[') || hostname.includes(':')) return true;
+  const parts = hostname.split('.');
+  if (parts.every((p) => /^\d+$/.test(p))) return true;
+  if (parts.some((p) => /^0x[0-9a-f]*$/i.test(p))) return true;
+  if (parts.some((p) => /^0[0-7]+$/.test(p))) return true;
+  return false;
+}
+
+/** Safety rules that apply to every task link, mirrors task-url.util.ts. */
+function targetUrlSafetyError(targetUrl: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(targetUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return 'Must be an http or https link';
+  }
+  if (url.username || url.password) {
+    return 'Link must not contain login credentials';
+  }
+  const host = url.hostname.toLowerCase();
+  if (isIpLiteralHost(host) || PRIVATE_HOSTNAMES.has(host) ||
+      PRIVATE_SUFFIXES.some((s) => host.endsWith(s)) || !host.includes('.')) {
+    return 'Must point to a public website';
+  }
+  if (url.port !== '' && url.port !== '80' && url.port !== '443') {
+    return 'Must use the standard web port (80 or 443)';
+  }
+  if (URL_SHORTENER_HOSTS.has(host)) {
+    return 'No link shorteners - paste the real destination so users can see where they are going';
+  }
+  return null;
+}
+
 /** Allowed host suffixes for a task type, or null when unrestricted. */
 export function taskTypeDomains(taskType: string): readonly string[] | null {
   return TASK_TYPE_DOMAINS[taskType.split('_')[0].toUpperCase()] ?? null;
@@ -47,6 +93,8 @@ export function taskTypeDomains(taskType: string): readonly string[] | null {
  * format validation.
  */
 export function taskUrlError(taskType: string, targetUrl: string): string | null {
+  const unsafe = targetUrlSafetyError(targetUrl);
+  if (unsafe) return unsafe;
   const domains = taskTypeDomains(taskType);
   if (!domains) return null;
   let hostname: string;

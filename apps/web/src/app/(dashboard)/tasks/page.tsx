@@ -40,6 +40,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
   GOOGLE_REVIEW: 'GOOGLE',
   WEBSITE_VISIT: 'WEBSITE',
+  CUSTOM_LINK: 'CUSTOM',
 };
 
 // Mirrors SocialAuthService.requiresLinkedAccount on the API: a linked
@@ -99,6 +100,7 @@ const TASK_TYPE_LABELS: Record<string, string> = {
   TRUSTPILOT_REVIEW: 'TrustPilot · Write Review',
   GOOGLE_REVIEW: 'Google · Write Review',
   WEBSITE_VISIT: 'Website · Visit',
+  CUSTOM_LINK: 'Custom · Link',
 };
 
 const PLATFORM_COLORS: Record<string, string> = {

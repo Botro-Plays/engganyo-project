@@ -16,6 +16,7 @@ import { taskUrlError } from '@/lib/task-url';
 const TASK_TYPES = [
   // YouTube engagement task types are disabled for platform-policy compliance.
   'WEBSITE_VISIT',
+  'CUSTOM_LINK',
   'TIKTOK_FOLLOW','TIKTOK_LIKE','TIKTOK_COMMENT',
   'INSTAGRAM_FOLLOW','INSTAGRAM_LIKE','INSTAGRAM_COMMENT',
   'TWITTER_FOLLOW','TWITTER_LIKE','TWITTER_RETWEET',

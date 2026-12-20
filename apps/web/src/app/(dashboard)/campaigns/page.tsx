@@ -38,6 +38,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
   GOOGLE_REVIEW: 'GOOGLE',
   WEBSITE_VISIT: 'WEBSITE',
+  CUSTOM_LINK: 'CUSTOM',
 };
 
 // Rewarded YouTube engagement is disabled for platform-policy compliance.
@@ -47,6 +48,7 @@ const DISABLED_TASK_TYPES = new Set([
 
 const ALL_TASK_TYPES = [
   { value: 'WEBSITE_VISIT',        label: 'Website · Visit' },
+  { value: 'CUSTOM_LINK',          label: 'Custom · Link' },
   { value: 'YOUTUBE_SUBSCRIBE',    label: 'YouTube · Subscribe' },
   { value: 'YOUTUBE_LIKE',         label: 'YouTube · Like' },
   { value: 'YOUTUBE_COMMENT',      label: 'YouTube · Comment' },
