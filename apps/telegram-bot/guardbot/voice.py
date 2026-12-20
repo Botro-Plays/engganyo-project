@@ -191,14 +191,15 @@ async def helper_status(chat_id: int | None = None) -> str:
         who = "account"
     if chat_id is None:
         return f"✅ Helper connected ({who})."
+    err = _last_errors.get(chat_id)
     member = await _member(cli, chat_id)
     if not member:
-        return (f"✅ Helper connected ({who}) - not in this group yet; "
-                "it joins by itself on the next /music.")
-    live = await _call_active(cli, chat_id)
-    err = _last_errors.get(chat_id)
-    out = (f"✅ Helper connected ({who}) - in the group, "
-           + ("voice chat live 🟢" if live else "no live voice chat (the Helper opens one)"))
+        out = (f"✅ Helper connected ({who}) - not in this group yet; "
+               "it joins by itself on the next /music.")
+    else:
+        live = await _call_active(cli, chat_id)
+        out = (f"✅ Helper connected ({who}) - in the group, "
+               + ("voice chat live 🟢" if live else "no live voice chat (the Helper opens one)"))
     if err:
         out += f"\nLast error: {err[:140]}"
     return out
