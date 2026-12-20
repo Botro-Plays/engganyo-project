@@ -81,7 +81,8 @@ def cleanup(track) -> None:
     if not track:
         return
     try:
-        shutil.rmtree(track["tmpdir"], ignore_errors=True)
+        if track.get("tmpdir"):
+            shutil.rmtree(track["tmpdir"], ignore_errors=True)
     except Exception:  # noqa: BLE001
         pass
 
@@ -277,7 +278,10 @@ async def helper_status(chat_id: int | None = None, bot=None) -> str:
 async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     track = p.queue.popleft()
     from pytgcalls.types import AudioQuality, MediaStream
-    stream = MediaStream(track["path"], AudioQuality.HIGH,
+    # a downloaded file plays local; a stream track hands ffmpeg the source
+    # URL directly - no download wait, no length limit
+    src = track.get("path") or track.get("stream")
+    stream = MediaStream(src, AudioQuality.HIGH,
                          video_flags=MediaStream.Flags.IGNORE)
 
     # settle everything up front, then a single play(): every extra play()

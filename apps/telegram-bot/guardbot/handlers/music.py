@@ -31,9 +31,9 @@ _progress_tasks: dict[int, asyncio.Task] = {}
 
 RESULTS = 6          # hits to try in order until one downloads and sends
 MAX_SECONDS = 600    # uploads longer than 10 minutes are too slow to send as files
-VC_MAX_SECONDS = 4 * 3600   # but a voice chat streams fine for hours
+VC_MAX_SECONDS = 0   # voice chat streams the source URL - no duration cap at all
 MAX_BYTES = 45 * 1024 * 1024   # stay under the 50 MB Bot-API upload cap
-VC_MAX_BYTES = 300 * 1024 * 1024   # a multi-hour stream never goes through send_audio
+VC_MAX_BYTES = 2 * 1024 * 1024 * 1024   # disk-safety for the rare download fallback
 CACHE_MAX = 5000     # file_id rows kept in the kv table (each is ~100 bytes)
 _YT_LINK = re.compile(
     r"(?<![\w.-])(?:https?://)?(?:www\.|m\.|music\.)?"
@@ -114,7 +114,8 @@ async def _yt_search(query: str, limit: int) -> list | None:
         return []
 
 
-async def _yt_download(entry: dict, workdir: str, max_bytes: int = MAX_BYTES) -> tuple[str | None, dict]:
+async def _yt_download(entry: dict, workdir: str, max_bytes: int = MAX_BYTES,
+                       timeout: int = 600) -> tuple[str | None, dict]:
     """Download bestaudio without conversion (no ffmpeg in the image).
     Returns (file_path, info) or (None, {})."""
     import yt_dlp
@@ -130,7 +131,7 @@ async def _yt_download(entry: dict, workdir: str, max_bytes: int = MAX_BYTES) ->
         def _run():
             with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(url, download=True)
-        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=600)
+        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=timeout)
     except Exception as e:  # noqa: BLE001
         log.info("yt music download failed: %s", e)
         return None, {}
@@ -179,16 +180,66 @@ def _tg_meta(m):
     return title[:64], (performer or "")[:64], duration
 
 
-async def _yt_track(e: dict, limit: int, cap: int) -> dict | None:
-    """Download one yt entry and shape it into a track, or None."""
-    dur = int(e.get("duration") or 0)
-    if dur > limit:
+async def _yt_probe(url: str) -> dict | None:
+    """Full info WITHOUT downloading: the direct audio URL for streaming."""
+    try:
+        import yt_dlp
+    except ImportError:
         return None
+    try:
+        def _run():
+            with yt_dlp.YoutubeDL(_yt_opts(format="bestaudio[ext=m4a]/bestaudio")) as ydl:
+                return ydl.extract_info(url, download=False)
+        return await asyncio.wait_for(asyncio.to_thread(_run), timeout=40)
+    except Exception as e:  # noqa: BLE001
+        log.info("yt stream probe failed: %s", e)
+        return None
+
+
+def _stream_url(info: dict) -> str | None:
+    """The direct http(s) media URL inside an extracted info dict."""
+    u = info.get("url")
+    if isinstance(u, str) and u.startswith("http"):
+        return u
+    for f in reversed(info.get("formats") or []):
+        u = f.get("url")
+        if f.get("acodec") not in (None, "none") and isinstance(u, str) and u.startswith("http"):
+            return u
+    return None
+
+
+async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False) -> dict | None:
+    """Shape one yt entry into a track, or None. Stream mode probes the direct
+    URL instead of downloading - playback starts in seconds and a voice chat
+    runs for as long as the source streams (hours, no cap)."""
+    dur = int(e.get("duration") or 0)
+    if limit and dur > limit:
+        return None
+    if stream:
+        src = e.get("url") or (f"https://www.youtube.com/watch?v={e['id']}" if e.get("id") else None)
+        info = await _yt_probe(src) if src else None
+        surl = _stream_url(info or {})
+        if surl:
+            real = int(info.get("duration") or 0) or dur
+            if limit and real > limit:
+                return None
+            title = _clean_title(e.get("title") or info.get("title") or "Music")
+            performer = (e.get("uploader") or e.get("channel") or info.get("uploader") or "")
+            if performer.endswith(" - Topic"):
+                performer = performer[:-8]
+            vid = e.get("id") or info.get("id")
+            track = voice.new_track(title, performer[:64], real, "", None,
+                                    url=f"https://www.youtube.com/watch?v={vid}" if vid else "")
+            track["stream"] = surl
+            track["key"] = f"mu:yt:{vid}" if vid else None
+            return track
+        # no usable stream URL - fall through to the download path
     try:
         tmpdir = voice.make_track_dir()
     except OSError:
         return None
-    path, info = await _yt_download(e, tmpdir, cap)
+    path, info = await _yt_download(e, tmpdir, cap,
+                                    timeout=1800 if stream else 600)
     real_dur = int(info.get("duration") or 0) or dur
     # pasted links arrive with no duration metadata: check the real one
     # after the download so an over-limit video does not slip through
@@ -223,7 +274,7 @@ async def _resolve(query: str, vc: bool = False) -> dict | None:
         if not url.lower().startswith("http"):
             url = "https://" + url
         try:
-            track = await _yt_track({"url": url}, limit, cap)
+            track = await _yt_track({"url": url}, limit, cap, stream=vc)
         except Exception as e:  # noqa: BLE001 - fall through to the telegram search
             log.info("music link resolve crashed: %s", e)
             track = None
@@ -238,7 +289,7 @@ async def _resolve(query: str, vc: bool = False) -> dict | None:
             log.info("music yt search crashed: %s", e)
             entries = []
         for e in sorted(entries or [], key=_track_penalty):
-            track = await _yt_track(e, limit, cap)
+            track = await _yt_track(e, limit, cap, stream=vc)
             if track is not None:
                 if not tg_task.done():
                     tg_task.cancel()   # YouTube won - the helper search is no longer needed
