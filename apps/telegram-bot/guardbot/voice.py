@@ -83,10 +83,23 @@ async def _app():
         await app.start()
 
         @app.on_update(pfl.stream_end())
-        async def _ended(_client, update):
+        async def _ended(client, update):
             try:
+                cid = update.chat_id
+                p = get(cid)
+                if cid == 0 or p is None or p.now is None:
+                    return  # ghost end (chat_id=0) or nothing of ours playing
+                # a swapped-out source also emits stream_end while the new
+                # track keeps playing - only a truly idle/ended playback counts
+                from pytgcalls.types import Call
+                try:
+                    call = (await client.calls).get(cid)
+                    if call is not None and call.playback != Call.Status.IDLE:
+                        return
+                except Exception:  # noqa: BLE001
+                    pass
                 if _on_track_end is not None:
-                    await _on_track_end(update.chat_id)
+                    await _on_track_end(cid)
             except Exception as e:  # noqa: BLE001
                 log.info("voice stream-end handler failed: %s", e)
 
@@ -170,16 +183,20 @@ async def _try_join(cli, chat_id: int) -> str | None:
 
 
 async def _promote(cli, chat_id: int) -> str | None:
-    """Grant the Helper the minimal admin right it needs: 'manage video
-    chats' - then pytgcalls' auto_start can open the voice chat itself even
-    in groups where members cannot start calls.
-    Returns None on success, a short failure reason otherwise."""
+    """Grant the Helper full admin rights - it needs 'manage video chats'
+    to open the call, and the same standing a mention-all assistant gets so
+    nothing else ever holds it back. Returns None on success, a short
+    failure reason otherwise."""
     bot = _bot_for(chat_id)
     if bot is None:
         return "no bot bound"
     try:
         me = await cli.get_me()
-        await bot.promote_chat_member(chat_id, me.id, can_manage_video_chats=True)
+        await bot.promote_chat_member(
+            chat_id, me.id, can_manage_chat=True, can_manage_video_chats=True,
+            can_delete_messages=True, can_restrict_members=True,
+            can_promote_members=True, can_change_info=True,
+            can_invite_users=True, can_pin_messages=True, can_manage_topics=True)
         return None
     except Exception as e:  # noqa: BLE001
         log.info("voice helper promote failed in %s: %s", chat_id, e)
@@ -222,32 +239,25 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     stream = MediaStream(track["path"], AudioQuality.HIGH,
                          video_flags=MediaStream.Flags.IGNORE)
 
-    async def _play():
-        await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
-
+    # settle everything up front, then a single play(): every extra play()
+    # while already in the call hot-swaps the source, and the killed stream
+    # fires a phantom stream_end that looks exactly like track-finished
+    join_err = None
+    if not await _member(cli, chat_id):
+        join_err = await _try_join(cli, chat_id)
+    promote_err = None
+    if join_err is None:
+        promote_err = await _promote(cli, chat_id)
     try:
-        await _play()
-    except Exception as first:
-        # play auto-starts the call when it can: a member Helper without
-        # call rights can only join an already running voice chat
-        join_err = None
-        if not await _member(cli, chat_id):
-            join_err = await _try_join(cli, chat_id)
+        await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
+    except Exception as e:
+        parts = []
         if join_err is not None:
-            raise RuntimeError(f"join failed ({join_err}); play: {first}") from first
-        try:
-            await _play()
-        except Exception as second:
-            # inside but still failing: grant 'manage video chats' so the
-            # Helper can open the voice chat itself, then retry once
-            promote_err = await _promote(cli, chat_id)
-            if promote_err is not None:
-                raise RuntimeError(
-                    f"promote failed ({promote_err}); play: {second}") from second
-            try:
-                await _play()
-            except Exception as third:
-                raise RuntimeError(f"post-promote play: {third}") from third
+            parts.append(f"join: {join_err}")
+        if promote_err is not None:
+            parts.append(f"promote: {promote_err}")
+        parts.append(f"play: {type(e).__name__}: {e}")
+        raise RuntimeError("; ".join(parts)) from e
     try:
         await app.unmute(chat_id)
     except Exception:  # noqa: BLE001
