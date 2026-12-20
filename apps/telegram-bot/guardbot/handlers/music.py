@@ -36,7 +36,7 @@ MAX_BYTES = 45 * 1024 * 1024   # stay under the 50 MB Bot-API upload cap
 VC_MAX_BYTES = 300 * 1024 * 1024   # a multi-hour stream never goes through send_audio
 CACHE_MAX = 5000     # file_id rows kept in the kv table (each is ~100 bytes)
 _YT_LINK = re.compile(
-    r"(?:https?://)?(?:www\.|m\.|music\.)?"
+    r"(?<![\w.-])(?:https?://)?(?:www\.|m\.|music\.)?"
     r"(?:youtube\.com/(?:watch|shorts|live|embed)|youtu\.be/)[\w?&=%./#-]*",
     re.I)
 
