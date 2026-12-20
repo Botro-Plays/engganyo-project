@@ -691,7 +691,20 @@ export class CampaignsService {
       assertValidCampaignCounters(row);
 
       // Completion count under the lock - no new assignment can interleave.
-      const completionCount = await tx.taskCompletion.count({ where: { campaignId } });
+      // Only live obligations block cancellation: EXPIRED/CANCELLED/REJECTED
+      // completions released their slot (same convention as the edit path).
+      const completionCount = await tx.taskCompletion.count({
+        where: {
+          campaignId,
+          status: {
+            notIn: [
+              CompletionStatus.EXPIRED,
+              CompletionStatus.CANCELLED,
+              CompletionStatus.REJECTED,
+            ],
+          },
+        },
+      });
       if (completionCount > 0) {
         throw new ForbiddenException(
           'Cannot cancel a campaign that has active or completed tasks. Contact admin for assistance.',

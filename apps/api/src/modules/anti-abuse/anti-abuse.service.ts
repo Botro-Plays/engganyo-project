@@ -34,6 +34,18 @@ const getTrustLevel = (score: number): TrustLevel => {
 const AUTO_SUSPEND_CRITICAL_FLAGS = 3;
 const AUTO_SUSPEND_HIGH_FLAGS = 6;
 
+/** RFC-1918 + loopback + link-local. 172.16.0.0/12 is NOT all of 172.x. */
+function sharedIsPrivateIp(ip: string): boolean {
+  if (!ip) return true;
+  if (ip === '127.0.0.1' || ip.startsWith('127.') || ip === '::1' || ip.startsWith('169.254.')) return true;
+  if (ip.startsWith('192.168.') || ip.startsWith('10.')) return true;
+  if (ip.startsWith('172.')) {
+    const second = Number(ip.split('.')[1]);
+    return second >= 16 && second <= 31;
+  }
+  return false;
+}
+
 @Injectable()
 export class AntiAbuseService {
   private readonly logger = new Logger(AntiAbuseService.name);
@@ -226,12 +238,15 @@ export class AntiAbuseService {
       },
     });
 
-    // Auto-flag target user for high-signal reasons
+    // Auto-flag target user for high-signal reasons. Unverified accusations
+    // cap at 'medium' - a single accuser must never be able to stack
+    // critical/high flags toward auto-suspension. The report itself plus the
+    // reportCount penalty below is the escalation path; admins can upgrade.
     if (dto.targetUserId) {
       const autoFlagReasons: Partial<Record<ReportReason, { severity: string; flagType: string }>> = {
-        FAKE_COMPLETION:   { severity: 'high',     flagType: 'fake_proof' },
-        MULTI_ACCOUNTING:  { severity: 'critical',  flagType: 'multi_account' },
-        BOT_ACTIVITY:      { severity: 'critical',  flagType: 'bot_pattern' },
+        FAKE_COMPLETION:   { severity: 'medium', flagType: 'fake_proof' },
+        MULTI_ACCOUNTING:  { severity: 'medium', flagType: 'multi_account' },
+        BOT_ACTIVITY:      { severity: 'medium', flagType: 'bot_pattern' },
       };
 
       const autoFlag = autoFlagReasons[dto.reason];
@@ -391,7 +406,7 @@ export class AntiAbuseService {
   // ─── Record IP ─────────────────────────────────────────────
 
   async recordIp(userId: string, ipAddress: string, action: string) {
-    const isPrivate = !ipAddress || ipAddress === '127.0.0.1' || ipAddress.startsWith('192.168.') || ipAddress.startsWith('10.') || ipAddress.startsWith('172.');
+    const isPrivate = !ipAddress || sharedIsPrivateIp(ipAddress);
     let geo: { country?: string; region?: string; city?: string; isp?: string } = {};
 
     if (!isPrivate) {
@@ -422,8 +437,7 @@ export class AntiAbuseService {
     const window = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
     // Exclude private IPs from comparison
-    const isPrivateIp = (ip: string) =>
-      !ip || ip === '127.0.0.1' || ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.');
+    const isPrivateIp = (ip: string) => !ip || sharedIsPrivateIp(ip);
 
     const [ipsA, ipsB] = await Promise.all([
       this.prisma.ipRecord.findMany({

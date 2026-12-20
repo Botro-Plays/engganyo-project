@@ -522,6 +522,14 @@ export class WalletService {
       });
     } catch (err) {
       if ((err as { code?: string })?.code === 'P2002') {
+        // Two unique guards can trip here: the paymentRef hash claim and the
+        // deposits_one_open_per_user partial index (concurrent initiate race).
+        const target = String((err as { meta?: { target?: unknown } })?.meta?.target ?? '');
+        if (target.includes('one_open_per_user') || target.includes('user_id')) {
+          throw new BadRequestException(
+            'You already have a pending or processing deposit. Please complete or cancel it before creating a new one.',
+          );
+        }
         throw new BadRequestException('This transaction hash has already been submitted');
       }
       throw err;
@@ -1363,7 +1371,9 @@ export class WalletService {
       throw new BadRequestException('No paying wallet is declared on this deposit - it cannot be verified. Submit the wallet address you paid from.');
     }
 
-    const expectedAmount = deposit.package?.usdAmount ?? deposit.amountFiat;
+    // usdValue is the immutable initiation snapshot - the live package row
+    // is admin-editable and must not decide whether a real payment counts.
+    const expectedAmount = deposit.usdValue ?? deposit.package?.usdAmount ?? deposit.amountFiat;
 
     const result = await this.cryptoVerification.verifyDeposit({
       method: deposit.method as 'USDT_BEP20' | 'USDT_BASE',
@@ -1500,7 +1510,8 @@ export class WalletService {
           continue;
         }
 
-        const expectedAmount = deposit.package?.usdAmount ?? deposit.amountFiat;
+        // Same snapshot rule as the manual verify path above.
+        const expectedAmount = deposit.usdValue ?? deposit.package?.usdAmount ?? deposit.amountFiat;
 
         const cronGw = deposit.gatewayData && typeof deposit.gatewayData === 'object' && !Array.isArray(deposit.gatewayData)
           ? (deposit.gatewayData as Prisma.JsonObject) : {};

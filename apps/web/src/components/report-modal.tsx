@@ -43,7 +43,7 @@ export function ReportModal({ targetUserId, campaignId, topicId, replyId, target
 
   const mutation = useMutation({
     mutationFn: (d: FormData) =>
-      apiClient.post('reports', { ...d, targetUserId, campaignId, topicId, replyId }),
+      apiClient.post('anti-abuse/reports', { ...d, targetUserId, campaignId, topicId, replyId }),
     onSuccess: () => { setSuccess(true); setError(null); },
     onError: (err) => setError(getApiErrorMessage(err)),
   });

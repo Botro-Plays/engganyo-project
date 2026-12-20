@@ -54,11 +54,9 @@ const PRIVATE_SUFFIXES = ['.local', '.internal', '.lan', '.corp', '.home', '.int
 function isIpLiteralHost(hostname: string): boolean {
   if (hostname.startsWith('[') || hostname.includes(':')) return true;          // [..] ipv6
   const parts = hostname.split('.');
-  if (parts.every((p) => /^\d+$/.test(p))) return true;                          // 127.0.0.1, 127.1, 2130706433.0
-  if (parts.length === 1 && /^\d+$/.test(hostname)) return true;                 // decimal ip
-  if (parts.some((p) => /^0x[0-9a-f]*$/i.test(p))) return true;                  // hex ip parts
-  if (parts.some((p) => /^0[0-7]+$/.test(p))) return true;                       // octal ip parts
-  return false;
+  // 127.0.0.1, 127.1, 2130706433 (decimal), 0x7f.0.0.1 (hex), 0177.0.0.1 (octal-looking digits).
+  // Only when EVERY label is numeric/hex - a real domain label like 'com' or '007x' disqualifies it.
+  return parts.every((p) => /^\d+$/.test(p) || /^0x[0-9a-f]+$/i.test(p));
 }
 
 /**
@@ -80,7 +78,7 @@ export function assertSafeTargetUrl(targetUrl: string): void {
   if (url.username || url.password) {
     throw new BadRequestException('targetUrl must not contain login credentials');
   }
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (isIpLiteralHost(host) || PRIVATE_HOSTNAMES.has(host) ||
       PRIVATE_SUFFIXES.some((s) => host.endsWith(s)) || !host.includes('.')) {
     throw new BadRequestException('targetUrl must point to a public website');
@@ -88,7 +86,7 @@ export function assertSafeTargetUrl(targetUrl: string): void {
   if (url.port !== '' && url.port !== '80' && url.port !== '443') {
     throw new BadRequestException('targetUrl must use the standard web port (80 or 443)');
   }
-  if (URL_SHORTENER_HOSTS.has(host)) {
+  if ([...URL_SHORTENER_HOSTS].some((d) => hostMatches(host, d))) {
     throw new BadRequestException(
       'targetUrl may not be a link shortener - link the real destination so users can see where they are going',
     );
@@ -107,7 +105,7 @@ export function assertTargetUrlMatchesTaskType(taskType: string, targetUrl: stri
   const domains = TASK_TYPE_DOMAINS[prefix];
   if (!domains) return;
 
-  const hostname = new URL(targetUrl).hostname.toLowerCase();
+  const hostname = new URL(targetUrl).hostname.toLowerCase().replace(/\.$/, '');
   if (!domains.some((d) => hostMatches(hostname, d))) {
     const label = PLATFORM_LABELS[prefix] ?? prefix;
     throw new BadRequestException(

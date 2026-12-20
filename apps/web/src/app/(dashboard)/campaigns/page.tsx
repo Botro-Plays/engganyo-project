@@ -279,12 +279,16 @@ export default function CampaignsPage() {
   const creditPerTask = form.watch('creditPerTask') || 0;
   const totalCost = totalSlots * creditPerTask;
 
-  // Fee calculation
-  const feeRate = publicConfig?.feePromoEnabled && publicConfig.feePromoUntil
+  // Fee calculation - mirrors getFeeConfig() on the API: VIP discount applies
+  // on top of the base/promo rate with a 1% floor
+  const baseRate = publicConfig?.feePromoEnabled && publicConfig.feePromoUntil
     ? new Date(publicConfig.feePromoUntil) > new Date()
       ? publicConfig.feePromoRate
       : publicConfig.feeBaseRate
     : publicConfig?.feeBaseRate ?? 0.10;
+  const vipDiscount = authUser?.vipTier?.perks.feeDiscountPercent ?? 0;
+  const vipRate = vipDiscount > 0 ? Math.max(baseRate * (1 - vipDiscount / 100), 0.01) : baseRate;
+  const feeRate = Math.min(baseRate, vipRate);
   const feeAmount = Math.round(totalCost * feeRate);
   const totalDebit = totalCost + feeAmount;
   const minBudget = publicConfig?.campaignMinBudget ?? 100;

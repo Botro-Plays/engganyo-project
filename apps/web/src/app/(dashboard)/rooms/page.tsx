@@ -274,7 +274,9 @@ export default function RoomsPage() {
   const mineQuery = useQuery({
     queryKey: ['rooms', 'mine'],
     queryFn: () => roomsApi.mine(),
-    enabled: isAuthenticated && tab === 'mine',
+    // browse cards also consume activeRoomId for the Join/Resume toggle -
+    // fetch it on every tab, not just "mine"
+    enabled: isAuthenticated,
     refetchInterval: 15000,
   });
   const boardQuery = useQuery({

@@ -312,7 +312,8 @@ function TasksPageInner() {
   const tab: 'browse' | 'mine' | 'challenges' =
     tabParam === 'mine' ? 'mine' : tabParam === 'challenges' ? 'challenges' : 'browse';
   const [platformFilter, setPlatformFilter] = useState<string>('ALL');
-  const [searchTerm, setSearchTerm] = useState('');
+  // ?q= seeds the grid filter - lets search results deep-link to a campaign
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('q') ?? '');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
   useEffect(() => {
@@ -362,7 +363,7 @@ function TasksPageInner() {
   const [claimingIds, setClaimingIds] = useState<Set<string>>(new Set());
   const submitOffer = submitting ? offerOf(submitting) : null;
   const acceptedOffer = justAccepted ? offerOf(justAccepted) : null;
-  const [reporting, setReporting] = useState<{ userId: string; label: string } | null>(null);
+  const [reporting, setReporting] = useState<{ userId: string; label: string; campaignId?: string } | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -570,7 +571,8 @@ function TasksPageInner() {
         return { items: [], meta: { total: 0, page: 1, totalPages: 1, hasNext: false, hasPrev: false } };
       }
     },
-    enabled: tab === 'mine' && isAuthenticated,
+    // also needed on the browse tab: myTaskStatusMap drives the "resume" badges
+    enabled: isAuthenticated,
     refetchInterval: 60_000,
   });
 
@@ -1101,7 +1103,7 @@ function TasksPageInner() {
                         })()}
                         {!isOwner && (
                           <button
-                            onClick={() => setReporting({ userId: task.user.id, label: task.title })}
+                            onClick={() => setReporting({ userId: task.user.id, label: task.title, campaignId: task.id })}
                             className="px-3 py-2 rounded-lg border border-surface-border text-sc-text hover:text-sc-text hover:border-sc-border text-xs transition-colors"
                           >
                             <Flag className="w-3 h-3" />
@@ -1583,6 +1585,7 @@ function TasksPageInner() {
         <ReportModal
           targetUserId={reporting.userId}
           targetLabel={reporting.label}
+          campaignId={reporting.campaignId}
           onClose={() => setReporting(null)}
         />
       )}

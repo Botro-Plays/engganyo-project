@@ -42,7 +42,7 @@ export default function ReferralsPage() {
   const { data } = useQuery<ReferralData>({
     queryKey: ['referrals'],
     queryFn: async () => {
-      const res = await apiClient.get('/referrals/my');
+      const res = await apiClient.get('/referrals/me');
       return res.data.data;
     },
   });

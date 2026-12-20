@@ -45,17 +45,24 @@ export function SearchBar() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [debounced, setDebounced] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // one request per pause in typing, not per keystroke
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(query), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+
   const { data, isFetching } = useQuery<SearchResult>({
-    queryKey: ['search', query],
+    queryKey: ['search', debounced],
     queryFn: async () => {
-      if (!query.trim() || query.trim().length < 2) return { users: [], campaigns: [], topics: [] };
-      const res = await apiClient.get(`search?q=${encodeURIComponent(query.trim())}&limit=10`);
+      if (!debounced.trim() || debounced.trim().length < 2) return { users: [], campaigns: [], topics: [] };
+      const res = await apiClient.get(`search?q=${encodeURIComponent(debounced.trim())}&limit=10`);
       return res.data.data;
     },
-    enabled: query.trim().length >= 2,
+    enabled: debounced.trim().length >= 2,
     staleTime: 30_000,
   });
 
@@ -175,7 +182,7 @@ export function SearchBar() {
                   {data.campaigns.map((c) => (
                     <Link
                       key={c.id}
-                      href="/tasks"
+                      href={`/tasks?q=${encodeURIComponent(c.title)}`}
                       onClick={() => setOpen(false)}
                       className="block px-2 py-1.5 rounded-lg hover:bg-surface-hover transition-colors"
                     >

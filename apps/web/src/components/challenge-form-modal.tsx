@@ -139,6 +139,13 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
   const reward = form.watch('rewardCredits');
   const visibility = form.watch('visibility');
 
+  // the default can be a disabled platform - fall back to the first allowed type
+  useEffect(() => {
+    if (taskTypeOptions.length && !taskTypeOptions.some((t) => t.value === form.getValues('taskType'))) {
+      form.setValue('taskType', taskTypeOptions[0].value as FormData['taskType']);
+    }
+  }, [taskTypeOptions, form]);
+
   const { data: quote } = useQuery({
     queryKey: ['challenge-quote', reward],
     queryFn: async () => {

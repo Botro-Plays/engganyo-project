@@ -91,6 +91,17 @@ function SectionHeader({ icon: Icon, title, href, linkLabel }: { icon: React.Ele
   );
 }
 
+function SectionError({ label, onRetry }: { label: string; onRetry: () => void }) {
+  return (
+    <div className="card-glass rounded-xl p-8 text-center border border-red-500/20">
+      <p className="text-sm text-red-300">Couldn&apos;t load {label}.</p>
+      <button onClick={onRetry} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sc-line px-4 py-2 text-xs font-medium text-sc-text transition-colors hover:border-sc-border">
+        Retry
+      </button>
+    </div>
+  );
+}
+
 export default function DiscoverPage() {
   const queryClient = useQueryClient();
   useRefetchOnVisible([['discover', 'campaigns'], ['discover', 'topics'], ['discover', 'leaderboard']]);
@@ -105,7 +116,7 @@ export default function DiscoverPage() {
     void queryClient.invalidateQueries({ queryKey: ['discover'] });
   });
 
-  const { data: campaigns, isLoading: campaignsLoading } = useQuery<{ items: Campaign[] }>({
+  const { data: campaigns, isLoading: campaignsLoading, isError: campaignsError, refetch: refetchCampaigns } = useQuery<{ items: Campaign[] }>({
     queryKey: ['discover', 'campaigns'],
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<{ items: Campaign[]; meta: unknown }>>('tasks?limit=6');
@@ -114,7 +125,7 @@ export default function DiscoverPage() {
     staleTime: 60_000,
   });
 
-  const { data: forumData, isLoading: forumLoading } = useQuery<{ items: ForumTopic[] }>({
+  const { data: forumData, isLoading: forumLoading, isError: forumError, refetch: refetchForum } = useQuery<{ items: ForumTopic[] }>({
     queryKey: ['discover', 'forum'],
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<{ items: ForumTopic[]; meta: unknown }>>('forum/topics?limit=5&sort=latest');
@@ -123,7 +134,7 @@ export default function DiscoverPage() {
     staleTime: 60_000,
   });
 
-  const { data: leaderboard, isLoading: leaderLoading } = useQuery<{ items: LeaderboardEntry[] }>({
+  const { data: leaderboard, isLoading: leaderLoading, isError: leaderError, refetch: refetchLeader } = useQuery<{ items: LeaderboardEntry[] }>({
     queryKey: ['discover', 'leaderboard'],
     queryFn: async () => {
       const res = await apiClient.get<ApiResponse<{ items: LeaderboardEntry[] }>>('gamification/leaderboard?type=alltime&page=1');
@@ -153,6 +164,8 @@ export default function DiscoverPage() {
               <div key={i} className="card-glass rounded-xl p-4 animate-pulse h-24" />
             ))}
           </div>
+        ) : leaderError ? (
+          <SectionError label="top creators" onRetry={() => void refetchLeader()} />
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {(leaderboard?.items ?? []).slice(0, 5).map((u, idx) => {
@@ -203,6 +216,8 @@ export default function DiscoverPage() {
               <div key={i} className="card-glass rounded-xl p-4 animate-pulse h-14" />
             ))}
           </div>
+        ) : forumError ? (
+          <SectionError label="discussions" onRetry={() => void refetchForum()} />
         ) : (forumData?.items ?? []).length === 0 ? (
           <div className="card-glass rounded-xl p-8 text-center">
             <MessageSquare className="w-8 h-8 text-sc-dim mx-auto mb-2" />
@@ -243,6 +258,8 @@ export default function DiscoverPage() {
               <div key={i} className="card-glass rounded-xl p-4 animate-pulse h-28" />
             ))}
           </div>
+        ) : campaignsError ? (
+          <SectionError label="campaigns" onRetry={() => void refetchCampaigns()} />
         ) : (campaigns?.items ?? []).length === 0 ? (
           <div className="card-glass rounded-xl p-8 text-center">
             <Users className="w-8 h-8 text-sc-dim mx-auto mb-2" />

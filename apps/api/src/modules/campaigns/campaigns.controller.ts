@@ -8,6 +8,7 @@ import { CampaignsService } from './campaigns.service';
 import { CreateCampaignDto } from './dto/create-campaign.dto';
 import { UpdateCampaignDto } from './dto/update-campaign.dto';
 import { ListCampaignsDto } from './dto/list-campaigns.dto';
+import { ReviewSubmissionDto } from './dto/review-submission.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
@@ -67,12 +68,9 @@ export class CampaignsController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.campaignsService.getMySubmissions(
-      user.sub,
-      id,
-      page ? Number(page) : 1,
-      limit ? Number(limit) : 20,
-    );
+    const p = Math.max(1, Math.floor(Number(page)) || 1);
+    const l = Math.min(100, Math.max(1, Math.floor(Number(limit)) || 20));
+    return this.campaignsService.getMySubmissions(user.sub, id, p, l);
   }
 
   @Patch(':id/submissions/:completionId/review')
@@ -82,7 +80,7 @@ export class CampaignsController {
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Param('completionId') completionId: string,
-    @Body() dto: { action: 'approve' | 'reject'; reason?: string },
+    @Body() dto: ReviewSubmissionDto,
   ) {
     return this.campaignsService.reviewSubmission(user.sub, id, completionId, dto);
   }

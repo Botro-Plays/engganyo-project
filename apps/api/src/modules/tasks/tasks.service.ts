@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  HttpException,
 } from '@nestjs/common';
 import { CompletionStatus, CampaignStatus, ChallengeStatus, TaskType, TransactionType, TrustLevel, NotificationType, Prisma } from '@prisma/client';
 
@@ -369,6 +370,49 @@ export class TasksService {
       if (claimed !== 1) {
         throw new BadRequestException('No slots available or campaign is not active');
       }
+      // Retake after a released slot (EXPIRED/REJECTED/CANCELLED/DISPUTED)
+      // resets the same row - the unique (campaignId, userId) index forbids
+      // a second row and an upsert would race the slot claim above. The
+      // status filter re-checks under the lock in case the row went active
+      // between the pre-check and the claim.
+      if (existing) {
+        const reset = await tx.taskCompletion.updateMany({
+          where: {
+            id: existing.id,
+            status: {
+              in: [
+                CompletionStatus.EXPIRED,
+                CompletionStatus.CANCELLED,
+                CompletionStatus.REJECTED,
+                CompletionStatus.DISPUTED,
+              ],
+            },
+          },
+          data: {
+            status: CompletionStatus.ASSIGNED,
+            creditsEarned: 0,
+            proofUrl: null,
+            proofScreenshot: null,
+            proofData: Prisma.JsonNull,
+            proofHash: null,
+            verifiedAt: null,
+            verifiedBy: null,
+            rejectionReason: null,
+            assignedAt: new Date(),
+            startedAt: null,
+            submittedAt: null,
+            expiresAt,
+            reviewDeadline: null,
+          },
+        });
+        if (reset.count !== 1) {
+          throw new ConflictException('You already have this task assigned');
+        }
+        return tx.taskCompletion.findUniqueOrThrow({
+          where: { id: existing.id },
+          select: COMPLETION_SELECT,
+        });
+      }
       return tx.taskCompletion.create({
         select: COMPLETION_SELECT,
         data: {
@@ -550,13 +594,24 @@ export class TasksService {
     // ── API verification for supported platforms ──────────────
     // If the user has a linked social account, verify via platform API.
     // This overrides screenshot-only proof for supported platforms.
-    const apiVerified = await this.socialAuthService.verifyPlatformAction(
-      userId,
-      campaign.taskType as never,
-      campaign.targetUrl,
-    );
+    let apiVerified: boolean | null;
+    try {
+      apiVerified = await this.socialAuthService.verifyPlatformAction(
+        userId,
+        campaign.taskType as never,
+        campaign.targetUrl,
+      );
+    } catch (err) {
+      // BadRequestException = the platform definitively answered "action not
+      // performed" - always propagate. Any other error is an upstream API
+      // failure (timeout/quota/revoked token); when the campaign does manual
+      // review it should still accept the screenshot, so degrade to null.
+      if (err instanceof HttpException || campaign.autoVerify) throw err;
+      this.logger.warn(`Platform verification unavailable for ${campaign.taskType}: ${(err as Error).message} - falling back to manual review`);
+      apiVerified = null;
+    }
     // apiVerified = true → verified via API (treat as auto-verify)
-    // apiVerified = null → platform not supported or account not linked → use campaign setting
+    // apiVerified = null → platform not supported/account not linked/API down on manual-review campaigns → use campaign setting
     // apiVerified = throws → verification failed (BadRequestException propagates to user)
 
     const shouldAutoVerify = apiVerified === true ? true : campaign.autoVerify;

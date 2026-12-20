@@ -48,10 +48,8 @@ const PRIVATE_SUFFIXES = ['.local', '.internal', '.lan', '.corp', '.home', '.int
 function isIpLiteralHost(hostname: string): boolean {
   if (hostname.startsWith('[') || hostname.includes(':')) return true;
   const parts = hostname.split('.');
-  if (parts.every((p) => /^\d+$/.test(p))) return true;
-  if (parts.some((p) => /^0x[0-9a-f]*$/i.test(p))) return true;
-  if (parts.some((p) => /^0[0-7]+$/.test(p))) return true;
-  return false;
+  // Same rule as the API mirror: an IP literal has only numeric/hex labels.
+  return parts.every((p) => /^\d+$/.test(p) || /^0x[0-9a-f]+$/i.test(p));
 }
 
 /** Safety rules that apply to every task link, mirrors task-url.util.ts. */
@@ -68,7 +66,7 @@ function targetUrlSafetyError(targetUrl: string): string | null {
   if (url.username || url.password) {
     return 'Link must not contain login credentials';
   }
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (isIpLiteralHost(host) || PRIVATE_HOSTNAMES.has(host) ||
       PRIVATE_SUFFIXES.some((s) => host.endsWith(s)) || !host.includes('.')) {
     return 'Must point to a public website';
@@ -76,7 +74,7 @@ function targetUrlSafetyError(targetUrl: string): string | null {
   if (url.port !== '' && url.port !== '80' && url.port !== '443') {
     return 'Must use the standard web port (80 or 443)';
   }
-  if (URL_SHORTENER_HOSTS.has(host)) {
+  if ([...URL_SHORTENER_HOSTS].some((d) => hostMatches(host, d))) {
     return 'No link shorteners - paste the real destination so users can see where they are going';
   }
   return null;
@@ -99,7 +97,7 @@ export function taskUrlError(taskType: string, targetUrl: string): string | null
   if (!domains) return null;
   let hostname: string;
   try {
-    hostname = new URL(targetUrl).hostname.toLowerCase();
+    hostname = new URL(targetUrl).hostname.toLowerCase().replace(/\.$/, '');
   } catch {
     return null;
   }
