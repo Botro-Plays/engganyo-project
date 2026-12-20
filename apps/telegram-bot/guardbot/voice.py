@@ -213,7 +213,11 @@ async def enqueue(chat_id: int, track: dict) -> str:
     """"playing" when the track went straight to the call, "queued" when it
     waits behind the current one, "novoice" when voice play is not possible
     (no helper online, no pytgcalls, join refused)."""
-    pair = await _app()
+    try:
+        pair = await _app()
+    except Exception as e:  # noqa: BLE001 - engine start must never break the file path
+        log.info("voice engine start failed: %s", e)
+        pair = None
     if pair is None:
         return "novoice"
     app, cli = pair
