@@ -8,7 +8,9 @@ the chat itself. Queues live in memory only: a restart clears them.
 from __future__ import annotations
 
 import asyncio
+import glob
 import logging
+import os
 import shutil
 import tempfile
 from collections import deque
@@ -45,6 +47,7 @@ class Player:
         self.kb_reply = None         # kept for compat; keyboard now anchors via the panel's mention
         self.kb_track = None         # the track the shown controls belong to
         self.kb_by = None            # the requester's mention (selective keyboard remove target)
+        self.repeat = "off"          # off -> track -> queue
 
 
 def get(chat_id: int) -> "Player | None":
@@ -54,6 +57,13 @@ def get(chat_id: int) -> "Player | None":
 def bind(bot, on_track_end) -> None:
     global _bot, _on_track_end
     _bot, _on_track_end = bot, on_track_end
+    # every leftover track dir is garbage after a restart - players live in
+    # memory, so sweep them instead of letting the temp dir fill the disk
+    try:
+        for d in glob.glob(os.path.join(tempfile.gettempdir(), "musicq-*")):
+            shutil.rmtree(d, ignore_errors=True)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _bot_for(chat_id: int):
@@ -408,6 +418,48 @@ async def _advance(chat_id: int) -> bool:
         except Exception:  # noqa: BLE001
             pass
     return False
+
+
+async def set_repeat(chat_id: int) -> str | None:
+    """Cycle the loop mode off -> track -> queue. None when nothing plays."""
+    p = get(chat_id)
+    if p is None or p.now is None:
+        return None
+    p.repeat = {"off": "track", "track": "queue", "queue": "off"}[p.repeat]
+    return p.repeat
+
+
+async def shuffle(chat_id: int) -> bool:
+    """Randomize the pending queue - the playing track stays untouched."""
+    p = get(chat_id)
+    if p is None or len(p.queue) < 2:
+        return False
+    import random
+    q = list(p.queue)
+    random.shuffle(q)
+    p.queue = deque(q)
+    return True
+
+
+async def seek(chat_id: int, seconds: float) -> bool:
+    """Jump the playing track to an absolute position. Engines without
+    time-control report unsupported instead of pretending it worked."""
+    p = get(chat_id)
+    pair = await _app()
+    if p is None or p.now is None or pair is None:
+        return False
+    app, _ = pair
+    try:
+        await app.change_time_call(chat_id, max(0, seconds))
+    except Exception:  # noqa: BLE001 - engines without seek support
+        return False
+    import time
+    p.now["started"] = time.time() - max(0, seconds)
+    if p.paused:
+        p.now["held"] = time.time()
+    else:
+        p.now.pop("held", None)
+    return True
 
 
 async def pause_toggle(chat_id: int) -> bool | None:

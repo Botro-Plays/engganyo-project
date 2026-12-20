@@ -359,10 +359,14 @@ def _panel_text(chat_id: int, p: "voice.Player") -> str:
 def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
     if p.now is None:
         return None
+    rep = {"off": "🔁 Off", "track": "🔂 Track", "queue": "🔁 Queue"}[p.repeat]
     return InlineKeyboardMarkup([
         [B("⏯ Pause", callback_data=f"mu|{chat_id}|p"),
          B("⏭ Next", callback_data=f"mu|{chat_id}|n"),
          B("⏹ Stop", callback_data=f"mu|{chat_id}|s")],
+        [B(rep, callback_data=f"mu|{chat_id}|r"),
+         B("🔀 Shuffle", callback_data=f"mu|{chat_id}|h"),
+         B("⏩ +30s", callback_data=f"mu|{chat_id}|k")],
         [B("📃 Queue", callback_data=f"mu|{chat_id}|q")],
     ])
 
@@ -468,7 +472,38 @@ def _ensure_progress(chat_id: int) -> None:
         _progress_tasks[chat_id] = asyncio.get_running_loop().create_task(_progress_loop(chat_id))
 
 
+async def _replay_copy(t: dict, mode: str) -> dict | None:
+    """A fresh copy of an ended track for the loop modes. Stream tracks reuse
+    their source URL (still warm from the play that just finished); file tracks
+    re-probe their watch link because _advance deletes their tmpdir."""
+    if mode == "off":
+        return None
+    if t.get("stream"):
+        src = t["stream"]
+    elif t.get("url"):
+        info = await _yt_probe(t["url"])
+        src = _stream_url(info or {})
+    else:
+        return None
+    if not src:
+        return None
+    nt = dict(t)
+    nt.update(path="", tmpdir=None, stream=src)
+    nt.pop("started", None)
+    nt.pop("held", None)
+    return nt
+
+
 async def _track_ended(chat_id: int) -> None:
+    p = voice.get(chat_id)
+    t = p.now if p else None
+    if t is not None:
+        try:
+            rp = await _replay_copy(t, p.repeat)
+        except Exception:  # noqa: BLE001 - a failed re-probe must not stall the queue
+            rp = None
+        if rp is not None:
+            (p.queue.appendleft if p.repeat == "track" else p.queue.append)(rp)
     await voice._advance(chat_id)
     p = voice.get(chat_id)
     if p is not None and p.now is not None:
@@ -510,6 +545,17 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif op == "s":
         await q.answer(tr(cid, "MUSIC_STOPPED"))
         await voice.stop(cid)
+    elif op == "r":
+        if await voice.set_repeat(cid) is None:
+            return await q.answer(tr(cid, "MUSIC_NOTHING"))
+        await q.answer()
+    elif op == "h":
+        await voice.shuffle(cid)
+        await q.answer()
+    elif op == "k":
+        if not await voice.seek(cid, voice.elapsed(p.now) + 30):
+            return await q.answer(tr(cid, "MUSIC_NOSEEK"), show_alert=True)
+        await q.answer()
     else:
         return await q.answer()
     await _refresh_panel(bot, cid)
