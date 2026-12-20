@@ -227,24 +227,38 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
 
 
 async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
-    """The panel is a plain message; the controls live on the requester's bottom
-    keyboard, selective so only they see it (the track's /music message anchors it)."""
+    """Panel = its own message (never swept by the 'one message at a time' rule);
+    controls = a tiny second message whose selective bottom keyboard only the
+    requester sees (their /music message anchors it)."""
     from . import rk
     t = p.now
     if p.kb_reply is not None and p.kb_uid != t.get("uid"):
         await _drop_keyboard(bot, chat_id, p)   # a different requester takes over: their keyboard replaces the old one
-    m = await rk.show(bot, chat_id, _panel_text(chat_id, p), _panel_kb(chat_id, p),
-                      user_id=t.get("uid") or None, reply_to=t.get("cmd_mid"),
-                      disable_web_page_preview=True)
-    if m is not None:
-        p.panel_id, p.kb_uid, p.kb_reply, p.kb_track = m.message_id, t.get("uid"), t.get("cmd_mid"), t
+    if p.panel_id is not None:
+        try:
+            await bot.delete_message(chat_id, p.panel_id)   # one panel at a time
+        except TelegramError:
+            pass
+        p.panel_id = None
+    try:
+        m = await bot.send_message(chat_id, _panel_text(chat_id, p), parse_mode="HTML",
+                                   disable_web_page_preview=True,
+                                   reply_to_message_id=t.get("cmd_mid"), allow_sending_without_reply=True)
+        p.panel_id = m.message_id
+    except TelegramError:
+        return
+    await rk.show(bot, chat_id, "🎛 Controls", _panel_kb(chat_id, p),
+                  user_id=t.get("uid") or None, reply_to=t.get("cmd_mid"),
+                  allow_sending_without_reply=True)
+    p.kb_uid, p.kb_reply, p.kb_track = t.get("uid"), t.get("cmd_mid"), t
 
 
 async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
-    """Playback ended: the requester's control keyboard goes away too."""
+    """Playback ended: the requester's control keyboard and its message go away."""
     if p.kb_reply is None:
         return
     from . import rk
+    await rk._forget_previous(bot, chat_id, p.kb_uid)
     try:
         m = await bot.send_message(chat_id, "🎵", reply_to_message_id=p.kb_reply,
                                    allow_sending_without_reply=True,
