@@ -288,27 +288,42 @@ export class TasksService {
     }
 
     // ── Anti-abuse: bidirectional farming detection ───────────
-    // Block if the campaign creator has also completed tasks from the assignee's campaigns
-    const bidirectional = await this.prisma.taskCompletion.findFirst({
+    // Block only on a real quid-pro-quo pattern: the campaign creator has
+    // repeatedly verified tasks on the assignee's campaigns within the last
+    // 30 days. Occasional mutual completions are normal in a small community
+    // where creators also do tasks - they earn one deduped flag for review,
+    // not a block.
+    const MUTUAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+    const MUTUAL_BLOCK = 3;
+    const mutualCount = await this.prisma.taskCompletion.count({
       where: {
         userId: campaign.userId,
         campaign: { userId },
-        status: { in: [CompletionStatus.VERIFIED, CompletionStatus.SUBMITTED] },
+        status: CompletionStatus.VERIFIED,
+        assignedAt: { gte: new Date(Date.now() - MUTUAL_WINDOW_MS) },
       },
-      select: { id: true },
     });
-    if (bidirectional) {
-      this.logger.warn(`Bidirectional farming blocked: user ${userId} and creator ${campaign.userId} are farming each other's campaigns`);
+    if (mutualCount >= MUTUAL_BLOCK) {
+      this.logger.warn(`Bidirectional farming blocked: user ${userId} and creator ${campaign.userId} have ${mutualCount} mutual verified completions in 30d`);
       void this.antiAbuseService.flagUser(
         userId,
         'bidirectional_farm',
         'high',
-        `User and creator ${campaign.userId} are completing each other's campaigns`,
-        { creatorId: campaign.userId, campaignId },
+        `Creator ${campaign.userId} has ${mutualCount} verified completions on this user's campaigns in 30 days`,
+        { creatorId: campaign.userId, campaignId, mutualCount },
       ).catch(() => null);
       throw new BadRequestException(
         'This assignment is restricted due to potential collusion. Contact support if you believe this is an error.',
       );
+    }
+    if (mutualCount > 0) {
+      void this.antiAbuseService.flagUser(
+        userId,
+        'bidirectional_farm',
+        'medium',
+        `Creator ${campaign.userId} has ${mutualCount} verified completion(s) on this user's campaigns in 30 days`,
+        { creatorId: campaign.userId, campaignId, mutualCount },
+      ).catch(() => null);
     }
 
     // ── Anti-abuse: social graph concentration ─────────────────
@@ -474,7 +489,7 @@ export class TasksService {
     const completionSeconds = Math.round(completionTimeMs / 1000);
     const SUSPICIOUS_THRESHOLD_MS = 5_000; // 5 seconds
     const RAPID_WINDOW_MS = 60 * 60 * 1000; // 1 hour
-    const RAPID_COUNT_THRESHOLD = 3;
+    const RAPID_COUNT_THRESHOLD = 10; // 3/hr was normal user speed - real bots are far faster
 
     if (completionTimeMs < SUSPICIOUS_THRESHOLD_MS) {
       this.logger.warn(`Suspicious timing: user ${userId} completed task ${completion.id} in ${completionTimeMs}ms`);

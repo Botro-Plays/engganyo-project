@@ -182,6 +182,11 @@ TEXTS["invite"] = ("🏆 <b>Invite Contest</b>\nA ranking of who brings the most
 TEXTS["portal"] = ("🚪 <b>Portal</b>\nA verified entrance: people open the portal link, pass a quick check in private chat, and get a <b>single-use link that expires</b>.\n\n"
                    "<b>Switch:</b> {{portal.on:st}}\n<b>Check:</b> {{portal.verify:capmode}} · link lifetime {{portal.ttl}} min\n\n"
                    "<i>Share the portal link instead of the public link, or post the portal into the group or a channel.</i>")
+TEXTS["music"] = ("🎵 <b>Music</b>\n<code>/music song name</code> plays a track in the group's live voice chat through the connected Helper account; "
+                  "when voice play is off or the Helper is offline the track arrives as an audio file instead.\n\n"
+                  "<b>Play in voice chat:</b> {{music.vc:st}}\n\n"
+                  "<i>The Helper starts the voice chat itself when none is running - it only plays and never writes in the chat. "
+                  "Tap 🔎 Check Helper to see if an account is connected.</i>")
 TEXTS["c_portal"] = ("🚪 <b>Portal</b>\nA verified entrance to your channel: people open the portal link, pass a quick check in private chat, and get a <b>single-use link that expires</b>.\n\n"
                     "<b>Switch:</b> {{portal.on:st}}\n<b>Check:</b> {{portal.verify:capmode}} · link lifetime {{portal.ttl}} min\n\n"
                     "<i>Post the portal in your channel and keep the channel itself private, so everyone comes in through the check.</i>")

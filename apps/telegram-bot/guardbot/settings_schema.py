@@ -170,7 +170,7 @@ MENUS = {
             [("sub", "tag", "Tag"), ("sub", "link", "Link")],
             [("sub", "tagall", "🔔 Tag Everyone"), ("sub", "invite", "🏆 Invite Contest")],
             [("sub", "portal", "🚪 Portal")],
-            [("sub", "guardian", "Guardian Bot")],
+            [("sub", "guardian", "Guardian Bot"), ("sub", "music", "🎵 Music")],
             [("sub", "delete", "Deleting Messages")],
             [("sub", "lang", "Lang"), ("act", "close", "Close"), ("sub", "other", "Other")],
         ],
@@ -753,6 +753,10 @@ MENUS["tagall"] = {"t": "", "parent": "main", "rows": [
     [("tog", "tagall.hide", "🙈 Hide users")],
     [("act", "tagall_emoji", "😀 Hide emoji")],
     [("num", "tagall.size", "👥 Per Message", (1, 12))]]}
+DEFAULT_SETTINGS["music"] = {"vc": True}
+MENUS["music"] = {"t": "", "parent": "main", "rows": [
+    [("tog", "music.vc", "🔊 Play in voice chat")],
+    [("act", "music_status", "🔎 Check Helper")]]}
 
 # ------------------------------------------------------------------------------------------------ channel menus
 DEFAULT_SETTINGS["ch"] = {

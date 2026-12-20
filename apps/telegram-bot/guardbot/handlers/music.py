@@ -19,7 +19,7 @@ from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from .. import database, userbot, voice
 from ..core.punish import say
-from ..core.registry import command
+from ..core.registry import action, command
 from ..lang import tr
 
 log = logging.getLogger(__name__)
@@ -283,7 +283,9 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     track = await _resolve(query)
 
     if track is not None:
-        res = await voice.enqueue(chat.id, track)
+        res = "novoice"
+        if database.get().get_path(chat.id, "music.vc", True):
+            res = await voice.enqueue(chat.id, track)
         p = voice.get(chat.id)
         if res == "playing" and p is not None:
             p.panel_id = getattr(status, "message_id", None) or p.panel_id
@@ -333,6 +335,11 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
             pass
     if not sent:
         await say(ctx, chat.id, tr(chat.id, "MUSIC_NOT_FOUND"))
+
+
+@action("music_status")
+async def a_music_status(update, ctx, cid, q):
+    await q.answer(await voice.helper_status(), show_alert=True)
 
 
 def register(app):

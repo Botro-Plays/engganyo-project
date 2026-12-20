@@ -288,6 +288,26 @@ export class AntiAbuseService {
     description: string,
     metadata?: Record<string, unknown>,
   ) {
+    // One open flag per user+type: repeats refresh the evidence on the existing
+    // flag instead of stacking rows. Without this, a user retrying a blocked
+    // action multiplied flags and could reach auto-suspend thresholds by
+    // tapping accept again.
+    const open = await this.prisma.abuseFlag.findFirst({
+      where: { userId, flagType, isResolved: false },
+      select: { id: true, severity: true },
+    });
+    if (open) {
+      const rank: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
+      const flag = await this.prisma.abuseFlag.update({
+        where: { id: open.id },
+        data: {
+          description,
+          metadata: metadata as object | undefined,
+          severity: (rank[severity] ?? 0) > (rank[open.severity] ?? 0) ? severity : open.severity,
+        },
+      });
+      return flag;
+    }
     const flag = await this.prisma.abuseFlag.create({
       data: { userId, flagType, severity, description, metadata: metadata as object | undefined },
     });

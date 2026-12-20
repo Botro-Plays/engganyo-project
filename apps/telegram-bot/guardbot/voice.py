@@ -92,16 +92,49 @@ async def _try_join(cli, chat_id: int) -> bool:
     if _bot is None:
         return False
     try:
+        from telethon.errors import UserAlreadyParticipantError
+        from telethon.tl.functions.messages import ImportChatInviteRequest
         link = await _bot.create_chat_invite_link(chat_id)
         h = (link.invite_link or "").rsplit("/", 1)[-1].lstrip("+")
         if not h:
             return False
-        from telethon.tl.functions.messages import ImportChatInviteRequest
-        await asyncio.wait_for(cli(ImportChatInviteRequest(h)), timeout=30)
+        try:
+            await asyncio.wait_for(cli(ImportChatInviteRequest(h)), timeout=30)
+        except UserAlreadyParticipantError:
+            pass  # already inside - that is the goal
         return True
     except Exception as e:  # noqa: BLE001
         log.info("voice invite-join failed in %s: %s", chat_id, e)
         return False
+
+
+async def _try_start_call(cli, chat_id: int) -> bool:
+    """No live voice chat: the Helper starts the group video chat itself.
+    Needs the chat's 'start video chats' permission (admins, or members when
+    the group allows it)."""
+    try:
+        from telethon.tl.functions.phone import CreateGroupCallRequest
+        peer = await cli.get_input_entity(chat_id)
+        await asyncio.wait_for(cli(CreateGroupCallRequest(peer=peer)), timeout=30)
+        await asyncio.sleep(2)  # let the call register before pytgcalls joins it
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.info("voice start-call failed in %s: %s", chat_id, e)
+        return False
+
+
+async def helper_status() -> str:
+    """One-line diagnostics for admins: is a Helper account reachable?"""
+    pair = await _app()
+    if pair is None:
+        return "❌ No Helper account is connected - /music sends files only."
+    cli = pair[1]
+    try:
+        me = await cli.get_me()
+        who = "@" + me.username if getattr(me, "username", None) else str(getattr(me, "id", ""))
+    except Exception:  # noqa: BLE001
+        who = "account"
+    return f"✅ Helper connected ({who}) - /music can play in the voice chat."
 
 
 async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
@@ -109,12 +142,23 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     from pytgcalls.types import AudioQuality, MediaStream
     stream = MediaStream(track["path"], AudioQuality.HIGH,
                          video_flags=MediaStream.Flags.IGNORE)
+
+    async def _play():
+        await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
+
     try:
-        await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
-    except Exception:
+        await _play()
+    except Exception as first:
         if not await _try_join(cli, chat_id):
-            raise
-        await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
+            raise first
+        try:
+            await _play()
+        except Exception:
+            # inside but still not playing: the group may have no live voice
+            # chat - the Helper starts one, then joins it
+            if not await _try_start_call(cli, chat_id):
+                raise
+            await _play()
     try:
         await app.unmute(chat_id)
     except Exception:  # noqa: BLE001
