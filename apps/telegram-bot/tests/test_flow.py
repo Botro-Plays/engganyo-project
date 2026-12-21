@@ -1482,6 +1482,51 @@ async def main():
     _lg.getLogger("guardbot").removeHandler(_h4)
     check(f"ran {ran4} command calls ({len(_CMDS)} commands x 4 situations), errors: {len(errs4)}", not errs4, errs4[:5])
 
+    print("- music: streams resume when cut early, seek restarts the source")
+    from guardbot import voice as _v
+    from guardbot.handlers import music as _m
+
+    async def _fake_probe(url):
+        return {"url": "https://fresh.example/a.m4a", "http_headers": {"User-Agent": "x"}}
+    _orig_probe, _m._yt_probe = _m._yt_probe, _fake_probe
+    pl = _v.Player()
+    tr = _v.new_track("Song", "Band", 200, "", None, url="https://www.youtube.com/watch?v=abc")
+    tr["stream"] = "https://old.example/a.m4a"
+    tr["started"] = time.time() - 90
+    pl.now = tr
+    check("a stream cut at 1:30 of 3:20 is resumed", await _m._resume_early(pl, tr))
+    nt = pl.queue[0]
+    check("the resume starts where it stopped, on the fresh URL",
+          nt["resume_at"] == 90 and nt["stream"] == "https://fresh.example/a.m4a" and nt["headers"] == {"User-Agent": "x"})
+    pl.queue.clear()
+    tr["started"] = time.time() - 198
+    check("a stream that ran to its end is not resumed", not await _m._resume_early(pl, tr) and not pl.queue)
+    tr["started"] = time.time() - 50
+    tr["resumes"] = 6
+    check("a source that keeps dying stops after 6 quick resumes", not await _m._resume_early(pl, tr))
+    tr["resumes"] = 6
+    tr["seg_from"] = 0
+    tr["started"] = time.time() - 120
+    check("a long steady stretch resets the resume counter", await _m._resume_early(pl, tr))
+    _m._yt_probe = _orig_probe
+    _v._players[777] = pl2 = _v.Player()
+    pl2.now = {"title": "S", "duration": 200, "stream": "u", "tmpdir": None, "started": time.time()}
+    _adv = _v._advance
+    seen = {}
+
+    async def _fake_adv(cid):
+        if pl2.queue:
+            seen["q"] = dict(pl2.queue[0])
+        return True
+    _v._advance = _fake_adv
+    check("seek queues the same source at the new offset", await _v.seek(777, 45) and seen["q"]["resume_at"] == 45)
+    _v._advance = _fake_adv
+    pl2.queue.clear()
+    seen.clear()
+    check("seeking past the end just moves on to the next track", await _v.seek(777, 199) and "q" not in seen)
+    _v._advance = _adv
+    _v._players.pop(777, None)
+
     await app.shutdown()
     bad = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(bad)}/{len(results)} passed")

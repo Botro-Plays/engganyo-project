@@ -36,7 +36,7 @@ def _start_lock(chat_id: int) -> asyncio.Lock:
 
 
 class Player:
-    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by")
+    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "repeat")
 
     def __init__(self):
         self.queue = deque()
@@ -291,8 +291,15 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     # a downloaded file plays local; a stream track hands ffmpeg the source
     # URL directly - no download wait, no length limit
     src = track.get("path") or track.get("stream")
+    # resume_at: a dropped connection or a seek restarts the source mid-track
+    skip = int(track.get("resume_at") or 0)
+    extra = {}
+    if skip > 0:
+        extra["ffmpeg_parameters"] = f"-ss {skip}"
+    if track.get("headers") and not track.get("path"):
+        extra["headers"] = track["headers"]
     stream = MediaStream(src, AudioQuality.HIGH,
-                         video_flags=MediaStream.Flags.IGNORE)
+                         video_flags=MediaStream.Flags.IGNORE, **extra)
 
     # settle everything up front, then a single play(): every extra play()
     # while already in the call hot-swaps the source, and the killed stream
@@ -318,8 +325,9 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     except Exception:  # noqa: BLE001
         pass
     import time
-    track["started"] = time.time()
+    track["started"] = time.time() - skip
     track.pop("held", None)
+    track.pop("resume_at", None)
     p.now = track
     p.paused = False
 
@@ -442,24 +450,27 @@ async def shuffle(chat_id: int) -> bool:
 
 
 async def seek(chat_id: int, seconds: float) -> bool:
-    """Jump the playing track to an absolute position. Engines without
-    time-control report unsupported instead of pretending it worked."""
+    """Jump the playing track to an absolute position by restarting its source
+    there (ffmpeg -ss). Past the end it simply moves on to the next track."""
     p = get(chat_id)
-    pair = await _app()
-    if p is None or p.now is None or pair is None:
+    t = p.now if p else None
+    if t is None:
         return False
-    app, _ = pair
-    try:
-        await app.change_time_call(chat_id, max(0, seconds))
-    except Exception:  # noqa: BLE001 - engines without seek support
+    seconds = max(0, int(seconds))
+    dur = t.get("duration") or 0
+    if dur and seconds >= dur - 2:
+        return await _advance(chat_id)
+    if not (t.get("path") or t.get("stream")):
         return False
-    import time
-    p.now["started"] = time.time() - max(0, seconds)
-    if p.paused:
-        p.now["held"] = time.time()
-    else:
-        p.now.pop("held", None)
-    return True
+    nt = dict(t)
+    nt["resume_at"] = seconds
+    t["tmpdir"] = None   # the copy owns the downloaded file now
+    p.queue.appendleft(nt)
+    paused = p.paused
+    ok = await _advance(chat_id)
+    if ok and paused:
+        await pause_toggle(chat_id)
+    return ok
 
 
 async def pause_toggle(chat_id: int) -> bool | None:

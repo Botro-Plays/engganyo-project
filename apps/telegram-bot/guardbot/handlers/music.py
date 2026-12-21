@@ -231,6 +231,7 @@ async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False) -> dict
             track = voice.new_track(title, performer[:64], real, "", None,
                                     url=f"https://www.youtube.com/watch?v={vid}" if vid else "")
             track["stream"] = surl
+            track["headers"] = info.get("http_headers") or None
             track["key"] = f"mu:yt:{vid}" if vid else None
             return track
         # no usable stream URL - fall through to the download path
@@ -488,22 +489,55 @@ async def _replay_copy(t: dict, mode: str) -> dict | None:
     if not src:
         return None
     nt = dict(t)
-    nt.update(path="", tmpdir=None, stream=src)
-    nt.pop("started", None)
-    nt.pop("held", None)
+    nt.update(path="", tmpdir=None, stream=src, resumes=0)
+    for k in ("started", "held", "resume_at"):
+        nt.pop(k, None)
     return nt
+
+
+async def _resume_early(p, t: dict) -> bool:
+    """A stream that ends well before its known duration was cut by a dropped
+    connection or an expired source URL (they last hours), not finished:
+    queue the same track from where it stopped, on a freshly probed URL."""
+    dur = t.get("duration") or 0
+    pos = int(voice.elapsed(t))
+    if not (t.get("stream") and dur and pos < dur - 8):
+        return False
+    resumes = t.get("resumes", 0)
+    if pos - int(t.get("seg_from") or 0) > 60:
+        resumes = 0   # it played steadily since the last resume
+    if resumes >= 6:
+        return False
+    src, hdrs = t["stream"], t.get("headers")
+    if t.get("url"):
+        info = await _yt_probe(t["url"])
+        fresh = _stream_url(info or {})
+        if fresh:
+            src, hdrs = fresh, (info or {}).get("http_headers")
+    nt = dict(t)
+    nt.update(stream=src, headers=hdrs, resume_at=pos, seg_from=pos, resumes=resumes + 1)
+    nt.pop("held", None)
+    log.info("music stream cut at %ss of %ss in %s - resuming (%s/6)", pos, dur, t.get("title"), resumes + 1)
+    p.queue.appendleft(nt)
+    return True
 
 
 async def _track_ended(chat_id: int) -> None:
     p = voice.get(chat_id)
     t = p.now if p else None
+    resumed = False
     if t is not None:
         try:
-            rp = await _replay_copy(t, p.repeat)
-        except Exception:  # noqa: BLE001 - a failed re-probe must not stall the queue
-            rp = None
-        if rp is not None:
-            (p.queue.appendleft if p.repeat == "track" else p.queue.append)(rp)
+            resumed = await _resume_early(p, t)
+        except Exception as e:  # noqa: BLE001 - a failed re-probe must not stall the queue
+            log.info("music resume failed: %s", e)
+        if not resumed:
+            try:
+                rp = await _replay_copy(t, p.repeat)
+            except Exception:  # noqa: BLE001
+                rp = None
+            if rp is not None:
+                (p.queue.appendleft if p.repeat == "track" else p.queue.append)(rp)
     await voice._advance(chat_id)
     p = voice.get(chat_id)
     if p is not None and p.now is not None:
