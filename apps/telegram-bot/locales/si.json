@@ -269,6 +269,7 @@
   "MUSIC_NOTHING": "Nothing is playing right now.",
   "MUSIC_FULL": "🚧 <b>Queue is full</b>\n<i>Wait for a slot to free up, or /music again after a track ends.</i>",
   "MUSIC_NOSEEK": "⏩ Seek is not supported on this stream.",
+  "MUSIC_ADD_PROMPT": "🎵 <b>Add a song</b>\nSend the song name or a YouTube link - it plays in the channel's live stream.",
   "MUSIC_ADMINS_ONLY": "⛔ Only the channel admins control the music."
  },
  "ui": {
