@@ -857,16 +857,18 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
         p.dm_panels[qmsg.chat.id] = getattr(m, "message_id", None) or qmsg.message_id
 
 
-async def _animate_search(bot, chat_id: int, mid: int, query: str) -> None:
+async def _animate_search(bot, chat_id: int, mid: int, query: str,
+                          lang: int | None = None) -> None:
     """Cycle the status line 'Searching.', 'Searching..', 'Searching...' while
     the resolver works so the wait visibly looks like a live search."""
+    lid = chat_id if lang is None else lang
     dots = 1
     try:
-        while True:
+        for _ in range(50):   # ~60s cap: a wedged resolver must not spam edits
             try:
                 await bot.edit_message_text(
                     chat_id=chat_id, message_id=mid,
-                    text=tr(chat_id, "MUSIC_SEARCHING_ANIM", dots="." * dots,
+                    text=tr(lid, "MUSIC_SEARCHING_ANIM", dots="." * dots,
                             query=esc(query[:80])),
                     parse_mode="HTML")
             except TelegramError:
@@ -874,7 +876,7 @@ async def _animate_search(bot, chat_id: int, mid: int, query: str) -> None:
             dots = dots % 3 + 1
             await asyncio.sleep(1.2)
     except asyncio.CancelledError:
-        return
+        pass
 
 
 async def _stop_search_anim(anim) -> None:
@@ -904,7 +906,7 @@ async def in_music_add(update, ctx, pend, msg):
     status = await msg.reply_text(tr(cid, "MUSIC_SEARCHING", query=esc(query[:80])),
                                   parse_mode="HTML")
     anim = asyncio.get_running_loop().create_task(
-        _animate_search(ctx.bot, msg.chat.id, status.message_id, query)) if status else None
+        _animate_search(ctx.bot, msg.chat.id, status.message_id, query, lang=cid)) if status else None
     try:
         track = await _resolve(query, vc)
     finally:
