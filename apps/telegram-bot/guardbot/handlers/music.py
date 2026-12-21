@@ -845,15 +845,18 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
 @command("music", "song", role="👥", desc="Play a song in the voice chat or send it")
 async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     chat, msg = update.effective_chat, update.effective_message
+    chan = chat.type == "channel"   # channel commands stay silent: no chatter posts
     query = (args or "").strip()
     if not query:
         rep = msg.reply_to_message
         query = (((rep.text or rep.caption) if rep else "") or "").strip()
     if not query:
+        if chan:
+            return
         return await say(ctx, chat.id, tr(chat.id, "MUSIC_USAGE"))
 
     vc = database.get().get_path(chat.id, "music.vc", True)
-    status = await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])))
+    status = None if chan else await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])))
     if vc:
         # the call engine takes seconds to boot - start it while the song resolves;
         # the callback drains any startup error so nothing is left unretrieved
@@ -918,14 +921,14 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
                         text=text, parse_mode="HTML")
                 except TelegramError:
                     pass
-            else:
+            elif not chan:
                 await say(ctx, chat.id, text)
             await _refresh_panel(ctx.bot, chat.id)
             return
         # "novoice" / "full" - the voice chat is not reachable: send the file
-        if res == "full":
+        if res == "full" or chan:
             sent = False   # queue is full - say so below, do not pretend the song was missing
-            voice.cleanup(track)
+            voice.cleanup(track)   # channels never get file posts either
         else:
             if not track.get("path") and track.get("url"):
                 # stream-only track and no voice: fetch the audio file so the
@@ -963,7 +966,7 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
             await status.delete()
         except TelegramError:
             pass
-    if not sent:
+    if not sent and not chan:
         key = "MUSIC_FULL" if track is not None and res == "full" else "MUSIC_NOT_FOUND"
         await say(ctx, chat.id, tr(chat.id, key))
 
