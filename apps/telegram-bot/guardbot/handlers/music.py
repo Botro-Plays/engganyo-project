@@ -852,12 +852,15 @@ async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
 
 
 async def _send_private_panel(bot, uid: int, cid: int, p: "voice.Player") -> bool:
-    """DM the requester the live player screen (bottom keyboard). Registers the
-    screen in p.dm_panels so the clock keeps ticking there. False when the user
-    has no open chat with the bot - the group panel is the fallback then."""
-    from . import rk
+    """DM the requester the live player screen. Registers it in p.dm_panels so
+    the clock keeps ticking there. False when the user has no open chat with
+    the bot - the group panel is the fallback then."""
+    # a plain message, not an rk screen: rk deletes and re-sends its screens on
+    # every interaction, which would churn the panel instead of editing it
     try:
-        m = await rk.show(bot, uid, _private_text(cid, p), _ctl_kb(cid, p, "home"), user_id=uid)
+        m = await bot.send_message(uid, _private_text(cid, p), parse_mode="HTML",
+                                   disable_web_page_preview=True,
+                                   reply_markup=_ctl_kb(cid, p, "home"))
     except Exception as e:  # noqa: BLE001 - no open DM: the caller falls back to the group
         log.info("private music panel for %s failed: %s", uid, e)
         return False
@@ -955,9 +958,11 @@ async def in_music_add(update, ctx, pend, msg):
         if p is not None:
             _ensure_progress(cid)
             await _show_channel_panel(ctx.bot, cid, p)
-        from . import rk
-        m = await rk.show(ctx.bot, msg.chat.id, _private_text(cid, p),
-                          _ctl_kb(cid, p, "c_music"), user_id=u.id)
+        # a plain message, not an rk screen: it must survive so the clock edits
+        # the same message instead of the screen being deleted and re-sent
+        m = await ctx.bot.send_message(msg.chat.id, _private_text(cid, p),
+                                       parse_mode="HTML", disable_web_page_preview=True,
+                                       reply_markup=_ctl_kb(cid, p, "c_music"))
         if m is not None and p is not None:
             p.dm_panels[msg.chat.id] = m.message_id
         return True
@@ -1166,9 +1171,9 @@ async def open_private(update, ctx, cid: int):
         deny = "MUSIC_ADMINS_ONLY" if (p is not None and p.chan) else "MUSIC_REQUESTER_ONLY"
         return await ctx.bot.send_message(update.effective_chat.id, tr(cid, deny),
                                           parse_mode="HTML")
-    from . import rk
-    m = await rk.show(ctx.bot, update.effective_chat.id, _private_text(cid, p),
-                      _ctl_kb(cid, p, "c_music" if (p and p.chan) else "home"), user_id=u.id)
+    m = await ctx.bot.send_message(update.effective_chat.id, _private_text(cid, p),
+                                   parse_mode="HTML", disable_web_page_preview=True,
+                                   reply_markup=_ctl_kb(cid, p, "c_music" if (p and p.chan) else "home"))
     if m is not None and p is not None:
         p.dm_panels[update.effective_chat.id] = m.message_id
 
