@@ -81,7 +81,8 @@ jobs:
           fi
           # app = anything beyond the bot and docs: only then must the bot
           # release wait for the API/web chain (API contract may have moved)
-          if echo "$CHANGED" | grep -vE "$BOT_RE" | grep -vE '^(docs/|.*\.md$)' | grep -q .; then
+          NOT_APP_RE='^(apps/telegram-bot/|infra/scripts/deploy-bot|\.github/workflows/(deploy|telegram-bot-tests)\.yml|docs/|.*\.md$)'
+          if echo "$CHANGED" | grep -vE "$NOT_APP_RE" | grep -q .; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"
@@ -194,7 +195,13 @@ jobs:
     # Single-worker suite keeps growing (onboarding walks, resilience,
     # recovery specs) — 30min was being hit and cancelling healthy runs.
     timeout-minutes: 45
-    needs: [ci-api, ci-web]
+    needs: [ci-api, ci-web, changes]
+    # a bot-only or docs-only push has nothing for the browser suite to test;
+    # PRs and manual runs have no scope job, so they always run it
+    if: >-
+      !cancelled() && github.event.inputs.bot_sha == '' &&
+      needs.ci-api.result == 'success' && needs.ci-web.result == 'success' &&
+      (needs.changes.result != 'success' || needs.changes.outputs.app == 'true')
     # Official Playwright image pinned to the exact @playwright/test
     # version in package-lock.json (1.60.0). Browsers + OS deps are
     # preinstalled, so the job no longer runs `playwright install
