@@ -65,8 +65,9 @@ test.describe('shared footer', () => {
       await page.goto(route);
       const footer = page.locator('footer');
       await expect(footer).toBeVisible();
-      await expect(footer.getByRole('navigation', { name: 'Community and contact' })).toBeVisible();
-      await expect(footer.getByRole('navigation', { name: 'Footer navigation' })).toBeVisible();
+      await expect(footer.getByRole('navigation', { name: 'Product' })).toBeVisible();
+      await expect(footer.getByRole('navigation', { name: 'Company' })).toBeVisible();
+      await expect(footer.getByRole('navigation', { name: 'Legal' })).toBeVisible();
       const mail = footer.getByRole('link', { name: 'contact@engganyo.com' });
       await expect(mail).toHaveAttribute('href', 'mailto:contact@engganyo.com');
       // Decorative icons hidden from AT (telegram svg + lucide mail svg).

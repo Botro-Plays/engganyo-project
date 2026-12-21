@@ -110,7 +110,7 @@ export function PublicHeader() {
  *  grouped link columns on the right - columns stack cleanly at narrow
  *  widths instead of squeezing into one desktop row. */
 const FOOTER_LINK_CLS =
-  'inline-flex items-center min-h-8 px-0 py-1 text-sm leading-5 text-sc-dim hover:text-sc-text transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
+  'inline-flex items-center min-h-10 px-0 py-1 text-sm leading-5 text-sc-dim hover:text-sc-text transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
 const FOOTER_HEAD_CLS =
   'text-xs font-semibold uppercase tracking-wider text-sc-text mb-2';
 
