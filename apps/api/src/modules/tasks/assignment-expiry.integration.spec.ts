@@ -310,35 +310,33 @@ run('Campaign assignment expiry - real PostgreSQL integration', () => {
     await prisma.campaign.update({ where: { id: c.id }, data: { pendingSlots: 1 } });
     const comp = await makeCompletion(c.id, a.id, 'ASSIGNED', past(1));
 
-    // User-facing cancel blocks campaigns with completions by design;
-    // admin cancel is the supported path here and refunds
-    // (total - completed - pending) = 2 slots worth. The pending slot's
-    // value stays reserved while the claim remains processable.
+    // Admin cancel releases the held (never-submitted) assignment itself:
+    // the completion is cancelled, its pending slot freed, and the refund
+    // covers every unearned slot - (total - completed - pending) = 3 slots.
     const cancel = await admin.cancelUserCampaign(adminUser.id, c.id, 'test');
-    expect(cancel.refunded).toBe(2 * 50);
+    expect(cancel.refunded).toBe(3 * 50);
 
+    // The sweep has nothing left to expire - the row is already CANCELLED.
     await tasks.sweepExpiredCampaignAssignments();
-    expect((await prisma.taskCompletion.findUnique({ where: { id: comp.id } }))!.status).toBe('EXPIRED');
+    expect((await prisma.taskCompletion.findUnique({ where: { id: comp.id } }))!.status).toBe('CANCELLED');
     const row = await counters(c.id);
     expect(row.pendingSlots).toBe(0);
     expect(row.status).toBe('CANCELLED');
 
-    // The cancel refund excluded the still-pending slot; expiry now
-    // reconciles it to the owner in a second refund row. Total returned
-    // equals every unearned slot's value - once, never twice.
+    // Total returned equals every unearned slot's value - once, never twice.
     const refunds = await prisma.transaction.findMany({
       where: { type: TransactionType.REFUND_CAMPAIGN_CANCEL, referenceId: c.id },
     });
-    expect(refunds.length).toBe(2);
+    expect(refunds.length).toBe(1);
     expect(refunds.reduce((s, r) => s + Math.abs(r.amount), 0)).toBe(3 * 50);
 
-    // Repeated processing cannot refund again: the row is EXPIRED.
+    // Repeated processing cannot refund again.
     await tasks.sweepExpiredCampaignAssignments();
     const refundsAfter = await prisma.transaction.findMany({
       where: { type: TransactionType.REFUND_CAMPAIGN_CANCEL, referenceId: c.id },
     });
-    expect(refundsAfter.length).toBe(2);
-    expect((await prisma.taskCompletion.findUnique({ where: { id: comp.id } }))!.status).toBe('EXPIRED');
+    expect(refundsAfter.length).toBe(1);
+    expect((await prisma.taskCompletion.findUnique({ where: { id: comp.id } }))!.status).toBe('CANCELLED');
   });
 
   it('expire-then-cancel settles the slot value via the cancel refund', async () => {

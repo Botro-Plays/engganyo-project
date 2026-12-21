@@ -293,7 +293,7 @@ run('Campaign cancellation - real PostgreSQL integration', () => {
     expect(s.refunds).toHaveLength(0);
   });
 
-  it('ordered outcome - assignment first: admin cancel keeps the pending slot consumed and refunds only the free pool', async () => {
+  it('ordered outcome - assignment first: admin cancel releases the held slot and refunds the full pool', async () => {
     const owner = await makeUser();
     const worker = await makeUser();
     const adminUser = await makeUser('SUPER_ADMIN');
@@ -302,17 +302,19 @@ run('Campaign cancellation - real PostgreSQL integration', () => {
     await tasks.assignTask(worker.id, campaign.id, 'ADMIN');
     const result = await admin.cancelUserCampaign(adminUser.id, campaign.id, 'review');
 
-    // Defined behavior: the in-flight assignment remains the worker's - its
-    // slot is NOT refunded. Refund = (10 − 0 − 1) × 50 = 450.
+    // Held (never-submitted) assignments no longer block cancellation: the
+    // completion is cancelled, its pending slot released, and the worker's
+    // reserved value goes back to the owner's pool. Refund = 10 × 50 = 500.
     const s = await state(campaign.id, owner.id);
-    expect(result.refunded).toBe(450);
+    expect(result.refunded).toBe(500);
     expect(s.campaign.status).toBe(CampaignStatus.CANCELLED);
-    expect(s.campaign.pendingSlots).toBe(1);
+    expect(s.campaign.pendingSlots).toBe(0);
     expect(s.completions).toHaveLength(1);
+    expect(s.completions[0].status).toBe(CompletionStatus.CANCELLED);
     expect(s.refunds).toHaveLength(1);
-    expect(s.refunds[0].amount).toBe(450);
-    expect(s.walletRow.balance).toBe(925);
-    expect(s.user.creditBalance).toBe(925);
+    expect(s.refunds[0].amount).toBe(500);
+    expect(s.walletRow.balance).toBe(975);
+    expect(s.user.creditBalance).toBe(975);
   });
 
   it('ordered outcome - cancellation first: assignment cannot claim a refunded slot', async () => {

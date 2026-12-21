@@ -137,7 +137,7 @@ export class ChallengesService {
       maxReward: cfg('challenge_max_reward', 500),
       defaultTtlHours: cfg('challenge_default_ttl_hours', 48),
       maxTtlHours: cfg('challenge_max_ttl_hours', 168),
-      reviewHours: cfg('challenge_review_hours', 48),
+      reviewHours: cfg('challenge_review_hours', 24),
     };
   }
 
