@@ -59,6 +59,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event.inputs.bot_sha == ''
     outputs:
       bot: ${{ steps.scope.outputs.bot }}
+      app: ${{ steps.scope.outputs.app }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,10 +72,19 @@ jobs:
             BEFORE="${{ github.sha }}^"
           fi
           echo "scope diff: $BEFORE..${{ github.sha }}"
-          if git diff --name-only "$BEFORE" "${{ github.sha }}" | grep -qE '^(apps/telegram-bot/|apps/api/src/modules/telegram/|infra/scripts/deploy-bot|\.github/workflows/(deploy|telegram-bot-tests)\.yml)'; then
+          BOT_RE='^(apps/telegram-bot/|apps/api/src/modules/telegram/|infra/scripts/deploy-bot|\.github/workflows/(deploy|telegram-bot-tests)\.yml)'
+          CHANGED="$(git diff --name-only "$BEFORE" "${{ github.sha }}")"
+          if echo "$CHANGED" | grep -qE "$BOT_RE"; then
             echo "bot=true" >> "$GITHUB_OUTPUT"
           else
             echo "bot=false" >> "$GITHUB_OUTPUT"
+          fi
+          # app = anything beyond the bot and docs: only then must the bot
+          # release wait for the API/web chain (API contract may have moved)
+          if echo "$CHANGED" | grep -vE "$BOT_RE" | grep -vE '^(docs/|.*\.md$)' | grep -q .; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
           fi
 
   # ─── CI: Lint + Test + Build ───────────────────────────────────────────────
@@ -680,7 +690,8 @@ jobs:
       (
         github.event.inputs.bot_sha != '' ||
         (needs.changes.result == 'success' && needs.changes.outputs.bot == 'true' &&
-         needs.build-bot.result == 'success' && needs.deploy.result == 'success')
+         needs.build-bot.result == 'success' &&
+         (needs.deploy.result == 'success' || needs.changes.outputs.app == 'false'))
       )
     timeout-minutes: 20
 

@@ -135,8 +135,13 @@ test.describe('admin blog management', () => {
     // The republish affordance appears while the saved draft differs.
     const publishBtn = page.getByRole('button', { name: 'Publish changes' });
     await expect(publishBtn).toBeVisible();
-    await publishBtn.click();
-    await expect(page.getByRole('alert').filter({ hasText: /succeeded/i })).toBeVisible();
+    // The save's success alert is still on screen here, so wait on the
+    // publish response itself instead of the (already visible) alert.
+    const [publishRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/admin/blog/posts/${post.id}/publish`) && r.request().method() === 'POST'),
+      publishBtn.click(),
+    ]);
+    expect(publishRes.ok()).toBeTruthy();
 
     // The edit is live. The article answered 200 before and after the
     // promote - status never left PUBLISHED, so no availability gap.

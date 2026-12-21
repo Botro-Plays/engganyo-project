@@ -51,7 +51,10 @@ export class EventsGateway
 
     Promise.all([pubClient.connect(), subClient.connect()])
       .then(() => {
-        server.adapter(createAdapter(pubClient, subClient));
+        // a namespaced gateway hands afterInit a Namespace, whose `adapter` is
+        // a property - the adapter factory lives on the parent Server
+        const io = (server as unknown as { server?: Server }).server ?? server;
+        io.adapter(createAdapter(pubClient, subClient));
         this.logger.log('Redis adapter attached');
       })
       .catch((err) => {
