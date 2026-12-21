@@ -917,6 +917,21 @@ async def _stop_search_anim(anim) -> None:
         pass
 
 
+async def _edit_status(bot, chat_id: int, status, text: str, markup=None):
+    """One message for the whole request: the 'Searching' post is edited into
+    whatever comes next (player, queued note, error) instead of delete+send."""
+    try:
+        if status is not None:
+            return await bot.edit_message_text(chat_id=chat_id, message_id=status.message_id,
+                                               text=text, parse_mode="HTML",
+                                               disable_web_page_preview=True,
+                                               reply_markup=markup)
+    except TelegramError:
+        pass
+    return await bot.send_message(chat_id, text, parse_mode="HTML",
+                                  disable_web_page_preview=True, reply_markup=markup)
+
+
 # ------------------------------------------------------------------ command
 @on_input("music_add")
 async def in_music_add(update, ctx, pend, msg):
@@ -937,15 +952,13 @@ async def in_music_add(update, ctx, pend, msg):
         _animate_search(ctx.bot, msg.chat.id, status.message_id, query, lang=cid)) if status else None
     try:
         track = await _resolve(query, vc)
-    finally:
+    except Exception:  # noqa: BLE001 - a resolver crash still gets a clean answer
         await _stop_search_anim(anim)
-        if status is not None:
-            try:
-                await status.delete()
-            except TelegramError:
-                pass
+        await _edit_status(ctx.bot, msg.chat.id, status, tr(cid, "MUSIC_FAIL"))
+        return True
+    await _stop_search_anim(anim)
     if track is None:
-        await msg.reply_text(tr(cid, "MUSIC_NOT_FOUND"), parse_mode="HTML")
+        await _edit_status(ctx.bot, msg.chat.id, status, tr(cid, "MUSIC_NOT_FOUND"))
         return True
     track["by"] = (f"@{u.username}" if getattr(u, "username", None) else mention(u.id, fullname(u))) if u else ""
     track["uid"] = u.id if u else 0
@@ -958,27 +971,25 @@ async def in_music_add(update, ctx, pend, msg):
         if p is not None:
             _ensure_progress(cid)
             await _show_channel_panel(ctx.bot, cid, p)
-        # a plain message, not an rk screen: it must survive so the clock edits
-        # the same message instead of the screen being deleted and re-sent
-        m = await ctx.bot.send_message(msg.chat.id, _private_text(cid, p),
-                                       parse_mode="HTML", disable_web_page_preview=True,
-                                       reply_markup=_ctl_kb(cid, p, "c_music"))
+        # the searching post becomes the player: one message, edits only
+        m = await _edit_status(ctx.bot, msg.chat.id, status, _private_text(cid, p),
+                               _ctl_kb(cid, p, "c_music"))
         if m is not None and p is not None:
-            p.dm_panels[msg.chat.id] = m.message_id
+            p.dm_panels[msg.chat.id] = getattr(m, "message_id", None) or status.message_id
         return True
     if res == "queued" and p is not None:
-        await msg.reply_text(tr(cid, "MUSIC_QUEUED", n=len(p.queue), title=esc(track["title"])),
-                             parse_mode="HTML", disable_web_page_preview=True)
+        await _edit_status(ctx.bot, msg.chat.id, status,
+                           tr(cid, "MUSIC_QUEUED", n=len(p.queue), title=esc(track["title"])))
         await _refresh_panel(ctx.bot, cid)
         return True
     if res == "full":
         voice.cleanup(track)
-        await msg.reply_text(tr(cid, "MUSIC_FULL"), parse_mode="HTML")
+        await _edit_status(ctx.bot, msg.chat.id, status, tr(cid, "MUSIC_FULL"))
         return True
     voice.cleanup(track)
     err = voice._last_errors.get(cid)
-    await msg.reply_text(tr(cid, "MUSIC_FAIL") + (f"\n<code>{esc(err[:140])}</code>" if err else ""),
-                         parse_mode="HTML")
+    await _edit_status(ctx.bot, msg.chat.id, status,
+                       tr(cid, "MUSIC_FAIL") + (f"\n<code>{esc(err[:140])}</code>" if err else ""))
     return True
 
 
@@ -1108,14 +1119,22 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     else:
         sent = False
 
-    if status is not None:
+    if not sent and not chan:
+        key = "MUSIC_FULL" if track is not None and res == "full" else "MUSIC_NOT_FOUND"
+        # one message per request: the searching post becomes the answer
+        if status is not None:
+            try:
+                await ctx.bot.edit_message_text(chat_id=chat.id, message_id=status.message_id,
+                                                text=tr(chat.id, key), parse_mode="HTML")
+            except TelegramError:
+                pass
+        else:
+            await say(ctx, chat.id, tr(chat.id, key))
+    elif status is not None:
         try:
             await status.delete()
         except TelegramError:
             pass
-    if not sent and not chan:
-        key = "MUSIC_FULL" if track is not None and res == "full" else "MUSIC_NOT_FOUND"
-        await say(ctx, chat.id, tr(chat.id, key))
 
 
 async def channel_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool:
