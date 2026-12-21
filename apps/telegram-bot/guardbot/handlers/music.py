@@ -859,6 +859,7 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
 
 async def _animate_search(bot, chat_id: int, mid: int, query: str,
                           lang: int | None = None) -> None:
+    # lang: the chat whose locale drives the text (channel id for the channel DM flow)
     """Cycle the status line 'Searching.', 'Searching..', 'Searching...' while
     the resolver works so the wait visibly looks like a live search."""
     lid = chat_id if lang is None else lang
