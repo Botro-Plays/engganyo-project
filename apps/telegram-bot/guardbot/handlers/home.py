@@ -72,7 +72,7 @@ async def hm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if op == "comm":
         from .menu import private_settings
         page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
-        return await private_settings(update, ctx, page=page)
+        return await private_settings(update, ctx, page=page, paging=len(parts) > 2)
 
 
 async def send_contact(ctx, chat_id: int):

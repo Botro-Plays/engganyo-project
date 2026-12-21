@@ -187,6 +187,9 @@ TEXTS["music"] = ("🎵 <b>Music</b>\n<code>/music song name</code> plays a trac
                   "<b>Play in voice chat:</b> {{music.vc:st}}\n<b>Live progress:</b> {{music.progress:st}}\n\n"
                   "<i>The Helper starts the voice chat itself when none is running - it only plays and never writes in the chat. "
                   "Tap 🔎 Check Helper to see if an account is connected.</i>")
+TEXTS["c_music"] = ("🎵 <b>Music</b>\nChannel admins post <code>/music song name</code> (or a YouTube link) in the channel: the post disappears and the track plays in the channel's live voice chat through the connected Helper account.\n\n"
+                    "<b>Play in voice chat:</b> {{music.vc:st}}\n<b>Live progress:</b> {{music.progress:st}}\n\n"
+                    "<i>Only the channel's admins can start songs and press the player buttons. The bot and the Helper must both be admins of the channel. Tap 🔎 Check Helper to see what is missing.</i>")
 TEXTS["c_portal"] = ("🚪 <b>Portal</b>\nA verified entrance to your channel: people open the portal link, pass a quick check in private chat, and get a <b>single-use link that expires</b>.\n\n"
                     "<b>Switch:</b> {{portal.on:st}}\n<b>Check:</b> {{portal.verify:capmode}} · link lifetime {{portal.ttl}} min\n\n"
                     "<i>Post the portal in your channel and keep the channel itself private, so everyone comes in through the check.</i>")

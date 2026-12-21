@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 import types
 
 from telegram import ForceReply, InlineKeyboardButton as B, InlineKeyboardMarkup, Update
@@ -30,7 +31,7 @@ log = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------ static indexes built from the tree
 _OWNER: dict[str, str] = {}      # setting path -> menu id that shows it (to re-render after a change)
-_CHANNEL_TWIN = {"portal": "c_portal"}  # a channel shows its own version of a shared menu
+_CHANNEL_TWIN = {"portal": "c_portal", "music": "c_music"}  # a channel shows its own version of a shared menu
 
 
 def owner_of(cid: int, path: str, default: str = "main") -> str:
@@ -635,28 +636,62 @@ async def cmd_pvt(update, ctx, args):
               reply_to=update.effective_message.message_id)
 
 
-async def private_settings(update, ctx, target: int | None = None, page: int = 0):
+_comm_probe_memo: dict = {}   # (bot, chat, user) -> (time, result): who administers what barely changes
+_comm_list_memo: dict = {}    # (bot, user) -> (time, found): the list a person is paging through
+COMM_PROBE_TTL, COMM_OPEN_TTL, COMM_PAGE_TTL = 300, 15, 900
+COMM_NEG_TTL = 30   # 'not an admin / lookup failed' is remembered briefly: a new group or promotion must show up fast
+
+
+def _memo_trim(memo: dict, cap: int = 20000) -> None:
+    if len(memo) > cap:
+        for k in sorted(memo, key=lambda k: memo[k][0])[: cap // 4]:
+            memo.pop(k, None)
+
+
+async def private_settings(update, ctx, target: int | None = None, page: int = 0, paging: bool = False):
     user, chat = update.effective_user, update.effective_chat
     d = database.get()
     if target:
         if not await authorize(ctx, user.id, target):
             return await ctx.bot.send_message(chat.id, tr(None, "NO_PERMISSION"))
         return await send_menu(ctx, chat.id, target, "main")
+    found = None
+    memo = _comm_list_memo.get((ctx.bot.id, user.id))
+    # turning a page must never re-ask Telegram about every chat: reuse the list
+    # (opening the screen again after a short pause refreshes it)
+    if memo and time.time() - memo[0] < (COMM_PAGE_TTL if paging else COMM_OPEN_TTL):
+        found = memo[1]
+    if found is None:
+        found = await _find_communities(ctx, user)
+        _comm_list_memo[(ctx.bot.id, user.id)] = (time.time(), found)
+        _memo_trim(_comm_list_memo)
+    await _show_communities(ctx, chat, user, found, page)
+
+
+async def _find_communities(ctx, user) -> list:
+    d = database.get()
     from .clones import bot_for
     rows = d.q("SELECT chat_id,title,type,owner_id FROM chats WHERE active=1 AND type!='private' LIMIT 400")
     clones = {}  # chat_id -> other family bots that also serve it
     for r in d.q("SELECT chat_id,bot_id FROM bot_chats WHERE active=1 AND bot_id<>?", (ctx.bot.id,)):
         clones.setdefault(r["chat_id"], []).append(r["bot_id"])
     vadmins = {c["chat_id"]: set(d.settings(c["chat_id"])["ch"].get("vadmins", [])) for c in rows if c["type"] == "channel"}
-    sem = asyncio.Semaphore(10)
+    sem = asyncio.Semaphore(20)
 
     async def probe(c):
         cid = c["chat_id"]
+        mk = (ctx.bot.id, cid, user.id)
+        hit = _comm_probe_memo.get(mk)
+        if hit and time.time() - hit[0] < (COMM_PROBE_TTL if hit[1] else COMM_NEG_TTL):
+            return hit[1]
         try:
-            return await _probe(c, cid)
+            res = await _probe(c, cid)
         except Exception as e:
             log.debug("communities probe %s: %s", cid, e)
             return None
+        _comm_probe_memo[mk] = (time.time(), res)
+        _memo_trim(_comm_probe_memo)
+        return res
 
     async def _probe(c, cid):
         # channels the user connected or is a virtual admin of: authorizable from the DB alone, no API call needed
@@ -684,7 +719,10 @@ async def private_settings(update, ctx, target: int | None = None, page: int = 0
                         return (c, b)
         return None
 
-    found = [r for r in await asyncio.gather(*(probe(c) for c in rows)) if r]
+    return [r for r in await asyncio.gather(*(probe(c) for c in rows)) if r]
+
+
+async def _show_communities(ctx, chat, user, found: list, page: int):
     if not found:
         return await ctx.bot.send_message(chat.id, tr(None, "NO_GROUPS"))
     key = lambda c: (c["title"] or str(c["chat_id"])).lower()  # noqa: E731

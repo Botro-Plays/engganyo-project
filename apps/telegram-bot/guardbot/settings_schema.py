@@ -782,8 +782,12 @@ MENUS.update({
         [("sub", "c_log", "📒 Log"), ("act", "c_cs", "⚙️ Setup")],
         [("act", "c_bot", "🧬 Own Bot"), ("act", "c_support", "💬 Support")],
         [("sub", "lang", "🌍 Lang"), ("act", "c_guide", "📚 Tips"), ("sub", "c_portal", "🚪 Portal")],
-        [("act", "delete_all", "🧹 Cleanup")],
+        [("act", "delete_all", "🧹 Cleanup"), ("sub", "c_music", "🎵 Music")],
         [("act", "close", "Close")]]},
+    "c_music": {"t": "", "parent": "c_main", "rows": [
+        [("tog", "music.vc", "🔊 Play in voice chat")],
+        [("tog", "music.progress", "⏱ Show Progress")],
+        [("act", "music_status", "🔎 Check Helper")]]},
     "c_log": {"t": "", "parent": "c_main", "rows": [
         [("sub", "logch", "🗞 Log channel")],
         [("tog", "log.events.join", "➕ Joins"), ("tog", "log.events.leave", "➖ Leaves")],

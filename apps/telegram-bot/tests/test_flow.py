@@ -1620,6 +1620,37 @@ async def main():
     _m._search_cache["k"] = (time.time() - 9999, ["x"])
     check("an old cached search expires", _m._cache_take(_m._search_cache, "k", 600) is None)
 
+    from guardbot.handlers import menu as _menu
+    from guardbot.settings_schema import MENUS as _MENUS
+    seen = {"find": 0, "show": []}
+
+    async def _ff(c, u):
+        seen["find"] += 1
+        return ["x"]
+
+    async def _sh(c, chat, user, found, page): seen["show"].append(page)
+    _of, _os = _menu._find_communities, _menu._show_communities
+    _menu._find_communities, _menu._show_communities = _ff, _sh
+    _menu._comm_list_memo.clear()
+    upd, cx = NS(effective_user=NS(id=4242), effective_chat=NS(id=4242)), NS(bot=NS(id=BOT))
+    await _menu.private_settings(upd, cx)
+    await _menu.private_settings(upd, cx, page=1, paging=True)
+    await _menu.private_settings(upd, cx, page=2, paging=True)
+    check("turning pages in My Communities reuses the list instead of re-checking every chat",
+          seen["find"] == 1 and seen["show"] == [0, 1, 2], seen)
+    _menu._comm_list_memo[(BOT, 4242)] = (time.time() - 5000, ["x"])
+    await _menu.private_settings(upd, cx, page=1, paging=True)
+    check("a list that is long stale is rebuilt even when paging", seen["find"] == 2)
+    _menu._comm_list_memo[(BOT, 4242)] = (time.time() - 60, ["x"])
+    await _menu.private_settings(upd, cx)
+    check("opening My Communities again after a minute refreshes it", seen["find"] == 3)
+    _menu._find_communities, _menu._show_communities = _of, _os
+    _menu._comm_list_memo.clear()
+    check("the channel menu has a Music button", any(b[1] == "c_music" for r in _MENUS["c_main"]["rows"] for b in r))
+    check("the channel Music screen has the voice, progress and helper controls",
+          [b[1] for r in _MENUS["c_music"]["rows"] for b in r] == ["music.vc", "music.progress", "music_status"]
+          and _MENUS["c_music"]["parent"] == "c_main" and "channel" in _MENUS["c_music"]["t"])
+
     from guardbot.handlers.home import ADD_URL, ADD_CHANNEL_URL
     for right in ("promote_members", "manage_video_chats", "change_info", "delete_messages", "invite_users"):
         check(f"the add-me link requests the {right} admin right", right in ADD_URL)
