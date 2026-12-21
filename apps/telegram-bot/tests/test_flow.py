@@ -1527,6 +1527,37 @@ async def main():
     _v._advance = _adv
     _v._players.pop(777, None)
 
+    class _FakeProc:
+        def __init__(self, rc): self.returncode = rc
+        async def communicate(self): return b"", b"403 Forbidden"
+        def kill(self): pass
+    _real_exec = asyncio.create_subprocess_exec
+    for rc, want in ((1, False), (0, True)):
+        async def _fx(*a, _rc=rc, **k): return _FakeProc(_rc)
+        asyncio.create_subprocess_exec = _fx
+        check(f"a stream ffmpeg {'cannot' if rc else 'can'} decode is {'rejected' if rc else 'accepted'} before playing",
+              await _m._stream_ok("https://x/a.m4a", {"User-Agent": "x"}) is want)
+    asyncio.create_subprocess_exec = _real_exec
+
+    class _FakeApp:
+        def __init__(self, t): self.t = t
+        async def time(self, cid): return self.t
+    fired = []
+
+    async def _on_silent(cid, tk): fired.append(cid)
+    _v._on_silent = _on_silent
+    _orig_sleep, asyncio.sleep = asyncio.sleep, (lambda *_a, **_k: _orig_sleep(0))
+    _v._players[778] = pl3 = _v.Player()
+    trk = {"title": "T", "stream": "u"}
+    pl3.now = trk
+    await _v._audio_watch(_FakeApp(0), 778, trk)
+    check("a stream with no played time after 12s triggers the download fallback", fired == [778])
+    await _v._audio_watch(_FakeApp(9), 778, trk)
+    check("a stream that is audibly progressing is left alone", fired == [778])
+    asyncio.sleep = _orig_sleep
+    _v._on_silent = None
+    _v._players.pop(778, None)
+
     await app.shutdown()
     bad = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(bad)}/{len(results)} passed")

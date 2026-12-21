@@ -25,6 +25,7 @@ _last_errors: dict[int, str] = {}  # chat_id -> last play failure, shown by Chec
 _bots: dict[int, object] = {}      # chat_id -> the PTB bot serving that group
 _bot = None                        # fallback PTB bot (any family bot can see our own groups)
 _on_track_end = None               # async cb(chat_id) -> advance + panel refresh
+_on_silent = None                  # async cb(chat_id, track) -> re-play a silent stream from a download
 _start_locks: dict[int, asyncio.Lock] = {}
 
 
@@ -54,9 +55,9 @@ def get(chat_id: int) -> "Player | None":
     return _players.get(chat_id)
 
 
-def bind(bot, on_track_end) -> None:
-    global _bot, _on_track_end
-    _bot, _on_track_end = bot, on_track_end
+def bind(bot, on_track_end, on_silent=None) -> None:
+    global _bot, _on_track_end, _on_silent
+    _bot, _on_track_end, _on_silent = bot, on_track_end, on_silent
     # every leftover track dir is garbage after a restart - players live in
     # memory, so sweep them instead of letting the temp dir fill the disk
     try:
@@ -330,6 +331,24 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     track.pop("resume_at", None)
     p.now = track
     p.paused = False
+    if track.get("stream") and not track.get("path"):
+        asyncio.get_running_loop().create_task(_audio_watch(app, chat_id, track))
+
+
+async def _audio_watch(app, chat_id: int, track: dict) -> None:
+    """Joining the call proves nothing about sound: a few seconds in, the
+    engine must report real played time or the stream is dead air."""
+    try:
+        await asyncio.sleep(12)
+        p = get(chat_id)
+        if p is None or p.now is not track or p.paused or _on_silent is None:
+            return
+        if await app.time(chat_id) >= 3:
+            return
+        log.info("voice: no audio after 12s in %s (%s) - falling back to a download", chat_id, track.get("title"))
+        await _on_silent(chat_id, track)
+    except Exception as e:  # noqa: BLE001 - a watchdog must never raise
+        log.info("voice audio watch failed in %s: %s", chat_id, e)
 
 
 async def enqueue(chat_id: int, track: dict, bot=None) -> str:

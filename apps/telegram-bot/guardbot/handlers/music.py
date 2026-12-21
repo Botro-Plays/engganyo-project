@@ -208,6 +208,29 @@ def _stream_url(info: dict) -> str | None:
     return None
 
 
+async def _stream_ok(url: str, headers: dict | None) -> bool:
+    """Decode 4 seconds of the stream before trusting it: a URL ffmpeg cannot
+    read (403, expired, token-gated) would 'play' as pure silence."""
+    args = ["ffmpeg", "-v", "error", "-nostdin", "-t", "4",
+            "-reconnect", "1", "-reconnect_streamed", "1"]
+    if headers:
+        args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())]
+    args += ["-i", url, "-vn", "-f", "null", "-"]
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+    except FileNotFoundError:
+        return True   # no ffmpeg here to test with - the call engine will tell
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), timeout=25)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return False
+    if proc.returncode != 0:
+        log.info("stream test decode failed: %s", (err or b"")[-200:].decode("utf-8", "replace"))
+    return proc.returncode == 0
+
+
 async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False) -> dict | None:
     """Shape one yt entry into a track, or None. Stream mode probes the direct
     URL instead of downloading - playback starts in seconds and a voice chat
@@ -219,6 +242,8 @@ async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False) -> dict
         src = e.get("url") or (f"https://www.youtube.com/watch?v={e['id']}" if e.get("id") else None)
         info = await _yt_probe(src) if src else None
         surl = _stream_url(info or {})
+        if surl and not await _stream_ok(surl, (info or {}).get("http_headers")):
+            surl = None   # unreadable stream: download it instead of playing silence
         if surl:
             real = int(info.get("duration") or 0) or dur
             if limit and real > limit:
@@ -522,6 +547,30 @@ async def _resume_early(p, t: dict) -> bool:
     return True
 
 
+async def _silent_fallback(chat_id: int, t: dict) -> None:
+    """The stream joined the call but no audio ever flowed: download the track
+    and restart it from where the clock says it is."""
+    p = voice.get(chat_id)
+    if p is None or p.now is not t or not t.get("url"):
+        return
+    import shutil
+    tmpdir = voice.make_track_dir()
+    path, _info = await _yt_download({"url": t["url"]}, tmpdir, VC_MAX_BYTES, timeout=1800)
+    p = voice.get(chat_id)
+    if not path or p is None or p.now is not t:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        return
+    nt = dict(t)
+    nt.update(path=path, tmpdir=tmpdir, stream=None, headers=None, resume_at=int(voice.elapsed(t)))
+    p.queue.appendleft(nt)
+    await voice._advance(chat_id)
+    p.kb_track = p.now
+    try:
+        await _refresh_panel(voice._bot_for(chat_id), chat_id)
+    except Exception as e:  # noqa: BLE001
+        log.info("music panel refresh failed in %s: %s", chat_id, e)
+
+
 async def _track_ended(chat_id: int) -> None:
     p = voice.get(chat_id)
     t = p.now if p else None
@@ -541,6 +590,8 @@ async def _track_ended(chat_id: int) -> None:
     await voice._advance(chat_id)
     p = voice.get(chat_id)
     if p is not None and p.now is not None:
+        if resumed:
+            p.kb_track = p.now   # same song, same panel - no re-send
         _ensure_progress(chat_id)
     try:
         await _refresh_panel(voice._bot_for(chat_id), chat_id)
@@ -582,6 +633,7 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif op == "r":
         if await voice.set_repeat(cid) is None:
             return await q.answer(tr(cid, "MUSIC_NOTHING"))
+        p.kb_track = None   # a bottom keyboard cannot be edited: re-send it with the new label
         await q.answer()
     elif op == "h":
         await voice.shuffle(cid)
@@ -589,6 +641,7 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif op == "k":
         if not await voice.seek(cid, voice.elapsed(p.now) + 30):
             return await q.answer(tr(cid, "MUSIC_NOSEEK"), show_alert=True)
+        p.kb_track = p.now   # same song - keep the panel
         await q.answer()
     else:
         return await q.answer()
@@ -692,5 +745,5 @@ async def a_music_status(update, ctx, cid, q):
 
 
 def register(app):
-    voice.bind(app.bot, _track_ended)
+    voice.bind(app.bot, _track_ended, _silent_fallback)
     app.add_handler(CallbackQueryHandler(_mu_cb, pattern=r"^mu\|"))
