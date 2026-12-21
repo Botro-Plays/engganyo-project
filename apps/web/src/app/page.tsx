@@ -184,7 +184,7 @@ export default async function LandingPage() {
         <main className="relative">
 
         {/* ── Hero ─────────────────────────────────────────────── */}
-        <section className="relative z-10 pt-8 pb-16 sm:pt-16 sm:pb-28 px-4 sm:px-6 max-w-6xl mx-auto">
+        <section className="relative z-10 pt-6 pb-16 sm:pt-10 sm:pb-24 px-4 sm:px-6 max-w-6xl mx-auto">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             {/* Left: headline + CTA */}
             <div>
@@ -207,17 +207,17 @@ export default async function LandingPage() {
                 campaigns for your own accounts.
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-5 sm:mb-8">
+              <div className="flex flex-col sm:flex-row sm:flex-nowrap gap-2.5 sm:gap-3 mb-5 sm:mb-8">
                 <Link
                   href="/register"
-                  className="inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-sc-text px-7 py-3.5 rounded-xl font-semibold transition-all hover:scale-[1.02] shadow-lg shadow-brand-500/25 text-sm sm:text-base"
+                  className="inline-flex items-center justify-center gap-2 bg-brand-500 hover:bg-brand-600 text-sc-text px-5 py-3.5 rounded-xl font-semibold transition-all hover:scale-[1.02] shadow-lg shadow-brand-500/25 text-sm sm:text-base whitespace-nowrap"
                 >
                   Start Engaging
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
                   href="#how-it-works"
-                  className="inline-flex items-center justify-center gap-2 text-sc-muted hover:text-sc-text px-7 py-3.5 rounded-xl border border-surface-border hover:border-sc-line transition-all text-sm sm:text-base"
+                  className="inline-flex items-center justify-center gap-2 text-sc-muted hover:text-sc-text px-5 py-3.5 rounded-xl border border-surface-border hover:border-sc-line transition-all text-sm sm:text-base whitespace-nowrap"
                 >
                   How it works
                 </Link>
@@ -225,7 +225,7 @@ export default async function LandingPage() {
                   href="https://t.me/Engganyo"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="tg-hero-cta relative inline-flex items-center justify-center gap-2 bg-accent-500 hover:bg-accent-400 active:bg-accent-600 text-[#050918] font-semibold px-7 py-3.5 border border-accent-600/50 transition-colors text-sm sm:text-base min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-300 focus-visible:ring-offset-2 focus-visible:ring-offset-sc-bg"
+                  className="tg-hero-cta relative inline-flex items-center justify-center gap-2 bg-accent-500 hover:bg-accent-400 active:bg-accent-600 text-[#050918] font-semibold px-5 py-3.5 border border-accent-600/50 transition-colors text-sm sm:text-base min-h-11 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-300 focus-visible:ring-offset-2 focus-visible:ring-offset-sc-bg"
                 >
                   <span className="tg-hero-shine" aria-hidden="true" />
                   <span className="tg-hero-icon">
@@ -423,7 +423,7 @@ export default async function LandingPage() {
           <div className="text-center mb-10">
             <h2 className="text-3xl sm:text-4xl font-bold mb-3">Built for real engagement</h2>
             <p className="text-sc-muted text-base sm:text-lg max-w-xl mx-auto">
-              Completions are reviewed by the campaign owner before credits are released. Twitch and Spotify follows can verify automatically through linked accounts.
+              Workers open your link, do the action, and claim. Auto-verify pays instantly on claim; manual review approves each screenshot first.
             </p>
           </div>
 
@@ -532,7 +532,7 @@ export default async function LandingPage() {
 const earnerSteps = [
   { title: 'Browse the task marketplace', desc: 'See open tasks across TikTok, Instagram, Telegram, Discord, and more, each showing reward, platform, and what proof is needed.' },
   { title: 'Accept and open the target', desc: 'Click Accept, then open the creator\'s link in a new tab. Complete the action: follow, like, comment, or join.' },
-  { title: 'Submit your screenshot', desc: 'Upload a screenshot showing the completed action. The creator reviews it, usually within 48 hours.' },
+  { title: 'Submit your screenshot', desc: 'Upload a screenshot showing the completed action. The creator reviews it, usually within 24 hours.' },
   { title: 'Credits land in your wallet', desc: 'Once approved, credits are released to your wallet. Spend them on your own campaigns or save up.' },
 ];
 
@@ -562,12 +562,12 @@ const trustPoints = [
   {
     Icon: CheckCircle2,
     title: 'Creator-reviewed',
-    desc: 'Most completions are reviewed by the campaign owner before credits change hands; the rest verify automatically through linked accounts. Either way, no credits move on unverified work.',
+    desc: 'Manual-review completions are approved by the campaign owner before credits change hands; auto-verify completions pay on claim. Either way, abuse signals are scored and flagged.',
   },
   {
     Icon: Shield,
     title: 'Anti-abuse protection',
-    desc: 'IP-sharing rules, trust scoring, and linked account verification ensure only genuine, independent users can complete each task.',
+    desc: 'IP-sharing rules, trust scoring, and saved-profile checks ensure only genuine, independent users can complete each task.',
   },
   {
     Icon: Users,

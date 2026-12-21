@@ -59,6 +59,16 @@ export class CampaignsController {
     return this.campaignsService.cancel(user.sub, id);
   }
 
+  @Post(':id/slots/release')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Creator: release slots held by workers who never submitted (assigned but idle)' })
+  releaseHeldSlots(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.campaignsService.releaseHeldSlots(user.sub, id);
+  }
+
   @Get(':id/submissions')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Creator: list pending proof submissions for their campaign' })

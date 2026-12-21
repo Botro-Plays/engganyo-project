@@ -165,7 +165,7 @@ export default function AdminRoomsPage() {
           {tab === 'disputes' ? (
             disputesQuery.isLoading ? <Loader2 className="mx-auto mt-12 h-6 w-6 animate-spin text-sc-dim" /> :
             filteredDisputes.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-sc-line py-12 text-center text-sm text-sc-dim">
+              <p className="flex min-h-[10rem] items-center justify-center rounded-xl border border-dashed border-sc-line text-center text-sm text-sc-dim">
                 {term ? 'No disputes match your search.' : 'No open disputes.'}
               </p>
             ) : (
@@ -191,7 +191,7 @@ export default function AdminRoomsPage() {
           ) : (
             roomsQuery.isLoading ? <Loader2 className="mx-auto mt-12 h-6 w-6 animate-spin text-sc-dim" /> :
             filteredRooms.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-sc-line py-12 text-center text-sm text-sc-dim">
+              <p className="flex min-h-[10rem] items-center justify-center rounded-xl border border-dashed border-sc-line text-center text-sm text-sc-dim">
                 {term ? 'No rooms match your search.' : 'No rooms.'}
               </p>
             ) : (
@@ -219,7 +219,7 @@ export default function AdminRoomsPage() {
         {/* Detail */}
         <div className="lg:col-span-3">
           {!selectedRoom && !resolveTarget ? (
-            <p className="rounded-xl border border-dashed border-sc-line py-16 text-center text-sm text-sc-dim">
+            <p className="flex min-h-[10rem] items-center justify-center rounded-xl border border-dashed border-sc-line text-center text-sm text-sc-dim">
               Select a dispute or room to inspect.
             </p>
           ) : resolveTarget ? (

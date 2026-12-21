@@ -535,7 +535,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             )}
 
             {/* Active boosts banner */}
-            <div className="px-4 sm:px-6 pt-4">
+            <div className="px-4 sm:px-6">
               <ActiveEffectsBanner />
             </div>
 

@@ -9,7 +9,7 @@ import { useAuthStore } from '@/store/auth.store';
 import Link from 'next/link';
 import {
   Plus, Loader2, Pause, Play, X, ExternalLink,
-  CheckCircle2, Clock, AlertCircle, Ban, Zap, Eye, Globe, AlertTriangle, ChevronDown, ChevronUp, BarChart2, Swords, Pencil,
+  CheckCircle2, Clock, AlertCircle, Ban, Zap, Eye, Globe, AlertTriangle, ChevronDown, ChevronUp, BarChart2, Swords, Pencil, Trophy,
 } from 'lucide-react';
 
 import { apiClient, getApiErrorMessage } from '@/lib/api';
@@ -30,7 +30,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   TIKTOK_FOLLOW: 'TIKTOK', TIKTOK_LIKE: 'TIKTOK', TIKTOK_COMMENT: 'TIKTOK',
   INSTAGRAM_FOLLOW: 'INSTAGRAM', INSTAGRAM_LIKE: 'INSTAGRAM', INSTAGRAM_COMMENT: 'INSTAGRAM',
   TWITTER_FOLLOW: 'TWITTER', TWITTER_LIKE: 'TWITTER', TWITTER_RETWEET: 'TWITTER', TWITTER_REPLY: 'TWITTER',
-  FACEBOOK_PAGE_LIKE: 'FACEBOOK', FACEBOOK_POST_LIKE: 'FACEBOOK', FACEBOOK_SHARE: 'FACEBOOK',
+  FACEBOOK_PAGE_LIKE: 'FACEBOOK', FACEBOOK_POST_LIKE: 'FACEBOOK', FACEBOOK_SHARE: 'FACEBOOK', FACEBOOK_GROUP_JOIN: 'FACEBOOK',
   TWITCH_FOLLOW: 'TWITCH',
   SPOTIFY_FOLLOW: 'SPOTIFY', SPOTIFY_STREAM: 'SPOTIFY',
   TELEGRAM_JOIN_CHANNEL: 'TELEGRAM', TELEGRAM_JOIN_GROUP: 'TELEGRAM',
@@ -41,11 +41,6 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   WEBSITE_VISIT: 'WEBSITE',
   CUSTOM_LINK: 'CUSTOM',
 };
-
-// Rewarded YouTube engagement is disabled for platform-policy compliance.
-const DISABLED_TASK_TYPES = new Set([
-  'YOUTUBE_SUBSCRIBE', 'YOUTUBE_LIKE', 'YOUTUBE_COMMENT', 'YOUTUBE_WATCH',
-]);
 
 const ALL_TASK_TYPES = [
   { value: 'WEBSITE_VISIT',        label: 'Website · Visit' },
@@ -66,6 +61,7 @@ const ALL_TASK_TYPES = [
   { value: 'FACEBOOK_PAGE_LIKE',   label: 'Facebook · Page Like' },
   { value: 'FACEBOOK_POST_LIKE',   label: 'Facebook · Post Like' },
   { value: 'FACEBOOK_SHARE',       label: 'Facebook · Share' },
+  { value: 'FACEBOOK_GROUP_JOIN',  label: 'Facebook · Join Group' },
   { value: 'TWITCH_FOLLOW',        label: 'Twitch · Follow' },
   { value: 'SPOTIFY_FOLLOW',       label: 'Spotify · Follow' },
   { value: 'TELEGRAM_JOIN_CHANNEL',label: 'Telegram · Join Channel' },
@@ -153,9 +149,9 @@ const COUNTRIES: Record<string, string> = {
 };
 
 // ─── Create form schema ───────────────────────────────────────
-const OAUTH_PLATFORMS = new Set(['YOUTUBE', 'TWITCH', 'SPOTIFY']);
-const getAutoVerifyDefault = (taskType: string) =>
-  OAUTH_PLATFORMS.has(taskType.split('_')[0]);
+// Auto-verify is the default for every task type (like4like model: the
+// worker opens the link, does the action, claims, gets paid instantly).
+const getAutoVerifyDefault = (_taskType: string) => true;
 
 const createSchema = z.object({
   title: z.string().min(5).max(100),
@@ -219,6 +215,8 @@ export default function CampaignsPage() {
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Campaign | null>(null);
+  const [releaseMessage, setReleaseMessage] = useState<string | null>(null);
   const editingIdRef = useRef<string | null>(null);
   editingIdRef.current = editingCampaign?.id ?? null;
   const [viewingProof, setViewingProof] = useState<{ id: string; proofUrl: string; user: Submission['user']; submittedAt: string } | null>(null);
@@ -252,7 +250,6 @@ export default function CampaignsPage() {
   // Platforms tracked in oAuthConfig - all others (TRUSTPILOT, GOOGLE, unmapped) are always shown
   const MANAGED_PLATFORMS = new Set(['YOUTUBE', 'TIKTOK', 'INSTAGRAM', 'FACEBOOK', 'TWITTER', 'TWITCH', 'SPOTIFY', 'TELEGRAM', 'DISCORD', 'TRUSTPILOT', 'GOOGLE']);
   const TASK_TYPES = ALL_TASK_TYPES.filter((t) => {
-    if (DISABLED_TASK_TYPES.has(t.value)) return false;
     const platform = TASK_TYPE_TO_PLATFORM[t.value];
     if (!platform || !MANAGED_PLATFORMS.has(platform)) return true; // not managed by oAuthConfig → always show
     return enabledPlatforms === null || enabledPlatforms.includes(platform);
@@ -296,6 +293,18 @@ export default function CampaignsPage() {
   const feeAmount = Math.round(totalCost * feeRate);
   const totalDebit = totalCost + feeAmount;
   const minBudget = publicConfig?.campaignMinBudget ?? 100;
+
+  // Recommended fill from wallet balance: largest pool the balance can fund
+  // after the fee, split into a sensible credit-per-task.
+  const walletBalance = authUser?.creditBalance ?? 0;
+  const maxPool = Math.max(0, Math.floor(walletBalance / (1 + feeRate)));
+  const recCredit = Math.min(50, Math.max(10, maxPool));
+  const recSlots = Math.min(10000, Math.floor(maxPool / recCredit));
+  const showRecommendation = showCreate && maxPool >= Math.max(minBudget, 10) && recSlots >= 1;
+  const applyRecommendation = () => {
+    form.setValue('totalSlots', recSlots, { shouldValidate: true });
+    form.setValue('creditPerTask', recCredit, { shouldValidate: true });
+  };
 
   // Auto-set autoVerify when task type changes
   useEffect(() => {
@@ -394,6 +403,7 @@ export default function CampaignsPage() {
   const cancelMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`campaigns/${id}`),
     onSuccess: () => {
+      setCancelTarget(null);
       void queryClient.invalidateQueries({ queryKey: ['campaigns'], type: 'all' });
       void queryClient.invalidateQueries({ queryKey: ['wallet'], type: 'all' });
       // Refresh user to update nav credit balance
@@ -401,6 +411,20 @@ export default function CampaignsPage() {
         .then((res) => { if (res.data.data) useAuthStore.getState().setUser(res.data.data); })
         .catch(() => {/* silent */});
     },
+  });
+
+  const releaseMutation = useMutation({
+    mutationFn: (id: string) => apiClient.post(`campaigns/${id}/slots/release`),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['campaigns'], type: 'all' });
+      const released = (res.data as { data?: { released?: number } })?.data?.released ?? 0;
+      setReleaseMessage(
+        released > 0
+          ? `Released ${released} held slot${released === 1 ? '' : 's'}.`
+          : 'No held slots to release.',
+      );
+    },
+    onError: (err) => setReleaseMessage(getApiErrorMessage(err)),
   });
 
   return (
@@ -411,6 +435,13 @@ export default function CampaignsPage() {
           <p className="text-sc-muted text-sm mt-1">Promote your content by creating engagement campaigns.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/rooms"
+            className="flex items-center gap-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-sm font-medium px-4 py-2 rounded-lg transition-all"
+          >
+            <Trophy className="w-4 h-4" />
+            P2P Room
+          </Link>
           <button
             onClick={() => setShowChallengeForm(true)}
             className="flex items-center gap-2 bg-surface-hover hover:bg-surface-border border border-brand-500/30 text-brand-300 text-sm font-medium px-4 py-2 rounded-lg transition-all"
@@ -430,6 +461,44 @@ export default function CampaignsPage() {
 
       {showChallengeForm && (
         <ChallengeFormModal onClose={() => setShowChallengeForm(false)} />
+      )}
+
+      {releaseMessage && (
+        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-3 card-glass rounded-lg px-4 py-3 border border-surface-border shadow-lg">
+          <p className="text-sm text-sc-text">{releaseMessage}</p>
+          <button onClick={() => setReleaseMessage(null)} className="text-sc-dim hover:text-sc-text">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ── Cancel confirmation ── */}
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-sm card-glass rounded-2xl p-6">
+            <h2 className="text-lg font-semibold text-sc-text mb-2">Cancel campaign?</h2>
+            <p className="text-sm text-sc-muted leading-relaxed">
+              This stops "{cancelTarget.title}" immediately. Any reserved slots are released and the
+              unused pool and its fee are refunded to your wallet.
+            </p>
+            <div className="flex items-center gap-3 mt-5">
+              <button
+                onClick={() => setCancelTarget(null)}
+                className="flex-1 px-4 py-2 rounded-lg border border-surface-border text-sc-muted hover:text-sc-text text-sm transition-colors"
+              >
+                Keep running
+              </button>
+              <button
+                onClick={() => cancelMutation.mutate(cancelTarget.id)}
+                disabled={cancelMutation.isPending}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-sm font-medium transition-colors"
+              >
+                {cancelMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Cancel & refund
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── Create modal ── */}
@@ -479,7 +548,6 @@ export default function CampaignsPage() {
                   {form.formState.errors.taskType && (
                     <p className="text-xs text-red-400 mt-1">{form.formState.errors.taskType.message}</p>
                   )}
-                  <p className="text-[10px] text-sc-dim mt-1">YouTube tasks are disabled right now.</p>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-sc-muted mb-1.5">Target URL</label>
@@ -521,6 +589,21 @@ export default function CampaignsPage() {
                 </div>
               </div>
 
+              {showRecommendation && (
+                <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-brand-500/10 border border-brand-500/20">
+                  <p className="text-xs text-sc-muted">
+                    Balance: <span className="text-sc-text font-medium">{formatCredits(walletBalance)}</span> · suggested: {recSlots} slots × {recCredit} credits
+                  </p>
+                  <button
+                    type="button"
+                    onClick={applyRecommendation}
+                    className="shrink-0 text-xs font-medium text-brand-300 hover:text-brand-200 border border-brand-500/30 hover:border-brand-500/50 rounded-md px-2.5 py-1 transition-colors"
+                  >
+                    Apply
+                  </button>
+                </div>
+              )}
+
               {/* Cost breakdown */}
               <div className="px-4 py-3 rounded-lg bg-surface-hover border border-surface-border space-y-2">
                 <div className="flex items-center justify-between">
@@ -545,6 +628,9 @@ export default function CampaignsPage() {
                 </div>
                 {totalCost > 0 && totalCost < minBudget && (
                   <p className="text-xs text-red-400">Minimum budget is {minBudget} credits.</p>
+                )}
+                {totalDebit > walletBalance && (
+                  <p className="text-xs text-red-400">Exceeds your balance of {formatCredits(walletBalance)} credits.</p>
                 )}
                 {authUser?.vipTier && (
                   <div className="flex items-center gap-1.5 text-xs text-brand-400 bg-brand-500/5 border border-brand-500/10 rounded-md px-2 py-1">
@@ -641,8 +727,8 @@ export default function CampaignsPage() {
                     </p>
                     <p className="text-xs text-sc-dim mt-0.5">
                       {watchedAutoVerify
-                        ? 'Credits paid instantly when the platform API confirms the action.'
-                        : 'You review each screenshot and approve/reject before credits are paid. You have 48 h; after that it escalates to admin.'}
+                        ? 'Workers open your link, complete the action, and claim. Credits are paid instantly on claim.'
+                        : 'Workers submit a screenshot after completing the action. You approve or reject each one within 24 h; after that it escalates to admin.'}
                     </p>
                   </div>
                   <button
@@ -657,11 +743,9 @@ export default function CampaignsPage() {
                     }`} />
                   </button>
                 </div>
-                {watchedTaskType && (
+                {watchedAutoVerify && (
                   <p className="text-xs text-sc-dim mt-2">
-                    {getAutoVerifyDefault(watchedTaskType)
-                      ? '✓ This platform supports OAuth API verification - auto-verify is recommended.'
-                      : '⚠ This platform has no API verification - manual review is recommended.'}
+                    Auto-verify trusts the worker's claim. Some completed engagements can be reversed later (unfollows, unlikes).
                   </p>
                 )}
               </div>
@@ -879,12 +963,22 @@ export default function CampaignsPage() {
                         )}
                       </button>
                       <button
-                        onClick={() => cancelMutation.mutate(c.id)}
+                        onClick={() => setCancelTarget(c)}
                         disabled={cancelMutation.isPending}
                         className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:text-red-300 transition-colors disabled:opacity-50"
                       >
                         <X className="w-3 h-3" /> Cancel
                       </button>
+                      {c.pendingSlots > 0 && (
+                        <button
+                          onClick={() => releaseMutation.mutate(c.id)}
+                          disabled={releaseMutation.isPending}
+                          title="Free slots held by workers who never submitted"
+                          className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-surface-hover border border-surface-border text-sc-muted hover:text-sc-text transition-colors disabled:opacity-50"
+                        >
+                          <Zap className="w-3 h-3" /> Free {c.pendingSlots} held
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -927,7 +1021,7 @@ export default function CampaignsPage() {
             </div>
 
             <div className="mb-4 shrink-0 p-3 rounded-lg bg-amber-500/5 border border-amber-500/20 text-xs text-amber-300">
-              You have <strong>48 hours</strong> from submission to review. After that, unreviewed submissions escalate to admin.
+              You have <strong>24 hours</strong> from submission to review. After that, unreviewed submissions escalate to admin.
             </div>
 
             {reviewError && (

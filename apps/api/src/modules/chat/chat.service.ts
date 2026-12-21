@@ -201,8 +201,11 @@ export class ChatService {
 Key information about Engganyo:
 - Platform: engganyo.com
 - Credit-based economy: earn by completing tasks, spend to create campaigns
-- Supported platforms: YouTube, TikTok, Instagram, Twitter, Twitch, Spotify, Telegram, Discord
-- Task types: likes, follows, subscribes, comments, joins
+- Supported platforms: YouTube, TikTok, Instagram, Twitter, Facebook, Twitch, Spotify, Telegram, Discord, WhatsApp, TrustPilot, Google
+- Task types: likes, follows, subscribes, comments, joins, shares, reviews
+- How tasks work: the worker opens the task link, completes the action, then comes back and claims. Auto-verify campaigns pay instantly on claim; manual-review campaigns need a screenshot the creator reviews within 24 hours (after that it escalates to admin)
+- Account linking: workers save their social profile link or @username in Settings -> Connected Accounts before accepting platform tasks. There is no OAuth sign-in; the handle is only used for audit
+- Reserved slots: a task holds a campaign slot for 24 hours. If the worker never finishes, the slot releases automatically. Campaign owners can also free held slots from My Campaigns, and cancelling a campaign refunds the unused pool to the wallet
 - Trust score system: 0-100, affects access and privileges
 - Anti-abuse: verification systems, trust scoring, manual review
 

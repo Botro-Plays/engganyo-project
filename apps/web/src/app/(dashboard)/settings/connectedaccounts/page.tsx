@@ -59,8 +59,8 @@ const PLATFORMS = [
     color: 'text-red-400',
     bg: 'bg-red-500/10',
     border: 'border-red-500/20',
-    description: 'Verify YouTube subscribe & like tasks via Google OAuth.',
-    supported: true,
+    description: 'Required before accepting YouTube subscribe, like, comment or watch tasks.',
+    inputPlaceholder: '@handle or https://youtube.com/@channel',
   },
   {
     id: 'TWITCH',
@@ -69,8 +69,8 @@ const PLATFORMS = [
     color: 'text-brand-400',
     bg: 'bg-brand-500/10',
     border: 'border-brand-500/20',
-    description: 'Verify Twitch follow tasks via Twitch OAuth.',
-    supported: true,
+    description: 'Required before accepting Twitch follow tasks.',
+    inputPlaceholder: 'username or https://twitch.tv/username',
   },
   {
     id: 'SPOTIFY',
@@ -79,8 +79,8 @@ const PLATFORMS = [
     color: 'text-green-400',
     bg: 'bg-green-500/10',
     border: 'border-green-500/20',
-    description: 'Verify Spotify follow tasks via Spotify OAuth.',
-    supported: true,
+    description: 'Required before accepting Spotify follow or stream tasks.',
+    inputPlaceholder: 'https://open.spotify.com/user/username',
   },
   {
     id: 'TWITTER',
@@ -89,9 +89,8 @@ const PLATFORMS = [
     color: 'text-sky-400',
     bg: 'bg-sky-500/10',
     border: 'border-sky-500/20',
-    description: 'Twitter tasks use screenshot proof (API verification coming soon).',
+    description: 'Required before accepting Twitter follow, like, retweet or reply tasks.',
     inputPlaceholder: '@handle or https://x.com/username',
-    supported: false,
   },
   {
     id: 'TIKTOK',
@@ -100,9 +99,8 @@ const PLATFORMS = [
     color: 'text-sc-muted',
     bg: 'bg-sc-soft/10',
     border: 'border-sc-border/20',
-    description: 'TikTok tasks use screenshot proof (TikTok API is highly restricted).',
+    description: 'Required before accepting TikTok follow, like or comment tasks.',
     inputPlaceholder: '@username or https://tiktok.com/@username',
-    supported: false,
   },
   {
     id: 'INSTAGRAM',
@@ -111,9 +109,8 @@ const PLATFORMS = [
     color: 'text-accent-400',
     bg: 'bg-accent-500/10',
     border: 'border-accent-500/20',
-    description: 'Instagram tasks use screenshot proof (Meta API requires business approval).',
+    description: 'Required before accepting Instagram follow, like or comment tasks.',
     inputPlaceholder: '@username or https://instagram.com/username',
-    supported: false,
   },
   {
     id: 'FACEBOOK',
@@ -122,9 +119,8 @@ const PLATFORMS = [
     color: 'text-blue-400',
     bg: 'bg-blue-500/10',
     border: 'border-blue-500/20',
-    description: 'Facebook tasks use screenshot proof.',
+    description: 'Required before accepting Facebook page like, post like or share tasks.',
     inputPlaceholder: 'username or https://facebook.com/username',
-    supported: false,
   },
   {
     id: 'TELEGRAM',
@@ -133,9 +129,8 @@ const PLATFORMS = [
     color: 'text-sky-300',
     bg: 'bg-sky-400/10',
     border: 'border-sky-400/20',
-    description: 'Telegram join tasks use screenshot proof. Optionally link your t.me profile.',
+    description: 'Optionally link your t.me profile for Telegram join tasks.',
     inputPlaceholder: '@username or https://t.me/username',
-    supported: false,
   },
   {
     id: 'DISCORD',
@@ -144,9 +139,8 @@ const PLATFORMS = [
     color: 'text-brand-400',
     bg: 'bg-brand-500/10',
     border: 'border-brand-500/20',
-    description: 'Discord join tasks use screenshot proof. Optionally link your Discord profile.',
+    description: 'Optionally link your Discord profile for Discord join tasks.',
     inputPlaceholder: 'username or discord.gg/invitecode',
-    supported: false,
   },
 ] as const;
 
@@ -169,7 +163,6 @@ function ConnectedAccountsPageInner() {
   const searchParams = useSearchParams();
   const { user, isAuthenticated } = useAuthStore();
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
-  const [connecting, setConnecting] = useState<string | null>(null);
   const [manualInputs, setManualInputs] = useState<Record<string, string>>({});
   const [manualExpanded, setManualExpanded] = useState<Record<string, boolean>>({});
   const [pendingManualLink, setPendingManualLink] = useState<string | null>(null);
@@ -181,31 +174,23 @@ function ConnectedAccountsPageInner() {
     setMounted(true);
   }, []);
 
-  // Handle OAuth return
+  // Surface ?error= from legacy link attempts (e.g. a manual-link race).
   useEffect(() => {
     if (!mounted) return;
-    const connected = searchParams.get('connected');
     const error = searchParams.get('error');
-    if (connected) {
-      setNotice({ type: 'success', msg: `${connected.toUpperCase()} account connected successfully!` });
-      void queryClient.invalidateQueries({ queryKey: ['social-accounts', user?.id] });
-    } else if (error) {
-      const until = searchParams.get('until');
-      const availableAt = until ? new Date(until) : null;
-      const waitMsg =
-        availableAt && !Number.isNaN(availableAt.getTime())
-          ? ` It will be available to link again at ${fmtWhen(availableAt)}.`
-          : '';
-      const messages: Record<string, string> = {
-        invalid_state: 'OAuth session expired. Please try again.',
-        platform_mismatch: 'Platform mismatch in OAuth flow. Please try again.',
-        oauth_failed: 'Connection failed. Check that OAuth credentials are configured.',
-        identity_taken: 'This social account is already linked to another Engganyo account.',
-        identity_reserved: `This social account was recently disconnected. Only the previous owner can relink it for 24 hours.${waitMsg}`,
-      };
-      setNotice({ type: 'error', msg: messages[error] ?? `OAuth error: ${error}` });
-    }
-  }, [searchParams, queryClient, mounted, user?.id]);
+    if (!error) return;
+    const until = searchParams.get('until');
+    const availableAt = until ? new Date(until) : null;
+    const waitMsg =
+      availableAt && !Number.isNaN(availableAt.getTime())
+        ? ` It will be available to link again at ${fmtWhen(availableAt)}.`
+        : '';
+    const messages: Record<string, string> = {
+      identity_taken: 'This social account is already linked to another Engganyo account.',
+      identity_reserved: `This social account was recently disconnected. Only the previous owner can relink it for 24 hours.${waitMsg}`,
+    };
+    setNotice({ type: 'error', msg: messages[error] ?? `Link error: ${error}` });
+  }, [searchParams, mounted]);
 
   const { data: accounts, isLoading } = useQuery({
     queryKey: ['social-accounts', user?.id],
@@ -326,19 +311,6 @@ function ConnectedAccountsPageInner() {
     },
   });
 
-  const handleConnect = async (platform: string) => {
-    setConnecting(platform);
-    try {
-      const res = await apiClient.get<ApiResponse<{ url: string }>>(`social-auth/${platform.toLowerCase()}/connect`);
-      const url = res.data.data?.url;
-      if (url) window.location.href = url;
-    } catch (err) {
-      setNotice({ type: 'error', msg: getApiErrorMessage(err) });
-    } finally {
-      setConnecting(null);
-    }
-  };
-
   const accountMap = new Map((Array.isArray(accounts) ? accounts : []).map((a) => [a.platform, a]));
 
   return (
@@ -346,7 +318,7 @@ function ConnectedAccountsPageInner() {
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-sc-text">Connected Accounts</h1>
         <p className="text-sc-muted text-sm mt-1">
-          Link your social accounts to enable API-verified task completions - no screenshots needed.
+          Link the social accounts you complete tasks with - a linked profile is required before accepting platform tasks.
         </p>
       </div>
 
@@ -365,10 +337,10 @@ function ConnectedAccountsPageInner() {
       )}
 
       <div className="mb-4 p-4 rounded-xl bg-brand-500/5 border border-brand-500/20 text-sm text-sc-muted">
-        <strong className="text-sc-text">Why connect?</strong> When you link a supported account,
-        task completions are verified instantly via the platform&apos;s official API - no screenshot required.
-        Credits are paid immediately on verified success. If an account isn&apos;t linked, the campaign&apos;s
-        default verification mode (auto or manual review) applies instead.
+        <strong className="text-sc-text">Why link?</strong> Tasks on a supported platform can only be
+        accepted once you save the profile you&apos;ll use - just a profile link or @username, no sign-in.
+        Auto-verify campaigns credit you the moment you claim; manual-review campaigns check your
+        screenshot against this handle.
       </div>
 
       {isLoading ? (
@@ -382,7 +354,7 @@ function ConnectedAccountsPageInner() {
           {PLATFORMS.map((p) => {
             const Icon = p.icon;
             const linked = accountMap.get(p.id);
-            const isConnecting = connecting === p.id;
+            const isManual = p.id !== 'TELEGRAM';
 
             if (p.id === 'TELEGRAM' && tgEnabled && tgStatus) {
               const tg = tgStatus;
@@ -526,7 +498,7 @@ function ConnectedAccountsPageInner() {
                           <CheckCircle2 className="w-3 h-3" /> Connected
                         </span>
                       )}
-                      {!p.supported && !linked && (
+                      {isManual && !linked && (
                         <span className="text-xs text-sc-dim bg-surface-hover px-2 py-0.5 rounded-full">
                           Manual link
                         </span>
@@ -558,15 +530,6 @@ function ConnectedAccountsPageInner() {
                         : <Unlink className="w-3.5 h-3.5" />}
                       Disconnect
                     </button>
-                  ) : p.supported ? (
-                    <button
-                      onClick={() => handleConnect(p.id)}
-                      disabled={isConnecting}
-                      className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${p.bg} ${p.color} hover:opacity-80 text-xs font-medium transition-all disabled:opacity-50`}
-                    >
-                      {isConnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
-                      Connect
-                    </button>
                   ) : (
                     <button
                       onClick={() => setManualExpanded((m) => ({ ...m, [p.id]: !m[p.id] }))}
@@ -579,7 +542,7 @@ function ConnectedAccountsPageInner() {
                 </div>
 
                 {/* ── Manual link input (expands below) ── */}
-                {!linked && !p.supported && manualExpanded[p.id] && (
+                {!linked && manualExpanded[p.id] && (
                   <div className="mt-3 flex gap-2 items-center border-t border-surface-border pt-3">
                     <input
                       value={manualInputs[p.id] ?? ''}

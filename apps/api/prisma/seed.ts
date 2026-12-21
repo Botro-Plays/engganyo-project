@@ -198,8 +198,7 @@ async function main(): Promise<void> {
   console.log(`✅ Seeded ${configs.length} platform configs`);
 
   // ─── Sample Platform Campaigns ──────────────────────────────
-  // NOTE: rewarded YouTube engagement tasks are disabled for platform-policy
-  // compliance - no YOUTUBE_* campaigns may be seeded.
+  // YouTube engagement is enabled again (auto-verify model, no API).
   const sampleCampaigns = [
     {
       title: 'Follow Engganyo on TikTok',

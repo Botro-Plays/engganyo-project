@@ -132,8 +132,8 @@ run('telegram phase 1 - real PostgreSQL', () => {
     identity = new SocialIdentityService(prismaSvc);
     telegram = new TelegramService(prismaSvc, identity, cfg());
     bot = new TelegramBotService(prismaSvc, identity, telegram, cfg());
-    // disconnect() only touches prisma + socialIdentity; other deps unused.
-    socialAuth = new SocialAuthService(prismaSvc, cfg(), null as never, null as never, identity);
+    // disconnect() only touches prisma + socialIdentity; crypto dep unused.
+    socialAuth = new SocialAuthService(prismaSvc, identity, null as never);
   });
 
   afterAll(async () => {

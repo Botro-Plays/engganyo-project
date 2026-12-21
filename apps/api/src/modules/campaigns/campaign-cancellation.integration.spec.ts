@@ -15,7 +15,7 @@
  * Asserts persisted state: wallet balance, User.creditBalance mirror,
  * ledger rows, campaign status/counters, and audit rows.
  */
-import { PrismaClient, CampaignStatus, TransactionType } from '@prisma/client';
+import { PrismaClient, CampaignStatus, CompletionStatus, TransactionType } from '@prisma/client';
 import { CampaignsService } from './campaigns.service';
 import { AdminService } from '../admin/admin.service';
 import { TasksService } from '../tasks/tasks.service';
@@ -251,21 +251,46 @@ run('Campaign cancellation - real PostgreSQL integration', () => {
     expect(s.audits).toHaveLength(1);
   });
 
-  it('ordered outcome - assignment first: owner cancel refuses (active completion)', async () => {
+  it('ordered outcome - assignment first: owner cancel releases the held slot and refunds the full pool', async () => {
     const owner = await makeUser();
     const worker = await makeUser();
     const campaign = await makeFundedCampaign(owner.id);
 
     await tasks.assignTask(worker.id, campaign.id, 'ADMIN');
-    await expect(campaigns.cancel(owner.id, campaign.id)).rejects.toThrow();
+    const result = await campaigns.cancel(owner.id, campaign.id);
+
+    // Held (never-submitted) assignments no longer block cancellation: the
+    // completion is cancelled, its pending slot released, and the worker's
+    // unclaimed portion returns to the pool - Refund = 10 × 50 = 500.
+    expect(result.refundAmount).toBe(500);
+    const s = await state(campaign.id, owner.id);
+    expect(s.campaign.status).toBe(CampaignStatus.CANCELLED);
+    expect(s.campaign.pendingSlots).toBe(0);
+    expect(s.completions).toHaveLength(1);
+    expect(s.completions[0].status).toBe(CompletionStatus.CANCELLED);
+    expect(s.refunds).toHaveLength(1);
+    expect(s.refunds[0].amount).toBe(500);
+    expect(s.walletRow.balance).toBe(975);
+    expect(s.user.creditBalance).toBe(975);
+  });
+
+  it('owner cancel still refuses while submitted work awaits review', async () => {
+    const owner = await makeUser();
+    const worker = await makeUser();
+    const campaign = await makeFundedCampaign(owner.id);
+
+    await prisma.campaign.update({ where: { id: campaign.id }, data: { autoVerify: false } });
+    await tasks.assignTask(worker.id, campaign.id, 'ADMIN');
+    await tasks.submitProof(worker.id, campaign.id, { proofUrl: '/uploads/proofs/x/p.png' });
+
+    await expect(campaigns.cancel(owner.id, campaign.id)).rejects.toThrow(/awaiting review/i);
 
     const s = await state(campaign.id, owner.id);
     expect(s.campaign.status).toBe(CampaignStatus.ACTIVE);
     expect(s.campaign.pendingSlots).toBe(1);
     expect(s.completions).toHaveLength(1);
+    expect(s.completions[0].status).toBe(CompletionStatus.SUBMITTED);
     expect(s.refunds).toHaveLength(0);
-    expect(s.walletRow.balance).toBe(475);
-    expect(s.user.creditBalance).toBe(475);
   });
 
   it('ordered outcome - assignment first: admin cancel keeps the pending slot consumed and refunds only the free pool', async () => {
@@ -318,25 +343,19 @@ run('Campaign cancellation - real PostgreSQL integration', () => {
     ]);
 
     const s = await state(campaign.id, owner.id);
-    if (s.campaign.status === CampaignStatus.CANCELLED) {
-      // Cancellation won the row lock: no assignment may exist and the full
-      // 10-slot pool was refunded.
-      expect(s.completions).toHaveLength(0);
-      expect(s.campaign.pendingSlots).toBe(0);
-      expect(s.refunds).toHaveLength(1);
-      expect(s.refunds[0].amount).toBe(500);
-      expect(s.walletRow.balance).toBe(975);
-      expect(s.user.creditBalance).toBe(975);
-    } else {
-      // Assignment claimed the slot first: cancellation must refuse (active
-      // completion) and the slot must remain consumed.
-      expect(s.completions).toHaveLength(1);
-      expect(s.campaign.pendingSlots).toBe(1);
-      expect(s.refunds).toHaveLength(0);
-      expect(s.walletRow.balance).toBe(475);
+    // Whichever wins the row lock, the campaign ends CANCELLED: an
+    // assignment that committed first is released (never submitted work
+    // does not block cancellation), and an assignment that arrives late
+    // fails against the terminal status.
+    expect(s.campaign.status).toBe(CampaignStatus.CANCELLED);
+    expect(s.campaign.pendingSlots).toBe(0);
+    expect(s.refunds).toHaveLength(1);
+    expect(s.refunds[0].amount).toBe(500);
+    expect(s.walletRow.balance).toBe(975);
+    expect(s.user.creditBalance).toBe(975);
+    for (const c of s.completions) {
+      expect(c.status).toBe(CompletionStatus.CANCELLED);
     }
-    // Invariant under either interleaving:
-    expect(!(s.campaign.status === CampaignStatus.CANCELLED && s.completions.length > 0)).toBe(true);
   });
 
   it('genuinely unfunded campaign: audited no-refund cancel preserved on real DB', async () => {

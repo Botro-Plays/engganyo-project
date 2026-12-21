@@ -37,7 +37,7 @@ def _start_lock(chat_id: int) -> asyncio.Lock:
 
 
 class Player:
-    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "repeat", "chan")
+    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "repeat", "chan", "panel_txt", "dm_panels")
 
     def __init__(self):
         self.queue = deque()
@@ -50,6 +50,8 @@ class Player:
         self.kb_by = None            # the requester's mention (selective keyboard remove target)
         self.repeat = "off"          # off -> track -> queue
         self.chan = False            # a channel player: only channel admins control it
+        self.panel_txt = None        # last panel text sent: skips no-op edits
+        self.dm_panels = {}          # {dm chat id: message id} - private control screens to keep in sync
 
 
 def get(chat_id: int) -> "Player | None":
@@ -377,6 +379,8 @@ async def enqueue(chat_id: int, track: dict, bot=None) -> str:
         return "novoice"
     app, cli = pair
     p = _players.setdefault(chat_id, Player())
+    if track.get("chan"):
+        p.chan = True   # set before _start_track so any early panel logic sees it
     if len(p.queue) >= MAX_QUEUE:
         return "full"
     p.queue.append(track)

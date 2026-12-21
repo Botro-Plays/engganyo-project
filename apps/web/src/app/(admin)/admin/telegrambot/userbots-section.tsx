@@ -181,7 +181,9 @@ export function UserbotsSection() {
   const refresh = useCallback(async () => {
     const res = await run('USERBOT_LIST');
     if (!res) return;
-    setAccounts(res.accounts ?? []);
+    // Only replace the list on a well-formed payload - a partial or
+    // malformed result must not blank the table (flash-disappear).
+    if (Array.isArray(res.accounts)) setAccounts(res.accounts);
     setDefaults(res.defaults ?? null);
     const dres = await run('USERBOT_DEFAULTS_GET');
     if (!dres) return;
@@ -630,7 +632,7 @@ export function UserbotsSection() {
                     )}
                   </td>
                   <td className="py-2.5 pr-4">
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                       <button className={ghostBtnCls} disabled={busy || !!pendingId}
                         onClick={() => prepareRelogin(a)}>
                         <KeyRound className="h-3.5 w-3.5" /> Re-login
@@ -711,12 +713,10 @@ export function UserbotsSection() {
                 </select>
               </label>
               <p className="mb-3 text-xs text-sc-muted">
-                Auto reads the phone country code (for example +63 selects a Philippines exit),
-                picks the fastest verified proxy, and uses it only to complete the login.
-                After that the proxy is released - group work never spends proxy data -
-                so paid and free proxies last. No working matching proxy means the login
-                stops rather than using a foreign exit. If nothing qualifies, a fresh
-                public-list scan runs automatically during the login attempt.
+                Auto picks the fastest verified proxy matching the phone's country and uses it
+                for the login only, then releases it so group work never spends proxy data.
+                If nothing matches, a public-list scan runs during login. Logins never fall
+                back to a foreign exit.
               </p>
               {route === 'manual' && (
                 <div className="grid gap-2 sm:grid-cols-5">

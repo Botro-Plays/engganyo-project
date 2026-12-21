@@ -96,8 +96,16 @@ export class TasksController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(UserRateLimitGuard)
   @UserRateLimit({ limit: 30, ttl: 60, scope: 'task_recheck' })
-  @ApiOperation({ summary: 'Recheck task verification via platform API (for YouTube subscribe tasks)' })
-  recheck(@CurrentUser() user: JwtPayload, @Param('campaignId') campaignId: string) {
-    return this.tasksService.recheckTask(user.sub, campaignId);
+  @ApiOperation({ summary: 'Claim credits for a completed auto-verify task (like4like-style claim)' })
+  recheck(@CurrentUser() user: JwtPayload, @Param('campaignId') campaignId: string, @Req() req: Request) {
+    const ip = req.ip ?? req.socket?.remoteAddress ?? '';
+    const country = req.headers['x-visitor-country'];
+    return this.tasksService.recheckTask(
+      user.sub,
+      campaignId,
+      ip,
+      req.headers['user-agent'] ?? '',
+      typeof country === 'string' ? country : undefined,
+    );
   }
 }

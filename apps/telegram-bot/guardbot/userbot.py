@@ -44,7 +44,7 @@ LOGO_PATH = os.path.join(ASSETS, "userbot_logo.png")
 
 DEFAULTS = {
     "name": "Engganyo Helper",
-    "about": "🌟 Engganyo.com | Small Taps. Big Crowds. 💎 @{bot}",
+    "about": "🌟 Engganyo.com | @{bot} | @Engganyo | Small Taps Big Crowds. 💎",
     "description": "All-in-one helper for Groups, Channels & Social Media Exchange by Engganyo.com",
     "username": "",          # optional public @username; left empty until the owner picks a free one
     "last_name": "",
@@ -442,7 +442,9 @@ async def sync_profile(cli, values: dict | None = None, label: str | None = None
     from telethon import functions
     cfg = {**defaults(), **(values or {})}
     if label:
-        cfg["name"] = label
+        # Doc format: "Engganyo Helper 1 | <description>" - the bar separates
+        # the label from the description, which is rendered as the last name.
+        cfg["name"] = f"{label} |" if (cfg.get("description") or cfg.get("last_name")) else label
     applied = {}
     try:
         await cli(functions.account.UpdateProfileRequest(
@@ -2287,7 +2289,15 @@ async def promote_in_chat(bot, chat_id: int, user_id: int):
         else:  # creator (or an unknown status) - grant the full menu
             rights = {f: True for f in _ADMIN_RIGHT_FIELDS if f != "is_anonymous"}
             rights["is_anonymous"] = bool(getattr(me, "is_anonymous", False))
-        await bot.promote_chat_member(chat_id, int(user_id), **rights)
+        promoted = await bot.promote_chat_member(chat_id, int(user_id), **rights)
+        # Validate what Telegram actually granted - a partial promotion still
+        # helps (delete work needs only Delete messages), but the gap is
+        # logged so the owner sees which rights did not take.
+        if promoted is not None:
+            missing = [label for f, label in _RIGHT_LABELS.items()
+                       if getattr(promoted, f, None) is False]
+            if missing:
+                log.info("helper promote in %s: missing rights %s", chat_id, ", ".join(missing))
         return True
     except Exception as e:  # noqa: BLE001 - basic groups and missing rights land here
         log.info("helper promote in %s failed: %s", chat_id, e)

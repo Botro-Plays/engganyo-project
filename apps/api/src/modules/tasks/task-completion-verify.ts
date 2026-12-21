@@ -149,7 +149,7 @@ export async function rejectCompletionAndReleaseSlot(
  * - Never expirable: SUBMITTED (work is awaiting review - the reviewer,
  *   not the claimant, owns the remaining timeline), VERIFIED, REJECTED,
  *   DISPUTED, EXPIRED, and CANCELLED (all terminal or post-submission).
- * - Deadline: task_completions.expires_at, set to 48h after the claim.
+ * - Deadline: task_completions.expires_at, set to 24h after the claim.
  *   Only rows with expires_at strictly in the past are eligible.
  *
  * Atomically expire one completion and release its pending slot, inside

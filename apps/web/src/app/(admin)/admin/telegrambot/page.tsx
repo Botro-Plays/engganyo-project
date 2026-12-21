@@ -203,7 +203,7 @@ export default function TelegramBotAdminPage() {
       </div>
 
       <div
-        className="mb-6 flex flex-wrap gap-2 pb-1"
+        className="mb-6 grid grid-cols-2 gap-2 pb-1 sm:grid-cols-3 lg:grid-cols-5"
         role="tablist"
         aria-label="Telegram bot admin sections"
       >
@@ -216,7 +216,7 @@ export default function TelegramBotAdminPage() {
               role="tab"
               aria-selected={active}
               onClick={() => selectSection(item.key)}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+              className={`inline-flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 ${
                 active
                   ? 'border-brand-500/30 bg-brand-500/15 text-brand-200'
                   : 'border-surface-border text-sc-muted hover:bg-surface-hover hover:text-sc-text'

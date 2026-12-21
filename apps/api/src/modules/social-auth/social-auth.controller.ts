@@ -1,8 +1,7 @@
 import {
-  Controller, Get, Post, Delete, Param, Query, Body, Res, UseGuards, HttpCode, HttpStatus,
+  Controller, Get, Post, Delete, Param, Body, UseGuards, HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Response } from 'express';
 import { SocialPlatform } from '@prisma/client';
 
 import { SocialAuthService } from './social-auth.service';
@@ -14,32 +13,6 @@ import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 @Controller('social-auth')
 export class SocialAuthController {
   constructor(private readonly socialAuthService: SocialAuthService) {}
-
-  @Get(':platform/connect')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Get OAuth authorization URL for a social platform' })
-  getConnectUrl(
-    @CurrentUser() user: JwtPayload,
-    @Param('platform') platform: string,
-  ) {
-    const p = platform.toUpperCase() as SocialPlatform;
-    return this.socialAuthService.getConnectUrl(user.sub, p);
-  }
-
-  @Get(':platform/callback')
-  @ApiOperation({ summary: 'OAuth callback - browser redirect, do not call directly' })
-  async handleCallback(
-    @Param('platform') platform: string,
-    @Query('code') code: string,
-    @Query('state') state: string,
-    @Res() res: Response,
-  ) {
-    const p = platform.toUpperCase() as SocialPlatform;
-    const redirectUrl = await this.socialAuthService.handleCallback(p, code, state);
-    return res.redirect(redirectUrl);
-  }
 
   @Get('accounts')
   @UseGuards(JwtAuthGuard)
@@ -54,7 +27,7 @@ export class SocialAuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Manually link a social account by profile URL or @handle/username (non-OAuth platforms)' })
+  @ApiOperation({ summary: 'Save a social profile link or @handle/username (all platforms, no OAuth)' })
   manualLink(
     @CurrentUser() user: JwtPayload,
     @Body() body: { platform: string; input: string },

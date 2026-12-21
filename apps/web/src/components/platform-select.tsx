@@ -33,6 +33,7 @@ const PLATFORM_COLOR: Record<string, string> = {
   TRUSTPILOT: 'text-green-300',
   GOOGLE: 'text-blue-300',
   WEBSITE: 'text-violet-400',
+  CUSTOM: 'text-sc-text',
 };
 
 export function PlatformSelect({ options, value, onChange, placeholder = 'Select type', id, disabled }: PlatformSelectProps) {

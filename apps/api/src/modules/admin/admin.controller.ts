@@ -393,6 +393,17 @@ export class AdminController {
     return this.adminService.reviewSubmission(admin.sub, id, dto);
   }
 
+  @Post('completions/:id/release')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Release a slot held by a worker who never submitted (support action)' })
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  releaseHeldCompletion(
+    @CurrentUser() admin: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.adminService.releaseHeldCompletion(admin.sub, id);
+  }
+
   // ─── Campaigns ────────────────────────────────────────────
 
   @Get('campaigns/pending')

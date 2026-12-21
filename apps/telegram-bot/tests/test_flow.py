@@ -1614,6 +1614,26 @@ async def main():
     check("a channel admin can", answers and answers[-1] == (None, False))
     _v._players.pop(-1009, None)
 
+    # a group track sends the player to the requester's DM, not the group
+    _v._players[CHAT] = pl6 = _v.Player()
+    pl6.now = {"title": "S", "performer": "", "duration": 200, "stream": "u", "tmpdir": None,
+               "started": time.time(), "by": "@me", "uid": 77}
+    pl6.kb_track = pl6.now
+    dm_sent, grp_sent, dm_edits = [], [], []
+
+    async def _sm(cid, text, **kw):
+        (dm_sent if cid == 77 else grp_sent).append((cid, text))
+        return NS(message_id=len(dm_sent) + len(grp_sent))
+    async def _emt(**kw): dm_edits.append(kw["chat_id"])
+    fbot = NS(send_message=_sm, edit_message_text=_emt, delete_message=lambda *a, **k: None,
+              get_chat_member=_gcm)
+    check("the requester gets the player screen in private",
+          await _m._send_private_panel(fbot, 77, CHAT, pl6) and dm_sent and pl6.dm_panels.get(77) is not None)
+    await _m._refresh_panel(fbot, CHAT)
+    check("the group gets no public player post", not grp_sent, grp_sent)
+    check("the private screen clock is edited", 77 in dm_edits or pl6.panel_txt is not None)
+    _v._players.pop(CHAT, None)
+
     _m._search_cache.clear()
     _m._cache_put_mem(_m._search_cache, "k", ["x"])
     check("a repeated search is answered from memory", _m._cache_take(_m._search_cache, "k", 600) == ["x"])
@@ -1647,8 +1667,8 @@ async def main():
     _menu._find_communities, _menu._show_communities = _of, _os
     _menu._comm_list_memo.clear()
     check("the channel menu has a Music button", any(b[1] == "c_music" for r in _MENUS["c_main"]["rows"] for b in r))
-    check("the channel Music screen has the voice, progress and helper controls",
-          [b[1] for r in _MENUS["c_music"]["rows"] for b in r] == ["music.vc", "music.progress", "music_status"]
+    check("the channel Music screen has the voice, progress, player and helper controls",
+          [b[1] for r in _MENUS["c_music"]["rows"] for b in r] == ["music.vc", "music.progress", "cmusic", "music_status"]
           and _MENUS["c_music"]["parent"] == "c_main" and "channel" in _MENUS["c_music"]["t"])
 
     from guardbot.handlers.home import ADD_URL, ADD_CHANNEL_URL

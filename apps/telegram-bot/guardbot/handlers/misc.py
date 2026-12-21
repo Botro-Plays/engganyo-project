@@ -50,12 +50,15 @@ async def cmd_start(update, ctx, args):
         if await deliver_locked(ctx, user, args[2:]):
             return
     # clean links: portal1003886243881 / cfg1003886243881 (chat id without the minus); old portal_-100.. / cfg_-100.. still work
-    m_ = re.fullmatch(r"(portal|cfg)_?(-?\d+)", args)
+    m_ = re.fullmatch(r"(portal|cfg|music)_?(-?\d+)", args)
     if m_:
         cid_ = -abs(int(m_.group(2)))
         if m_.group(1) == "portal":
             from .portal import enter
             return await enter(update, ctx, cid_)
+        if m_.group(1) == "music":
+            from .music import open_private
+            return await open_private(update, ctx, cid_)
         from .menu import private_settings
         return await private_settings(update, ctx, cid_)
     v_ = re.fullmatch(r"vfy_?(\d+)", args)

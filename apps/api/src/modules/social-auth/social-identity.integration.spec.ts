@@ -95,10 +95,8 @@ run('social identity uniqueness + unlink reservation - real PostgreSQL', () => {
     // Crypto is mocked to identity - token encryption is not under test.
     socialAuth = new SocialAuthService(
       prismaSvc,
-      {} as never,
-      {} as never,
-      { encrypt: (s: string) => `enc:${s}` } as never,
       identity,
+      { encrypt: (s: string) => `enc:${s}` } as never,
     );
     users = new UsersService(prismaSvc, { del: jest.fn() } as never, identity);
   });

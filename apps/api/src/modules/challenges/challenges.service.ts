@@ -28,7 +28,6 @@ import { SocialAuthService } from '../social-auth/social-auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
 import { ReferralsService } from '../referrals/referrals.service';
-import { assertEngagementTaskAllowed } from '../../common/constants/disabled-engagement-tasks';
 import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
 import type {
   CreateChallengeDto,
@@ -161,7 +160,6 @@ export class ChallengesService {
   // ─── Create + publish (atomic reserve) ─────────────────────
 
   async create(userId: string, userRole: string, dto: CreateChallengeDto) {
-    assertEngagementTaskAllowed(dto.taskType);
     assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
 
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'MODERATOR';
@@ -422,7 +420,6 @@ export class ChallengesService {
     }
 
     // Same eligibility gates as campaign assignment
-    assertEngagementTaskAllowed(challenge.taskType);
     const requiredPlatform = SocialAuthService.getPlatformForTaskType(challenge.taskType);
     if (requiredPlatform) {
       const enabled = await this.socialAuthService.isPlatformEnabled(requiredPlatform);
@@ -625,7 +622,6 @@ export class ChallengesService {
     });
     if (!challenge) throw new NotFoundException('Challenge not found');
     if (challenge.creatorId !== userId) throw new ForbiddenException('Not your challenge');
-    if (dto.action === 'approve') assertEngagementTaskAllowed(challenge.taskType);
 
     const completion = await this.prisma.taskCompletion.findUnique({
       where: { id: completionId },

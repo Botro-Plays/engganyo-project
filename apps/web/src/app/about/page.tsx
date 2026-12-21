@@ -85,9 +85,9 @@ export default function AboutPage() {
                 <div>
                   <h3 className="text-white font-medium mb-1">Complete the task</h3>
                   <p className="text-zinc-300 text-sm">
-                    Do the action on that platform and submit your proof. Most tasks are reviewed
-                    by the campaign owner; some, like Twitch and Spotify follows, verify
-                    automatically through a linked account.
+                    Do the action on that platform, then come back and claim. Auto-verify tasks pay
+                    instantly on claim; manual-review tasks ask for a screenshot the campaign
+                    owner approves.
                   </p>
                 </div>
               </div>

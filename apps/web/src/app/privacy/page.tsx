@@ -69,7 +69,7 @@ export default function PrivacyPage() {
               <li><strong>Profile Information:</strong> Bio, avatar image, social media profile links, website URL</li>
               <li><strong>Task Data:</strong> Task completion records, proof submissions, campaign participation history</li>
               <li><strong>Payment Information:</strong> Wallet balance, transaction history (we do not store full payment card details)</li>
-              <li><strong>Social Media Credentials:</strong> OAuth tokens (encrypted) for YouTube, Twitch, Spotify connections</li>
+              <li><strong>Social Media Handles:</strong> Profile links and usernames you save for task platforms (no passwords or OAuth tokens are collected)</li>
               <li><strong>Communications:</strong> Messages sent to our support team</li>
             </ul>
             <p className="mb-3 font-medium text-white">Automatically Collected Information:</p>
@@ -91,7 +91,7 @@ export default function PrivacyPage() {
               <li><strong>Fraud Prevention:</strong> To detect, prevent, and address fraud, abuse, and security issues</li>
               <li><strong>Analytics:</strong> To analyze usage patterns and improve our platform performance</li>
               <li><strong>Legal Compliance:</strong> To comply with legal obligations and enforce our terms</li>
-              <li><strong>Social Verification:</strong> To verify social media accounts via OAuth APIs (with your consent)</li>
+              <li><strong>Task Verification:</strong> To match your saved social handles to task submissions for audit and anti-abuse review</li>
             </ul>
           </section>
 
@@ -100,7 +100,7 @@ export default function PrivacyPage() {
             <p className="mb-3">We do not sell your personal data. We may share your information only in the following circumstances:</p>
             <ul className="list-disc list-inside space-y-2 ml-4">
               <li><strong>Service Providers:</strong> With third-party service providers who perform services on our behalf (e.g., hosting, email delivery, analytics) under strict confidentiality agreements</li>
-              <li><strong>Social Media Platforms:</strong> With YouTube, Twitch, Spotify, etc., only when you explicitly connect your account via OAuth for verification purposes</li>
+              <li><strong>Social Media Platforms:</strong> We never share your account credentials with third-party platforms - Engganyo does not use OAuth connections</li>
               <li><strong>Legal Requirements:</strong> When required by law, court order, or government authority</li>
               <li><strong>Business Transfer:</strong> In connection with a merger, acquisition, or sale of assets (with notice)</li>
               <li><strong>Safety:</strong> To protect our rights, property, or safety, or that of our users or the public</li>
@@ -113,7 +113,7 @@ export default function PrivacyPage() {
               We implement industry-standard security measures to protect your information:
             </p>
             <ul className="list-disc list-inside space-y-2 ml-4">
-              <li><strong>Encryption:</strong> All passwords are hashed using Argon2. OAuth tokens are encrypted at rest using AES-256 encryption. Data in transit is protected via TLS 1.3.</li>
+              <li><strong>Encryption:</strong> All passwords are hashed using Argon2. Data in transit is protected via TLS 1.3.</li>
               <li><strong>Access Control:</strong> Access to personal data is restricted to authorized personnel who need it for their job functions.</li>
               <li><strong>Monitoring:</strong> We regularly monitor our systems for security vulnerabilities and unauthorized access.</li>
               <li><strong>Retention:</strong> We retain your data only as long as necessary for the purposes outlined in this policy, unless required by law.</li>
@@ -156,9 +156,7 @@ export default function PrivacyPage() {
             <h2 className="text-xl font-semibold text-white mb-4">8. Third-Party Services</h2>
             <p className="mb-3">Our platform integrates with the following third-party services:</p>
             <ul className="list-disc list-inside space-y-2 ml-4">
-              <li><strong>Google OAuth:</strong> For YouTube account verification and profile access</li>
-              <li><strong>Twitch OAuth:</strong> For Twitch account verification and profile access</li>
-              <li><strong>Spotify OAuth:</strong> For Spotify account verification and profile access</li>
+              <li><strong>Social Platforms:</strong> Tasks link out to YouTube, TikTok, Instagram and other platforms; those sites have their own privacy policies</li>
               <li><strong>Email Providers:</strong> For transactional email delivery (e.g., SendGrid)</li>
               <li><strong>Analytics:</strong> For platform usage analytics (e.g., Sentry, Grafana)</li>
             </ul>

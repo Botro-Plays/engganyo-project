@@ -99,11 +99,11 @@ export default function IntegrationsPage() {
       <div className="mb-8">
         <h1 className="text-xl font-bold text-sc-text flex items-center gap-2">
           <KeyRound className="w-5 h-5 text-amber-400" />
-          OAuth Integrations
+          Platform Integrations
         </h1>
         <p className="text-sc-muted text-sm mt-1">
-          Configure OAuth client credentials for social platform verification. Stored securely in the database.
-          Values here take precedence over <code className="text-xs bg-sc-panel-2 px-1 py-0.5 rounded">.env</code> fallbacks.
+          Enable or disable task platforms. Disabling pauses every active campaign on that platform.
+          OAuth credentials below are legacy - verification is claim-based now, so they are stored but unused.
         </p>
       </div>
 

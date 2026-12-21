@@ -59,7 +59,7 @@ const faqs = [
     questions: [
       {
         q: 'How do I earn credits?',
-        a: 'Browse the open tasks, accept one, do the action on that platform, and upload a screenshot as proof. The campaign owner reviews it, and credits are released to your wallet once it is approved.',
+        a: 'Browse the open tasks, accept one, do the action on that platform, then come back and claim. Auto-verify tasks pay instantly on claim; manual-review tasks need a screenshot the campaign owner approves before credits are released.',
       },
       {
         q: 'How do I spend credits?',
@@ -79,7 +79,7 @@ const faqs = [
       },
       {
         q: 'How long does review take?',
-        a: 'The campaign owner reviews your proof, usually within 48 hours. You can check the status on your tasks page at any time.',
+        a: 'The campaign owner reviews your proof, usually within 24 hours. You can check the status on your tasks page at any time.',
       },
     ],
   },
@@ -92,7 +92,7 @@ const faqs = [
       },
       {
         q: 'How are tasks verified?',
-        a: 'Most tasks are reviewed manually: you upload proof and the campaign owner approves or rejects it. Some tasks, like Twitch and Spotify follows, verify automatically through a linked account instead.',
+        a: 'Auto-verify tasks credit you the moment you claim after completing the action. Manual-review tasks ask for a screenshot the campaign owner approves or rejects. Before accepting a platform task you save the profile you use in Settings -> Connected Accounts.',
       },
       {
         q: 'Can I complete the same campaign twice?',

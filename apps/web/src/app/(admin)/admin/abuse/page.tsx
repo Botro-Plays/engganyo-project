@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
   ShieldAlert, Loader2, CheckCircle2, XCircle, Clock,
@@ -188,6 +188,8 @@ export default function AdminAbusePage() {
   const [searchUser, setSearchUser] = useState('');
   const [graphUserId, setGraphUserId] = useState<string | null>(null);
   const [resolveFlag, setResolveFlag] = useState<AbuseFlagItem | null>(null);
+  const [resolveIds, setResolveIds] = useState<string[]>([]);
+  const [resolving, setResolving] = useState(false);
   const [resolution, setResolution] = useState('');
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
 
@@ -204,18 +206,8 @@ export default function AdminAbusePage() {
     refetchInterval: 30_000,
   });
 
-  const resolveMutation = useMutation({
-    mutationFn: ({ id, resolution }: { id: string; resolution: string }) =>
-      apiClient.post(`admin/abuse/flags/${id}/resolve`, { resolution }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'abuse-flags'] });
-      setResolveFlag(null);
-      setResolution('');
-      setNotice({ type: 'success', msg: 'Flag resolved successfully.' });
-      setTimeout(() => setNotice(null), 4000);
-    },
-    onError: (err) => setNotice({ type: 'error', msg: getApiErrorMessage(err) }),
-  });
+  const resolveFlagEndpoint = (id: string, note: string) =>
+    apiClient.post(`admin/abuse/flags/${id}/resolve`, { resolution: note });
 
   const severityOrder = ['critical', 'high', 'medium', 'low'];
   const sortedItems = flags?.items
@@ -226,6 +218,45 @@ export default function AdminAbusePage() {
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       })
     : [];
+
+  // Dedupe: repeated flags of the same type on the same user collapse into
+  // one row. The row shows the worst severity, the newest timestamp, a
+  // count, and a single Resolve closes every open flag in the group.
+  const groupedItems = (() => {
+    const groups = new Map<string, AbuseFlagItem[]>();
+    for (const f of sortedItems) {
+      const key = `${f.user.id}:${f.flagType}`;
+      const arr = groups.get(key);
+      if (arr) arr.push(f); else groups.set(key, [f]);
+    }
+    return [...groups.values()].map((g) => ({
+      rep: g[0],
+      count: g.length,
+      openIds: g.filter((f) => !f.isResolved).map((f) => f.id),
+      allResolved: g.every((f) => f.isResolved),
+      latestAt: g.reduce((m, f) => Math.max(m, new Date(f.createdAt).getTime()), 0),
+    }));
+  })();
+
+  const resolveAll = async () => {
+    if (!resolveFlag) return;
+    setResolving(true);
+    try {
+      for (const id of resolveIds) {
+        await resolveFlagEndpoint(id, resolution);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'abuse-flags'] });
+      setNotice({ type: 'success', msg: `Resolved ${resolveIds.length} flag${resolveIds.length === 1 ? '' : 's'}.` });
+      setTimeout(() => setNotice(null), 4000);
+      setResolveFlag(null);
+      setResolveIds([]);
+      setResolution('');
+    } catch (err) {
+      setNotice({ type: 'error', msg: getApiErrorMessage(err) });
+    } finally {
+      setResolving(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -303,11 +334,11 @@ export default function AdminAbusePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-border">
-                  {sortedItems.map((flag) => {
+                  {groupedItems.map(({ rep: flag, count, openIds, allResolved, latestAt }) => {
                     const cfg = SEVERITY_CFG[flag.severity] ?? SEVERITY_CFG.low;
                     const Icon = cfg.icon;
                     return (
-                      <tr key={flag.id} className="hover:bg-surface-hover transition-colors">
+                      <tr key={`${flag.user.id}:${flag.flagType}`} className="hover:bg-surface-hover transition-colors">
                         <td className="px-4 py-3">
                           <Link href={`/admin/users?search=${flag.user.username}`} className="text-brand-400 hover:underline font-medium text-xs">
                             @{flag.user.username}
@@ -316,6 +347,9 @@ export default function AdminAbusePage() {
                         </td>
                         <td className="px-4 py-3 text-xs text-sc-text">
                           {FLAG_TYPE_LABELS[flag.flagType] ?? flag.flagType}
+                          {count > 1 && (
+                            <span className="ml-1.5 text-[10px] text-sc-dim bg-surface-hover border border-surface-border rounded-full px-1.5 py-0.5">×{count}</span>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border ${cfg.bg} ${cfg.color} w-fit`}>
@@ -326,14 +360,14 @@ export default function AdminAbusePage() {
                           {flag.description ?? 'None'}
                         </td>
                         <td className="px-4 py-3">
-                          {flag.isResolved ? (
+                          {allResolved ? (
                             <span className="flex items-center gap-1 text-xs text-green-400"><CheckCircle2 className="w-3 h-3" />Resolved</span>
                           ) : (
                             <span className="flex items-center gap-1 text-xs text-yellow-400"><Clock className="w-3 h-3" />Open</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-xs text-sc-dim">
-                          {formatRelativeTime(flag.createdAt)}
+                          {formatRelativeTime(new Date(latestAt).toISOString())}
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5">
@@ -344,12 +378,12 @@ export default function AdminAbusePage() {
                             >
                               <Network className="w-3.5 h-3.5" />
                             </button>
-                            {!flag.isResolved && (
+                            {!allResolved && (
                               <button
-                                onClick={() => { setResolveFlag(flag); setResolution(''); }}
+                                onClick={() => { setResolveFlag(flag); setResolveIds(openIds); setResolution(''); }}
                                 className="px-2 py-1 rounded-lg bg-green-500/10 hover:bg-green-500/20 text-green-400 text-xs font-medium transition-all"
                               >
-                                Resolve
+                                Resolve{openIds.length > 1 ? ` ${openIds.length}` : ''}
                               </button>
                             )}
                           </div>
@@ -399,6 +433,9 @@ export default function AdminAbusePage() {
               <p>User: <span className="text-sc-text">@{resolveFlag.user.username}</span></p>
               <p>Type: <span className="text-sc-text">{FLAG_TYPE_LABELS[resolveFlag.flagType] ?? resolveFlag.flagType}</span></p>
               <p>Severity: <span className="text-sc-text">{resolveFlag.severity}</span></p>
+              {resolveIds.length > 1 && (
+                <p>This closes {resolveIds.length} open flags of this type for the user.</p>
+              )}
               <p className="text-sc-muted mt-1">{resolveFlag.description}</p>
             </div>
             <textarea
@@ -410,11 +447,11 @@ export default function AdminAbusePage() {
             <div className="flex gap-3 mt-4">
               <button onClick={() => setResolveFlag(null)} className="flex-1 px-4 py-2 rounded-lg border border-surface-border text-sc-muted hover:text-sc-text text-sm transition-colors">Cancel</button>
               <button
-                onClick={() => resolveMutation.mutate({ id: resolveFlag.id, resolution })}
-                disabled={resolveMutation.isPending || !resolution.trim()}
+                onClick={() => void resolveAll()}
+                disabled={resolving || !resolution.trim()}
                 className="flex-1 flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-sc-text text-sm font-medium px-4 py-2 rounded-lg transition-all"
               >
-                {resolveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                {resolving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 Confirm Resolve
               </button>
             </div>

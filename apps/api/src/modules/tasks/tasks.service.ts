@@ -4,7 +4,6 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
-  HttpException,
 } from '@nestjs/common';
 import { CompletionStatus, CampaignStatus, ChallengeStatus, TaskType, TransactionType, TrustLevel, NotificationType, Prisma } from '@prisma/client';
 
@@ -19,7 +18,6 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
 import { ReferralsService } from '../referrals/referrals.service';
 import { StoreService } from '../store/store.service';
-import { assertEngagementTaskAllowed } from '../../common/constants/disabled-engagement-tasks';
 import {
   claimCompletionForVerification,
   expireCompletionAndReleaseSlot,
@@ -63,6 +61,11 @@ const activeWhere = (now: Date): Prisma.TaskCompletionWhereInput => ({
     },
   ],
 });
+
+// Minimum time between claiming a task slot and claiming its reward on the
+// auto-verify path. Mirrors the like4like floor: too fast means the link
+// was never actually opened, so the claim is rejected rather than paid.
+const AUTO_VERIFY_MIN_DWELL_MS = 15_000;
 
 const COMPLETION_SELECT = {
   id: true,
@@ -157,12 +160,16 @@ export class TasksService {
     });
 
     if (!campaign) throw new NotFoundException('Campaign not found');
-    assertEngagementTaskAllowed(campaign.taskType);
     if (campaign.userId === userId) {
       throw new BadRequestException('Cannot assign your own campaign');
     }
 
-    // ── Require linked social account for the campaign's platform ──────────
+    // ── Require a saved profile handle for the campaign's platform ────────
+    // Verification is the like4like model: open the link, do the action,
+    // come back and claim. There is no platform API in the loop, so the
+    // worker's declared handle is the only accountability signal we keep
+    // (reversal audits, abuse review). Saved via Settings → Connected
+    // Accounts as a plain profile link or @username - no OAuth.
     const requiredPlatform = SocialAuthService.getPlatformForTaskType(campaign.taskType as never);
     if (requiredPlatform) {
       const enabled = await this.socialAuthService.isPlatformEnabled(requiredPlatform);
@@ -172,17 +179,12 @@ export class TasksService {
           `${platformLabel} tasks are currently disabled.`,
         );
       }
-      // Linked account is required only when the campaign's verification
-      // path actually uses the platform API (autoVerify + API-verified type);
-      // manual-review campaigns are verified from the submitted screenshot.
-      if (SocialAuthService.requiresLinkedAccount(campaign.taskType as never, campaign.autoVerify)) {
-        const linked = await this.socialAuthService.hasLinkedAccount(userId, requiredPlatform);
-        if (!linked) {
-          const platformLabel = requiredPlatform.charAt(0) + requiredPlatform.slice(1).toLowerCase();
-          throw new BadRequestException(
-            `You must link your ${platformLabel} account before accepting this task. Go to Settings → Connected Accounts.`,
-          );
-        }
+      const linked = await this.socialAuthService.hasLinkedAccount(userId, requiredPlatform);
+      if (!linked) {
+        const platformLabel = requiredPlatform.charAt(0) + requiredPlatform.slice(1).toLowerCase();
+        throw new BadRequestException(
+          `Add your ${platformLabel} profile link or username first. Go to Settings → Connected Accounts.`,
+        );
       }
     }
     if (campaign.status !== CampaignStatus.ACTIVE) {
@@ -354,7 +356,7 @@ export class TasksService {
       }
     }
 
-    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48h to complete
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h to complete - held slots release fast
 
     const completion = await this.prisma.$transaction(async (tx) => {
       // Atomic slot claim: the UPDATE both locks the campaign row (serializing
@@ -503,7 +505,6 @@ export class TasksService {
     }
     if (!completion.campaign) throw new NotFoundException('Task not assigned to you');
     const campaign = completion.campaign;
-    assertEngagementTaskAllowed(campaign.taskType);
 
     // ── Ownership enforcement: campaign owners cannot complete their own tasks ──
     if (campaign.userId === userId) {
@@ -522,7 +523,9 @@ export class TasksService {
       throw new BadRequestException('Task assignment has expired');
     }
 
-    if (campaign.requiresProof && !dto.proofUrl) {
+    // Screenshot proof only matters on the manual-review path. Auto-verify
+    // campaigns pay out on the claim itself (like4like model) - no upload.
+    if (!campaign.autoVerify && campaign.requiresProof && !dto.proofUrl) {
       throw new BadRequestException('Proof URL is required for this task');
     }
 
@@ -591,30 +594,25 @@ export class TasksService {
       }
     }
 
-    // ── API verification for supported platforms ──────────────
-    // If the user has a linked social account, verify via platform API.
-    // This overrides screenshot-only proof for supported platforms.
-    let apiVerified: boolean | null;
-    try {
-      apiVerified = await this.socialAuthService.verifyPlatformAction(
+    // ── Auto-verify (like4like model) ─────────────────────────
+    // No platform API in the loop. The worker opened the link, did the
+    // action, and is now claiming - the only server-side signal is elapsed
+    // time between assign and claim, so enforce a minimum dwell floor:
+    // a claim that lands faster than a human could possibly open the link
+    // and act is rejected outright (not just flagged).
+    const shouldAutoVerify = campaign.autoVerify;
+    if (shouldAutoVerify && completionTimeMs < AUTO_VERIFY_MIN_DWELL_MS) {
+      void this.antiAbuseService.flagUser(
         userId,
-        campaign.taskType as never,
-        campaign.targetUrl,
+        'dwell_floor',
+        'medium',
+        `Auto-verify claim ${completionSeconds}s after assign (floor: ${AUTO_VERIFY_MIN_DWELL_MS / 1000}s)`,
+        { completionTimeMs, campaignId, completionId: completion.id },
+      ).catch(() => null);
+      throw new BadRequestException(
+        `Too fast - open the link, complete the action, then claim. Try again in a moment.`,
       );
-    } catch (err) {
-      // BadRequestException = the platform definitively answered "action not
-      // performed" - always propagate. Any other error is an upstream API
-      // failure (timeout/quota/revoked token); when the campaign does manual
-      // review it should still accept the screenshot, so degrade to null.
-      if (err instanceof HttpException || campaign.autoVerify) throw err;
-      this.logger.warn(`Platform verification unavailable for ${campaign.taskType}: ${(err as Error).message} - falling back to manual review`);
-      apiVerified = null;
     }
-    // apiVerified = true → verified via API (treat as auto-verify)
-    // apiVerified = null → platform not supported/account not linked/API down on manual-review campaigns → use campaign setting
-    // apiVerified = throws → verification failed (BadRequestException propagates to user)
-
-    const shouldAutoVerify = apiVerified === true ? true : campaign.autoVerify;
 
     if (shouldAutoVerify) {
       // ── Auto-verify: claim + counters + credit in ONE transaction ──
@@ -669,12 +667,12 @@ export class TasksService {
 
       return { creditsEarned: campaign.creditPerTask, status: 'VERIFIED' };
     } else {
-      // ── Manual review: hold proof, creator reviews first (48h), then admin ──
+      // ── Manual review: hold proof, creator reviews first (24h), then admin ──
       // Guarded write: the expiry sweep CASes the same pre-submission
       // statuses. If expiry committed between the initial read and this
       // write, count is 0 and the submit fails instead of resurrecting
       // an EXPIRED row whose pending slot was already released.
-      const reviewDeadline = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+      const reviewDeadline = new Date(now.getTime() + 24 * 60 * 60 * 1000);
       const submitted = await this.prisma.taskCompletion.updateMany({
         where: {
           id: completion.id,
@@ -703,7 +701,7 @@ export class TasksService {
       return {
         creditsEarned: 0,
         status: 'SUBMITTED',
-        message: 'Proof submitted. The campaign creator will review within 48 hours.',
+        message: 'Proof submitted. The campaign creator will review within 24 hours.',
         reviewDeadline,
       };
     }
@@ -740,7 +738,6 @@ export class TasksService {
   ) {
     const challenge = completion.challenge;
     if (!challenge) throw new NotFoundException('Challenge not found');
-    assertEngagementTaskAllowed(challenge.taskType);
     if (challenge.creatorId === userId) {
       throw new BadRequestException('Challenge creators cannot complete their own challenge');
     }
@@ -798,7 +795,7 @@ export class TasksService {
       }
     }
 
-    const reviewDeadline = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const reviewDeadline = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     // Guarded transition: if the expiry sweep closed the challenge and
     // expired this completion between our read and this write, the update
     // matches zero rows - proof can never attach to a refunded challenge.
@@ -827,124 +824,24 @@ export class TasksService {
     return {
       creditsEarned: 0,
       status: 'SUBMITTED',
-      message: 'Proof submitted. The challenge creator will review within 48 hours.',
+      message: 'Proof submitted. The challenge creator will review within 24 hours.',
       reviewDeadline,
     };
   }
 
-  // ─── Recheck task (for YouTube subscribe tasks) ───────────────
-
-  async recheckTask(userId: string, campaignId: string) {
-    const completion = await this.prisma.taskCompletion.findUnique({
-      where: { campaignId_userId: { campaignId, userId } },
-      select: {
-        id: true,
-        status: true,
-        expiresAt: true,
-        campaign: {
-          select: {
-            id: true,
-            userId: true,
-            taskType: true,
-            targetUrl: true,
-            creditPerTask: true,
-            completedSlots: true,
-            pendingSlots: true,
-            totalSlots: true,
-            isPlatformTask: true,
-          },
-        },
-      },
-    });
-
-    if (!completion) throw new NotFoundException('Task not assigned to you');
-    if (!completion.campaign) throw new NotFoundException('Task not assigned to you');
-    const campaign = completion.campaign;
-    assertEngagementTaskAllowed(campaign.taskType);
-
-    // ── Ownership enforcement: campaign owners cannot complete their own tasks ──
-    if (campaign.userId === userId) {
-      throw new BadRequestException('Campaign owners cannot complete their own tasks');
-    }
-
-    const recheckable: CompletionStatus[] = [
-      CompletionStatus.ASSIGNED,
-      CompletionStatus.IN_PROGRESS,
-    ];
-    if (!recheckable.includes(completion.status)) {
-      throw new BadRequestException(`Task is already ${completion.status.toLowerCase()}`);
-    }
-
-    if (completion.expiresAt && completion.expiresAt < new Date()) {
-      throw new BadRequestException('Task assignment has expired');
-    }
-
-    const now = new Date();
-
-    // ── API verification for supported platforms ──────────────
-    const apiVerified = await this.socialAuthService.verifyPlatformAction(
-      userId,
-      campaign.taskType as never,
-      campaign.targetUrl,
-    );
-
-    if (apiVerified === true) {
-      // ── Auto-verify: claim + counters + credit in ONE transaction ──
-      await this.prisma.withTransaction(async (tx) => {
-        await claimCompletionForVerification(tx, {
-          completionId: completion.id,
-          campaignId,
-          completerUserId: userId,
-          fromStatuses: recheckable,
-          setData: {
-            status: CompletionStatus.VERIFIED,
-            submittedAt: now,
-            verifiedAt: now,
-            verifiedBy: 'system',
-            creditsEarned: campaign.creditPerTask,
-          },
-        });
-
-        await this.walletService.credit(userId, campaign.creditPerTask, {
-          type: TransactionType.EARN_TASK_COMPLETION,
-          description: `Task verified`,
-          referenceId: campaignId,
-          referenceType: 'campaign',
-        }, tx);
-
-        // Durable reward outcome - commits atomically with VERIFIED.
-        await this.gamificationService.recordTaskCompletionOutcome(tx, userId, completion.id);
-      });
-
-      await this.gamificationService.awardTaskCompletionOutcome(userId, completion.id);
-      void this.antiAbuseService.queueRecalculate(userId);
-
-      void this.notificationsService.createNotification(
-        userId,
-        'TASK_COMPLETED',
-        'Task Verified',
-        `Your task was auto-verified on recheck. You earned ${campaign.creditPerTask} credits.`,
-        { campaignId, creditsEarned: campaign.creditPerTask },
-      ).catch(() => null);
-
-      this.eventsService.emitToUser(userId, 'task:reviewed', { campaignId, completionId: completion.id, status: 'VERIFIED' });
-
-      return { creditsEarned: campaign.creditPerTask, status: 'VERIFIED', message: 'Verification successful' };
-    } else if (apiVerified === null) {
-      // ── API verification not available (not linked or API error) ──────────────
-      const taskLabel = campaign.taskType.replace(/_/g, ' ').toLowerCase();
-      throw new BadRequestException(
-        `Could not verify ${taskLabel}. Please link your account in Settings > Connected Accounts or upload a screenshot proof instead.`,
-      );
-    } else {
-      // ── Verification failed (false) ──────────────
-      const taskLabel = campaign.taskType.replace(/_/g, ' ').toLowerCase();
-      return {
-        creditsEarned: 0,
-        status: completion.status,
-        message: `${taskLabel} not yet verified. Please complete the action and try again.`,
-      };
-    }
+  // ─── Claim a completed task (auto-verify path) ─────────────
+  // The claim endpoint for the like4like-style flow: the worker opened the
+  // link, did the action, and is now collecting. Runs through the same
+  // submitProof path (dwell floor + atomic claim + credit); an empty DTO
+  // is fine because auto-verify campaigns need no screenshot.
+  async recheckTask(
+    userId: string,
+    campaignId: string,
+    clientIp?: string,
+    userAgent?: string,
+    clientCountry?: string,
+  ) {
+    return this.submitProof(userId, campaignId, {}, clientIp, userAgent, clientCountry);
   }
 
   // ─── Get my tasks ──────────────────────────────────────────
@@ -1130,7 +1027,7 @@ export class TasksService {
   // Which assignments may expire, and when:
   // - Eligible rows: task_completions with a campaignId (campaign
   //   tasks), status ASSIGNED or IN_PROGRESS, and expires_at < now.
-  //   expires_at is set to claim time + 48h at assignment.
+  //   expires_at is set to claim time + 24h at assignment.
   // - Never expirable: SUBMITTED (proof is awaiting review and the
   //   claim deadline no longer applies) and the terminal or
   //   post-submission statuses VERIFIED, REJECTED, DISPUTED, EXPIRED,

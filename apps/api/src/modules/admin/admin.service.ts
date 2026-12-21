@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException,
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { CampaignStatus, ChallengeStatus, CompletionStatus, DepositMethod, DepositStatus, NotificationType, Prisma, ReportReason, ReportStatus, SocialPlatform, TransactionType, UserRole, UserStatus, InventoryProvenance } from '@prisma/client';
+import { CampaignStatus, ChallengeStatus, CompletionStatus, DepositMethod, DepositStatus, NotificationType, Prisma, ReportReason, ReportStatus, SocialPlatform, TaskType, TransactionType, UserRole, UserStatus, InventoryProvenance } from '@prisma/client';
 import type { CreatePlatformTaskDto } from './dto/create-platform-task.dto';
 import type { UpdatePlatformTaskDto } from './dto/update-platform-task.dto';
 import type { UpdateUserCampaignDto } from './dto/update-user-campaign.dto';
@@ -21,7 +21,6 @@ import { SocialAuthService } from '../social-auth/social-auth.service';
 import { EmailService } from '../email/email.service';
 import { WeeklyDigestService } from '../email/weekly-digest.service';
 import { ReferralsService } from '../referrals/referrals.service';
-import { assertEngagementTaskAllowed } from '../../common/constants/disabled-engagement-tasks';
 import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
 import { assertValidCampaignCounters, resolveFundedRefund } from '../campaigns/campaign-funding';
 import { claimCompletionForVerification, rejectCompletionAndReleaseSlot } from '../tasks/task-completion-verify';
@@ -189,7 +188,6 @@ export class AdminService {
   }
 
   async createPlatformTask(adminId: string, dto: CreatePlatformTaskDto) {
-    assertEngagementTaskAllowed(dto.taskType);
     assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
     const campaign = await this.prisma.campaign.create({
       data: {
@@ -808,7 +806,6 @@ export class AdminService {
     if (!completion.campaign) throw new NotFoundException('Submission not found');
     const campaign = completion.campaign;
     if (dto.action === 'approve') {
-      assertEngagementTaskAllowed(campaign.taskType);
     }
 
     const now = new Date();
@@ -907,7 +904,7 @@ export class AdminService {
         id: string;
         creatorId: string;
         title: string;
-        taskType: Parameters<typeof assertEngagementTaskAllowed>[0];
+        taskType: TaskType;
         rewardCredits: number;
         feeAmount: number;
         reservedCredits: number;
@@ -918,7 +915,6 @@ export class AdminService {
   ) {
     const challenge = completion.challenge;
     if (!challenge) throw new NotFoundException('Challenge not found');
-    if (dto.action === 'approve') assertEngagementTaskAllowed(challenge.taskType);
     if (completion.userId === challenge.creatorId) {
       throw new BadRequestException('Challenge creators cannot earn from their own challenge');
     }
@@ -1029,6 +1025,78 @@ export class AdminService {
     ).catch(() => null);
     this.eventsService.emitToAdmins('task:reviewed', { challengeId: challenge.id, completionId: completion.id, status: 'REJECTED' });
     return { status: 'REJECTED' };
+  }
+
+  // ─── Held-slot release (support) ──────────────────────────
+  // Support can release a slot a worker claimed but never submitted on.
+  // Only pre-submission states qualify - anything SUBMITTED or settled is
+  // a real obligation and must go through review instead.
+  async releaseHeldCompletion(adminId: string, completionId: string) {
+    const completion = await this.prisma.taskCompletion.findUnique({
+      where: { id: completionId },
+      select: {
+        id: true,
+        status: true,
+        userId: true,
+        campaignId: true,
+        challengeId: true,
+        campaign: { select: { title: true } },
+      },
+    });
+    if (!completion) throw new NotFoundException('Completion not found');
+    if (completion.challengeId) {
+      throw new BadRequestException('Challenge claims are released through challenge dispute resolution, not this endpoint.');
+    }
+    if (!completion.campaignId) {
+      throw new BadRequestException('Completion has no campaign slot to release.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const released = await tx.taskCompletion.updateMany({
+        where: {
+          id: completion.id,
+          status: { in: [CompletionStatus.ASSIGNED, CompletionStatus.IN_PROGRESS] },
+        },
+        data: { status: CompletionStatus.CANCELLED },
+      });
+      if (released.count !== 1) {
+        throw new BadRequestException(
+          `Slot is not held - completion is ${completion.status.toLowerCase()}. Only assigned/in-progress slots can be released.`,
+        );
+      }
+
+      const freed = await tx.$executeRaw`
+        UPDATE campaigns
+        SET pending_slots = pending_slots - 1, updated_at = NOW()
+        WHERE id = ${completion.campaignId}
+          AND pending_slots > 0`;
+      if (freed !== 1) {
+        throw new BadRequestException(
+          'Inconsistent campaign counters - no pending slot to release. Manual review required.',
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: adminId,
+          action: 'task_completion.slot_released',
+          entityType: 'TaskCompletion',
+          entityId: completion.id,
+          oldValue: { status: CompletionStatus.ASSIGNED },
+          newValue: { status: CompletionStatus.CANCELLED, releasedBy: 'admin' },
+        },
+      });
+    });
+
+    void this.notificationsService.createNotification(
+      completion.userId,
+      NotificationType.TASK_REJECTED,
+      'Task Slot Released',
+      `Your claimed slot on "${completion.campaign?.title ?? 'a campaign'}" was released by support.`,
+      { completionId: completion.id, campaignId: completion.campaignId },
+    ).catch(() => null);
+
+    return { released: true, completionId: completion.id };
   }
 
   // ─── Campaigns ────────────────────────────────────────────

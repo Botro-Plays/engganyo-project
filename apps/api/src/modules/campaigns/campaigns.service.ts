@@ -16,7 +16,6 @@ import { SocialAuthService } from '../social-auth/social-auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
 import { ReferralsService } from '../referrals/referrals.service';
-import { assertEngagementTaskAllowed } from '../../common/constants/disabled-engagement-tasks';
 import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
 import { assertValidCampaignCounters, resolveFundedRefund } from './campaign-funding';
 import { claimCompletionForVerification, rejectCompletionAndReleaseSlot } from '../tasks/task-completion-verify';
@@ -24,8 +23,6 @@ import type { CreateCampaignDto } from './dto/create-campaign.dto';
 import type { UpdateCampaignDto } from './dto/update-campaign.dto';
 import type { ListCampaignsDto } from './dto/list-campaigns.dto';
 
-// Platforms with full OAuth API verification - auto-verify defaults to true for these
-const OAUTH_PLATFORMS = new Set(['YOUTUBE', 'TWITCH', 'SPOTIFY']);
 
 const CAMPAIGN_SELECT = {
   id: true,
@@ -156,7 +153,6 @@ export class CampaignsService {
 
   async create(userId: string, userRole: string, dto: CreateCampaignDto) {
     // Rewarded-engagement policy gate (checked before any spend)
-    assertEngagementTaskAllowed(dto.taskType);
     assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
 
     const totalCost = dto.totalSlots * dto.creditPerTask;
@@ -215,9 +211,13 @@ export class CampaignsService {
           targetCountries: dto.targetCountries ?? [],
           targetLanguages: dto.targetLanguages ?? [],
           cooldownHours: dto.cooldownHours ?? 24,
-          requiresProof: dto.requiresProof ?? true,
+          // like4like-style auto-verify is the default for every task type:
+          // the worker opens the link, does the action, claims, gets paid.
+          // Screenshot proof is only required when the creator opts into
+          // manual review (autoVerify = false).
+          requiresProof: dto.requiresProof ?? !(dto.autoVerify ?? true),
           proofInstructions: dto.proofInstructions,
-          autoVerify: dto.autoVerify ?? OAUTH_PLATFORMS.has((dto.taskType as string).split('_')[0]),
+          autoVerify: dto.autoVerify ?? true,
           // Campaigns created through the user-facing flow are personal,
           // regardless of the creator's role. Platform tasks are created
           // only through the authorized admin path (AdminService.createPlatformTask).
@@ -371,7 +371,6 @@ export class CampaignsService {
       throw new BadRequestException('Submission is not pending review');
     }
     if (dto.action === 'approve') {
-      assertEngagementTaskAllowed(campaign.taskType);
     }
 
     // ── Ownership enforcement: campaign owners cannot receive rewards for their own tasks ──
@@ -576,7 +575,6 @@ export class CampaignsService {
       // The task type is part of the same accepted terms: a worker who
       // reserved a slot for task X cannot have it silently become task Y.
       if (dto.taskType !== undefined && dto.taskType !== row.task_type) {
-        assertEngagementTaskAllowed(dto.taskType);
         assertTargetUrlMatchesTaskType(dto.taskType, row.target_url);
         if (row.completed_slots + row.pending_slots > 0) {
           throw new ConflictException(
@@ -691,24 +689,51 @@ export class CampaignsService {
       assertValidCampaignCounters(row);
 
       // Completion count under the lock - no new assignment can interleave.
-      // Only live obligations block cancellation: EXPIRED/CANCELLED/REJECTED
-      // completions released their slot (same convention as the edit path).
-      const completionCount = await tx.taskCompletion.count({
+      // Only live obligations block cancellation: work already submitted
+      // (SUBMITTED), paid (VERIFIED), or under dispute (DISPUTED) carries a
+      // real obligation to the worker and must be settled first.
+      // ASSIGNED/IN_PROGRESS rows are held-but-never-submitted slots - the
+      // exact "stuck slot" case - so they are released here instead of
+      // blocking the cancel.
+      const obligationCount = await tx.taskCompletion.count({
         where: {
           campaignId,
           status: {
-            notIn: [
-              CompletionStatus.EXPIRED,
-              CompletionStatus.CANCELLED,
-              CompletionStatus.REJECTED,
+            in: [
+              CompletionStatus.SUBMITTED,
+              CompletionStatus.VERIFIED,
+              CompletionStatus.DISPUTED,
             ],
           },
         },
       });
-      if (completionCount > 0) {
+      if (obligationCount > 0) {
         throw new ForbiddenException(
-          'Cannot cancel a campaign that has active or completed tasks. Contact admin for assistance.',
+          'Cannot cancel: submitted work is awaiting review or already paid. Review the pending submissions first, or ask support to escalate.',
         );
+      }
+
+      // Release every held (never-submitted) slot inside the same lock so the
+      // refund math below sees them as freed, not pending.
+      const released = await tx.taskCompletion.updateMany({
+        where: {
+          campaignId,
+          status: { in: [CompletionStatus.ASSIGNED, CompletionStatus.IN_PROGRESS] },
+        },
+        data: { status: CompletionStatus.CANCELLED },
+      });
+      if (released.count > 0) {
+        const releasedOk = await tx.$executeRaw`
+          UPDATE campaigns
+          SET pending_slots = pending_slots - ${released.count}, updated_at = NOW()
+          WHERE id = ${campaignId}
+            AND pending_slots >= ${released.count}`;
+        if (releasedOk !== 1) {
+          throw new BadRequestException(
+            'Inconsistent campaign counters - held slots could not be released. Manual review required.',
+          );
+        }
+        row.pending_slots -= released.count;
       }
 
       // Refund uncompleted and non-pending slots (pool only, fee is kept)
@@ -759,6 +784,62 @@ export class CampaignsService {
     this.eventsService.emitToUser(userId, 'campaign:updated', { campaignId, status: CampaignStatus.CANCELLED });
 
     return { refundAmount: actualRefund };
+  }
+
+  // ─── Release held (never-submitted) slots ─────────────────
+  // Workers claim a slot (ASSIGNED/IN_PROGRESS) and sometimes never act -
+  // those holds used to pin the campaign's pending_slots for the full
+  // expiry window with no way out for the creator. The creator can now
+  // flush them: held completions are marked CANCELLED and their pending
+  // slots freed in one transaction. Submitted or settled work is never
+  // touched - that is a real obligation.
+  async releaseHeldSlots(userId: string, campaignId: string) {
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { id: campaignId },
+      select: { id: true, userId: true, title: true },
+    });
+    if (!campaign) throw new NotFoundException('Campaign not found');
+    if (campaign.userId !== userId) throw new ForbiddenException('Not your campaign');
+
+    const releasedCount = await this.prisma.$transaction(async (tx) => {
+      const released = await tx.taskCompletion.updateMany({
+        where: {
+          campaignId,
+          status: { in: [CompletionStatus.ASSIGNED, CompletionStatus.IN_PROGRESS] },
+        },
+        data: { status: CompletionStatus.CANCELLED },
+      });
+      if (released.count === 0) return 0;
+
+      const freed = await tx.$executeRaw`
+        UPDATE campaigns
+        SET pending_slots = pending_slots - ${released.count}, updated_at = NOW()
+        WHERE id = ${campaignId}
+          AND pending_slots >= ${released.count}`;
+      if (freed !== 1) {
+        throw new BadRequestException(
+          'Inconsistent campaign counters - held slots could not be released. Manual review required.',
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'campaign.slots_released',
+          entityType: 'Campaign',
+          entityId: campaignId,
+          newValue: { releasedCount: released.count },
+        },
+      });
+
+      return released.count;
+    });
+
+    if (releasedCount > 0) {
+      this.eventsService.emitToUser(userId, 'campaign:updated', { campaignId });
+    }
+
+    return { released: releasedCount };
   }
 
   // ─── Public browse (for task marketplace) ─────────────────

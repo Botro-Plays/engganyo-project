@@ -8,7 +8,7 @@ const SETTING_TILES = [
     href: '/settings/connectedaccounts',
     icon: Link2,
     label: 'Connected Accounts',
-    description: 'Link YouTube, Twitch, Spotify for API-verified task completions.',
+    description: 'Save the social profiles you complete tasks with.',
     available: true,
   },
   {

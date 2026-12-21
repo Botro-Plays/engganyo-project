@@ -40,13 +40,12 @@ run('Review payouts - real PostgreSQL integration', () => {
   let tasks: TasksService;
   let seq = 0;
 
-  const buildServices = (client: PrismaClient, verifyResult: boolean | null = null) => {
+  const buildServices = (client: PrismaClient) => {
     const gamification = mockService();
     gamification.getVipStatus = jest.fn().mockResolvedValue({ perks: {} });
     const social = mockService();
     social.isPlatformEnabled = jest.fn().mockResolvedValue(true);
     social.hasLinkedAccount = jest.fn().mockResolvedValue(true);
-    social.verifyPlatformAction = jest.fn().mockResolvedValue(verifyResult);
     const notifications = mockService();
     notifications.createNotification = jest.fn().mockResolvedValue({});
     const events = mockService();
@@ -112,7 +111,7 @@ run('Review payouts - real PostgreSQL integration', () => {
         feeAmount: 5,
         status: CampaignStatus.ACTIVE,
         autoVerify,
-        requiresProof: true,
+        requiresProof: !autoVerify,
         targetCountries: [],
         targetLanguages: [],
       },
@@ -165,6 +164,14 @@ run('Review payouts - real PostgreSQL integration', () => {
     }),
     audits: await prisma.auditLog.findMany({ where: { entityType: 'TaskCompletion' } }),
   });
+
+  // Auto-verify claims must pass the dwell floor - backdate assignedAt so a
+  // test claim looks like it followed a real open-link visit.
+  const settleDwell = (campaignId: string, userId: string) =>
+    prisma.taskCompletion.update({
+      where: { campaignId_userId: { campaignId, userId } },
+      data: { assignedAt: new Date(Date.now() - 60_000) },
+    });
 
   beforeAll(async () => {
     prisma = new PrismaClient({ datasources: { db: { url: TEST_DB } } });
@@ -341,6 +348,7 @@ run('Review payouts - real PostgreSQL integration', () => {
     const worker = await makeUser();
     const campaign = await makeCampaign(owner.id, true); // autoVerify
     await tasks.assignTask(worker.id, campaign.id, 'ADMIN');
+    await settleDwell(campaign.id, worker.id);
 
     const results = await Promise.allSettled([
       tasks.submitProof(worker.id, campaign.id, { proofUrl: 'https://example.com/a.png' }),
@@ -392,6 +400,7 @@ run('Review payouts - real PostgreSQL integration', () => {
     const adminUser = await makeUser('SUPER_ADMIN');
     const campaign = await makeCampaign(owner.id, true); // autoVerify
     await tasks.assignTask(worker.id, campaign.id, 'ADMIN');
+    await settleDwell(campaign.id, worker.id);
     const completion = (await state(campaign.id, worker.id)).completion!;
 
     // On an autoVerify campaign the completion never persists as SUBMITTED,
@@ -415,45 +424,49 @@ run('Review payouts - real PostgreSQL integration', () => {
     ).toBeLessThanOrEqual(1);
   });
 
-  it('API-capable task with manual review assigns without a linked account', async () => {
+  it('platform task always requires a saved profile handle (manual or auto-verify)', async () => {
     const owner = await makeUser();
     const worker = await makeUser();
     const svc = buildServices(prisma);
     svc.social.hasLinkedAccount.mockResolvedValue(false);
-    const campaign = await makeCampaign(owner.id, false, 2, 'TWITCH_FOLLOW');
-
-    const res = await svc.tasksSvc.assignTask(worker.id, campaign.id, 'USER');
-    expect(res.id).toBeTruthy();
-    const completion = await prisma.taskCompletion.findFirst({
-      where: { campaignId: campaign.id, userId: worker.id },
-    });
-    expect(completion?.status).toBe(CompletionStatus.ASSIGNED);
-  });
-
-  it('API-capable task with autoVerify requires a linked account', async () => {
-    const owner = await makeUser();
-    const worker = await makeUser();
-    const svc = buildServices(prisma);
-    svc.social.hasLinkedAccount.mockResolvedValue(false);
-    const campaign = await makeCampaign(owner.id, true, 2, 'TWITCH_FOLLOW');
-
-    await expect(svc.tasksSvc.assignTask(worker.id, campaign.id, 'USER'))
-      .rejects.toThrow(/link your twitch account/i);
-    expect(await prisma.taskCompletion.count({
-      where: { campaignId: campaign.id, userId: worker.id },
-    })).toBe(0);
+    for (const autoVerify of [false, true]) {
+      const campaign = await makeCampaign(owner.id, autoVerify, 2, 'TWITCH_FOLLOW');
+      await expect(svc.tasksSvc.assignTask(worker.id, campaign.id, 'USER'))
+        .rejects.toThrow(/add your twitch profile/i);
+      expect(await prisma.taskCompletion.count({
+        where: { campaignId: campaign.id, userId: worker.id },
+      })).toBe(0);
+    }
 
     svc.social.hasLinkedAccount.mockResolvedValue(true);
+    const campaign = await makeCampaign(owner.id, true, 2, 'TWITCH_FOLLOW');
     const res = await svc.tasksSvc.assignTask(worker.id, campaign.id, 'USER');
     expect(res.id).toBeTruthy();
+  });
+
+  it('auto-verify claim under the dwell floor is rejected and keeps the slot', async () => {
+    const owner = await makeUser();
+    const worker = await makeUser();
+    const campaign = await makeCampaign(owner.id, true); // autoVerify
+    const svc = buildServices(prisma);
+    await svc.tasksSvc.assignTask(worker.id, campaign.id, 'ADMIN');
+
+    // Immediate claim - faster than any real open-link + action.
+    await expect(svc.tasksSvc.submitProof(worker.id, campaign.id, {}))
+      .rejects.toThrow(/too fast/i);
+    const s = await state(campaign.id, worker.id);
+    expect(s.completion?.status).toBe(CompletionStatus.ASSIGNED);
+    expect(s.campaign.pendingSlots).toBe(1);
+    expect(s.walletRow.balance).toBe(0);
   });
 
   it('automatic submit racing recheck on the same completion: exactly one pays', async () => {
     const owner = await makeUser();
     const worker = await makeUser();
     const campaign = await makeCampaign(owner.id, true); // autoVerify
-    const svc = buildServices(prisma, true); // API verification succeeds → both paths auto-verify
+    const svc = buildServices(prisma);
     await svc.tasksSvc.assignTask(worker.id, campaign.id, 'ADMIN');
+    await settleDwell(campaign.id, worker.id);
 
     const results = await Promise.allSettled([
       svc.tasksSvc.submitProof(worker.id, campaign.id, { proofUrl: 'https://example.com/a.png' }),

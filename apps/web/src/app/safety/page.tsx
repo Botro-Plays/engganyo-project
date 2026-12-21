@@ -59,9 +59,9 @@ export default function SafetyPage() {
           <section className="card-glass rounded-xl p-6">
             <h2 className="text-xl font-semibold text-white mb-3">Your passwords stay yours</h2>
             <p className="text-zinc-300 leading-relaxed">
-              Never share a social media password with anyone. Engganyo never asks for one. Where
-              account verification is available, it uses the platform&apos;s own sign-in (OAuth), and
-              most tasks only need a screenshot as proof.
+              Never share a social media password with anyone. Engganyo never asks for one and never
+              uses OAuth sign-ins. Tasks only need your public profile link, and manual-review tasks
+              need a screenshot as proof.
             </p>
           </section>
 

@@ -1,51 +1,41 @@
 import { TaskType } from '@prisma/client';
+import { SocialPlatform } from '@prisma/client';
 import { SocialAuthService } from './social-auth.service';
 
-// Linking is required only when the offer's verification path uses the
-// platform API: an API-verified task type configured for autoVerify.
-// Manual-review offers (autoVerify=false, and all challenges) complete via
-// screenshot with any social account.
-describe('SocialAuthService.requiresLinkedAccount', () => {
+// With platform-API verification removed, the claim gate is a saved profile
+// handle (manual link, no OAuth) for every platform-backed task type. The
+// gate key is getPlatformForTaskType: non-null means a saved handle is
+// required before assigning.
+describe('SocialAuthService.getPlatformForTaskType', () => {
   it.each([
-    TaskType.YOUTUBE_SUBSCRIBE,
-    TaskType.YOUTUBE_LIKE,
-    TaskType.TWITCH_FOLLOW,
-    TaskType.SPOTIFY_FOLLOW,
-  ])('requires a linked account for autoVerify %s', (taskType) => {
-    expect(SocialAuthService.requiresLinkedAccount(taskType, true)).toBe(true);
+    [TaskType.YOUTUBE_SUBSCRIBE, SocialPlatform.YOUTUBE],
+    [TaskType.YOUTUBE_LIKE, SocialPlatform.YOUTUBE],
+    [TaskType.YOUTUBE_COMMENT, SocialPlatform.YOUTUBE],
+    [TaskType.YOUTUBE_WATCH, SocialPlatform.YOUTUBE],
+    [TaskType.TIKTOK_FOLLOW, SocialPlatform.TIKTOK],
+    [TaskType.INSTAGRAM_FOLLOW, SocialPlatform.INSTAGRAM],
+    [TaskType.TWITTER_FOLLOW, SocialPlatform.TWITTER],
+    [TaskType.TWITTER_RETWEET, SocialPlatform.TWITTER],
+    [TaskType.FACEBOOK_PAGE_LIKE, SocialPlatform.FACEBOOK],
+    [TaskType.FACEBOOK_SHARE, SocialPlatform.FACEBOOK],
+    [TaskType.TWITCH_FOLLOW, SocialPlatform.TWITCH],
+    [TaskType.SPOTIFY_FOLLOW, SocialPlatform.SPOTIFY],
+    [TaskType.TRUSTPILOT_REVIEW, SocialPlatform.TRUSTPILOT],
+    [TaskType.GOOGLE_REVIEW, SocialPlatform.GOOGLE],
+  ])('maps %s to %s (saved handle required)', (taskType, platform) => {
+    expect(SocialAuthService.getPlatformForTaskType(taskType)).toBe(platform);
   });
 
   it.each([
-    TaskType.YOUTUBE_SUBSCRIBE,
-    TaskType.YOUTUBE_LIKE,
-    TaskType.TWITCH_FOLLOW,
-    TaskType.SPOTIFY_FOLLOW,
-    TaskType.TIKTOK_FOLLOW,
-    TaskType.INSTAGRAM_FOLLOW,
-    TaskType.TWITTER_FOLLOW,
-    TaskType.TWITTER_RETWEET,
-    TaskType.FACEBOOK_PAGE_LIKE,
     TaskType.TELEGRAM_JOIN_CHANNEL,
+    TaskType.TELEGRAM_JOIN_GROUP,
     TaskType.DISCORD_JOIN_SERVER,
-    TaskType.SPOTIFY_STREAM,
-    TaskType.TRUSTPILOT_REVIEW,
-    TaskType.GOOGLE_REVIEW,
-  ])('does not require a linked account for manual-review %s', (taskType) => {
-    expect(SocialAuthService.requiresLinkedAccount(taskType, false)).toBe(false);
-  });
-
-  it.each([
-    TaskType.TIKTOK_FOLLOW,
-    TaskType.INSTAGRAM_FOLLOW,
-    TaskType.TWITTER_FOLLOW,
-    TaskType.TWITTER_RETWEET,
-    TaskType.FACEBOOK_PAGE_LIKE,
-    TaskType.TELEGRAM_JOIN_CHANNEL,
-    TaskType.DISCORD_JOIN_SERVER,
-    TaskType.SPOTIFY_STREAM,
-    TaskType.TRUSTPILOT_REVIEW,
-    TaskType.GOOGLE_REVIEW,
-  ])('never requires a linked account for non-API-verified %s even with autoVerify', (taskType) => {
-    expect(SocialAuthService.requiresLinkedAccount(taskType, true)).toBe(false);
+    TaskType.WHATSAPP_JOIN_GROUP,
+    TaskType.WHATSAPP_JOIN_COMMUNITY,
+    TaskType.WHATSAPP_JOIN_CHANNEL,
+    TaskType.WEBSITE_VISIT,
+    TaskType.CUSTOM_LINK,
+  ])('has no platform handle for %s (no saved handle needed)', (taskType) => {
+    expect(SocialAuthService.getPlatformForTaskType(taskType)).toBeNull();
   });
 });

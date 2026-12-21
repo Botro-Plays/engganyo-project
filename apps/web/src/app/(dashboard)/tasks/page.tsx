@@ -32,7 +32,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   TIKTOK_FOLLOW: 'TIKTOK',       TIKTOK_LIKE: 'TIKTOK',      TIKTOK_COMMENT: 'TIKTOK',
   INSTAGRAM_FOLLOW: 'INSTAGRAM', INSTAGRAM_LIKE: 'INSTAGRAM', INSTAGRAM_COMMENT: 'INSTAGRAM',
   TWITTER_FOLLOW: 'TWITTER',     TWITTER_LIKE: 'TWITTER',    TWITTER_RETWEET: 'TWITTER', TWITTER_REPLY: 'TWITTER',
-  FACEBOOK_PAGE_LIKE: 'FACEBOOK', FACEBOOK_POST_LIKE: 'FACEBOOK', FACEBOOK_SHARE: 'FACEBOOK',
+  FACEBOOK_PAGE_LIKE: 'FACEBOOK', FACEBOOK_POST_LIKE: 'FACEBOOK', FACEBOOK_SHARE: 'FACEBOOK', FACEBOOK_GROUP_JOIN: 'FACEBOOK',
   TWITCH_FOLLOW: 'TWITCH',
   SPOTIFY_FOLLOW: 'SPOTIFY',     SPOTIFY_STREAM: 'SPOTIFY',
   TELEGRAM_JOIN_CHANNEL: 'TELEGRAM', TELEGRAM_JOIN_GROUP: 'TELEGRAM',
@@ -44,21 +44,17 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   CUSTOM_LINK: 'CUSTOM',
 };
 
-// Mirrors SocialAuthService.requiresLinkedAccount on the API: a linked
-// account is required only when the offer's verification path uses the
-// platform API - an API-verified task type configured for autoVerify.
-// Manual-review offers (autoVerify=false, and all 1v1 challenges, which are
-// always creator-reviewed) complete via screenshot with any account.
-const LINK_REQUIRED_TASK_TYPES = new Set([
-  'YOUTUBE_SUBSCRIBE', 'YOUTUBE_LIKE', 'TWITCH_FOLLOW', 'SPOTIFY_FOLLOW',
+// Mirrors the assign gate on the API (TasksService.assignTask): the worker
+// must have a saved profile handle for the offer's platform before accepting.
+// There is no platform API in the loop - the declared handle is the only
+// accountability signal for reversal audits and abuse review. Handles are
+// saved manually in Settings -> Connected Accounts (no OAuth).
+const LINK_REQUIRED_PLATFORMS = new Set([
+  'YOUTUBE', 'TIKTOK', 'INSTAGRAM', 'TWITTER', 'FACEBOOK',
+  'TWITCH', 'SPOTIFY', 'TRUSTPILOT', 'GOOGLE',
 ]);
-const offerRequiresLinkedAccount = (taskType: string, autoVerify?: boolean) =>
-  autoVerify !== false && LINK_REQUIRED_TASK_TYPES.has(taskType);
-
-// Rewarded YouTube engagement is disabled for platform-policy compliance.
-const DISABLED_TASK_TYPES = new Set([
-  'YOUTUBE_SUBSCRIBE', 'YOUTUBE_LIKE', 'YOUTUBE_COMMENT', 'YOUTUBE_WATCH',
-]);
+const offerRequiresLinkedAccount = (taskType: string) =>
+  LINK_REQUIRED_PLATFORMS.has(TASK_TYPE_TO_PLATFORM[taskType]);
 
 // sessionStorage record for the pinned "task accepted" panel: keeps the panel
 // across reloads and records whether the return-visit proof prompt already ran.
@@ -92,6 +88,7 @@ const TASK_TYPE_LABELS: Record<string, string> = {
   FACEBOOK_PAGE_LIKE: 'Facebook · Page Like',
   FACEBOOK_POST_LIKE: 'Facebook · Post Like',
   FACEBOOK_SHARE: 'Facebook · Share',
+  FACEBOOK_GROUP_JOIN: 'Facebook · Join Group',
   TWITCH_FOLLOW: 'Twitch · Follow',
   SPOTIFY_FOLLOW: 'Spotify · Follow',
   SPOTIFY_STREAM: 'Spotify · Stream',
@@ -464,7 +461,6 @@ function TasksPageInner() {
           // Ensure items is always an array and filter out disabled platforms
           const items = Array.isArray(data?.items) ? data.items : [];
           const filtered = items.filter((task: AvailableTask) => {
-            if (DISABLED_TASK_TYPES.has(task.taskType)) return false; // disabled for platform-policy compliance
             const platform = TASK_TYPE_TO_PLATFORM[task.taskType];
             // Platforms not tracked in oAuthConfig (e.g. WEBSITE) are always shown;
             // managed ones filter by the enabled-platforms config once loaded.
@@ -490,12 +486,11 @@ function TasksPageInner() {
     [browseData],
   );
 
-  // Platforms actually offered right now: task types that aren't disabled,
-  // mapped to platforms, intersected with the enabled-platforms config.
+  // Platforms actually offered right now: offered task types mapped to
+  // platforms, intersected with the enabled-platforms config.
   const browsePlatforms = useMemo(() => {
     const offered = new Set(
       Object.keys(TASK_TYPE_TO_PLATFORM)
-        .filter((t) => !DISABLED_TASK_TYPES.has(t))
         .map((t) => TASK_TYPE_TO_PLATFORM[t]),
     );
     return FILTER_PLATFORM_ORDER.filter(
@@ -731,7 +726,7 @@ function TasksPageInner() {
   // to this tab after leaving, open the submit-proof dialog for them. Once
   // per acceptance (recorded in sessionStorage); dismissing never reopens it.
   useEffect(() => {
-    if (!justAccepted || !acceptedOffer || DISABLED_TASK_TYPES.has(acceptedOffer.taskType)) return;
+    if (!justAccepted || !acceptedOffer) return;
     let leftTab = false;
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') { leftTab = true; return; }
@@ -911,19 +906,17 @@ function TasksPageInner() {
                       href={acceptedOffer.targetUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-11 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-xs font-semibold transition-colors ${DISABLED_TASK_TYPES.has(acceptedOffer.taskType) ? 'col-span-2' : ''}`}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-11 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-xs font-semibold transition-colors"
                     >
                       Open {PLATFORM_LABEL[getPlatform(acceptedOffer.taskType)] ?? 'task'}
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
-                    {!DISABLED_TASK_TYPES.has(acceptedOffer.taskType) && (
-                      <button
-                        onClick={() => { setSubmitting(justAccepted); setSubmitError(null); proofForm.reset(); setRecheckResult(null); }}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-11 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 hover:bg-brand-500/20 text-xs font-medium transition-colors"
-                      >
-                        <Send className="w-3.5 h-3.5" /> Submit proof
-                      </button>
-                    )}
+                    <button
+                      onClick={() => { setSubmitting(justAccepted); setSubmitError(null); proofForm.reset(); setRecheckResult(null); }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-11 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 hover:bg-brand-500/20 text-xs font-medium transition-colors"
+                    >
+                      <Send className="w-3.5 h-3.5" /> {acceptedOffer.autoVerify ? 'Claim' : 'Submit proof'}
+                    </button>
                   </div>
                   <Link
                     href="/tasks?tab=mine"
@@ -1056,7 +1049,7 @@ function TasksPageInner() {
                           </div>
                         ) : (() => {
                           const reqPlatform = TASK_TYPE_TO_PLATFORM[task.taskType];
-                          const needsLink = offerRequiresLinkedAccount(task.taskType, task.autoVerify)
+                          const needsLink = offerRequiresLinkedAccount(task.taskType)
                             && !!reqPlatform
                             && !(safeLinkedAccounts?.has(reqPlatform) ?? false);
                           if (needsLink) {
@@ -1520,19 +1513,12 @@ function TasksPageInner() {
                             Expired{task.expiresAt ? ` ${formatRelativeTime(task.expiresAt)}` : ''}
                           </span>
                         ) : canSubmit ? (
-                          DISABLED_TASK_TYPES.has(offer.taskType) ? (
-                            <div
-                              title="This task type is disabled and earns no rewards"
-                              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-sc-text/10 border border-sc-border/20 text-sc-text cursor-not-allowed"
-                            >
-                              Disabled
-                            </div>
-                          ) : offer.taskType === 'YOUTUBE_SUBSCRIBE' || offer.taskType === 'YOUTUBE_LIKE' ? (
+                          offer.autoVerify ? (
                             <button
                               onClick={() => { setSubmitting(task); setSubmitError(null); setRecheckResult(null); }}
                               className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 hover:bg-brand-500/20 transition-all"
                             >
-                              Check
+                              Claim
                             </button>
                           ) : (
                             <button
@@ -1601,9 +1587,7 @@ function TasksPageInner() {
           <div className="w-full max-w-md card-glass rounded-t-2xl sm:rounded-2xl flex flex-col max-h-[calc(100dvh-6rem)] sm:max-h-[92vh] overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 border-b border-surface-border shrink-0">
               <h2 className="text-base font-semibold text-sc-text">
-                {submitOffer.taskType === 'YOUTUBE_SUBSCRIBE' ? 'Subscribe & Verify' :
-                 submitOffer.taskType === 'YOUTUBE_LIKE' ? 'Like & Verify' :
-                 'Submit Proof'}
+                {submitOffer.autoVerify ? 'Complete & Claim' : 'Submit Proof'}
               </h2>
               <button onClick={() => setSubmitting(null)} className="text-sc-muted hover:text-sc-text transition-colors" aria-label="Close">
                 <X className="w-5 h-5" />
@@ -1626,7 +1610,7 @@ function TasksPageInner() {
                   {submitOffer.proofInstructions}
                 </p>
               )}
-              {submitOffer.requiresProof && !offerRequiresLinkedAccount(submitOffer.taskType, submitOffer.autoVerify) && (
+              {submitOffer.requiresProof && !submitOffer.autoVerify && (
                 <p className="text-xs text-sc-text mt-2 border-t border-surface-border pt-2">
                   Manual review - your screenshot must show the completed action and your account identity (username or profile) so the creator can verify it.
                 </p>
@@ -1647,19 +1631,19 @@ function TasksPageInner() {
               </div>
             )}
 
-            {submitOffer.taskType === 'YOUTUBE_SUBSCRIBE' ? (
-              // YouTube Subscribe: Show check button instead of proof upload
+            {submitOffer.autoVerify ? (
+              // Auto-verify: open link, do the action, come back and claim.
               <div className="space-y-4">
                 <p className="text-sm text-sc-muted">
-                  1. Open the link above and subscribe to the channel<br />
-                  2. Click the button below to verify your subscription
+                  1. Open the link above and complete the action<br />
+                  2. Come back and claim your credits
                 </p>
                 {recheckResult?.status === 'VERIFIED' ? (
                   <>
                     <div className="px-4 py-3 rounded-lg bg-green-500/10 border border-green-500/30">
                       <div className="flex items-center gap-2 text-green-400 text-sm font-medium">
                         <CheckCircle2 className="w-4 h-4" />
-                        Subscription verified! You earned +{formatCredits(submitOffer.creditPerTask)} credits.
+                        Claimed! You earned +{formatCredits(submitOffer.creditPerTask)} credits.
                       </div>
                     </div>
                     <button
@@ -1673,7 +1657,7 @@ function TasksPageInner() {
                   <>
                     <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30">
                       <div className="text-red-400 text-sm">
-                        {recheckResult?.message || submitError || 'Subscription not yet verified. Please subscribe to the channel and try again.'}
+                        {recheckResult?.message || submitError || 'Not claimable yet. Make sure you completed the action and try again.'}
                       </div>
                     </div>
                     <button
@@ -1681,7 +1665,7 @@ function TasksPageInner() {
                       disabled={recheckMutation.isPending}
                       className="w-full py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {recheckMutation.isPending ? 'Checking...' : 'Check Subscription'}
+                      {recheckMutation.isPending ? 'Claiming...' : 'Claim credits'}
                     </button>
                   </>
                 ) : (
@@ -1690,54 +1674,7 @@ function TasksPageInner() {
                     disabled={recheckMutation.isPending}
                     className="w-full py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {recheckMutation.isPending ? 'Checking...' : 'Check Subscription'}
-                  </button>
-                )}
-              </div>
-            ) : submitOffer.taskType === 'YOUTUBE_LIKE' ? (
-              // YouTube Like: Show check button instead of proof upload
-              <div className="space-y-4">
-                <p className="text-sm text-sc-muted">
-                  1. Open the link above and like the video<br />
-                  2. Click the button below to verify your like
-                </p>
-                {recheckResult?.status === 'VERIFIED' ? (
-                  <>
-                    <div className="px-4 py-3 rounded-lg bg-green-500/10 border border-green-500/30">
-                      <div className="flex items-center gap-2 text-green-400 text-sm font-medium">
-                        <CheckCircle2 className="w-4 h-4" />
-                        Like verified! You earned +{formatCredits(submitOffer.creditPerTask)} credits.
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => setSubmitting(null)}
-                      className="w-full py-2.5 rounded-lg bg-sc-panel-2 hover:bg-sc-soft text-sc-text text-sm font-medium transition-colors"
-                    >
-                      Close
-                    </button>
-                  </>
-                ) : recheckResult?.status === 'FAILED' ? (
-                  <>
-                    <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30">
-                      <div className="text-red-400 text-sm">
-                        {recheckResult?.message || submitError || 'Like not verified. Please make sure you liked the video and try again.'}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => recheckMutation.mutate(submitOffer.id)}
-                      disabled={recheckMutation.isPending}
-                      className="w-full py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {recheckMutation.isPending ? 'Checking...' : 'Check Like'}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    onClick={() => recheckMutation.mutate(submitOffer.id)}
-                    disabled={recheckMutation.isPending}
-                    className="w-full py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-sc-text text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {recheckMutation.isPending ? 'Checking...' : 'Check Like'}
+                    {recheckMutation.isPending ? 'Claiming...' : 'Claim credits'}
                   </button>
                 )}
               </div>

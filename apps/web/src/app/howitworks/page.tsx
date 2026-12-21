@@ -53,7 +53,7 @@ const STEPS = [
   {
     n: '2',
     title: 'Earn credits',
-    body: 'Open the task list and pick a task on a platform you use, such as following an account or joining a channel. Do the action on that platform, then upload a screenshot as proof of the completion.',
+    body: 'Open the task list and pick a task on a platform you use, such as following an account or joining a channel. Do the action on that platform, then claim (or upload a screenshot when the campaign reviews manually).',
     img: {
       src: '/brand/product-tasks-v2.webp',
       alt: 'Engganyo Tasks page showing open tasks and the credit reward for each one',
@@ -63,7 +63,7 @@ const STEPS = [
   {
     n: '3',
     title: 'Get approved',
-    body: 'The campaign owner reviews your proof. Credits are released to your wallet when the completion is approved. Some tasks, like Twitch and Spotify follows, verify automatically through a linked account instead of manual proof.',
+    body: 'Come back and claim your credits. Auto-verify tasks pay the moment you claim; manual-review tasks ask for a screenshot the campaign owner approves first.',
   },
   {
     n: '4',
