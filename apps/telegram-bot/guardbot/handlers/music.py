@@ -422,7 +422,7 @@ def _bar(el: int, dur: int, cells: int = BAR_CELLS) -> str:
 
 def _clock_line(chat_id: int, p: "voice.Player") -> str:
     t = p.now
-    dur = t["duration"]
+    dur = t.get("duration") or 0
     total = _fmt(dur) if dur else "?:??"
     if database.get().get_path(chat_id, "music.progress", True) and t.get("started"):
         el = int(voice.elapsed(t))
@@ -443,8 +443,8 @@ def _panel_text(chat_id: int, p: "voice.Player") -> str:
     duration = _clock_line(chat_id, p)
     queued = tr(chat_id, "MUSIC_NEXT", title=esc(p.queue[0]["title"][:48])) if p.queue else ""
     paused = " ⏸" if p.paused else ""
-    title = f'<a href="{t["url"]}">{esc(t["title"])}</a>' if t.get("url") else esc(t["title"])
-    return tr(chat_id, "MUSIC_PANEL", title=title, performer=esc(t["performer"] or "-"),
+    title = f'<a href="{t["url"]}">{esc(t.get("title") or "-")}</a>' if t.get("url") else esc(t.get("title") or "-")
+    return tr(chat_id, "MUSIC_PANEL", title=title, performer=esc(t.get("performer") or "-"),
               duration=duration, queued=queued, paused=paused, by=t.get("by") or "-")
 
 
@@ -574,7 +574,10 @@ async def _refresh_panel(bot, chat_id: int) -> None:
         except RetryAfter:
             continue   # rate limited: this screen just skips a tick
         except TelegramError:
-            p.dm_panels.pop(dmid, None)   # the screen was deleted: stop trying
+            # the screen is gone (deleted, or rk replayed it as a new message):
+            # re-send the player once, drop the screen only if even that fails
+            if not await _resend_dm_panel(bot, dmid, chat_id, p):
+                p.dm_panels.pop(dmid, None)
     p.panel_txt = text
     if t is None:
         await _drop_keyboard(bot, chat_id, p)
@@ -587,19 +590,22 @@ async def _progress_loop(chat_id: int) -> None:
         while True:
             await asyncio.sleep(PROGRESS_EVERY)
             tick += 1
-            p = voice.get(chat_id)
-            if p is None or (p.now is None and not p.queue):
-                return
-            if p.now is not None and tick % (ALIVE_EVERY // PROGRESS_EVERY) == 0 \
-                    and not await voice.call_alive(chat_id):
-                await _track_ended(chat_id)   # the call died without stream_end (kick/crash): move on
-                continue
-            if p.now is None or p.paused or not database.get().get_path(chat_id, "music.progress", True):
-                continue
             try:
+                p = voice.get(chat_id)
+                if p is None or (p.now is None and not p.queue):
+                    return
+                if p.now is not None and tick % (ALIVE_EVERY // PROGRESS_EVERY) == 0 \
+                        and not await voice.call_alive(chat_id):
+                    await _track_ended(chat_id)   # the call died without stream_end (kick/crash): move on
+                    continue
+                if p.now is None or p.paused \
+                        or not database.get().get_path(chat_id, "music.progress", True):
+                    continue
                 await _refresh_panel(voice._bot_for(chat_id), chat_id)
-            except Exception as e:  # noqa: BLE001 - one bad edit must never kill the clock
-                log.info("music progress edit failed in %s: %s", chat_id, e)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001 - one bad tick must never kill the clock
+                log.info("music progress tick failed in %s: %s", chat_id, e)
     except asyncio.CancelledError:
         pass
     finally:
@@ -678,6 +684,8 @@ async def _silent_fallback(chat_id: int, t: dict) -> None:
     nt.update(path=path, tmpdir=tmpdir, stream=None, headers=None, resume_at=int(voice.elapsed(t)))
     p.queue.appendleft(nt)
     await voice._advance(chat_id)
+    if voice.get(chat_id) is not None and voice.get(chat_id).now is not None:
+        _ensure_progress(chat_id)
     p.kb_track = p.now
     try:
         await _refresh_panel(voice._bot_for(chat_id), chat_id)
@@ -795,6 +803,8 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.answer()
     else:
         return await q.answer()
+    if voice.get(cid) is not None and voice.get(cid).now is not None:
+        _ensure_progress(cid)   # Next/seek/repeat can start a track while the ticker is off
     await _refresh_panel(bot, cid)
     qmsg = getattr(q, "message", None)
     if qmsg is not None and qmsg.chat.type == "private":
@@ -825,6 +835,20 @@ def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music") ->
 
 def _private_text(cid: int, p: "voice.Player | None") -> str:
     return _panel_text(cid, p) if p is not None and p.now is not None else tr(cid, "MUSIC_DONE")
+
+
+async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
+    """Re-send the player screen to a DM whose old screen vanished, and
+    re-register it so the clock keeps ticking there."""
+    try:
+        m = await bot.send_message(dmid, _private_text(cid, p), parse_mode="HTML",
+                                   disable_web_page_preview=True,
+                                   reply_markup=_ctl_kb(cid, p, "c_music" if p.chan else "home"))
+    except TelegramError:
+        return False
+    p.dm_panels[dmid] = m.message_id
+    p.panel_txt = None   # the new message must not be skipped as a no-op edit
+    return True
 
 
 async def _send_private_panel(bot, uid: int, cid: int, p: "voice.Player") -> bool:
