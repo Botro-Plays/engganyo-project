@@ -1584,12 +1584,12 @@ async def main():
           await _m.channel_command(_post("/music faded"), cx) and deleted == ["/music faded"])
     for co in made:
         await co
-    check("the channel command runs the player with the query", sent_cmds == ["faded"])
+    check("the channel command stays silent - no player run, no reply", not made and not sent_cmds)
     check("a command meant for another bot is ignored", not await _m.channel_command(_post("/music@OtherBot x"), cx))
     check("ordinary channel posts are ignored", not await _m.channel_command(_post("hello"), cx))
-    check("the reply's text is the query when none is typed",
+    check("/song in a channel is removed silently too",
           await _m.channel_command(_post("/song", NS(text="blinding lights", caption=None)), cx)
-          and (await made[-1]) is None and sent_cmds[-1] == "blinding lights")
+          and deleted[-1] == "/song" and not sent_cmds)
     _m.cmd_music = _orig_cmd
 
     _v._players[-1009] = pl5 = _v.Player()
