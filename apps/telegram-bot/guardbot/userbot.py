@@ -2296,6 +2296,27 @@ async def promote_in_chat(bot, chat_id: int, user_id: int):
         return False
 
 
+_RIGHT_LABELS = {
+    "can_manage_video_chats": "Manage video chats", "can_promote_members": "Add admins",
+    "can_change_info": "Change info", "can_delete_messages": "Delete messages",
+    "can_restrict_members": "Ban users", "can_invite_users": "Invite users",
+    "can_pin_messages": "Pin messages", "can_manage_chat": "Manage chat",
+}
+
+
+async def bot_missing_rights(bot, chat_id: int) -> list[str]:
+    """Admin rights the bot itself lacks here. A Helper can only be promoted
+    with rights the promoting bot holds, so each one listed is also missing
+    from the Helper until the owner grants it to the bot."""
+    try:
+        me = await bot.get_chat_member(chat_id, bot.id)
+    except Exception:  # noqa: BLE001
+        return []
+    if getattr(me, "status", "") != "administrator":
+        return []
+    return [label for f, label in _RIGHT_LABELS.items() if getattr(me, f, None) is False]
+
+
 async def shutdown() -> None:
     """Disconnect every helper session cleanly so a container restart never
     leaves a zombie connection Telegram could flag as key duplication."""

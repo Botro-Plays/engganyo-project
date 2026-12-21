@@ -268,7 +268,8 @@
   "MUSIC_REQUESTER_ONLY": "⛔ Only the requester controls this track.",
   "MUSIC_NOTHING": "Nothing is playing right now.",
   "MUSIC_FULL": "🚧 <b>Queue is full</b>\n<i>Wait for a slot to free up, or /music again after a track ends.</i>",
-  "MUSIC_NOSEEK": "⏩ Seek is not supported on this stream."
+  "MUSIC_NOSEEK": "⏩ Seek is not supported on this stream.",
+  "MUSIC_ADMINS_ONLY": "⛔ Only the channel admins control the music."
  },
  "ui": {
   "\n\n<b>Current:</b> <code>{}</code>": "\n\n<b>Actuel :</b> <code>{}</code>",

@@ -37,7 +37,7 @@ def _start_lock(chat_id: int) -> asyncio.Lock:
 
 
 class Player:
-    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "repeat")
+    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "repeat", "chan")
 
     def __init__(self):
         self.queue = deque()
@@ -49,6 +49,7 @@ class Player:
         self.kb_track = None         # the track the shown controls belong to
         self.kb_by = None            # the requester's mention (selective keyboard remove target)
         self.repeat = "off"          # off -> track -> queue
+        self.chan = False            # a channel player: only channel admins control it
 
 
 def get(chat_id: int) -> "Player | None":
@@ -281,6 +282,14 @@ async def helper_status(chat_id: int | None = None, bot=None) -> str:
         live = await _call_active(cli, chat_id)
         out = (f"✅ Helper connected ({who}) - in the group, "
                + ("voice chat live 🟢" if live else "no live voice chat (the Helper opens one)"))
+    try:
+        from . import userbot
+        miss = await userbot.bot_missing_rights(_bot_for(chat_id), chat_id) if _bot_for(chat_id) else []
+    except Exception:  # noqa: BLE001
+        miss = []
+    if miss:
+        out += ("\n⚠️ The bot lacks admin rights, so the Helper gets them too: " + ", ".join(miss)
+                + ". Give the bot full admin and the Helper is promoted with all of them.")
     if err:
         out += f"\nLast error: {err[:140]}"
     return out

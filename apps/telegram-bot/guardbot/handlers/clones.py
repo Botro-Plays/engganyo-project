@@ -218,7 +218,8 @@ async def clone_owner_start(update, ctx) -> bool:
 
 
 def _start_markup(cfg, ctx):
-    rows = [[B("➕ " + tr(None, "ADD_TO_GROUP"), url=f"https://t.me/{ctx.bot.username}?startgroup=true&admin=delete_messages+restrict_members+pin_messages+invite_users+manage_chat")]]
+    from .home import ADD_URL
+    rows = [[B("➕ " + tr(None, "ADD_TO_GROUP"), url=ADD_URL.format(bot=ctx.bot.username))]]
     for line in (cfg.get("buttons") or "").split("\n"):
         row = []
         for part in line.split("||"):

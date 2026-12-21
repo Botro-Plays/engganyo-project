@@ -1486,7 +1486,7 @@ async def main():
     from guardbot import voice as _v
     from guardbot.handlers import music as _m
 
-    async def _fake_probe(url):
+    async def _fake_probe(url, fresh=False):
         return {"url": "https://fresh.example/a.m4a", "http_headers": {"User-Agent": "x"}}
     _orig_probe, _m._yt_probe = _m._yt_probe, _fake_probe
     pl = _v.Player()
@@ -1557,6 +1557,73 @@ async def main():
     asyncio.sleep = _orig_sleep
     _v._on_silent = None
     _v._players.pop(778, None)
+
+    from types import SimpleNamespace as NS
+    _v._players[CHAT] = pl4 = _v.Player()
+    pl4.now = {"title": "Long", "performer": "x", "duration": 36265, "stream": "u", "tmpdir": None,
+               "started": time.time() - 3700, "by": "@me", "uid": 1}
+    ln = _m._clock_line(CHAT, pl4)
+    check("a 10-hour track's clock line stays short enough for one line", "10:04:25" in ln and len(ln) <= 24, ln)
+    pl4.now.update(duration=209, started=time.time() - 30)
+    ln = _m._clock_line(CHAT, pl4)
+    check("a normal track keeps the icon and the full bar", "▶" in ln and ln.count("─") + ln.count("━") >= 9, ln)
+    _v._players.pop(CHAT, None)
+
+    sent_cmds = []
+
+    async def _fake_cmd(upd, c, args): sent_cmds.append(args)
+    _orig_cmd, _m.cmd_music = _m.cmd_music, _fake_cmd
+    deleted = []
+
+    def _post(text, reply=None):
+        async def _del(): deleted.append(text)
+        return NS(channel_post=NS(text=text, reply_to_message=reply, delete=_del))
+    made = []
+    cx = NS(bot=NS(username="EngganyoBot"), application=NS(create_task=lambda co: made.append(co)))
+    check("/music in a channel is picked up and its post removed",
+          await _m.channel_command(_post("/music faded"), cx) and deleted == ["/music faded"])
+    for co in made:
+        await co
+    check("the channel command runs the player with the query", sent_cmds == ["faded"])
+    check("a command meant for another bot is ignored", not await _m.channel_command(_post("/music@OtherBot x"), cx))
+    check("ordinary channel posts are ignored", not await _m.channel_command(_post("hello"), cx))
+    check("the reply's text is the query when none is typed",
+          await _m.channel_command(_post("/song", NS(text="blinding lights", caption=None)), cx)
+          and (await made[-1]) is None and sent_cmds[-1] == "blinding lights")
+    _m.cmd_music = _orig_cmd
+
+    _v._players[-1009] = pl5 = _v.Player()
+    pl5.chan = True
+    pl5.now = {"title": "S", "performer": "", "duration": 200, "stream": "u", "tmpdir": None,
+               "started": time.time(), "by": "Channel admins", "uid": 0}
+    pl5.panel_id, pl5.kb_track = 5, pl5.now
+    answers = []
+
+    class _Q:
+        data = "mu|-1009|h"
+        def __init__(self, uid): self.from_user = NS(id=uid)
+        async def answer(self, text=None, show_alert=False): answers.append((text, show_alert))
+
+    async def _gcm(cid, uid): return NS(status="administrator" if uid == 7 else "member")
+    async def _edit(**k): pass
+    fb = NS(get_chat_member=_gcm, edit_message_text=_edit)
+    await _m._mu_cb(NS(callback_query=_Q(99)), NS(bot=fb))
+    check("a channel subscriber cannot press the music controls", answers and answers[-1][1] is True)
+    answers.clear()
+    await _m._mu_cb(NS(callback_query=_Q(7)), NS(bot=fb))
+    check("a channel admin can", answers and answers[-1] == (None, False))
+    _v._players.pop(-1009, None)
+
+    _m._search_cache.clear()
+    _m._cache_put_mem(_m._search_cache, "k", ["x"])
+    check("a repeated search is answered from memory", _m._cache_take(_m._search_cache, "k", 600) == ["x"])
+    _m._search_cache["k"] = (time.time() - 9999, ["x"])
+    check("an old cached search expires", _m._cache_take(_m._search_cache, "k", 600) is None)
+
+    from guardbot.handlers.home import ADD_URL, ADD_CHANNEL_URL
+    for right in ("promote_members", "manage_video_chats", "change_info", "delete_messages", "invite_users"):
+        check(f"the add-me link requests the {right} admin right", right in ADD_URL)
+    check("the add-to-channel link also asks to post and edit", "post_messages" in ADD_CHANNEL_URL and "edit_messages" in ADD_CHANNEL_URL)
 
     await app.shutdown()
     bad = [n for n, ok in results if not ok]

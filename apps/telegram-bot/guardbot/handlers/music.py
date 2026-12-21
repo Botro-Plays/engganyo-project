@@ -13,6 +13,7 @@ import os
 import random
 import re
 import tempfile
+import time
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
 from telegram.error import TelegramError
@@ -96,6 +97,26 @@ def _yt_opts(**extra):
     return {"quiet": True, "noplaylist": True, "noprogress": True, **extra}
 
 
+_SEARCH_TTL, _PROBE_TTL = 600, 900   # seconds: repeat requests answer instantly
+_search_cache: dict = {}
+_probe_cache: dict = {}
+
+
+def _cache_take(cache: dict, key, ttl: int):
+    hit = cache.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    cache.pop(key, None)
+    return None
+
+
+def _cache_put_mem(cache: dict, key, value, cap: int = 200) -> None:
+    if len(cache) >= cap:
+        for k in sorted(cache, key=lambda k: cache[k][0])[: cap // 4]:
+            cache.pop(k, None)
+    cache[key] = (time.time(), value)
+
+
 async def _yt_search(query: str, limit: int) -> list | None:
     """ytsearch metadata (no download): [{id,title,duration,...}], [] on
     failure, None when yt-dlp is not installed."""
@@ -103,12 +124,19 @@ async def _yt_search(query: str, limit: int) -> list | None:
         import yt_dlp
     except ImportError:
         return None
+    ckey = f"{limit}:{query.strip().lower()}"
+    cached = _cache_take(_search_cache, ckey, _SEARCH_TTL)
+    if cached is not None:
+        return cached
     try:
         def _run():
             with yt_dlp.YoutubeDL(_yt_opts(extract_flat=True)) as ydl:
                 return ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
         info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=40)
-        return [e for e in (info or {}).get("entries") or [] if e]
+        found = [e for e in (info or {}).get("entries") or [] if e]
+        if found:
+            _cache_put_mem(_search_cache, ckey, found)
+        return found
     except Exception as e:  # noqa: BLE001
         log.info("yt music search failed: %s", e)
         return []
@@ -180,17 +208,25 @@ def _tg_meta(m):
     return title[:64], (performer or "")[:64], duration
 
 
-async def _yt_probe(url: str) -> dict | None:
-    """Full info WITHOUT downloading: the direct audio URL for streaming."""
+async def _yt_probe(url: str, fresh: bool = False) -> dict | None:
+    """Full info WITHOUT downloading: the direct audio URL for streaming.
+    fresh=True skips the short cache - a resume needs a brand-new URL."""
     try:
         import yt_dlp
     except ImportError:
         return None
+    if not fresh:
+        cached = _cache_take(_probe_cache, url, _PROBE_TTL)
+        if cached is not None:
+            return cached
     try:
         def _run():
             with yt_dlp.YoutubeDL(_yt_opts(format="bestaudio[ext=m4a]/bestaudio")) as ydl:
                 return ydl.extract_info(url, download=False)
-        return await asyncio.wait_for(asyncio.to_thread(_run), timeout=40)
+        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=40)
+        if info:
+            _cache_put_mem(_probe_cache, url, info)
+        return info
     except Exception as e:  # noqa: BLE001
         log.info("yt stream probe failed: %s", e)
         return None
@@ -231,7 +267,8 @@ async def _stream_ok(url: str, headers: dict | None) -> bool:
     return proc.returncode == 0
 
 
-async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False) -> dict | None:
+async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False,
+                    download: bool = True) -> dict | None:
     """Shape one yt entry into a track, or None. Stream mode probes the direct
     URL instead of downloading - playback starts in seconds and a voice chat
     runs for as long as the source streams (hours, no cap)."""
@@ -260,6 +297,8 @@ async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False) -> dict
             track["key"] = f"mu:yt:{vid}" if vid else None
             return track
         # no usable stream URL - fall through to the download path
+        if not download:
+            return None
     try:
         tmpdir = voice.make_track_dir()
     except OSError:
@@ -314,8 +353,23 @@ async def _resolve(query: str, vc: bool = False) -> dict | None:
         except Exception as e:  # noqa: BLE001
             log.info("music yt search crashed: %s", e)
             entries = []
-        for e in sorted(entries or [], key=_track_penalty):
-            track = await _yt_track(e, limit, cap, stream=vc)
+        ranked = sorted(entries or [], key=_track_penalty)
+        tried = 0
+        if vc and len(ranked) > 1:
+            # probe and test-decode the two best matches at once instead of
+            # one after the other; the better-ranked working one wins
+            tried = 2
+            both = await asyncio.gather(
+                *[_yt_track(e, limit, cap, stream=True, download=False) for e in ranked[:2]],
+                return_exceptions=True)
+            for track in both:
+                if isinstance(track, dict):
+                    if not tg_task.done():
+                        tg_task.cancel()
+                    return track
+        for i, e in enumerate(ranked):
+            # the two already failed their stream test: go straight to a download
+            track = await _yt_track(e, limit, cap, stream=vc and i >= tried)
             if track is not None:
                 if not tg_task.done():
                     tg_task.cancel()   # YouTube won - the helper search is no longer needed
@@ -359,22 +413,33 @@ def _fmt(sec: int) -> str:
     return f"{sec // 60}:{sec % 60:02d}"
 
 
-def _bar(el: int, dur: int) -> str:
+def _bar(el: int, dur: int, cells: int = BAR_CELLS) -> str:
     """01:20 ━━━●───── 04:19 - the knob rides the track's real position."""
-    pos = min(BAR_CELLS, max(0, round(el / dur * BAR_CELLS))) if dur else 0
-    return "━" * pos + "●" + "─" * (BAR_CELLS - pos)
+    pos = min(cells, max(0, round(el / dur * cells))) if dur else 0
+    return "━" * pos + "●" + "─" * (cells - pos)
+
+
+def _clock_line(chat_id: int, p: "voice.Player") -> str:
+    t = p.now
+    dur = t["duration"]
+    total = _fmt(dur) if dur else "?:??"
+    if database.get().get_path(chat_id, "music.progress", True) and t.get("started"):
+        el = int(voice.elapsed(t))
+        # the whole clock line must fit one line on a narrow phone: the longer
+        # the times (h:mm:ss), the shorter the bar and the icon goes away
+        # (the header already shows pause)
+        n = len(total)
+        cells = BAR_CELLS if n <= 5 else (6 if n <= 7 else 4)
+        icon = "" if n > 5 else ("⏸ " if p.paused else "▶ ")
+        return f"{icon}{_fmt(el)} {_bar(el, dur, cells)} {total}"
+    return f"🕒 {total}"
 
 
 def _panel_text(chat_id: int, p: "voice.Player") -> str:
     t = p.now
     if t is None:
         return tr(chat_id, "MUSIC_DONE")
-    dur = t["duration"]
-    total = _fmt(dur) if dur else "?:??"
-    duration = f"🕒 {total}"
-    if database.get().get_path(chat_id, "music.progress", True) and t.get("started"):
-        el = int(voice.elapsed(t))
-        duration = f"{'⏸' if p.paused else '▶'} {_fmt(el)} {_bar(el, dur)} {total}"
+    duration = _clock_line(chat_id, p)
     queued = tr(chat_id, "MUSIC_NEXT", title=esc(p.queue[0]["title"][:48])) if p.queue else ""
     paused = " ⏸" if p.paused else ""
     title = f'<a href="{t["url"]}">{esc(t["title"])}</a>' if t.get("url") else esc(t["title"])
@@ -402,6 +467,8 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
     selective bottom keyboard (the 👥 mention anchors it - no reply needed)."""
     from . import rk
     t = p.now
+    if p.chan:
+        return await _show_channel_panel(bot, chat_id, p)
     if p.kb_reply is not None and p.kb_uid != t.get("uid"):
         await _drop_keyboard(bot, chat_id, p)   # a different requester takes over: their keyboard replaces the old one
     if p.panel_id is not None:
@@ -434,6 +501,24 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
     p.kb_uid, p.kb_reply, p.kb_track, p.kb_by = t.get("uid"), t.get("cmd_mid"), t, t.get("by")
 
 
+async def _show_channel_panel(bot, chat_id: int, p: "voice.Player") -> None:
+    """Channels have no bottom keyboards and no 'requester': the panel is one
+    post with inline controls, and only the channel's admins can press them."""
+    if p.panel_id is not None:
+        try:
+            await bot.delete_message(chat_id, p.panel_id)
+        except TelegramError:
+            pass
+        p.panel_id = None
+    try:
+        m = await bot.send_message(chat_id, _panel_text(chat_id, p), parse_mode="HTML",
+                                   disable_web_page_preview=True, reply_markup=_panel_kb(chat_id, p))
+        p.panel_id = m.message_id
+    except TelegramError as e:
+        log.info("channel music panel failed in %s: %s", chat_id, e)
+    p.kb_track = p.now
+
+
 async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
     """Playback ended or a new requester: the old requester's keyboard goes away."""
     if p.kb_reply is None:
@@ -462,7 +547,8 @@ async def _refresh_panel(bot, chat_id: int) -> None:
     try:
         await bot.edit_message_text(
             chat_id=chat_id, message_id=p.panel_id, text=_panel_text(chat_id, p),
-            parse_mode="HTML", disable_web_page_preview=True)
+            parse_mode="HTML", disable_web_page_preview=True,
+            reply_markup=_panel_kb(chat_id, p) if p.chan else None)
     except TelegramError:
         pass
     if t is None:
@@ -507,7 +593,7 @@ async def _replay_copy(t: dict, mode: str) -> dict | None:
     if t.get("stream"):
         src = t["stream"]
     elif t.get("url"):
-        info = await _yt_probe(t["url"])
+        info = await _yt_probe(t["url"], fresh=True)
         src = _stream_url(info or {})
     else:
         return None
@@ -535,7 +621,7 @@ async def _resume_early(p, t: dict) -> bool:
         return False
     src, hdrs = t["stream"], t.get("headers")
     if t.get("url"):
-        info = await _yt_probe(t["url"])
+        info = await _yt_probe(t["url"], fresh=True)
         fresh = _stream_url(info or {})
         if fresh:
             src, hdrs = fresh, (info or {}).get("http_headers")
@@ -616,8 +702,17 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.answer(text, show_alert=True)
     if p is None or p.now is None:
         return await q.answer(tr(cid, "MUSIC_NOTHING"))
+    if p.chan:
+        # a channel has no requester: its admins manage the music, subscribers cannot
+        try:
+            who = await bot.get_chat_member(cid, q.from_user.id)
+            allowed = who.status in ("administrator", "creator")
+        except TelegramError:
+            allowed = False
+        if not allowed:
+            return await q.answer(tr(cid, "MUSIC_ADMINS_ONLY"), show_alert=True)
     # only the requester controls their track - nobody else, not even admins
-    if q.from_user.id != p.now.get("uid"):
+    elif q.from_user.id != p.now.get("uid"):
         return await q.answer(tr(cid, "MUSIC_REQUESTER_ONLY"), show_alert=True)
     if op == "p":
         paused = await voice.pause_toggle(cid)
@@ -633,7 +728,8 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif op == "r":
         if await voice.set_repeat(cid) is None:
             return await q.answer(tr(cid, "MUSIC_NOTHING"))
-        p.kb_track = None   # a bottom keyboard cannot be edited: re-send it with the new label
+        if not p.chan:
+            p.kb_track = None   # a bottom keyboard cannot be edited: re-send it with the new label
         await q.answer()
     elif op == "h":
         await voice.shuffle(cid)
@@ -677,10 +773,14 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
                        else mention(u.id, fullname(u))) if u else ""
         track["uid"] = u.id if u else 0
         track["cmd_mid"] = msg.message_id
+        if chat.type == "channel":
+            track["by"] = "Channel admins"
         res = "novoice"
         if vc:
             res = await voice.enqueue(chat.id, track, ctx.bot)
         p = voice.get(chat.id)
+        if p is not None:
+            p.chan = chat.type == "channel"
         if res == "playing" and p is not None:
             if status is not None:
                 try:
@@ -737,6 +837,30 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     if not sent:
         key = "MUSIC_FULL" if track is not None and res == "full" else "MUSIC_NOT_FOUND"
         await say(ctx, chat.id, tr(chat.id, key))
+
+
+async def channel_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool:
+    """/music in a channel. Only admins can post there, so posting the command
+    is already the permission check; the post is removed to keep the channel
+    clean and the player runs in the background (searching takes a while)."""
+    msg = update.channel_post
+    txt = (getattr(msg, "text", None) or "").strip()
+    if not txt.startswith("/"):
+        return False
+    head, _, args = txt.partition(" ")
+    name, _, target = head[1:].lower().partition("@")
+    if name not in ("music", "song") or (target and target != (ctx.bot.username or "").lower()):
+        return False
+    args = args.strip()
+    if not args and msg.reply_to_message:
+        r = msg.reply_to_message
+        args = ((r.text or r.caption) or "").strip()
+    try:
+        await msg.delete()
+    except TelegramError:
+        pass
+    ctx.application.create_task(cmd_music(update, ctx, args))
+    return True
 
 
 @action("music_status")

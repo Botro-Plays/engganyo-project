@@ -60,8 +60,8 @@ async def send_start(update, ctx, force: bool = False) -> bool:
     from telegram import InlineKeyboardButton as B
     extra = None
     if cfg.get("add"):
-        extra = InlineKeyboardMarkup([[B("🚀 Add Me to a Group", url=f"https://t.me/{ctx.bot.username}?startgroup=true"
-                                         "&admin=delete_messages+restrict_members+pin_messages+invite_users+manage_chat")]])
+        from .home import ADD_URL
+        extra = InlineKeyboardMarkup([[B("🚀 Add Me to a Group", url=ADD_URL.format(bot=ctx.bot.username))]])
     data = _data(ctx, cfg, user)
     # buttons from the dashboard sit above the "add me" button
     from ..core.utils import parse_buttons

@@ -71,6 +71,9 @@ async def _handle_post(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except TelegramError:
             pass
         return
+    from .music import channel_command
+    if await channel_command(update, ctx):
+        return
     s = S(chat.id)
     if s.get("svc") and (msg.new_chat_title or msg.new_chat_photo or msg.delete_chat_photo or msg.pinned_message):
         try:

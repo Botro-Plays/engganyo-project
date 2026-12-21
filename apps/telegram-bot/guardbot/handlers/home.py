@@ -22,7 +22,9 @@ BTN_JOIN = "🤩 Join Us"
 MENU_TITLE = "👇 Main menu"
 ALL_BUTTONS = {BTN_STUDIO, BTN_ADD, BTN_GROUPS, BTN_GUIDE, BTN_PROFILE, BTN_LANG, BTN_SUPPORT, BTN_CLONES, BTN_JOIN}
 
-ADD_URL = ("https://t.me/{bot}?startgroup=true&admin=delete_messages+restrict_members+pin_messages+invite_users+manage_chat")
+ADMIN_RIGHTS = "change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_topics+promote_members+manage_video_chats+manage_chat+post_stories+edit_stories+delete_stories"
+ADD_URL = "https://t.me/{bot}?startgroup=true&admin=" + ADMIN_RIGHTS
+ADD_CHANNEL_URL = "https://t.me/{bot}?startchannel=true&admin=" + ADMIN_RIGHTS + "+post_messages+edit_messages"
 
 
 def _t(label: str) -> str:
