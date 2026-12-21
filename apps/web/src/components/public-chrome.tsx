@@ -106,27 +106,27 @@ export function PublicHeader() {
 }
 
 /** Shared footer: identical links on every public page so crawlers and
- *  visitors see one consistent public navigation. Three grid groups
- *  (brand, community, nav) stack cleanly at narrow widths instead of
- *  squeezing into one desktop row. */
+ *  visitors see one consistent public navigation. Brand block on the left,
+ *  grouped link columns on the right - columns stack cleanly at narrow
+ *  widths instead of squeezing into one desktop row. */
 const FOOTER_LINK_CLS =
-  'inline-flex items-center min-h-11 px-3 text-sm leading-5 text-sc-dim hover:text-sc-text transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
+  'inline-flex items-center min-h-8 px-0 py-1 text-sm leading-5 text-sc-dim hover:text-sc-text transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
+const FOOTER_HEAD_CLS =
+  'text-xs font-semibold uppercase tracking-wider text-sc-text mb-2';
 
 export function PublicFooter() {
   return (
     <footer className="relative z-10 border-t border-surface-border py-10 sm:py-12 px-4 sm:px-6">
-      <div className="max-w-7xl mx-auto grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 lg:gap-10 items-start">
-        <div className="flex flex-col items-center gap-2 sm:items-start">
-          <div className="flex items-center gap-2 min-h-11">
-            <BrandLogo wordmark={false} className="w-6 h-6" size={24} />
+      <div className="max-w-7xl mx-auto grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="col-span-2 sm:col-span-3 lg:col-span-2">
+          <div className="flex items-center gap-2">
+            <BrandLogo wordmark={false} className="w-7 h-7" size={28} />
             <span className="font-semibold text-sm leading-5 text-sc-text">Engganyo</span>
           </div>
-          <p className="text-sc-dim text-sm leading-5 text-center sm:text-left">
-            © {new Date().getFullYear()} Engganyo. All rights reserved.
+          <p className="mt-3 text-sm leading-6 text-sc-dim max-w-xs">
+            Small Taps. Big Crowds. Real engagement between real creators.
           </p>
-        </div>
-        <nav aria-label="Community and contact" className="sm:justify-self-center lg:justify-self-start">
-          <ul className="flex flex-wrap justify-center sm:justify-start items-center gap-x-1 gap-y-1">
+          <ul className="mt-4 space-y-1">
             <li>
               <a
                 href="https://t.me/Engganyo"
@@ -150,21 +150,37 @@ export function PublicFooter() {
               <span dangerouslySetInnerHTML={{ __html: '<!--/email_off-->' }} />
             </li>
           </ul>
-        </nav>
-        <nav aria-label="Footer navigation" className="sm:col-span-2 lg:col-span-1 sm:justify-self-center lg:justify-self-end">
-          <ul className="flex flex-wrap justify-center lg:justify-end items-center gap-x-1 gap-y-1">
+        </div>
+        <nav aria-label="Product">
+          <h2 className={FOOTER_HEAD_CLS}>Product</h2>
+          <ul className="space-y-1">
             <li><Link href="/howitworks" className={FOOTER_LINK_CLS}>How It Works</Link></li>
             <li><Link href="/pricing" className={FOOTER_LINK_CLS}>Pricing</Link></li>
             <li><Link href="/safety" className={FOOTER_LINK_CLS}>Safety</Link></li>
             <li><Link href="/blog" className={FOOTER_LINK_CLS}>Blog</Link></li>
-            <li><a href="/bot" className={FOOTER_LINK_CLS}>Bot Docs</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Company">
+          <h2 className={FOOTER_HEAD_CLS}>Company</h2>
+          <ul className="space-y-1">
             <li><Link href="/about" className={FOOTER_LINK_CLS}>About</Link></li>
             <li><Link href="/faq" className={FOOTER_LINK_CLS}>FAQ</Link></li>
             <li><Link href="/contact" className={FOOTER_LINK_CLS}>Contact</Link></li>
+            <li><a href="/bot" className={FOOTER_LINK_CLS}>Bot Docs</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Legal">
+          <h2 className={FOOTER_HEAD_CLS}>Legal</h2>
+          <ul className="space-y-1">
             <li><Link href="/privacy" className={FOOTER_LINK_CLS}>Privacy Policy</Link></li>
             <li><Link href="/terms" className={FOOTER_LINK_CLS}>Terms of Service</Link></li>
           </ul>
         </nav>
+      </div>
+      <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-surface-border/60">
+        <p className="text-sc-dim text-sm leading-5">
+          © {new Date().getFullYear()} Engganyo. All rights reserved.
+        </p>
       </div>
     </footer>
   );

@@ -184,7 +184,7 @@ export default async function LandingPage() {
         <main className="relative">
 
         {/* ── Hero ─────────────────────────────────────────────── */}
-        <section className="relative z-10 pt-6 pb-16 sm:pt-10 sm:pb-24 px-4 sm:px-6 max-w-6xl mx-auto">
+        <section className="relative z-10 pt-2 pb-16 sm:pt-4 sm:pb-20 px-4 sm:px-6 max-w-6xl mx-auto">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             {/* Left: headline + CTA */}
             <div>

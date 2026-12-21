@@ -77,6 +77,7 @@ STRINGS = {
     "TRANSLATE_USAGE": "🌍 <b>How to translate</b>\nReply to a message with /translate and a language code, e.g. <code>/translate es</code>.", "TRANSLATE_FAIL": "⚠️ <b>Translation unavailable</b>\n<i>Please try again later.</i>",
     "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
     "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+    "MUSIC_SEARCHING_ANIM": "🔎 <b>Searching{dots}</b> · {query}",
     "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
     "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
     "MUSIC_FULL": "🚧 <b>Queue is full</b>\n<i>Wait for a slot to free up, or /music again after a track ends.</i>",

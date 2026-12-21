@@ -504,23 +504,15 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
 
 
 async def _show_channel_panel(bot, chat_id: int, p: "voice.Player") -> None:
-    """Channels have no bottom keyboards and no 'requester': the panel is one
-    display-only post. Admins run the player from the private channel
-    management screen (c_music -> Player) so the channel stays clean."""
+    """Channels get zero bot posts - not even a display card. Any leftover panel
+    post is removed; admins watch and drive playback from the private channel
+    Player screen (c_music) only."""
     if p.panel_id is not None:
         try:
             await bot.delete_message(chat_id, p.panel_id)
         except TelegramError:
             pass
         p.panel_id = None
-    text = _panel_text(chat_id, p)
-    try:
-        m = await bot.send_message(chat_id, text, parse_mode="HTML",
-                                   disable_web_page_preview=True)
-        p.panel_id = m.message_id
-        p.panel_txt = text
-    except TelegramError as e:
-        log.info("channel music panel failed in %s: %s", chat_id, e)
     p.kb_track = p.now
 
 
@@ -865,6 +857,36 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
         p.dm_panels[qmsg.chat.id] = getattr(m, "message_id", None) or qmsg.message_id
 
 
+async def _animate_search(bot, chat_id: int, mid: int, query: str) -> None:
+    """Cycle the status line 'Searching.', 'Searching..', 'Searching...' while
+    the resolver works so the wait visibly looks like a live search."""
+    dots = 1
+    try:
+        while True:
+            try:
+                await bot.edit_message_text(
+                    chat_id=chat_id, message_id=mid,
+                    text=tr(chat_id, "MUSIC_SEARCHING_ANIM", dots="." * dots,
+                            query=esc(query[:80])),
+                    parse_mode="HTML")
+            except TelegramError:
+                return
+            dots = dots % 3 + 1
+            await asyncio.sleep(1.2)
+    except asyncio.CancelledError:
+        return
+
+
+async def _stop_search_anim(anim) -> None:
+    if anim is None:
+        return
+    anim.cancel()
+    try:
+        await anim
+    except (asyncio.CancelledError, Exception):  # noqa: BLE001
+        pass
+
+
 # ------------------------------------------------------------------ command
 @on_input("music_add")
 async def in_music_add(update, ctx, pend, msg):
@@ -879,7 +901,19 @@ async def in_music_add(update, ctx, pend, msg):
     from .menu import clear_pending
     clear_pending(pend["user_id"], pend["chat_id"])
     vc = database.get().get_path(cid, "music.vc", True)
-    track = await _resolve(query, vc)
+    status = await msg.reply_text(tr(cid, "MUSIC_SEARCHING", query=esc(query[:80])),
+                                  parse_mode="HTML")
+    anim = asyncio.get_running_loop().create_task(
+        _animate_search(ctx.bot, msg.chat.id, status.message_id, query)) if status else None
+    try:
+        track = await _resolve(query, vc)
+    finally:
+        await _stop_search_anim(anim)
+        if status is not None:
+            try:
+                await status.delete()
+            except TelegramError:
+                pass
     if track is None:
         await msg.reply_text(tr(cid, "MUSIC_NOT_FOUND"), parse_mode="HTML")
         return True
@@ -931,12 +965,19 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
 
     vc = database.get().get_path(chat.id, "music.vc", True)
     status = None if chan else await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])))
+    anim = None
+    if status is not None:
+        anim = asyncio.get_running_loop().create_task(
+            _animate_search(ctx.bot, chat.id, status.message_id, query))
     if vc:
         # the call engine takes seconds to boot - start it while the song resolves;
         # the callback drains any startup error so nothing is left unretrieved
         warm = asyncio.get_running_loop().create_task(voice._app())
         warm.add_done_callback(lambda t: None if t.cancelled() else t.exception())
-    track = await _resolve(query, vc)
+    try:
+        track = await _resolve(query, vc)
+    finally:
+        await _stop_search_anim(anim)
 
     res = None
     if track is not None:

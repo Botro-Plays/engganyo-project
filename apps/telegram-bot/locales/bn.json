@@ -255,6 +255,7 @@
   "PJ_MANUAL": "আপনার সাথে যোগদান করার অনুরোধ {title} পাঠানো হয়েছিল. একজন প্রশাসক তোমাকে শীঘ্রই ভেতরে আসতে দেবে।",
   "MUSIC_USAGE": "🎵 <b>Find a song</b>\nSend <code>/music song name</code>, paste a YouTube link, or reply to a message with /music.",
   "MUSIC_SEARCHING": "🔎 <b>Searching</b> · {query}",
+  "MUSIC_SEARCHING_ANIM": "🔎 <b>Searching{dots}</b> · {query}",
   "MUSIC_OFFLINE": "⚠️ <b>Music search is offline</b>\n<i>No helper account is connected right now - try again later.</i>",
   "MUSIC_NOT_FOUND": "😕 <b>No audio found</b>\n<i>Try a different name or spelling.</i>",
   "MUSIC_FAIL": "⚠️ <b>Could not send the song</b>\n<i>Please try again later.</i>",
