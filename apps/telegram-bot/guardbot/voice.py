@@ -322,6 +322,15 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     promote_err = None
     if join_err is None:
         promote_err = await _promote(cli, chat_id)
+    if p.chan and (join_err is not None or promote_err is not None):
+        # a channel live stream only accepts admin broadcasters: a plain-member
+        # Helper can never play, so skip the doomed play() and report why
+        parts = []
+        if join_err is not None:
+            parts.append(f"join: {join_err}")
+        if promote_err is not None:
+            parts.append(f"promote: {promote_err}")
+        raise RuntimeError("; ".join(parts))
     try:
         await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
     except Exception as e:

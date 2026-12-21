@@ -92,6 +92,7 @@ STRINGS = {
     "MUSIC_NOTHING": "Nothing is playing right now.",
     "MUSIC_ADMINS_ONLY": "⛔ Only the channel admins control the music.",
     "MUSIC_NOSEEK": "⏩ Seek is not supported on this stream.",
+    "MUSIC_ADD_PROMPT": "🎵 <b>Add a song</b>\nSend the song name or a YouTube link - it plays in the channel's live stream.",
     "TOPIC_SET": "📂 <b>Topic saved</b>\nDefault topic: <code>{id}</code>",
     "REPORT_DM": "🆘 <b>New report</b>\n👤 From {user}\n💬 In <b>{chat}</b>\n🔗 {link}", "REPORT_SENT": "✅ <b>Report sent</b>\n<i>The staff has been notified.</i>",
     "ADMINTAG_PICK": "👮 <b>Who gets @admin reports?</b>\n<i>Pick the admins to notify.</i>",

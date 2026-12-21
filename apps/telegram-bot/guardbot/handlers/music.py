@@ -21,7 +21,7 @@ from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from .. import database, userbot, voice
 from ..core.punish import say
-from ..core.registry import action, command
+from ..core.registry import action, command, on_input
 from ..core.utils import esc, fullname, mention
 from ..lang import tr
 
@@ -736,6 +736,27 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         text = ("🎵 " + (p.now["title"] if p and p.now else "-") + "\n" +
                 ("\n".join(lines) if lines else "-"))[:190]
         return await q.answer(text, show_alert=True)
+    if op == "a":
+        # Add Song - the admin types the query here in DM; the channel stays
+        # silent. Only reachable from the private channel Player screen.
+        qmsg = getattr(q, "message", None)
+        if qmsg is None or qmsg.chat.type != "private":
+            return await q.answer(tr(cid, "MUSIC_ADMINS_ONLY"), show_alert=True)
+        try:
+            from .menu import authorize
+            allowed = await authorize(ctx, q.from_user.id, cid)
+        except Exception:  # noqa: BLE001 - fall back to the plain member check
+            try:
+                who = await bot.get_chat_member(cid, q.from_user.id)
+                allowed = who.status in ("administrator", "creator")
+            except TelegramError:
+                allowed = False
+        if not allowed:
+            return await q.answer(tr(cid, "MUSIC_ADMINS_ONLY"), show_alert=True)
+        await q.answer()
+        from .menu import prompt
+        return await prompt(ctx, q, qmsg.chat.id, q.from_user.id, cid,
+                            "music_add", "", tr(cid, "MUSIC_ADD_PROMPT"))
     if p is None or p.now is None:
         return await q.answer(tr(cid, "MUSIC_NOTHING"))
     if p.chan:
@@ -800,7 +821,10 @@ def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music") ->
                  B("🔀 Shuffle", callback_data=f"mu|{cid}|h"),
                  B("⏩ +30s", callback_data=f"mu|{cid}|k")],
                 [B("📃 Queue", callback_data=f"mu|{cid}|q")]]
-    if back == "home":
+    if back == "c_music":
+        rows.append([B("🎵 Add Song", callback_data=f"mu|{cid}|a")])
+        rows.append([B("🔙 Back", callback_data=f"m|{cid}|{back}")])
+    elif back == "home":
         rows.append([B("🏠 Menu", callback_data="hm|menu")])
     elif back:
         rows.append([B("🔙 Back", callback_data=f"m|{cid}|{back}")])
@@ -842,6 +866,56 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
 
 
 # ------------------------------------------------------------------ command
+@on_input("music_add")
+async def in_music_add(update, ctx, pend, msg):
+    """Channel admins add songs from the private Player screen - the channel
+    itself stays silent (no searching/not-found posts). All feedback lands here
+    in DM, including the real join/promote error when the Helper cannot play."""
+    cid, u = pend["target"], update.effective_user
+    query = (msg.text or "").strip()
+    if not query:
+        await msg.reply_text("⚠️ Send a song name or a link.")
+        return True
+    from .menu import clear_pending
+    clear_pending(pend["user_id"], pend["chat_id"])
+    vc = database.get().get_path(cid, "music.vc", True)
+    track = await _resolve(query, vc)
+    if track is None:
+        await msg.reply_text(tr(cid, "MUSIC_NOT_FOUND"), parse_mode="HTML")
+        return True
+    track["by"] = (f"@{u.username}" if getattr(u, "username", None) else mention(u.id, fullname(u))) if u else ""
+    track["uid"] = u.id if u else 0
+    track["chan"] = True
+    res = "novoice"
+    if vc:
+        res = await voice.enqueue(cid, track, ctx.bot)
+    p = voice.get(cid)
+    if res == "playing":
+        if p is not None:
+            _ensure_progress(cid)
+            await _show_channel_panel(ctx.bot, cid, p)
+        from . import rk
+        m = await rk.show(ctx.bot, msg.chat.id, _private_text(cid, p),
+                          _ctl_kb(cid, p, "c_music"), user_id=u.id)
+        if m is not None and p is not None:
+            p.dm_panels[msg.chat.id] = m.message_id
+        return True
+    if res == "queued" and p is not None:
+        await msg.reply_text(tr(cid, "MUSIC_QUEUED", n=len(p.queue), title=esc(track["title"])),
+                             parse_mode="HTML", disable_web_page_preview=True)
+        await _refresh_panel(ctx.bot, cid)
+        return True
+    if res == "full":
+        voice.cleanup(track)
+        await msg.reply_text(tr(cid, "MUSIC_FULL"), parse_mode="HTML")
+        return True
+    voice.cleanup(track)
+    err = voice._last_errors.get(cid)
+    await msg.reply_text(tr(cid, "MUSIC_FAIL") + (f"\n<code>{esc(err[:140])}</code>" if err else ""),
+                         parse_mode="HTML")
+    return True
+
+
 @command("music", "song", role="👥", desc="Play a song in the voice chat or send it")
 async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     chat, msg = update.effective_chat, update.effective_message
@@ -972,32 +1046,21 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
 
 
 async def channel_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool:
-    """/music in a channel. Only admins can post there, so posting the command
-    is already the permission check; the post is removed to keep the channel
-    clean and the player runs in the background (searching takes a while)."""
+    """/music in a channel. Channels never get a public response - the post is
+    deleted silently and admins add songs from the private Player screen
+    (channel management -> Music -> Add Song) instead."""
     msg = update.channel_post
     txt = (getattr(msg, "text", None) or "").strip()
     if not txt.startswith("/"):
         return False
-    head, _, args = txt.partition(" ")
+    head, _, _args = txt.partition(" ")
     name, _, target = head[1:].lower().partition("@")
     if name not in ("music", "song") or (target and target != (ctx.bot.username or "").lower()):
         return False
-    args = args.strip()
-    if not args and msg.reply_to_message:
-        r = msg.reply_to_message
-        args = ((r.text or r.caption) or "").strip()
     try:
         await msg.delete()
     except TelegramError:
         pass
-
-    async def _run() -> None:
-        try:
-            await cmd_music(update, ctx, args)
-        except Exception as e:  # noqa: BLE001 - a swallowed task error looks like "search does nothing"
-            log.info("channel /music failed in %s: %s", msg.chat.id, e)
-    ctx.application.create_task(_run())
     return True
 
 
