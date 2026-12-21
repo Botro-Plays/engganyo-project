@@ -871,16 +871,28 @@ async def _send_private_panel(bot, uid: int, cid: int, p: "voice.Player") -> boo
 
 
 async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str = "c_music") -> None:
-    """A live player screen inside a private chat. Works for real callbacks and
-    rk bottom-button replays (edit_message_text -> new screen)."""
+    """A live player screen inside a private chat. Real inline taps edit the
+    same message (text only - the keyboard persists). rk bottom-button replays
+    cannot edit, so the player is sent once as a plain persistent message;
+    every later control tap then edits it in place."""
     qmsg = getattr(q, "message", None)
+    if qmsg is None:
+        return
+    bot = q.get_bot()
+    from . import rk
     try:
-        m = await q.edit_message_text(_private_text(cid, p), parse_mode="HTML",
-                                      reply_markup=_ctl_kb(cid, p, back),
-                                      disable_web_page_preview=True)
+        if isinstance(q, rk.RKQuery):
+            await rk._forget_previous(bot, qmsg.chat.id, q.from_user.id)   # replace the menu screen
+            m = await bot.send_message(qmsg.chat.id, _private_text(cid, p), parse_mode="HTML",
+                                       disable_web_page_preview=True,
+                                       reply_markup=_ctl_kb(cid, p, back))
+        else:
+            m = await bot.edit_message_text(chat_id=qmsg.chat.id, message_id=qmsg.message_id,
+                                            text=_private_text(cid, p), parse_mode="HTML",
+                                            disable_web_page_preview=True)
     except TelegramError:
         return
-    if p is not None and qmsg is not None:
+    if p is not None:
         p.dm_panels[qmsg.chat.id] = getattr(m, "message_id", None) or qmsg.message_id
 
 
@@ -919,13 +931,23 @@ async def _stop_search_anim(anim) -> None:
 
 async def _edit_status(bot, chat_id: int, status, text: str, markup=None):
     """One message for the whole request: the 'Searching' post is edited into
-    whatever comes next (player, queued note, error) instead of delete+send."""
+    whatever comes next (player, queued note, error) instead of delete+send.
+    Buttons go on via edit_message_reply_markup - passing an inline markup to
+    edit_message_text in a private chat is intercepted by rk and replaced with
+    a delete+re-send, which would churn the message instead of editing it."""
     try:
         if status is not None:
-            return await bot.edit_message_text(chat_id=chat_id, message_id=status.message_id,
-                                               text=text, parse_mode="HTML",
-                                               disable_web_page_preview=True,
-                                               reply_markup=markup)
+            m = await bot.edit_message_text(chat_id=chat_id, message_id=status.message_id,
+                                            text=text, parse_mode="HTML",
+                                            disable_web_page_preview=True)
+            if isinstance(markup, InlineKeyboardMarkup):
+                try:
+                    await bot.edit_message_reply_markup(chat_id=chat_id,
+                                                        message_id=status.message_id,
+                                                        reply_markup=markup)
+                except TelegramError:
+                    pass
+            return m
     except TelegramError:
         pass
     return await bot.send_message(chat_id, text, parse_mode="HTML",
