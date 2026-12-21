@@ -29,6 +29,7 @@ const PLATFORM_COLOR: Record<string, string> = {
   SPOTIFY: 'text-green-400',
   TELEGRAM: 'text-sky-300',
   DISCORD: 'text-brand-400',
+  WHATSAPP: 'text-green-300',
   TRUSTPILOT: 'text-green-300',
   GOOGLE: 'text-blue-300',
   WEBSITE: 'text-violet-400',

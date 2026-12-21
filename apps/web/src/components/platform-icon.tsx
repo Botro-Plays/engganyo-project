@@ -89,6 +89,13 @@ const ICONS: Record<string, React.FC<P>> = {
       <path fill="#5865F2" d={DISCORD_PATH} />
     </svg>
   ),
+  WHATSAPP: ({ className }) => (
+    // Official mark: white handset-in-speech-bubble on the brand green circle
+    <svg viewBox="0 0 24 24" className={className} role="img" aria-label="WhatsApp">
+      <circle cx="12" cy="12" r="12" fill="#25D366" />
+      <path fill="#FFFFFF" d="M12 4.5a7.5 7.5 0 0 0-6.5 11.3L4.5 19.5l3.8-1a7.5 7.5 0 1 0 3.7-14zm4.4 10.6c-.2.55-1.1 1.05-1.55 1.1-.4.05-.9.07-1.45-.1a12 12 0 0 1-1.3-.48c-2.3-1-3.8-3.3-3.9-3.45-.1-.15-.95-1.25-.95-2.4 0-1.15.6-1.7.8-1.95.2-.25.45-.3.6-.3h.45c.15 0 .35-.05.55.4.2.5.7 1.7.75 1.8.05.15.1.3 0 .5-.05.2-.1.3-.2.45l-.3.4c-.1.1-.2.25-.1.45.1.2.45.75.95 1.2.65.6 1.2.8 1.4.9.2.1.3.05.45-.05l.6-.7c.15-.2.3-.15.5-.1.2.05 1.3.6 1.5.7.2.1.35.15.4.25.05.1.05.55-.15 1.1z" />
+    </svg>
+  ),
   TRUSTPILOT: ({ className }) => (
     <svg viewBox="0 0 24 24" className={className} role="img" aria-label="Trustpilot">
       <path fill="#00B67A" d="M12 17.3l6.2 4.5-2.4-7.3 6.2-4.5h-7.6L12 2.7 9.6 9.7H2l6.2 4.5-2.4 7.3z" />

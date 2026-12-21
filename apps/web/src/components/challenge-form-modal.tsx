@@ -23,6 +23,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   SPOTIFY_FOLLOW: 'SPOTIFY', SPOTIFY_STREAM: 'SPOTIFY',
   TELEGRAM_JOIN_CHANNEL: 'TELEGRAM', TELEGRAM_JOIN_GROUP: 'TELEGRAM',
   DISCORD_JOIN_SERVER: 'DISCORD',
+  WHATSAPP_JOIN_GROUP: 'WHATSAPP', WHATSAPP_JOIN_COMMUNITY: 'WHATSAPP', WHATSAPP_JOIN_CHANNEL: 'WHATSAPP',
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
   GOOGLE_REVIEW: 'GOOGLE',
   WEBSITE_VISIT: 'WEBSITE',
@@ -58,6 +59,9 @@ export const CHALLENGE_TASK_TYPES = [
   { value: 'TELEGRAM_JOIN_CHANNEL',label: 'Telegram · Join Channel' },
   { value: 'TELEGRAM_JOIN_GROUP',  label: 'Telegram · Join Group' },
   { value: 'DISCORD_JOIN_SERVER',  label: 'Discord · Join Server' },
+  { value: 'WHATSAPP_JOIN_GROUP',  label: 'WhatsApp · Join Group' },
+  { value: 'WHATSAPP_JOIN_COMMUNITY', label: 'WhatsApp · Join Community' },
+  { value: 'WHATSAPP_JOIN_CHANNEL',label: 'WhatsApp · Join Channel' },
   { value: 'TRUSTPILOT_REVIEW',    label: 'TrustPilot · Write Review' },
   { value: 'GOOGLE_REVIEW',        label: 'Google · Write Review' },
 ];

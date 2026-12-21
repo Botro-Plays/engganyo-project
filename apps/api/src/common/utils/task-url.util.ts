@@ -15,6 +15,7 @@ const TASK_TYPE_DOMAINS: Record<string, readonly string[]> = {
   SPOTIFY: ['spotify.com'],
   TELEGRAM: ['t.me', 'telegram.me', 'telegram.org'],
   DISCORD: ['discord.gg', 'discord.com', 'discordapp.com'],
+  WHATSAPP: ['whatsapp.com', 'wa.me'],
   TRUSTPILOT: ['trustpilot.com'],
   GOOGLE: ['google.com', 'g.page', 'goo.gl'],
 };
@@ -29,6 +30,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   SPOTIFY: 'Spotify',
   TELEGRAM: 'Telegram',
   DISCORD: 'Discord',
+  WHATSAPP: 'WhatsApp',
   TRUSTPILOT: 'Trustpilot',
   GOOGLE: 'Google',
 };
@@ -36,6 +38,21 @@ const PLATFORM_LABELS: Record<string, string> = {
 function hostMatches(hostname: string, domain: string): boolean {
   return hostname === domain || hostname.endsWith(`.${domain}`);
 }
+
+/**
+ * Per-task-type rules tighter than the platform domain list. Each rule
+ * requires the host to match one of `hosts` and the path to start with
+ * `pathPrefix` followed by a non-empty tail (the invite code / channel id).
+ * WhatsApp group and community invites only live on chat.whatsapp.com;
+ * channels on whatsapp.com/channel/<id>. A wa.me link is click-to-chat,
+ * not a join link, so it never satisfies these rules.
+ */
+const TASK_TYPE_RULES: Record<string, { hosts: readonly string[]; pathPrefix: string; hint: string }> = {
+  WHATSAPP_JOIN_GROUP:     { hosts: ['chat.whatsapp.com'], pathPrefix: '/', hint: 'a WhatsApp invite link (chat.whatsapp.com/…)' },
+  WHATSAPP_JOIN_COMMUNITY: { hosts: ['chat.whatsapp.com'], pathPrefix: '/', hint: 'a WhatsApp invite link (chat.whatsapp.com/…)' },
+  WHATSAPP_JOIN_CHANNEL:   { hosts: ['whatsapp.com'], pathPrefix: '/channel/', hint: 'a WhatsApp channel link (whatsapp.com/channel/…)' },
+  TRUSTPILOT_REVIEW:       { hosts: ['trustpilot.com'], pathPrefix: '/', hint: 'a Trustpilot review link (trustpilot.com/review/…)' },
+};
 
 /** Redirectors that hide the real destination from completers. */
 const URL_SHORTENER_HOSTS = new Set([
@@ -101,6 +118,17 @@ export function assertSafeTargetUrl(targetUrl: string): void {
  */
 export function assertTargetUrlMatchesTaskType(taskType: string, targetUrl: string): void {
   assertSafeTargetUrl(targetUrl);
+  const url = new URL(targetUrl);
+  const rule = TASK_TYPE_RULES[taskType.toUpperCase()];
+  if (rule) {
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+    const tail = url.pathname.slice(rule.pathPrefix.length).replace(/\/+$/, '');
+    if (!rule.hosts.some((h) => hostMatches(hostname, h)) ||
+        !url.pathname.startsWith(rule.pathPrefix) || tail === '') {
+      throw new BadRequestException(`${taskType} requires ${rule.hint}`);
+    }
+    return;
+  }
   const prefix = taskType.split('_')[0].toUpperCase();
   const domains = TASK_TYPE_DOMAINS[prefix];
   if (!domains) return;

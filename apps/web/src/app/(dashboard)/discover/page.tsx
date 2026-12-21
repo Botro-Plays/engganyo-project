@@ -58,6 +58,7 @@ const PLATFORM_STYLES: Record<string, { color: string; bg: string; label: string
   SPOTIFY:    { color: 'text-green-400',   bg: 'bg-green-500/10',   label: 'Spotify' },
   TELEGRAM:   { color: 'text-sky-300',     bg: 'bg-sky-400/10',     label: 'Telegram' },
   DISCORD:    { color: 'text-brand-400',  bg: 'bg-brand-500/10',  label: 'Discord' },
+  WHATSAPP:   { color: 'text-green-300',   bg: 'bg-green-500/10',  label: 'WhatsApp' },
   TRUSTPILOT: { color: 'text-emerald-400', bg: 'bg-emerald-500/10', label: 'TrustPilot' },
   GOOGLE:     { color: 'text-orange-400',  bg: 'bg-orange-500/10',  label: 'Google' },
 };
@@ -71,6 +72,7 @@ const TASK_ACTION: Record<string, string> = {
   TWITCH_FOLLOW: 'Follow', SPOTIFY_FOLLOW: 'Follow',
   TELEGRAM_JOIN_CHANNEL: 'Join', TELEGRAM_JOIN_GROUP: 'Join',
   DISCORD_JOIN_SERVER: 'Join',
+  WHATSAPP_JOIN_GROUP: 'Join', WHATSAPP_JOIN_COMMUNITY: 'Join', WHATSAPP_JOIN_CHANNEL: 'Follow',
   TRUSTPILOT_REVIEW: 'Review', GOOGLE_REVIEW: 'Review',
   WEBSITE_VISIT: 'Visit',
   CUSTOM_LINK: 'Link',

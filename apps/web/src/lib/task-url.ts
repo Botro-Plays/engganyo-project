@@ -14,6 +14,7 @@ const TASK_TYPE_DOMAINS: Record<string, readonly string[]> = {
   SPOTIFY: ['spotify.com'],
   TELEGRAM: ['t.me', 'telegram.me', 'telegram.org'],
   DISCORD: ['discord.gg', 'discord.com', 'discordapp.com'],
+  WHATSAPP: ['whatsapp.com', 'wa.me'],
   TRUSTPILOT: ['trustpilot.com'],
   GOOGLE: ['google.com', 'g.page', 'goo.gl'],
 };
@@ -28,6 +29,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   SPOTIFY: 'Spotify',
   TELEGRAM: 'Telegram',
   DISCORD: 'Discord',
+  WHATSAPP: 'WhatsApp',
   TRUSTPILOT: 'Trustpilot',
   GOOGLE: 'Google',
 };
@@ -35,6 +37,19 @@ const PLATFORM_LABELS: Record<string, string> = {
 function hostMatches(hostname: string, domain: string): boolean {
   return hostname === domain || hostname.endsWith(`.${domain}`);
 }
+
+/**
+ * Per-task-type rules tighter than the platform domain list, mirrors
+ * task-url.util.ts. WhatsApp group/community invites only live on
+ * chat.whatsapp.com; channels on whatsapp.com/channel/<id>. A wa.me link
+ * is click-to-chat, not a join link, so it never satisfies these rules.
+ */
+const TASK_TYPE_RULES: Record<string, { hosts: readonly string[]; pathPrefix: string; hint: string }> = {
+  WHATSAPP_JOIN_GROUP:     { hosts: ['chat.whatsapp.com'], pathPrefix: '/', hint: 'a WhatsApp invite link (chat.whatsapp.com/…)' },
+  WHATSAPP_JOIN_COMMUNITY: { hosts: ['chat.whatsapp.com'], pathPrefix: '/', hint: 'a WhatsApp invite link (chat.whatsapp.com/…)' },
+  WHATSAPP_JOIN_CHANNEL:   { hosts: ['whatsapp.com'], pathPrefix: '/channel/', hint: 'a WhatsApp channel link (whatsapp.com/channel/…)' },
+  TRUSTPILOT_REVIEW:       { hosts: ['trustpilot.com'], pathPrefix: '/', hint: 'a Trustpilot review link (trustpilot.com/review/…)' },
+};
 
 const URL_SHORTENER_HOSTS = new Set([
   'bit.ly', 'tinyurl.com', 't.co', 'cutt.ly', 'cutt.us', 'rb.gy', 'is.gd',
@@ -93,6 +108,22 @@ export function taskTypeDomains(taskType: string): readonly string[] | null {
 export function taskUrlError(taskType: string, targetUrl: string): string | null {
   const unsafe = targetUrlSafetyError(targetUrl);
   if (unsafe) return unsafe;
+  const rule = TASK_TYPE_RULES[taskType.toUpperCase()];
+  if (rule) {
+    let url: URL;
+    try {
+      url = new URL(targetUrl);
+    } catch {
+      return null;
+    }
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+    const tail = url.pathname.slice(rule.pathPrefix.length).replace(/\/+$/, '');
+    if (!rule.hosts.some((h) => hostMatches(hostname, h)) ||
+        !url.pathname.startsWith(rule.pathPrefix) || tail === '') {
+      return `Must be ${rule.hint}`;
+    }
+    return null;
+  }
   const domains = taskTypeDomains(taskType);
   if (!domains) return null;
   let hostname: string;
@@ -109,6 +140,8 @@ export function taskUrlError(taskType: string, targetUrl: string): string | null
 
 /** Placeholder hint for the URL input, e.g. "https://tiktok.com/…" */
 export function taskUrlPlaceholder(taskType: string): string {
+  const rule = TASK_TYPE_RULES[taskType.toUpperCase()];
+  if (rule) return `https://${rule.hosts[0]}${rule.pathPrefix}…`;
   const domains = taskTypeDomains(taskType);
   return `https://${domains ? domains[0] : 'example.com'}/…`;
 }
