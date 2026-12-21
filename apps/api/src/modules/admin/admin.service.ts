@@ -489,6 +489,29 @@ export class AdminService {
 
       assertValidCampaignCounters(row);
 
+      // Release every held (never-submitted) slot inside the same lock so the
+      // refund math below sees them as freed, not pending.
+      const released = await tx.taskCompletion.updateMany({
+        where: {
+          campaignId,
+          status: { in: [CompletionStatus.ASSIGNED, CompletionStatus.IN_PROGRESS] },
+        },
+        data: { status: CompletionStatus.CANCELLED },
+      });
+      if (released.count > 0) {
+        const releasedOk = await tx.$executeRaw`
+          UPDATE campaigns
+          SET pending_slots = pending_slots - ${released.count}, updated_at = NOW()
+          WHERE id = ${campaignId}
+            AND pending_slots >= ${released.count}`;
+        if (releasedOk !== 1) {
+          throw new BadRequestException(
+            'Inconsistent campaign counters - held slots could not be released. Manual review required.',
+          );
+        }
+        row.pending_slots -= released.count;
+      }
+
       // Calculate refund: only for unused pool slots (fee is retained by platform)
       refundableSlots = row.total_slots - row.completed_slots - row.pending_slots;
       const refundAmount = refundableSlots * row.credit_per_task;

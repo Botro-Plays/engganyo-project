@@ -713,7 +713,7 @@ export function UserbotsSection() {
                 </select>
               </label>
               <p className="mb-3 text-xs text-sc-muted">
-                Auto picks the fastest verified proxy matching the phone's country and uses it
+                Auto picks the fastest verified proxy matching the phone&apos;s country and uses it
                 for the login only, then releases it so group work never spends proxy data.
                 If nothing matches, a public-list scan runs during login. Logins never fall
                 back to a foreign exit.

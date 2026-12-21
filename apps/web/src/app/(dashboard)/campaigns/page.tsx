@@ -478,7 +478,7 @@ export default function CampaignsPage() {
           <div className="w-full max-w-sm card-glass rounded-2xl p-6">
             <h2 className="text-lg font-semibold text-sc-text mb-2">Cancel campaign?</h2>
             <p className="text-sm text-sc-muted leading-relaxed">
-              This stops "{cancelTarget.title}" immediately. Any reserved slots are released and the
+              This stops &quot;{cancelTarget.title}&quot; immediately. Any reserved slots are released and the
               unused pool and its fee are refunded to your wallet.
             </p>
             <div className="flex items-center gap-3 mt-5">
@@ -745,7 +745,7 @@ export default function CampaignsPage() {
                 </div>
                 {watchedAutoVerify && (
                   <p className="text-xs text-sc-dim mt-2">
-                    Auto-verify trusts the worker's claim. Some completed engagements can be reversed later (unfollows, unlikes).
+                    Auto-verify trusts the worker&apos;s claim. Some completed engagements can be reversed later (unfollows, unlikes).
                   </p>
                 )}
               </div>

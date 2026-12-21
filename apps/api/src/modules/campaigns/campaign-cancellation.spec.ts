@@ -59,8 +59,10 @@ const makeTx = (opts: TxOpts = {}) => ({
     ...(opts['transaction'] as object | undefined),
   },
   auditLog: { create: jest.fn().mockResolvedValue({}) },
+  $executeRaw: jest.fn().mockResolvedValue(0),
   taskCompletion: {
     count: jest.fn().mockResolvedValue(0),
+    updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     ...(opts['taskCompletion'] as object | undefined),
   },
   user: { update: jest.fn().mockResolvedValue({}) },
