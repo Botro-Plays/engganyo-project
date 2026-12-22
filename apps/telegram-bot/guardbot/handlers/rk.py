@@ -198,6 +198,9 @@ def untrack(chat_id: int, mid: int, user_id: int = 0, bot_id: int | None = None)
         d.kv_set(tkey, [m for m in (d.kv_get(tkey, []) or []) if m != mid])
 
 
+_SEND_MARKUP: dict = {}   # {message id: markup class name} - what each private send actually carried
+
+
 def _remember(tkey: str, mid: int):
     d = database.get()
     cur = d.kv_get(tkey, []) or []
@@ -501,6 +504,10 @@ class KBot(ExtBot):
             kw["caption"], kw["parse_mode"] = text, "HTML"
             endpoint, data = "sendPhoto", {"chat_id": chat_id, "photo": await _photo_value(self, slug, cards.first_line(text))}
         msg = await super()._send_message(endpoint, data, *a, reply_markup=reply_markup, **kw)
+        if isinstance(chat_id, int) and chat_id > 0 and getattr(msg, "message_id", None):
+            if len(_SEND_MARKUP) > 500:
+                _SEND_MARKUP.clear()
+            _SEND_MARKUP[msg.message_id] = type(reply_markup).__name__
         if slug and hasattr(msg, "photo") and msg.photo:
             from ..lang import CUR_LANG
             database.get().kv_set(f"cardfid11:{self.id}:{slug}:{CUR_LANG.get() or 'en'}", msg.photo[-1].file_id)
