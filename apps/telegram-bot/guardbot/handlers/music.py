@@ -542,6 +542,7 @@ async def _refresh_panel(bot, chat_id: int) -> None:
         # the requester has no open DM keep the classic group/channel post
         if not p.chan and t.get("uid") and await _send_private_panel(bot, t["uid"], chat_id, p):
             p.dm_panels = {k: v for k, v in p.dm_panels.items() if k == t["uid"]}   # only the live requester's screen ticks
+            p.dm_media.intersection_update(p.dm_panels)
             p.kb_track = t
             if p.panel_id is not None:
                 try:
@@ -569,8 +570,7 @@ async def _refresh_panel(bot, chat_id: int) -> None:
             pass
     for dmid, mid in list(p.dm_panels.items()):
         try:
-            await bot.edit_message_text(chat_id=dmid, message_id=mid, text=text,
-                                        parse_mode="HTML", disable_web_page_preview=True)
+            await _edit_panel_msg(bot, dmid, mid, text, dmid in p.dm_media)
         except RetryAfter:
             continue   # rate limited: this screen just skips a tick
         except TelegramError:
@@ -578,6 +578,7 @@ async def _refresh_panel(bot, chat_id: int) -> None:
             # re-send the player once, drop the screen only if even that fails
             if not await _resend_dm_panel(bot, dmid, chat_id, p):
                 p.dm_panels.pop(dmid, None)
+                p.dm_media.discard(dmid)
     p.panel_txt = text
     if t is None:
         await _drop_keyboard(bot, chat_id, p)
@@ -811,6 +812,10 @@ async def _mu_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await _show_private_panel(q, cid, p, "c_music" if p.chan else "home")   # the tap came from a management screen: redraw it
 
 
+class _NoPanel(Exception):
+    """No player screen is registered in this DM yet."""
+
+
 def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music") -> InlineKeyboardMarkup:
     """Player controls for the private management screen, plus a way back."""
     rows = []
@@ -837,6 +842,37 @@ def _private_text(cid: int, p: "voice.Player | None") -> str:
     return _panel_text(cid, p) if p is not None and p.now is not None else tr(cid, "MUSIC_DONE")
 
 
+def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None = None) -> None:
+    """Track a private player screen for ticking. Photo cards (rk section
+    pictures) take caption edits; plain text panels take text edits."""
+    mid = getattr(m, "message_id", None) or fallback_mid
+    if mid is None:
+        return
+    p.dm_panels[dmid] = mid
+    if m is None:
+        return   # registration repair only: the photo/text flag stays as it was
+    if getattr(m, "photo", None):
+        p.dm_media.add(dmid)
+    else:
+        p.dm_media.discard(dmid)
+
+
+async def _edit_panel_msg(bot, dmid: int, mid: int, text: str, photo: bool):
+    """Update a private player screen in place - caption edit on photo cards,
+    text edit on plain messages. Never deletes, never re-sends. None means the
+    message already showed this text."""
+    try:
+        if photo:
+            return await bot.edit_message_caption(chat_id=dmid, message_id=mid, caption=text,
+                                                  parse_mode="HTML")
+        return await bot.edit_message_text(chat_id=dmid, message_id=mid, text=text,
+                                           parse_mode="HTML", disable_web_page_preview=True)
+    except TelegramError as e:
+        if "not modified" in str(e).lower():
+            return None
+        raise
+
+
 async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
     """Re-send the player screen to a DM whose old screen vanished, and
     re-register it so the clock keeps ticking there."""
@@ -846,7 +882,7 @@ async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
                                    reply_markup=_ctl_kb(cid, p, "c_music" if p.chan else "home"))
     except TelegramError:
         return False
-    p.dm_panels[dmid] = m.message_id
+    _register_dm_panel(p, dmid, m)
     p.panel_txt = None   # the new message must not be skipped as a no-op edit
     return True
 
@@ -865,40 +901,50 @@ async def _send_private_panel(bot, uid: int, cid: int, p: "voice.Player") -> boo
         log.info("private music panel for %s failed: %s", uid, e)
         return False
     if m is not None:
-        p.dm_panels[uid] = m.message_id
+        _register_dm_panel(p, uid, m)
         return True
     return False
 
 
 async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str = "c_music") -> None:
-    """A live player screen inside a private chat. Real inline taps edit the
-    same message (text only - the keyboard persists). rk bottom-button replays
-    cannot edit, so the player is sent once as a plain persistent message;
-    every later control tap then edits it in place."""
+    """A live player screen inside a private chat. A screen already living in
+    the chat is updated in place - caption edit on photo cards, text edit on
+    plain ones. rk bottom-button replays cannot edit, so the player is sent
+    once as a persistent message when none is registered; every later control
+    tap then edits it in place."""
     qmsg = getattr(q, "message", None)
     if qmsg is None:
         return
     bot = q.get_bot()
     from . import rk
+    dmid = qmsg.chat.id
+    mid = p.dm_panels.get(dmid) if p is not None else None
     try:
-        if isinstance(q, rk.RKQuery):
-            await rk._forget_previous(bot, qmsg.chat.id, q.from_user.id)   # replace the menu screen
-            m = await bot.send_message(qmsg.chat.id, _private_text(cid, p), parse_mode="HTML",
+        if isinstance(q, rk.RKQuery) and mid is not None:
+            m = await _edit_panel_msg(bot, dmid, mid, _private_text(cid, p), dmid in p.dm_media)
+        elif isinstance(q, rk.RKQuery):
+            raise _NoPanel   # nothing registered: fall to the fresh send below
+        else:
+            m = await _edit_panel_msg(bot, dmid, qmsg.message_id,
+                                      _private_text(cid, p), p is not None and dmid in p.dm_media)
+    except (TelegramError, _NoPanel):
+        if not isinstance(q, rk.RKQuery):
+            return
+        try:
+            await rk._forget_previous(bot, dmid, q.from_user.id)   # replace the menu screen
+            m = await bot.send_message(dmid, _private_text(cid, p), parse_mode="HTML",
                                        disable_web_page_preview=True,
                                        reply_markup=_ctl_kb(cid, p, back))
-        else:
-            m = await bot.edit_message_text(chat_id=qmsg.chat.id, message_id=qmsg.message_id,
-                                            text=_private_text(cid, p), parse_mode="HTML",
-                                            disable_web_page_preview=True)
-    except TelegramError:
-        return
+        except TelegramError:
+            return
     if p is not None:
-        p.dm_panels[qmsg.chat.id] = getattr(m, "message_id", None) or qmsg.message_id
+        _register_dm_panel(p, dmid, m, mid or qmsg.message_id)
 
 
 async def _animate_search(bot, chat_id: int, mid: int, query: str,
-                          lang: int | None = None) -> None:
+                          lang: int | None = None, photo: bool = False) -> None:
     # lang: the chat whose locale drives the text (channel id for the channel DM flow)
+    # photo: the status is an rk picture card - the animation rides its caption
     """Cycle the status line 'Searching.', 'Searching..', 'Searching...' while
     the resolver works so the wait visibly looks like a live search."""
     lid = chat_id if lang is None else lang
@@ -906,11 +952,14 @@ async def _animate_search(bot, chat_id: int, mid: int, query: str,
     try:
         for _ in range(50):   # ~60s cap: a wedged resolver must not spam edits
             try:
-                await bot.edit_message_text(
-                    chat_id=chat_id, message_id=mid,
-                    text=tr(lid, "MUSIC_SEARCHING_ANIM", dots="." * dots,
-                            query=esc(query[:80])),
-                    parse_mode="HTML")
+                text = tr(lid, "MUSIC_SEARCHING_ANIM", dots="." * dots,
+                          query=esc(query[:80]))
+                if photo:
+                    await bot.edit_message_caption(chat_id=chat_id, message_id=mid,
+                                                   caption=text, parse_mode="HTML")
+                else:
+                    await bot.edit_message_text(chat_id=chat_id, message_id=mid,
+                                                text=text, parse_mode="HTML")
             except TelegramError:
                 return
             dots = dots % 3 + 1
@@ -932,14 +981,20 @@ async def _stop_search_anim(anim) -> None:
 async def _edit_status(bot, chat_id: int, status, text: str, markup=None):
     """One message for the whole request: the 'Searching' post is edited into
     whatever comes next (player, queued note, error) instead of delete+send.
-    Buttons go on via edit_message_reply_markup - passing an inline markup to
-    edit_message_text in a private chat is intercepted by rk and replaced with
-    a delete+re-send, which would churn the message instead of editing it."""
+    rk may have turned the status into a picture card - a photo takes a caption
+    edit, a plain message a text edit. Buttons go on via
+    edit_message_reply_markup - passing an inline markup to edit_message_text
+    in a private chat is intercepted by rk and replaced with a
+    delete+re-send, which would churn the message instead of editing it."""
     try:
         if status is not None:
-            m = await bot.edit_message_text(chat_id=chat_id, message_id=status.message_id,
-                                            text=text, parse_mode="HTML",
-                                            disable_web_page_preview=True)
+            if getattr(status, "photo", None):
+                m = await bot.edit_message_caption(chat_id=chat_id, message_id=status.message_id,
+                                                   caption=text, parse_mode="HTML")
+            else:
+                m = await bot.edit_message_text(chat_id=chat_id, message_id=status.message_id,
+                                                text=text, parse_mode="HTML",
+                                                disable_web_page_preview=True)
             if isinstance(markup, InlineKeyboardMarkup):
                 try:
                     await bot.edit_message_reply_markup(chat_id=chat_id,
@@ -971,7 +1026,8 @@ async def in_music_add(update, ctx, pend, msg):
     status = await msg.reply_text(tr(cid, "MUSIC_SEARCHING", query=esc(query[:80])),
                                   parse_mode="HTML")
     anim = asyncio.get_running_loop().create_task(
-        _animate_search(ctx.bot, msg.chat.id, status.message_id, query, lang=cid)) if status else None
+        _animate_search(ctx.bot, msg.chat.id, status.message_id, query, lang=cid,
+                        photo=bool(getattr(status, "photo", None)))) if status else None
     try:
         track = await _resolve(query, vc)
     except Exception:  # noqa: BLE001 - a resolver crash still gets a clean answer
@@ -997,7 +1053,7 @@ async def in_music_add(update, ctx, pend, msg):
         m = await _edit_status(ctx.bot, msg.chat.id, status, _private_text(cid, p),
                                _ctl_kb(cid, p, "c_music"))
         if m is not None and p is not None:
-            p.dm_panels[msg.chat.id] = getattr(m, "message_id", None) or status.message_id
+            _register_dm_panel(p, msg.chat.id, m, status.message_id)
         return True
     if res == "queued" and p is not None:
         await _edit_status(ctx.bot, msg.chat.id, status,
@@ -1030,10 +1086,26 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
 
     vc = database.get().get_path(chat.id, "music.vc", True)
     status = None if chan else await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])))
-    anim = None
+    # the requester's DM gets its own animated searching post: when the song
+    # plays it edits into the private player card - one message, never churned
+    dm_status = None
+    u0 = update.effective_user
+    if not chan and u0 is not None:
+        try:
+            dm_status = await ctx.bot.send_message(
+                u0.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])),
+                parse_mode="HTML", disable_web_page_preview=True)
+        except TelegramError:
+            dm_status = None
+    anims = []
     if status is not None:
-        anim = asyncio.get_running_loop().create_task(
-            _animate_search(ctx.bot, chat.id, status.message_id, query))
+        anims.append(asyncio.get_running_loop().create_task(
+            _animate_search(ctx.bot, chat.id, status.message_id, query,
+                            photo=bool(getattr(status, "photo", None)))))
+    if dm_status is not None:
+        anims.append(asyncio.get_running_loop().create_task(
+            _animate_search(ctx.bot, u0.id, dm_status.message_id, query,
+                            photo=bool(getattr(dm_status, "photo", None)))))
     if vc:
         # the call engine takes seconds to boot - start it while the song resolves;
         # the callback drains any startup error so nothing is left unretrieved
@@ -1042,7 +1114,8 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     try:
         track = await _resolve(query, vc)
     finally:
-        await _stop_search_anim(anim)
+        for a in anims:
+            await _stop_search_anim(a)
 
     res = None
     if track is not None:
@@ -1063,25 +1136,37 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
         if p is not None:
             p.chan = chat.type == "channel"
         if res == "playing" and p is not None:
+            _ensure_progress(chat.id)   # before the panel send: the clock must survive a failed keyboard
+            # groups go private-first: the requester's DM searching post edits
+            # into the player card - one message for the whole request. A user
+            # with no open DM keeps the classic group panel as the fallback.
+            if p.chan:
+                await _show_panel(ctx.bot, chat.id, p)
+            elif dm_status is not None:
+                m = await _edit_status(ctx.bot, u0.id, dm_status,
+                                       _private_text(chat.id, p), _ctl_kb(chat.id, p, "home"))
+                if m is not None:
+                    _register_dm_panel(p, u0.id, m, dm_status.message_id)
+                    p.kb_track = p.now
+                else:
+                    await _show_panel(ctx.bot, chat.id, p)
+            elif not track.get("uid") or \
+                    not await _send_private_panel(ctx.bot, track["uid"], chat.id, p):
+                await _show_panel(ctx.bot, chat.id, p)
+            else:
+                p.kb_track = p.now
             if status is not None:
                 try:
                     await status.delete()
                 except TelegramError:
                     pass
-            _ensure_progress(chat.id)   # before the panel send: the clock must survive a failed keyboard
-            # groups go private-first: the requester gets the player in their DM,
-            # the group only hears the Helper play. A user with no open DM keeps
-            # the classic group panel as the fallback.
-            if p.chan or not track.get("uid") or \
-                    not await _send_private_panel(ctx.bot, track["uid"], chat.id, p):
-                await _show_panel(ctx.bot, chat.id, p)
-            else:
-                p.kb_track = p.now
             return
         if res == "queued" and p is not None:
             text = tr(chat.id, "MUSIC_QUEUED", n=len(p.queue), title=esc(track["title"]))
             sent_dm = False
-            if not p.chan and track.get("uid"):
+            if not p.chan and dm_status is not None:
+                sent_dm = await _edit_status(ctx.bot, u0.id, dm_status, text) is not None
+            elif not p.chan and track.get("uid"):
                 try:
                     await ctx.bot.send_message(track["uid"], text, parse_mode="HTML",
                                                disable_web_page_preview=True)
@@ -1144,6 +1229,8 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     if not sent and not chan:
         key = "MUSIC_FULL" if track is not None and res == "full" else "MUSIC_NOT_FOUND"
         # one message per request: the searching post becomes the answer
+        if dm_status is not None:
+            await _edit_status(ctx.bot, u0.id, dm_status, tr(chat.id, key))
         if status is not None:
             try:
                 await ctx.bot.edit_message_text(chat_id=chat.id, message_id=status.message_id,
@@ -1152,11 +1239,17 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
                 pass
         else:
             await say(ctx, chat.id, tr(chat.id, key))
-    elif status is not None:
-        try:
-            await status.delete()
-        except TelegramError:
-            pass
+    else:
+        if dm_status is not None:
+            try:
+                await dm_status.delete()   # the file went to the group - no orphan DM note
+            except TelegramError:
+                pass
+        if status is not None:
+            try:
+                await status.delete()
+            except TelegramError:
+                pass
 
 
 async def channel_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -1216,7 +1309,7 @@ async def open_private(update, ctx, cid: int):
                                    parse_mode="HTML", disable_web_page_preview=True,
                                    reply_markup=_ctl_kb(cid, p, "c_music" if (p and p.chan) else "home"))
     if m is not None and p is not None:
-        p.dm_panels[update.effective_chat.id] = m.message_id
+        _register_dm_panel(p, update.effective_chat.id, m)
 
 
 def register(app):

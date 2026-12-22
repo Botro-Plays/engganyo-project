@@ -37,7 +37,7 @@ def _start_lock(chat_id: int) -> asyncio.Lock:
 
 
 class Player:
-    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "repeat", "chan", "panel_txt", "dm_panels")
+    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "repeat", "chan", "panel_txt", "dm_panels", "dm_media")
 
     def __init__(self):
         self.queue = deque()
@@ -52,6 +52,7 @@ class Player:
         self.chan = False            # a channel player: only channel admins control it
         self.panel_txt = None        # last panel text sent: skips no-op edits
         self.dm_panels = {}          # {dm chat id: message id} - private control screens to keep in sync
+        self.dm_media = set()        # dm chat ids whose panel is a photo card: it takes caption edits, not text edits
 
 
 def get(chat_id: int) -> "Player | None":
