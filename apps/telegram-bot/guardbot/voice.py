@@ -396,7 +396,6 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
         await app.unmute(chat_id)
     except Exception:  # noqa: BLE001
         pass
-    import time
     track["started"] = time.time() - skip
     track.pop("held", None)
     track.pop("resume_at", None)
