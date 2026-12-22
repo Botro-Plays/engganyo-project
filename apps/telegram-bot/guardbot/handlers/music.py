@@ -555,8 +555,14 @@ async def _refresh_panel(bot, chat_id: int) -> None:
             await bot.edit_message_text(
                 chat_id=chat_id, message_id=p.panel_id, text=text,
                 parse_mode="HTML", disable_web_page_preview=True)
+        except RetryAfter:
+            return   # rate limited: skip this tick, retry the same text next second
         except TelegramError:
-            pass
+            # the panel message is gone or uneditable: editing a ghost freezes
+            # the card at whatever it last showed - rebuild it once instead
+            p.panel_id = None
+            if t is not None:
+                return await _show_panel(bot, chat_id, p)
     for dmid, mid in list(p.dm_panels.items()):
         try:
             await _edit_panel_msg(bot, dmid, mid, text, dmid in p.dm_media)
@@ -669,6 +675,14 @@ async def _silent_fallback(chat_id: int, t: dict) -> None:
     p = voice.get(chat_id)
     if not path or p is None or p.now is not t:
         shutil.rmtree(tmpdir, ignore_errors=True)
+        if p is not None and p.now is t:
+            # the download itself failed: do not park the dead stream forever -
+            # move to the next queued track or end the player cleanly
+            await voice._advance(chat_id)
+            try:
+                await _refresh_panel(voice._bot_for(chat_id), chat_id)
+            except Exception:  # noqa: BLE001
+                pass
         return
     nt = dict(t)
     nt.update(path=path, tmpdir=tmpdir, stream=None, headers=None, resume_at=int(voice.elapsed(t)))
@@ -688,6 +702,21 @@ async def _track_ended(chat_id: int) -> None:
     t = p.now if p else None
     resumed = False
     if t is not None:
+        pos = int(voice.elapsed(t))
+        dur0 = t.get("duration") or 0
+        if t.get("stream") and not t.get("path") and t.get("url") \
+                and pos < 10 and pos < dur0 - 8:
+            # a stream that dies in its first seconds is not a dropped
+            # connection - the source URL itself is bad. Swap to a real
+            # download once instead of resuming a corpse that keeps
+            # resetting the clock to 0:00.
+            try:
+                await _silent_fallback(chat_id, t)
+            except Exception as e:  # noqa: BLE001 - the advance below still runs
+                log.info("music stream fallback failed in %s: %s", chat_id, e)
+            p = voice.get(chat_id)
+            if p is not None and p.now is not t:
+                return   # the file copy took over - it refreshes on its own
         try:
             resumed = await _resume_early(p, t)
         except Exception as e:  # noqa: BLE001 - a failed re-probe must not stall the queue
