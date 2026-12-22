@@ -553,11 +553,24 @@ class RKQuery(CallbackQuery):
         if text and (show_alert or len(text) > 3):
             chat_id, uid, reply_to = self._where()
             try:
-                m = await self.get_bot().send_message(chat_id, text, parse_mode=None,
-                                                      **({"reply_to_message_id": reply_to} if reply_to else {}))
-                asyncio.get_running_loop().create_task(_later_delete(self.get_bot(), chat_id, m.message_id, 7))
+                # transient alert: it must not pick up the home keyboard -
+                # _later_delete would take the buttons down with the message
+                t1, t2 = CUR_CHAT.set(None), CUR_USER.set(None)
+                kk = f"kbl:{CUR_BOT.get()}:{chat_id}"
+                kbl = database.get().kv_get(kk, 0)
+                if kbl:
+                    database.get().kv_set(kk, 0)
+                try:
+                    m = await self.get_bot().send_message(chat_id, text, parse_mode=None,
+                                                          **({"reply_to_message_id": reply_to} if reply_to else {}))
+                finally:
+                    CUR_CHAT.reset(t1)
+                    CUR_USER.reset(t2)
+                    if kbl:
+                        database.get().kv_set(kk, kbl)
             except TelegramError:
-                pass
+                return True
+            asyncio.get_running_loop().create_task(_later_delete(self.get_bot(), chat_id, m.message_id, 7))
         return True
 
     async def edit_message_text(self, text, parse_mode=None, *a, reply_markup=None, **kw):
