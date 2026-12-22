@@ -45,7 +45,7 @@ class Player:
         self.panel_id = None
         self.paused = False
         self.kb_uid = None           # the requester whose bottom keyboard carries the controls
-        self.kb_reply = None         # kept for compat; keyboard now anchors via the panel's mention
+        self.kb_reply = None         # message id of the bottom-keyboard carrier under the panel (doubled as "armed" flag)
         self.kb_track = None         # the track the shown controls belong to
         self.kb_by = None            # the requester's mention (selective keyboard remove target)
         self.repeat = "off"          # off -> track -> queue

@@ -464,27 +464,30 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
 
 
 async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
-    """One clean message carries everything: the panel text and the requester's
-    selective bottom keyboard (the 👥 mention anchors it - no reply needed)."""
+    """The panel message stays markup-free so editMessageText keeps working
+    (Telegram refuses to edit a message that carries a reply keyboard). The
+    requester's selective bottom keyboard lives on a tiny carrier message
+    under it - the 🎛 mention anchors it, so only they see the buttons."""
     from . import rk
     t = p.now
     if p.chan:
         return await _show_channel_panel(bot, chat_id, p)
     if p.kb_reply is not None and p.kb_uid != t.get("uid"):
         await _drop_keyboard(bot, chat_id, p)   # a different requester takes over: their keyboard replaces the old one
-    if p.panel_id is not None:
-        try:
-            await bot.delete_message(chat_id, p.panel_id)   # one panel at a time
-        except TelegramError:
-            pass
-        p.panel_id = None
+    for mid in (p.panel_id, p.kb_reply):
+        if mid is not None:
+            try:
+                await bot.delete_message(chat_id, mid)   # old panel + old keyboard carrier
+            except TelegramError:
+                pass
+    p.panel_id = p.kb_reply = None
     conv = rk.convert(_panel_kb(chat_id, p), persistent=False, selective=True)
     kb, mapping = conv if conv else (None, {})
     bid = rk.bot_id_of(bot)
     uid = t.get("uid") or 0
     try:
         m = await bot.send_message(chat_id, _panel_text(chat_id, p), parse_mode="HTML",
-                                   disable_web_page_preview=True, reply_markup=kb)
+                                   disable_web_page_preview=True)
         p.panel_id = m.message_id
         p.panel_txt = _panel_text(chat_id, p)
         # /music is a tidy command - KBot just logged the panel under
@@ -493,6 +496,14 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
         rk.untrack(chat_id, m.message_id, uid, bid)
     except TelegramError:
         return
+    if kb is not None:
+        try:
+            c = await bot.send_message(chat_id, f"🎛 {t.get('by') or ''}".strip() or "🎛",
+                                       parse_mode="HTML", reply_markup=kb)
+            p.kb_reply = c.message_id   # the carrier's id doubles as the "keyboard armed" flag
+            rk.untrack(chat_id, c.message_id, uid, bid)
+        except TelegramError:
+            pass
     try:
         await rk._forget_previous(bot, chat_id, uid, bid)   # their old screen goes away
         # mid=None on purpose: the panel must never be swept as an rk record
@@ -500,7 +511,7 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
                  [[b.text for b in r] for r in kb.keyboard] if kb else None, bot_id=bid)
     except Exception as e:  # noqa: BLE001 - a failed keyboard must never break the panel or the progress task
         log.info("music controls keyboard failed in %s: %s", chat_id, e)
-    p.kb_uid, p.kb_reply, p.kb_track, p.kb_by = t.get("uid"), t.get("cmd_mid"), t, t.get("by")
+    p.kb_uid, p.kb_track, p.kb_by = t.get("uid"), t, t.get("by")
 
 
 async def _show_channel_panel(bot, chat_id: int, p: "voice.Player") -> None:
@@ -521,6 +532,10 @@ async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
     if p.kb_reply is None:
         return
     from . import rk
+    try:
+        await bot.delete_message(chat_id, p.kb_reply)   # the carrier message - its keyboard dies with it
+    except TelegramError:
+        pass
     try:
         m = await bot.send_message(chat_id, f"🎵 {p.kb_by or ''}".strip(), parse_mode="HTML",
                                    reply_markup=ReplyKeyboardRemove(selective=True))
@@ -559,11 +574,12 @@ async def _refresh_panel(bot, chat_id: int) -> None:
             return   # rate limited: skip this tick, retry the same text next second
         except TelegramError as e:
             # the panel message is gone or uneditable: editing a ghost freezes
-            # the card at whatever it last showed - rebuild it once instead
-            voice._last_errors[chat_id] = f"panel edit: {type(e).__name__}: {e}"   # debug: Check Helper shows it
-            p.panel_id = None
+            # the card at whatever it last showed - rebuild it instead. Keep
+            # panel_id set so _show_panel deletes the corpse - no orphans.
+            voice._last_errors[chat_id] = f"panel edit: {type(e).__name__}: {e}"   # Check Helper shows it
             if t is not None:
                 return await _show_panel(bot, chat_id, p)
+            p.panel_id = None
     for dmid, mid in list(p.dm_panels.items()):
         try:
             await _edit_panel_msg(bot, dmid, mid, text, dmid in p.dm_media)
