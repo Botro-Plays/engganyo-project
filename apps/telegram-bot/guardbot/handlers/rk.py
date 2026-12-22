@@ -675,6 +675,18 @@ async def on_press(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.send_message(chat.id, f"🔒 <b>Settings in private</b>\n<a href=\"{link}\">Tap here to open them in our private chat</a>",
                                        reply_to_message_id=msg.message_id)
         else:
+            if cb.startswith("mu|") and chat.type != "private":
+                # a stray tap on someone else's player keyboard: replaying it
+                # wastes a handler round-trip even though _mu_cb rejects it -
+                # refuse right at the door so the guard cannot be bypassed
+                from .. import voice as _voice
+                try:
+                    _t = _voice.get(int(cb.split("|")[1]))
+                except (ValueError, IndexError):
+                    _t = None
+                if _t is not None and _t.now is not None and not _t.chan \
+                        and user.id != _t.now.get("uid"):
+                    raise ApplicationHandlerStop
             q = RKQuery(id=f"rk{update.update_id}", from_user=user, chat_instance="rk", data=cb, message=msg)
             q.set_bot(ctx.bot)
             fake = Update(update_id=update.update_id, callback_query=q)
