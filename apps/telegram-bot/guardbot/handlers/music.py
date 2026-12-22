@@ -575,6 +575,18 @@ async def _refresh_panel(bot, chat_id: int) -> None:
                 p.dm_media.discard(dmid)
     p.panel_txt = text
     if t is None:
+        from . import rk
+        for dmid, kmid in list(p.dm_kb.items()):
+            try:
+                await bot.delete_message(dmid, kmid)
+            except TelegramError:
+                pass
+            try:   # clear the bottom keyboard: its host message may already be gone
+                rm = await bot.send_message(dmid, "🎵", reply_markup=ReplyKeyboardRemove())
+                asyncio.get_running_loop().create_task(rk._later_delete(bot, dmid, rm.message_id, 4))
+            except TelegramError:
+                pass
+        p.dm_kb.clear()
         await _drop_keyboard(bot, chat_id, p)
 
 
@@ -833,7 +845,8 @@ class _NoPanel(Exception):
     """No player screen is registered in this DM yet."""
 
 
-def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music") -> InlineKeyboardMarkup:
+def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music",
+            bottom: bool = False) -> InlineKeyboardMarkup:
     """Player controls for the private management screen, plus a way back."""
     rows = []
     if p is not None and p.now is not None:
@@ -845,10 +858,11 @@ def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music") ->
                  B("🔀 Shuffle", callback_data=f"mu|{cid}|h"),
                  B("⏩ +30s", callback_data=f"mu|{cid}|k")],
                 [B("📃 Queue", callback_data=f"mu|{cid}|q")]]
-    # a switch-inline button carries no callback_data, so rk.convert() leaves the
-    # whole markup inline: the player screen keeps real buttons that edits can
-    # attach and refresh, instead of becoming a delete+re-send bottom-keyboard
-    rows.append([B("🔎 New Song", switch_inline_query_current_chat="/music ")])
+    if not bottom:
+        # a switch-inline button carries no callback_data, so rk.convert() leaves the
+        # whole markup inline: the player screen keeps real buttons that edits can
+        # attach and refresh, instead of becoming a delete+re-send bottom-keyboard
+        rows.append([B("🔎 New Song", switch_inline_query_current_chat="/music ")])
     if back == "c_music":
         rows.append([B("🎵 Add Song", callback_data=f"mu|{cid}|a")])
         rows.append([B("🔙 Back", callback_data=f"m|{cid}|{back}")])
@@ -878,6 +892,38 @@ def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None
         p.dm_media.discard(dmid)
 
 
+async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player",
+                       back: str = "c_music") -> None:
+    """The player's full bottom keyboard on its own static Controls message.
+    A reply keyboard makes its host message uneditable, so it never lives on
+    the ticking card. rk._save with mid=None keeps the button mapping alive
+    without a screen to delete: the carrier survives rk sweeps and keeps the
+    buttons armed until the player ends. Re-sent on each interaction so labels
+    like the repeat state stay fresh."""
+    if p is None or p.now is None:
+        return   # nothing to control: the end-of-player teardown drops the keyboard
+    from . import rk
+    conv = rk.convert(_ctl_kb(cid, p, back, bottom=True), persistent=True)
+    if not conv:
+        return
+    kb, mapping = conv
+    old = p.dm_kb.pop(dmid, None)
+    if old is not None:
+        try:
+            await bot.delete_message(dmid, old)
+        except TelegramError:
+            pass
+    try:
+        await rk._forget_previous(bot, dmid, uid)   # drop the screen they came from
+        m = await bot.send_message(dmid, "🎛 <b>Controls</b>", parse_mode="HTML", reply_markup=kb)
+    except TelegramError:
+        return
+    p.dm_kb[dmid] = m.message_id
+    rk.untrack(dmid, m.message_id, uid, rk.bot_id_of(bot))
+    rk._save(dmid, uid, mapping, "🎛", None,
+             [[b.text for b in r] for r in kb.keyboard], bot_id=rk.bot_id_of(bot))
+
+
 async def _edit_panel_msg(bot, dmid: int, mid: int, text: str, photo: bool):
     """Update a private player screen in place - caption edit on photo cards,
     text edit on plain messages. Never deletes, never re-sends. None means the
@@ -895,16 +941,19 @@ async def _edit_panel_msg(bot, dmid: int, mid: int, text: str, photo: bool):
 
 
 async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
-    """Re-send the player screen to a DM whose old screen vanished, and
-    re-register it so the clock keeps ticking there."""
+    """Re-send the player card to a DM whose old card vanished, and
+    re-register it so the clock keeps ticking there. The card stays
+    markup-free: a reply keyboard would make it uneditable and restart the
+    resend churn this function exists to heal."""
     try:
         m = await bot.send_message(dmid, _private_text(cid, p), parse_mode="HTML",
-                                   disable_web_page_preview=True,
-                                   reply_markup=_ctl_kb(cid, p, "c_music" if p.chan else "home"))
+                                   disable_web_page_preview=True)
     except TelegramError:
         return False
     _register_dm_panel(p, dmid, m)
     p.panel_txt = None   # the new message must not be skipped as a no-op edit
+    if dmid not in p.dm_kb:
+        await _dm_controls(bot, dmid, dmid, cid, p, "c_music" if p.chan else "home")
     return True
 
 
@@ -916,23 +965,24 @@ async def _send_private_panel(bot, uid: int, cid: int, p: "voice.Player") -> boo
     # every interaction, which would churn the panel instead of editing it
     try:
         m = await bot.send_message(uid, _private_text(cid, p), parse_mode="HTML",
-                                   disable_web_page_preview=True,
-                                   reply_markup=_ctl_kb(cid, p, "home"))
+                                   disable_web_page_preview=True)
     except Exception as e:  # noqa: BLE001 - no open DM: the caller falls back to the group
         log.info("private music panel for %s failed: %s", uid, e)
         return False
     if m is not None:
         _register_dm_panel(p, uid, m)
+        await _dm_controls(bot, uid, uid, cid, p, "home")
         return True
     return False
 
 
 async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str = "c_music") -> None:
-    """A live player screen inside a private chat. A screen already living in
-    the chat is updated in place - caption edit on photo cards, text edit on
-    plain ones. rk bottom-button replays cannot edit, so the player is sent
-    once as a persistent message when none is registered; every later control
-    tap then edits it in place."""
+    """A live player inside a private chat. The ticking card is markup-free so
+    it stays editable; the full bottom keyboard lives on its own Controls
+    message (a reply keyboard would make the card uneditable). rk bottom-button
+    replays cannot edit, so the card is sent once as a persistent message when
+    none is registered; every later tap edits it in place and refreshes the
+    Controls message."""
     qmsg = getattr(q, "message", None)
     if qmsg is None:
         return
@@ -952,21 +1002,14 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
         if not isinstance(q, rk.RKQuery):
             return
         try:
-            await rk._forget_previous(bot, dmid, q.from_user.id)   # replace the menu screen
             m = await bot.send_message(dmid, _private_text(cid, p), parse_mode="HTML",
-                                       disable_web_page_preview=True,
-                                       reply_markup=_ctl_kb(cid, p, back))
+                                       disable_web_page_preview=True)
         except TelegramError:
             return
     if p is not None:
         _register_dm_panel(p, dmid, m, mid or qmsg.message_id)
-        mid = p.dm_panels.get(dmid)
-        if mid is not None:
-            try:   # keep the controls' repeat label fresh on the same message
-                await bot.edit_message_reply_markup(chat_id=dmid, message_id=mid,
-                                                    reply_markup=_ctl_kb(cid, p, back))
-            except TelegramError:
-                pass
+        if isinstance(q, rk.RKQuery):
+            await _dm_controls(bot, dmid, q.from_user.id, cid, p, back)
 
 
 async def _animate_search(bot, chat_id: int, mid: int, query: str,
@@ -1078,10 +1121,10 @@ async def in_music_add(update, ctx, pend, msg):
             _ensure_progress(cid)
             await _show_channel_panel(ctx.bot, cid, p)
         # the searching post becomes the player: one message, edits only
-        m = await _edit_status(ctx.bot, msg.chat.id, status, _private_text(cid, p),
-                               _ctl_kb(cid, p, "c_music"))
-        if m is not None and p is not None:
+        m = await _edit_status(ctx.bot, msg.chat.id, status, _private_text(cid, p))
+        if p is not None:
             _register_dm_panel(p, msg.chat.id, m, status.message_id)
+            await _dm_controls(ctx.bot, msg.chat.id, msg.from_user.id, cid, p, "c_music")
         return True
     if res == "queued" and p is not None:
         await _edit_status(ctx.bot, msg.chat.id, status,
@@ -1277,10 +1320,11 @@ async def open_private(update, ctx, cid: int):
         return await ctx.bot.send_message(update.effective_chat.id, tr(cid, deny),
                                           parse_mode="HTML")
     m = await ctx.bot.send_message(update.effective_chat.id, _private_text(cid, p),
-                                   parse_mode="HTML", disable_web_page_preview=True,
-                                   reply_markup=_ctl_kb(cid, p, "c_music" if (p and p.chan) else "home"))
+                                   parse_mode="HTML", disable_web_page_preview=True)
     if m is not None and p is not None:
         _register_dm_panel(p, update.effective_chat.id, m)
+        await _dm_controls(ctx.bot, update.effective_chat.id, u.id, cid, p,
+                           "c_music" if p.chan else "home")
 
 
 def register(app):
