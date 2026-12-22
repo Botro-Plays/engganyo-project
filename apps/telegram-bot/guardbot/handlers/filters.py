@@ -391,13 +391,14 @@ async def pipeline(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --- bookkeeping -----------------------------------------------------------------
     t = now()
     day = tz_now(row).strftime("%Y-%m-%d")
-    d.x("INSERT OR REPLACE INTO tracked(chat_id,message_id,user_id,ts,kind) VALUES(?,?,?,?,?)",
-        (chat.id, msg.message_id, uid, t, detect.msg_kind(msg)))
-    d.x("INSERT INTO members(chat_id,user_id,msgs,last_msg,joined_at) VALUES(?,?,1,?,?) "
-        "ON CONFLICT(chat_id,user_id) DO UPDATE SET msgs=msgs+1,last_msg=excluded.last_msg,left=0",
-        (chat.id, uid, t, t))
-    d.x("INSERT INTO stats_daily(chat_id,day,messages) VALUES(?,?,1) "
-        "ON CONFLICT(chat_id,day) DO UPDATE SET messages=messages+1", (chat.id, day))
+    with d.tx():   # one commit instead of three: WAL fsyncs dominate busy groups
+        d.x("INSERT OR REPLACE INTO tracked(chat_id,message_id,user_id,ts,kind) VALUES(?,?,?,?,?)",
+            (chat.id, msg.message_id, uid, t, detect.msg_kind(msg)))
+        d.x("INSERT INTO members(chat_id,user_id,msgs,last_msg,joined_at) VALUES(?,?,1,?,?) "
+            "ON CONFLICT(chat_id,user_id) DO UPDATE SET msgs=msgs+1,last_msg=excluded.last_msg,left=0",
+            (chat.id, uid, t, t))
+        d.x("INSERT INTO stats_daily(chat_id,day,messages) VALUES(?,?,1) "
+            "ON CONFLICT(chat_id,day) DO UPDATE SET messages=messages+1", (chat.id, day))
 
     ctx.bot_data.setdefault("msgcount", {})[chat.id] = ctx.bot_data.get("msgcount", {}).get(chat.id, 0) + 1
     perms = await P.get_perms(ctx, chat, user.id, sender_chat.id if sender_chat else None)

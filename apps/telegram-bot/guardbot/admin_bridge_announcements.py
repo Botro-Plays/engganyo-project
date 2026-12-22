@@ -214,6 +214,7 @@ def announcement_create(params: dict, ctx, command: dict) -> dict:
         if command.get("commandId"):
             d.x("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (_effect_key(command), json.dumps(result)))
+            d._kv_cache.pop(_effect_key(command), None)
         d.con.execute("COMMIT")
     except Exception:
         d.con.execute("ROLLBACK")
@@ -393,6 +394,7 @@ async def announcement_send_now(params: dict, ctx, command: dict) -> dict:
         if command.get("commandId"):
             d.x("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (_effect_key(command), json.dumps(started)))
+            d._kv_cache.pop(_effect_key(command), None)
         d.con.execute("COMMIT")
     except Exception:
         d.con.execute("ROLLBACK")

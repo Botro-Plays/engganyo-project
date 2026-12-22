@@ -1,6 +1,7 @@
 """SQLite persistence layer (single connection, WAL)."""
 import copy
 import json
+import re
 import sqlite3
 import time
 from typing import Any, Iterable
@@ -107,6 +108,19 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+class _Tx:
+    def __init__(self, con):
+        self.con = con
+
+    def __enter__(self):
+        self.con.execute("BEGIN")
+        return self.con
+
+    def __exit__(self, exc_type, exc, tb):
+        self.con.execute("ROLLBACK" if exc_type else "COMMIT")
+        return False
+
+
 class DB:
     def __init__(self, path: str):
         self.path = path
@@ -124,6 +138,17 @@ class DB:
             except sqlite3.OperationalError:
                 pass
         self._settings_cache: dict[int, dict] = {}
+        self._chat_cache: dict[int, tuple] = {}      # chat_id -> (ts, row): every tr() needs the row
+        self._kv_cache: dict[str, tuple] = {}        # key -> (found, value): sends/read paths touch kv constantly
+        self._touched: dict[int, int] = {}           # user_id -> last touch_user write
+
+    def invalidate_chat(self, chat_id: int):
+        self._chat_cache.pop(chat_id, None)
+
+    def kv_uncache(self, prefix: str):
+        """Drop cached reads whose key starts with prefix (after a raw kv write/delete)."""
+        for k in [k for k in self._kv_cache if k.startswith(prefix)]:
+            self._kv_cache.pop(k, None)
 
     # ---- generic helpers
     def q(self, sql: str, params: Iterable = ()) -> list[sqlite3.Row]:
@@ -132,20 +157,45 @@ class DB:
     def one(self, sql: str, params: Iterable = ()):
         return self.con.execute(sql, tuple(params)).fetchone()
 
+    _KV_WRITE = re.compile(r"(?i)\b(?:delete\s+from|insert\s+into|replace\s+into|update)\s+kv\b")
+    _CHATS_WRITE = re.compile(r"(?i)\b(?:delete\s+from|insert\s+into|replace\s+into|update)\s+chats\b")
+
     def x(self, sql: str, params: Iterable = ()) -> int:
+        if self._KV_WRITE.search(sql):
+            self._kv_cache.clear()   # raw writes bypass kv_set: drop the read cache
+        if self._CHATS_WRITE.search(sql):
+            self._chat_cache.clear()
         return self.con.execute(sql, tuple(params)).lastrowid
 
+    def tx(self):
+        """One transaction for a few writes: ``with db.tx(): db.x(...); db.x(...)``."""
+        return _Tx(self.con)
+
     def kv_get(self, key: str, default: Any = None):
+        hit = self._kv_cache.get(key)
+        if hit is not None:
+            return json.loads(hit[1]) if hit[0] else default
         r = self.one("SELECT value FROM kv WHERE key=?", (key,))
+        if len(self._kv_cache) > 20000:
+            self._kv_cache.clear()
+        self._kv_cache[key] = (r is not None, r["value"] if r else None)
         return json.loads(r["value"]) if r else default
 
     def kv_set(self, key: str, value: Any):
-        self.x("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-               (key, json.dumps(value)))
+        self._kv_cache[key] = (True, json.dumps(value))
+        self.con.execute("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                         (key, json.dumps(value)))
 
     # ---- chats
     def chat(self, chat_id: int):
-        return self.one("SELECT * FROM chats WHERE chat_id=?", (chat_id,))
+        hit = self._chat_cache.get(chat_id)
+        if hit is not None and time.time() - hit[0] < 30:
+            return hit[1]
+        r = self.one("SELECT * FROM chats WHERE chat_id=?", (chat_id,))
+        if len(self._chat_cache) > 20000:
+            self._chat_cache.clear()
+        self._chat_cache[chat_id] = (time.time(), r)
+        return r
 
     def ensure_chat(self, chat_id: int, title: str = "", ctype: str = "supergroup", owner_id: int | None = None,
                     lang: str | None = None):
@@ -155,9 +205,13 @@ class DB:
             self.x("INSERT INTO chats(chat_id,title,type,lang,tz,owner_id,added_at,settings) "
                    "VALUES(?,?,?,?,?,?,?,?)",
                    (chat_id, title, ctype, lang or config.DEFAULT_LANG, config.DEFAULT_TZ, owner_id, now, "{}"))
+            self.invalidate_chat(chat_id)
             r = self.chat(chat_id)
         elif title and r["title"] != title:
             self.x("UPDATE chats SET title=?, active=1 WHERE chat_id=?", (title, chat_id))
+            self.invalidate_chat(chat_id)
+            r = self.one("SELECT * FROM chats WHERE chat_id=?", (chat_id,))
+            self._chat_cache[chat_id] = (time.time(), r)
         return r
 
     def set_chat(self, chat_id: int, **cols):
@@ -165,6 +219,7 @@ class DB:
             return
         sets = ",".join(f"{k}=?" for k in cols)
         self.x(f"UPDATE chats SET {sets} WHERE chat_id=?", (*cols.values(), chat_id))
+        self.invalidate_chat(chat_id)
 
     def bots_in(self, chat_id: int) -> set:
         """Bot ids inside a chat (bot_chats tracking; untracked chats fall back to chats.bot_id)."""
@@ -193,10 +248,12 @@ class DB:
         s = s if s is not None else self.settings(chat_id)
         self._settings_cache[chat_id] = s
         self.x("UPDATE chats SET settings=? WHERE chat_id=?", (json.dumps(s), chat_id))
+        self.invalidate_chat(chat_id)
 
     def reset_settings(self, chat_id: int):
         self._settings_cache.pop(chat_id, None)
         self.x("UPDATE chats SET settings='{}' WHERE chat_id=?", (chat_id,))
+        self.invalidate_chat(chat_id)
 
     def set_path(self, chat_id: int, path: str, value: Any):
         s = self.settings(chat_id)
@@ -220,6 +277,9 @@ class DB:
         if u is None:
             return
         now = int(time.time())
+        if now - self._touched.get(u.id, 0) < 300:
+            return  # last_seen only needs ~5 minute granularity
+        self._touched[u.id] = now
         self.x("INSERT INTO users(user_id,first_name,last_name,username,lang,first_seen,last_seen,is_bot) "
                "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET first_name=excluded.first_name,"
                "last_name=excluded.last_name,username=excluded.username,last_seen=excluded.last_seen",

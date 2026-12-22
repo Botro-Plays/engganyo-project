@@ -1331,8 +1331,8 @@ async def main():
     check("language list has a Close button", lm and "Close" in str(lm[0]["reply_markup"]), lm)
     reset(); await feed(cb_update(USER, "ul|es", chat=USER))
     check("choosing a language brings the Main menu buttons back", any("keyboard" in str(m.get("reply_markup")) and "Añádeme a un Grupo" in str(m.get("reply_markup")) for m in sent("sendMessage")), calls[-3:])
-    reset(); await feed(msg_update(USER, "💬 Soporte", chat=USER, chat_type="private"))
-    check("a translated Main menu key still works (Soporte -> support screen)", any("Soporte" in str(m.get("text") or m.get("caption") or "") for m in sent("sendMessage") + sent("sendPhoto")), calls[-3:])
+    reset(); await feed(msg_update(USER, "📖 Guía", chat=USER, chat_type="private"))
+    check("a translated Main menu key still works (Guía -> guide screen)", any("Guía" in str(m.get("text") or m.get("caption") or "") or "Guide" in str(m.get("text") or m.get("caption") or "") for m in sent("sendMessage") + sent("sendPhoto")), calls[-3:])
     reset(); await feed(cb_update(USER, "ul|en", chat=USER))
     reset(); await feed(cb_update(USER, "ul|en", chat=USER))
 
@@ -1349,8 +1349,8 @@ async def main():
     check("menu button 📖 Guide opens the guide", sent("sendMessage") and "Guide" in sent("sendMessage")[0]["text"])
     reset(); await feed(msg_update(USER, "🚀 Add Me to a Group", chat=USER, chat_type="private"))
     check("menu button 🚀 Add Me to a Group sends the add link", "startgroup" in str(sent("sendMessage")))
-    reset(); await feed(msg_update(USER, "💬 Support", chat=USER, chat_type="private"))
-    check("menu button 💬 Support shows the Engganyo.com contact links", sent("sendMessage") and "engganyo.com" in str(sent("sendMessage")[0]["reply_markup"]).lower(), sent("sendMessage"))
+    reset(); await feed(msg_update(USER, "🤩 Join Us", chat=USER, chat_type="private"))
+    check("menu button 🤩 Join Us shows the Engganyo.com promo", sent("sendMessage") and "Join Engganyo" in str(sent("sendMessage")[0]), sent("sendMessage"))
     reset(); await feed(msg_update(USER, "/support I need help with captcha", chat=USER, chat_type="private"))
     rec_ = d.kv_get(_rk.key(USER, USER), None) or {}
     lab_ = next((k for k in (rec_.get("map") or {}) if "Telegram" in k), None)

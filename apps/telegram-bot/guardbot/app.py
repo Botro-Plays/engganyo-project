@@ -80,8 +80,9 @@ def _rate_limiter():
 
 
 class ChatSerialApplication(Application):
-    """Many people at once: updates of different chats run in parallel, updates of the same chat/person keep their order
-    (so "one message at a time" and the stored screens never race)."""
+    """Many people at once: updates of the same person keep their order (so "one message at a time"
+    and the stored screens never race), while other members of a busy group are never queued
+    behind one slow handler (a /music resolve used to freeze the whole chat)."""
 
     async def process_update(self, update):
         if _IN_LOCK.get():  # a replayed button tap inside a handler already holds the lock
@@ -89,7 +90,9 @@ class ChatSerialApplication(Application):
         locks = self.__dict__.setdefault("_chat_locks", {})
         chat = getattr(update, "effective_chat", None)
         user = getattr(update, "effective_user", None)
-        key = (chat.id if chat else None) or (user.id if user else 0)
+        # group screens and tidy tracking are stored per (chat, user): that is the ordering unit
+        key = (chat.id, user.id) if chat is not None and chat.id < 0 and user else \
+            (chat.id if chat else None) or (user.id if user else 0)
         lock = locks.setdefault(key, asyncio.Lock())
         async with lock:
             tok = _IN_LOCK.set(True)

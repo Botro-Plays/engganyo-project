@@ -65,6 +65,7 @@ def _cache_put(key: str, msg, title: str, performer: str, duration: int):
             db.x("DELETE FROM kv WHERE key LIKE 'mu:%' AND rowid NOT IN "
                  "(SELECT rowid FROM kv WHERE key LIKE 'mu:%' ORDER BY rowid DESC LIMIT ?)",
                  (CACHE_MAX,))
+            db.kv_uncache("mu:")
     except Exception:  # noqa: BLE001
         pass
 
@@ -96,12 +97,14 @@ def _clean_title(title: str) -> str:
 
 
 def _yt_opts(**extra):
-    return {"quiet": True, "noplaylist": True, "noprogress": True, **extra}
+    return {"quiet": True, "noplaylist": True, "noprogress": True,
+            "socket_timeout": 15, "retries": 2, "extractor_retries": 2, **extra}
 
 
 _SEARCH_TTL, _PROBE_TTL = 600, 900   # seconds: repeat requests answer instantly
 _search_cache: dict = {}
 _probe_cache: dict = {}
+_ok_cache: dict = {}                 # stream URL digest -> ts: the test decode was already passed
 
 
 def _cache_take(cache: dict, key, ttl: int):
@@ -281,8 +284,12 @@ async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False,
         src = e.get("url") or (f"https://www.youtube.com/watch?v={e['id']}" if e.get("id") else None)
         info = await _yt_probe(src) if src else None
         surl = _stream_url(info or {})
-        if surl and not await _stream_ok(surl, (info or {}).get("http_headers")):
+        if surl and _cache_take(_ok_cache, surl[:200], _PROBE_TTL):
+            pass   # this exact stream was test-decoded minutes ago - still good
+        elif surl and not await _stream_ok(surl, (info or {}).get("http_headers")):
             surl = None   # unreadable stream: download it instead of playing silence
+        elif surl:
+            _cache_put_mem(_ok_cache, surl[:200], True)
         if surl:
             real = int(info.get("duration") or 0) or dur
             if limit and real > limit:

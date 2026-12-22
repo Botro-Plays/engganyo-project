@@ -16,6 +16,7 @@ import json
 import os
 import logging
 import re
+import time
 from contextvars import ContextVar
 
 from . import config, database
@@ -79,20 +80,33 @@ def chat_lang(chat_id: int | None) -> tuple[str, int | None]:
     return (lang or config.DEFAULT_LANG), owner
 
 
+_ulang: dict = {}   # user_id -> (ts, code): one db hit per update is too much on busy chats
+
+
 def user_lang(user) -> str:
     """Language of a user in private chat: his /lang choice, else his Telegram client language, else the default."""
     if user is None:
         return config.DEFAULT_LANG
+    hit = _ulang.get(user.id)
+    if hit is not None and time.time() - hit[0] < 300:
+        return hit[1]
     try:
         r = database.get().one("SELECT lang FROM users WHERE user_id=?", (user.id,))
     except Exception:
         r = None
     code = (r["lang"] if r and r["lang"] else (getattr(user, "language_code", None) or "")).lower()
     code = CLIENT_MAP.get(code, code)
-    if code in _strings or code in _ui:
-        return code
-    base = code.split("-")[0]
-    return base if (base in _strings or base in _ui) else config.DEFAULT_LANG
+    if code not in _strings and code not in _ui:
+        base = code.split("-")[0]
+        code = base if (base in _strings or base in _ui) else config.DEFAULT_LANG
+    if len(_ulang) > 100000:
+        _ulang.clear()
+    _ulang[user.id] = (time.time(), code)
+    return code
+
+
+def invalidate_user_lang(user_id: int):
+    _ulang.pop(user_id, None)
 
 
 def _lookup(lang: str, key: str, owner: int | None):

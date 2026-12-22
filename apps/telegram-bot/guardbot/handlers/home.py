@@ -15,12 +15,11 @@ BTN_GROUPS = "🏘 My Communities"
 BTN_GUIDE = "📖 Guide"
 BTN_PROFILE = "👤 My Profile"
 BTN_LANG = "🌐 Language"
-BTN_SUPPORT = "💬 Support"
 BTN_CLONES = "🤖 My Bots"
 BTN_STUDIO = "🎨 Start Studio"
 BTN_JOIN = "🤩 Join Us"
 MENU_TITLE = "👇 Main menu"
-ALL_BUTTONS = {BTN_STUDIO, BTN_ADD, BTN_GROUPS, BTN_GUIDE, BTN_PROFILE, BTN_LANG, BTN_SUPPORT, BTN_CLONES, BTN_JOIN}
+ALL_BUTTONS = {BTN_STUDIO, BTN_ADD, BTN_GROUPS, BTN_GUIDE, BTN_PROFILE, BTN_LANG, BTN_CLONES, BTN_JOIN}
 
 ADMIN_RIGHTS = "change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_topics+promote_members+manage_video_chats+manage_chat+post_stories+edit_stories+delete_stories"
 ADD_URL = "https://t.me/{bot}?startgroup=true&admin=" + ADMIN_RIGHTS
@@ -40,7 +39,7 @@ def _tx(text: str) -> str:
 
 
 def home_keyboard(user_id: int) -> ReplyKeyboardMarkup:
-    rows = [[BTN_ADD], [BTN_GROUPS, BTN_GUIDE], [BTN_PROFILE, BTN_LANG], [BTN_SUPPORT, BTN_CLONES], [BTN_JOIN]]
+    rows = [[BTN_ADD], [BTN_GROUPS, BTN_GUIDE], [BTN_PROFILE, BTN_LANG], [BTN_CLONES], [BTN_JOIN]]
     bid = CUR_BOT.get()
     if bid and database.get().one("SELECT 1 FROM clones WHERE bot_id=? AND (owner_id=? OR ?)", (bid, user_id, 1 if user_id in config.OWNER_IDS else 0)):
         rows.append([BTN_STUDIO])  # the owner of a clone bot designs its welcome here
@@ -202,8 +201,6 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await COMMANDS["me"](update, ctx, "")
     elif label == BTN_LANG:
         await COMMANDS["lang"](update, ctx, "")
-    elif label == BTN_SUPPORT:
-        await send_contact(ctx, chat.id)
     elif label == BTN_JOIN:
         await send_join_us(ctx, chat.id)
     elif label == BTN_CLONES:

@@ -75,13 +75,26 @@ PERM_ICON = {"nobody": "✖️", "all": "👥", "private": "🤖", "staff": "�
 
 
 # ------------------------------------------------------------------ pending input helpers
+_pend_memo: dict = {}   # (user_id, where) -> row dict or None: most messages answer nothing pending
+
+
 def set_pending(user_id: int, where: int, target: int, kind: str, key: str = "", extra: dict | None = None):
+    ts = now()
+    _pend_memo[(user_id, where)] = {"user_id": user_id, "chat_id": where, "target": target,
+                                    "kind": kind, "key": key, "extra": json.dumps(extra or {}), "ts": ts}
     database.get().x("INSERT OR REPLACE INTO pending_inputs(user_id,chat_id,target,kind,key,extra,ts) "
-                     "VALUES(?,?,?,?,?,?,?)", (user_id, where, target, kind, key, json.dumps(extra or {}), now()))
+                     "VALUES(?,?,?,?,?,?,?)", (user_id, where, target, kind, key, json.dumps(extra or {}), ts))
 
 
 def get_pending(user_id: int, where: int):
-    r = database.get().one("SELECT * FROM pending_inputs WHERE user_id=? AND chat_id=?", (user_id, where))
+    k = (user_id, where)
+    if k in _pend_memo:
+        r = _pend_memo[k]
+    else:
+        r = database.get().one("SELECT * FROM pending_inputs WHERE user_id=? AND chat_id=?", (user_id, where))
+        if len(_pend_memo) > 20000:
+            _pend_memo.clear()
+        _pend_memo[k] = dict(r) if r else None
     if r and now() - r["ts"] > 900:
         clear_pending(user_id, where)
         return None
@@ -89,6 +102,9 @@ def get_pending(user_id: int, where: int):
 
 
 def clear_pending(user_id: int, where: int):
+    if _pend_memo.get((user_id, where), "x") is None:
+        return  # known empty: skip the write
+    _pend_memo[(user_id, where)] = None
     database.get().x("DELETE FROM pending_inputs WHERE user_id=? AND chat_id=?", (user_id, where))
 
 
@@ -719,7 +735,20 @@ async def _find_communities(ctx, user) -> list:
                         return (c, b)
         return None
 
-    return [r for r in await asyncio.gather(*(probe(c) for c in rows)) if r]
+    seen = {r["chat_id"] for r in d.q("SELECT chat_id FROM members WHERE user_id=? AND left=0", (user.id,))}
+    seen |= {r["chat_id"] for r in d.q("SELECT DISTINCT chat_id FROM roles WHERE user_id=?", (user.id,))}
+    # probing every known chat costs one Telegram call each (hundreds on big installs):
+    # only chats the person was seen in can plausibly list them as an admin
+    likely = [c for c in rows if c["chat_id"] in seen or c["owner_id"] == user.id
+              or user.id in vadmins.get(c["chat_id"], ())]
+    found = [r for r in await asyncio.gather(*(probe(c) for c in likely)) if r]
+    if not found and len(likely) < len(rows):
+        # someone the bot never saw (silent admin who joined before the bot):
+        # fall back to the full scan so their community is not hidden
+        likely_ids = {c["chat_id"] for c in likely}
+        rest = [c for c in rows if c["chat_id"] not in likely_ids]
+        found = [r for r in await asyncio.gather(*(probe(c) for c in rest)) if r]
+    return found
 
 
 async def _show_communities(ctx, chat, user, found: list, page: int):

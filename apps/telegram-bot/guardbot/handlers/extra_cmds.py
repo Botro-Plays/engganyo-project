@@ -192,8 +192,9 @@ async def user_lang_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     code = q.data.split("|")[1]
     database.get().x("UPDATE users SET lang=? WHERE user_id=?", (code, q.from_user.id))
-    from ..lang import CUR_LANG
+    from ..lang import CUR_LANG, invalidate_user_lang
     CUR_LANG.set(code)
+    invalidate_user_lang(q.from_user.id)
     from .. import lang as _l
     _l.VIEW_LANG.set(code)
     await q.answer("✅")
