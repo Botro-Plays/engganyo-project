@@ -586,9 +586,10 @@ async def _refresh_panel(bot, chat_id: int) -> None:
                 await bot.delete_message(dmid, kmid)
             except TelegramError:
                 pass
-            try:   # clear the bottom keyboard: its host message may already be gone
-                rm = await bot.send_message(dmid, "🎵", reply_markup=ReplyKeyboardRemove())
-                asyncio.get_running_loop().create_task(rk._later_delete(bot, dmid, rm.message_id, 4))
+            try:   # drop the bottom keyboard only while the carrier still owns it
+                if database.get().kv_get(f"kbown:{rk.bot_id_of(bot)}:{dmid}") == kmid:
+                    rm = await bot.send_message(dmid, "🎵", reply_markup=ReplyKeyboardRemove())
+                    asyncio.get_running_loop().create_task(rk._later_delete(bot, dmid, rm.message_id, 4))
             except TelegramError:
                 pass
         p.dm_kb.clear()
@@ -1174,8 +1175,12 @@ async def in_music_add(update, ctx, pend, msg):
         m = await _edit_status(ctx.bot, msg.chat.id, status, _private_text(cid, p),
                                uid=msg.from_user.id)
         if p is not None:
-            mid = getattr(m, "message_id", None)
-            if mid is None:
+            if status is not None and getattr(m, "message_id", None) != status.message_id:
+                try:   # the searching post lost the edit race - do not leave it behind
+                    await ctx.bot.delete_message(msg.chat.id, status.message_id)
+                except TelegramError:
+                    pass
+            if getattr(m, "message_id", None) is None:
                 # a non-Message reply (bool/None) would register the status
                 # mid as the panel - send a real card instead
                 m = await _dm_card_send(ctx.bot, msg.chat.id, _private_text(cid, p),

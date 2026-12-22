@@ -487,7 +487,7 @@ class KBot(ExtBot):
             elif not any((b.callback_data or "").startswith(("bd|", "cp|")) or b.callback_data == "hm|menu" for r in reply_markup.inline_keyboard for b in r):
                 # a screen with link buttons stays inline: it still gets a way back, no /start needed
                 reply_markup = InlineKeyboardMarkup(list(reply_markup.inline_keyboard) + [[InlineKeyboardButton(_tl("🏠 Main Menu"), callback_data="hm|menu")]])
-        if isinstance(chat_id, int) and chat_id > 0:
+        if isinstance(chat_id, int) and chat_id > 0 and (endpoint.startswith("send") or endpoint == "copyMessage"):
             reply_markup = _keep_keyboard(chat_id, reply_markup)
         tkey = _track_key(chat_id)
         cleanups = [c for c in (forget, _sweep(self, chat_id, tkey) if tkey else None) if c is not None]
@@ -508,6 +508,11 @@ class KBot(ExtBot):
             if len(_SEND_MARKUP) > 500:
                 _SEND_MARKUP.clear()
             _SEND_MARKUP[msg.message_id] = type(reply_markup).__name__
+            if endpoint.startswith("send") or endpoint == "copyMessage":
+                if isinstance(reply_markup, ReplyKeyboardMarkup) and not reply_markup.one_time_keyboard:
+                    database.get().kv_set(f"kbown:{self.id}:{chat_id}", msg.message_id)
+                elif isinstance(reply_markup, ReplyKeyboardRemove):
+                    database.get().kv_set(f"kbown:{self.id}:{chat_id}", None)
         if slug and hasattr(msg, "photo") and msg.photo:
             from ..lang import CUR_LANG
             database.get().kv_set(f"cardfid11:{self.id}:{slug}:{CUR_LANG.get() or 'en'}", msg.photo[-1].file_id)
