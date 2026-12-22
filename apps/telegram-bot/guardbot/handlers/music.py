@@ -15,7 +15,7 @@ import re
 import tempfile
 import time
 
-from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
+from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, MessageEntity, ReplyKeyboardRemove, Update, User
 from telegram.error import RetryAfter, TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
@@ -463,33 +463,66 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
     ])
 
 
+def _hidden_mention(uid: int):
+    """A text_mention entity counts as an @mention for selective keyboards
+    without printing an @tag: the requester sees the buttons, nobody else
+    does, and nothing pings."""
+    if not uid:
+        return None
+    return [MessageEntity(type="text_mention", offset=0, length=1,
+                          user=User(uid, "user", is_bot=False))]
+
+
 async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
-    """One message carries the panel text and the controls as inline buttons.
-    A reply keyboard would make the message uneditable (Telegram refuses
-    editMessageText on it); inline buttons edit fine, so the clock ticks in
-    place. Non-requester taps are rejected by _mu_cb's requester guard."""
+    """The panel message stays reply-keyboard-free so the clock keeps editing
+    it in place (Telegram refuses to edit a message that carries a reply
+    keyboard). The requester's selective bottom keyboard lives on a tiny "🎛"
+    carrier replying to the card - the hidden mention targets only them.
+    Non-requester taps are rejected by _mu_cb's requester guard either way."""
     from . import rk
     t = p.now
     if p.chan:
         return await _show_channel_panel(bot, chat_id, p)
-    if p.panel_id is not None:
-        try:
-            await bot.delete_message(chat_id, p.panel_id)   # one panel at a time
-        except TelegramError:
-            pass
-        p.panel_id = None
+    if p.kb_reply is not None and p.kb_uid != t.get("uid"):
+        await _drop_keyboard(bot, chat_id, p)   # a different requester takes over: their keyboard replaces the old one
+    for mid in (p.panel_id, p.kb_reply):
+        if mid is not None:
+            try:
+                await bot.delete_message(chat_id, mid)   # old panel + old keyboard carrier
+            except TelegramError:
+                pass
+    p.panel_id = p.kb_reply = None
+    conv = rk.convert(_panel_kb(chat_id, p), persistent=False, selective=True)
+    kb, mapping = conv if conv else (None, {})
+    bid = rk.bot_id_of(bot)
+    uid = t.get("uid") or 0
     try:
         m = await bot.send_message(chat_id, _panel_text(chat_id, p), parse_mode="HTML",
                                    disable_web_page_preview=True,
-                                   reply_markup=_panel_kb(chat_id, p))
+                                   reply_markup=_panel_kb(chat_id, p))   # inline buttons stay as fallback controls
         p.panel_id = m.message_id
         p.panel_txt = _panel_text(chat_id, p)
         # /music is a tidy command - KBot just logged the panel under
         # trk:{bot}:{chat}:{user}. Pull it back out or the next tidy command
         # deletes the live panel.
-        rk.untrack(chat_id, m.message_id, t.get("uid") or 0, rk.bot_id_of(bot))
+        rk.untrack(chat_id, m.message_id, uid, bid)
     except TelegramError:
         return
+    if kb is not None:
+        try:
+            c = await bot.send_message(chat_id, "🎛\nControls", entities=_hidden_mention(uid),
+                                       reply_markup=kb, reply_to_message_id=p.panel_id)
+            p.kb_reply = c.message_id   # the carrier's id doubles as the "keyboard armed" flag
+            rk.untrack(chat_id, c.message_id, uid, bid)
+        except TelegramError:
+            pass
+    try:
+        await rk._forget_previous(bot, chat_id, uid, bid)   # their old screen goes away
+        # mid=None on purpose: the panel must never be swept as an rk record
+        rk._save(chat_id, uid, mapping, _panel_text(chat_id, p), None,
+                 [[b.text for b in r] for r in kb.keyboard] if kb else None, bot_id=bid)
+    except Exception as e:  # noqa: BLE001 - a failed keyboard must never break the panel or the progress task
+        log.info("music controls keyboard failed in %s: %s", chat_id, e)
     p.kb_uid, p.kb_track, p.kb_by = t.get("uid"), t, t.get("by")
 
 
@@ -517,7 +550,7 @@ async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
         except TelegramError:
             pass
     try:
-        m = await bot.send_message(chat_id, f"🎵 {p.kb_by or ''}".strip(), parse_mode="HTML",
+        m = await bot.send_message(chat_id, "🎵", entities=_hidden_mention(p.kb_uid),
                                    reply_markup=ReplyKeyboardRemove(selective=True))
         asyncio.get_running_loop().create_task(rk._later_delete(bot, chat_id, m.message_id, 6))
     except TelegramError:
@@ -964,7 +997,7 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player | No
         rec_mid = (database.get().kv_get(rk.key(dmid, uid), None) or {}).get("mid")
         if rec_mid != keep_mid:   # the live card can sit in the record - never delete it
             await rk._forget_previous(bot, dmid, uid)   # drop the screen they came from
-        m = await bot.send_message(dmid, "🎛 <b>Controls</b>", parse_mode="HTML", reply_markup=kb)
+        m = await bot.send_message(dmid, "🎛\n<b>Controls</b>", parse_mode="HTML", reply_markup=kb)
     except TelegramError:
         return
     _CARRIERS[dmid] = m.message_id
