@@ -595,6 +595,12 @@ async def _progress_loop(chat_id: int) -> None:
     """While a track plays, the panel's clock line keeps ticking (music.progress)."""
     tick = 0
     try:
+        from . import rk   # the task inherits the handler's update context: without
+        rk.CUR_CHAT.set(None)   # this, markup-free card sends get the home keyboard
+        rk.CUR_USER.set(None)   # attached and turn uneditable - the resend churn
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         while True:
             await asyncio.sleep(PROGRESS_EVERY)
             tick += 1
@@ -890,6 +896,25 @@ def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None
 _CARRIERS: dict = {}   # {dm chat id: Controls message id} - survives player restarts, dedupes carrier posts
 
 
+async def _dm_card_send(bot, dmid: int, text: str):
+    """A private player card must be a truly plain message: rk's _send_message
+    tags the home keyboard onto markup-free sends whenever the update context
+    matches the chat (handler sends) or the kbl flag is still warm. A message
+    carrying a reply keyboard is uneditable - one such card puts the ticker in
+    a resend churn. Clear the inherited contextvars and the flag for the send
+    so the card stays editable forever."""
+    from . import rk
+    t1 = rk.CUR_CHAT.set(None)
+    t2 = rk.CUR_USER.set(None)
+    try:
+        database.get().kv_set(f"kbl:{rk.CUR_BOT.get()}:{dmid}", 0)
+        return await bot.send_message(dmid, text, parse_mode="HTML",
+                                      disable_web_page_preview=True)
+    finally:
+        rk.CUR_CHAT.reset(t1)
+        rk.CUR_USER.reset(t2)
+
+
 async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player | None",
                        back: str = "c_music") -> None:
     """The player's full bottom keyboard on its own static Controls message.
@@ -948,8 +973,7 @@ async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
     markup-free: a reply keyboard would make it uneditable and restart the
     resend churn this function exists to heal."""
     try:
-        m = await bot.send_message(dmid, _private_text(cid, p), parse_mode="HTML",
-                                   disable_web_page_preview=True)
+        m = await _dm_card_send(bot, dmid, _private_text(cid, p))
     except TelegramError:
         return False
     _register_dm_panel(p, dmid, m)
@@ -966,8 +990,7 @@ async def _send_private_panel(bot, uid: int, cid: int, p: "voice.Player") -> boo
     # a plain message, not an rk screen: rk deletes and re-sends its screens on
     # every interaction, which would churn the panel instead of editing it
     try:
-        m = await bot.send_message(uid, _private_text(cid, p), parse_mode="HTML",
-                                   disable_web_page_preview=True)
+        m = await _dm_card_send(bot, uid, _private_text(cid, p))
     except Exception as e:  # noqa: BLE001 - no open DM: the caller falls back to the group
         log.info("private music panel for %s failed: %s", uid, e)
         return False
@@ -1004,8 +1027,7 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
         if not isinstance(q, rk.RKQuery):
             return
         try:
-            m = await bot.send_message(dmid, _private_text(cid, p), parse_mode="HTML",
-                                       disable_web_page_preview=True)
+            m = await _dm_card_send(bot, dmid, _private_text(cid, p))
         except TelegramError:
             return
     if p is not None:
@@ -1078,6 +1100,8 @@ async def _edit_status(bot, chat_id: int, status, text: str, markup=None):
             return m
     except TelegramError:
         pass
+    if markup is None:
+        return await _dm_card_send(bot, chat_id, text)   # ticker-bound cards must stay markup-free
     return await bot.send_message(chat_id, text, parse_mode="HTML",
                                   disable_web_page_preview=True, reply_markup=markup)
 
@@ -1321,8 +1345,7 @@ async def open_private(update, ctx, cid: int):
         deny = "MUSIC_ADMINS_ONLY" if (p is not None and p.chan) else "MUSIC_REQUESTER_ONLY"
         return await ctx.bot.send_message(update.effective_chat.id, tr(cid, deny),
                                           parse_mode="HTML")
-    m = await ctx.bot.send_message(update.effective_chat.id, _private_text(cid, p),
-                                   parse_mode="HTML", disable_web_page_preview=True)
+    m = await _dm_card_send(ctx.bot, update.effective_chat.id, _private_text(cid, p))
     if m is not None and p is not None:
         _register_dm_panel(p, update.effective_chat.id, m)
         await _dm_controls(ctx.bot, update.effective_chat.id, u.id, cid, p,
