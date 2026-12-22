@@ -464,53 +464,32 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
 
 
 async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
-    """The panel message stays markup-free so editMessageText keeps working
-    (Telegram refuses to edit a message that carries a reply keyboard). The
-    requester's selective bottom keyboard lives on a tiny carrier message
-    under it - the 🎛 mention anchors it, so only they see the buttons."""
+    """One message carries the panel text and the controls as inline buttons.
+    A reply keyboard would make the message uneditable (Telegram refuses
+    editMessageText on it); inline buttons edit fine, so the clock ticks in
+    place. Non-requester taps are rejected by _mu_cb's requester guard."""
     from . import rk
     t = p.now
     if p.chan:
         return await _show_channel_panel(bot, chat_id, p)
-    if p.kb_reply is not None and p.kb_uid != t.get("uid"):
-        await _drop_keyboard(bot, chat_id, p)   # a different requester takes over: their keyboard replaces the old one
-    for mid in (p.panel_id, p.kb_reply):
-        if mid is not None:
-            try:
-                await bot.delete_message(chat_id, mid)   # old panel + old keyboard carrier
-            except TelegramError:
-                pass
-    p.panel_id = p.kb_reply = None
-    conv = rk.convert(_panel_kb(chat_id, p), persistent=False, selective=True)
-    kb, mapping = conv if conv else (None, {})
-    bid = rk.bot_id_of(bot)
-    uid = t.get("uid") or 0
+    if p.panel_id is not None:
+        try:
+            await bot.delete_message(chat_id, p.panel_id)   # one panel at a time
+        except TelegramError:
+            pass
+        p.panel_id = None
     try:
         m = await bot.send_message(chat_id, _panel_text(chat_id, p), parse_mode="HTML",
-                                   disable_web_page_preview=True)
+                                   disable_web_page_preview=True,
+                                   reply_markup=_panel_kb(chat_id, p))
         p.panel_id = m.message_id
         p.panel_txt = _panel_text(chat_id, p)
         # /music is a tidy command - KBot just logged the panel under
         # trk:{bot}:{chat}:{user}. Pull it back out or the next tidy command
         # deletes the live panel.
-        rk.untrack(chat_id, m.message_id, uid, bid)
+        rk.untrack(chat_id, m.message_id, t.get("uid") or 0, rk.bot_id_of(bot))
     except TelegramError:
         return
-    if kb is not None:
-        try:
-            c = await bot.send_message(chat_id, f"🎛 {t.get('by') or ''}".strip() or "🎛",
-                                       parse_mode="HTML", reply_markup=kb)
-            p.kb_reply = c.message_id   # the carrier's id doubles as the "keyboard armed" flag
-            rk.untrack(chat_id, c.message_id, uid, bid)
-        except TelegramError:
-            pass
-    try:
-        await rk._forget_previous(bot, chat_id, uid, bid)   # their old screen goes away
-        # mid=None on purpose: the panel must never be swept as an rk record
-        rk._save(chat_id, uid, mapping, "🎛", None,
-                 [[b.text for b in r] for r in kb.keyboard] if kb else None, bot_id=bid)
-    except Exception as e:  # noqa: BLE001 - a failed keyboard must never break the panel or the progress task
-        log.info("music controls keyboard failed in %s: %s", chat_id, e)
     p.kb_uid, p.kb_track, p.kb_by = t.get("uid"), t, t.get("by")
 
 
@@ -567,9 +546,11 @@ async def _refresh_panel(bot, chat_id: int) -> None:
         return   # same second, same text: skip the API calls entirely
     if p.panel_id is not None:
         try:
+            # no markup keeps the live buttons; an empty markup clears them on the Done card
             await bot.edit_message_text(
                 chat_id=chat_id, message_id=p.panel_id, text=text,
-                parse_mode="HTML", disable_web_page_preview=True)
+                parse_mode="HTML", disable_web_page_preview=True,
+                **({} if t is not None else {"reply_markup": InlineKeyboardMarkup([])}))
         except RetryAfter:
             return   # rate limited: skip this tick, retry the same text next second
         except TelegramError as e:
