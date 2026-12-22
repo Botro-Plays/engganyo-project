@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 PROGRESS_EVERY = 1     # seconds between panel edits while a track plays
 ALIVE_EVERY = 16       # seconds between "is the call still alive" checks
 _progress_tasks: dict[int, asyncio.Task] = {}
+_panel_locks: dict[int, asyncio.Lock] = {}   # serialize _show_panel: a tick and a callback must never repost at once
 
 RESULTS = 6          # hits to try in order until one downloads and sends
 MAX_SECONDS = 600    # uploads longer than 10 minutes are too slow to send as files
@@ -474,6 +475,11 @@ def _hidden_mention(uid: int):
 
 
 async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
+    async with _panel_locks.setdefault(chat_id, asyncio.Lock()):
+        await _post_panel(bot, chat_id, p)
+
+
+async def _post_panel(bot, chat_id: int, p: "voice.Player") -> None:
     """The panel message stays reply-keyboard-free so the clock keeps editing
     it in place (Telegram refuses to edit a message that carries a reply
     keyboard). The requester's selective bottom keyboard lives on a tiny "🎛"
@@ -490,7 +496,8 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
             try:
                 await bot.delete_message(chat_id, mid)   # old panel + old keyboard carrier
             except TelegramError:
-                pass
+                # a transient failure must not orphan the old card: retry once, delayed
+                asyncio.get_running_loop().create_task(rk._later_delete(bot, chat_id, mid, 4))
     p.panel_id = p.kb_reply = None
     conv = rk.convert(_panel_kb(chat_id, p), persistent=False, selective=True)
     kb, mapping = conv if conv else (None, {})
@@ -572,7 +579,9 @@ async def _refresh_panel(bot, chat_id: int) -> None:
         if p.chan:
             p.kb_track = t   # channel post edits in place - no fresh post per track
         else:
-            return await _show_panel(bot, chat_id, p)
+            async with _panel_locks.setdefault(chat_id, asyncio.Lock()):
+                if p.kb_track is not t:   # a concurrent repost may have landed while we waited
+                    return await _post_panel(bot, chat_id, p)
     if p.panel_id is None and not p.dm_panels:
         if t is None:
             await _drop_keyboard(bot, chat_id, p)
