@@ -845,8 +845,7 @@ class _NoPanel(Exception):
     """No player screen is registered in this DM yet."""
 
 
-def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music",
-            bottom: bool = False) -> InlineKeyboardMarkup:
+def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music") -> InlineKeyboardMarkup:
     """Player controls for the private management screen, plus a way back."""
     rows = []
     if p is not None and p.now is not None:
@@ -858,11 +857,6 @@ def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music",
                  B("🔀 Shuffle", callback_data=f"mu|{cid}|h"),
                  B("⏩ +30s", callback_data=f"mu|{cid}|k")],
                 [B("📃 Queue", callback_data=f"mu|{cid}|q")]]
-    if not bottom:
-        # a switch-inline button carries no callback_data, so rk.convert() leaves the
-        # whole markup inline: the player screen keeps real buttons that edits can
-        # attach and refresh, instead of becoming a delete+re-send bottom-keyboard
-        rows.append([B("🔎 New Song", switch_inline_query_current_chat="/music ")])
     if back == "c_music":
         rows.append([B("🎵 Add Song", callback_data=f"mu|{cid}|a")])
         rows.append([B("🔙 Back", callback_data=f"m|{cid}|{back}")])
@@ -903,7 +897,7 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player",
     if p is None or p.now is None:
         return   # nothing to control: the end-of-player teardown drops the keyboard
     from . import rk
-    conv = rk.convert(_ctl_kb(cid, p, back, bottom=True), persistent=True)
+    conv = rk.convert(_ctl_kb(cid, p, back), persistent=True)
     if not conv:
         return
     kb, mapping = conv
