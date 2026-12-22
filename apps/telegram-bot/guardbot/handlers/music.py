@@ -496,8 +496,7 @@ async def _post_panel(bot, chat_id: int, p: "voice.Player") -> None:
     uid = t.get("uid") or 0
     try:
         m = await bot.send_message(chat_id, _panel_text(chat_id, p), parse_mode="HTML",
-                                   disable_web_page_preview=True,
-                                   reply_markup=_panel_kb(chat_id, p))   # inline buttons stay as fallback controls
+                                   disable_web_page_preview=True)   # no inline buttons: the carrier's bottom keyboard is the only controls
         p.panel_id = m.message_id
         p.panel_txt = _panel_text(chat_id, p)
         # /music is a tidy command - KBot just logged the panel under
