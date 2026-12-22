@@ -738,9 +738,11 @@ async def _find_communities(ctx, user) -> list:
     seen = {r["chat_id"] for r in d.q("SELECT chat_id FROM members WHERE user_id=? AND left=0", (user.id,))}
     seen |= {r["chat_id"] for r in d.q("SELECT DISTINCT chat_id FROM roles WHERE user_id=?", (user.id,))}
     # probing every known chat costs one Telegram call each (hundreds on big installs):
-    # only chats the person was seen in can plausibly list them as an admin
-    likely = [c for c in rows if c["chat_id"] in seen or c["owner_id"] == user.id
-              or user.id in vadmins.get(c["chat_id"], ())]
+    # only groups the person was seen in can plausibly list them as an admin.
+    # Channels all stay candidates: a channel post never records a member row,
+    # so an admin there leaves no local trace to prefilter on
+    likely = [c for c in rows if c["type"] == "channel" or c["chat_id"] in seen
+              or c["owner_id"] == user.id or user.id in vadmins.get(c["chat_id"], ())]
     found = [r for r in await asyncio.gather(*(probe(c) for c in likely)) if r]
     if not found and len(likely) < len(rows):
         # someone the bot never saw (silent admin who joined before the bot):
