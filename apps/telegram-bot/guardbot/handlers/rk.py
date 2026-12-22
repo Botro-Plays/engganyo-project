@@ -381,8 +381,13 @@ def convert(markup, *, persistent: bool = True, selective: bool = False):
     return kb, seen
 
 
+_rk_neg: dict = {}   # (bot_id, chat_id, user_id) -> ts: no record seen recently - skip the db hit
+
+
 def _save(chat_id: int, user_id: int, mapping: dict, text: str, mid: int | None, rows: list | None = None,
           bot_id: int | None = None):
+    bid = CUR_BOT.get() if bot_id is None else bot_id
+    _rk_neg.pop((bid, chat_id, user_id), None)
     database.get().kv_set(key(chat_id, user_id, bot_id), {"map": mapping, "text": text[:3500], "mid": mid, "ts": int(time.time()), "rows": rows})
 
 
@@ -609,7 +614,14 @@ async def on_press(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     chat = msg.chat
     if chat.type == "channel":
         return
+    neg_key = (CUR_BOT.get(), chat.id, user.id)
+    if _rk_neg.get(neg_key, 0) > time.time():   # busy groups: one kv hit per member message is too much
+        return
     rec = database.get().kv_get(key(chat.id, user.id), None)
+    if not rec:
+        if len(_rk_neg) > 5000:
+            _rk_neg.clear()
+        _rk_neg[neg_key] = time.time() + 20
     cb = rec["map"].get(msg.text) if rec else None
     if cb is None and rec:
         # clients may trim or re-encode the button label (emoji, spaces,

@@ -15,7 +15,7 @@ import re
 import tempfile
 import time
 
-from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, MessageEntity, ReplyKeyboardRemove, Update, User
+from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
 from telegram.error import RetryAfter, TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
@@ -464,15 +464,6 @@ def _panel_kb(chat_id: int, p: "voice.Player") -> InlineKeyboardMarkup | None:
     ])
 
 
-def _hidden_mention(uid: int):
-    """A text_mention entity counts as an @mention for selective keyboards
-    without printing an @tag: the requester sees the buttons, nobody else
-    does, and nothing pings."""
-    if not uid:
-        return None
-    return [MessageEntity(type="text_mention", offset=0, length=1,
-                          user=User(uid, "user", is_bot=False))]
-
 
 async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
     async with _panel_locks.setdefault(chat_id, asyncio.Lock()):
@@ -517,7 +508,7 @@ async def _post_panel(bot, chat_id: int, p: "voice.Player") -> None:
         return
     if kb is not None:
         try:
-            c = await bot.send_message(chat_id, "🎛 Controls", entities=_hidden_mention(uid),
+            c = await bot.send_message(chat_id, "🎛 Controls",
                                        reply_markup=kb,
                                        reply_to_message_id=t.get("cmd_mid") or p.panel_id)
             p.kb_reply = c.message_id   # the carrier's id doubles as the "keyboard armed" flag
@@ -558,7 +549,7 @@ async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
         except TelegramError:
             pass
     try:
-        m = await bot.send_message(chat_id, "🎵", entities=_hidden_mention(p.kb_uid),
+        m = await bot.send_message(chat_id, "🎵",
                                    reply_markup=ReplyKeyboardRemove(selective=True),
                                    reply_to_message_id=(p.kb_track or {}).get("cmd_mid"))
         asyncio.get_running_loop().create_task(rk._later_delete(bot, chat_id, m.message_id, 6))

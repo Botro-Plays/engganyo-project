@@ -38,7 +38,7 @@ def rate_limited(ctx, chat_id: int, key: str, secs: int) -> bool:
 # read-only commands: the user's command message disappears and the bot's answer replaces the previous one
 TIDY_COMMANDS = {"info", "me", "staff", "rules", "top10", "link", "trend", "graphic", "geturl", "pinned", "chatid", "myinvites", "topinvites",
                  "mylink", "help", "lotteria", "views", "growthstats", "invites", "leaderboard", "mymentions", "support",
-                 "queue", "q", "nowplaying", "np"}
+                 "queue", "q", "nowplaying", "np", "music", "song"}
 
 
 async def _tidy_command(ctx, chat_id: int, mid: int):
