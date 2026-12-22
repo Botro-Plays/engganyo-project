@@ -893,7 +893,8 @@ def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None
     if mid is None:
         return
     p.dm_panels[dmid] = mid
-    _DM_SRC[dmid] = f"{src}:{mid}"
+    _DM_SRC[dmid] = (f"{src}:{mid}:{type(m).__name__}:"
+                     f"rk={'Y' if getattr(m, 'reply_markup', None) else 'N'}")
     if bot is not None:
         from . import rk
         rk.untrack(dmid, mid, uid or dmid, rk.bot_id_of(bot))
@@ -1168,8 +1169,15 @@ async def in_music_add(update, ctx, pend, msg):
         m = await _edit_status(ctx.bot, msg.chat.id, status, _private_text(cid, p),
                                uid=msg.from_user.id)
         if p is not None:
-            _register_dm_panel(p, msg.chat.id, m, status.message_id,
-                               src="add", uid=msg.from_user.id, bot=ctx.bot)
+            mid = getattr(m, "message_id", None)
+            if mid is None or (status is not None and mid == status.message_id):
+                # the edit landed on the searching message itself: it was sent
+                # in update context, so rk attached the home keyboard and made
+                # it uneditable - swap in a truly plain card
+                m = await _dm_card_send(ctx.bot, msg.chat.id, _private_text(cid, p),
+                                        msg.from_user.id)
+            _register_dm_panel(p, msg.chat.id, m, src="add",
+                               uid=msg.from_user.id, bot=ctx.bot)
             await _dm_controls(ctx.bot, msg.chat.id, msg.from_user.id, cid, p, "c_music")
         return True
     if res == "queued" and p is not None:
