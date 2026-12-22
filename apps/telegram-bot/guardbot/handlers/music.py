@@ -577,6 +577,7 @@ async def _refresh_panel(bot, chat_id: int) -> None:
     if t is None:
         from . import rk
         for dmid, kmid in list(p.dm_kb.items()):
+            _CARRIERS.pop(dmid, None)
             try:
                 await bot.delete_message(dmid, kmid)
             except TelegramError:
@@ -886,7 +887,10 @@ def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None
         p.dm_media.discard(dmid)
 
 
-async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player",
+_CARRIERS: dict = {}   # {dm chat id: Controls message id} - survives player restarts, dedupes carrier posts
+
+
+async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player | None",
                        back: str = "c_music") -> None:
     """The player's full bottom keyboard on its own static Controls message.
     A reply keyboard makes its host message uneditable, so it never lives on
@@ -894,15 +898,16 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player",
     without a screen to delete: the carrier survives rk sweeps and keeps the
     buttons armed until the player ends. Re-sent on each interaction so labels
     like the repeat state stay fresh."""
-    if p is None or (p.now is None and back != "c_music"):
-        return   # nothing to control: the end-of-player teardown drops the keyboard.
-    # a channel screen keeps its carrier even when idle - it carries Add Song.
+    if p is None and back != "c_music":
+        return   # an idle channel screen still gets a carrier - it carries Add Song
     from . import rk
     conv = rk.convert(_ctl_kb(cid, p, back), persistent=True)
     if not conv:
         return
     kb, mapping = conv
-    old = p.dm_kb.pop(dmid, None)
+    old = _CARRIERS.pop(dmid, None)
+    if p is not None:
+        p.dm_kb.pop(dmid, None)
     if old is not None:
         try:
             await bot.delete_message(dmid, old)
@@ -913,7 +918,9 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player",
         m = await bot.send_message(dmid, "🎛 <b>Controls</b>", parse_mode="HTML", reply_markup=kb)
     except TelegramError:
         return
-    p.dm_kb[dmid] = m.message_id
+    _CARRIERS[dmid] = m.message_id
+    if p is not None:
+        p.dm_kb[dmid] = m.message_id
     rk.untrack(dmid, m.message_id, uid, rk.bot_id_of(bot))
     rk._save(dmid, uid, mapping, "🎛", None,
              [[b.text for b in r] for r in kb.keyboard], bot_id=rk.bot_id_of(bot))
@@ -947,7 +954,7 @@ async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
         return False
     _register_dm_panel(p, dmid, m)
     p.panel_txt = None   # the new message must not be skipped as a no-op edit
-    if dmid not in p.dm_kb:
+    if dmid not in _CARRIERS:
         await _dm_controls(bot, dmid, dmid, cid, p, "c_music" if p.chan else "home")
     return True
 
@@ -1003,8 +1010,8 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
             return
     if p is not None:
         _register_dm_panel(p, dmid, m, mid or qmsg.message_id)
-        if isinstance(q, rk.RKQuery):
-            await _dm_controls(bot, dmid, q.from_user.id, cid, p, back)
+    if isinstance(q, rk.RKQuery):
+        await _dm_controls(bot, dmid, q.from_user.id, cid, p, back)
 
 
 async def _animate_search(bot, chat_id: int, mid: int, query: str,
