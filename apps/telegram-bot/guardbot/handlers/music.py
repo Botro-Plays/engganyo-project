@@ -566,9 +566,10 @@ async def _refresh_panel(bot, chat_id: int) -> None:
             await _edit_panel_msg(bot, dmid, mid, text, dmid in p.dm_media)
         except RetryAfter:
             continue   # rate limited: this screen just skips a tick
-        except TelegramError:
+        except TelegramError as e:
             # the screen is gone (deleted, or rk replayed it as a new message):
             # re-send the player once, drop the screen only if even that fails
+            voice._last_errors[chat_id] = f"dm edit {mid}: {type(e).__name__}: {e}"   # Check Helper shows it
             if not await _resend_dm_panel(bot, dmid, chat_id, p):
                 p.dm_panels.pop(dmid, None)
                 p.dm_media.discard(dmid)
