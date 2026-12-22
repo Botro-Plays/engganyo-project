@@ -937,7 +937,7 @@ async def _dm_card_send(bot, dmid: int, text: str, uid: int = 0):
 
 
 async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player | None",
-                       back: str = "c_music") -> None:
+                       back: str = "c_music", keep_mid: int | None = None) -> None:
     """The player's full bottom keyboard on its own static Controls message.
     A reply keyboard makes its host message uneditable, so it never lives on
     the ticking card. rk._save with mid=None keeps the button mapping alive
@@ -960,7 +960,9 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player | No
         except TelegramError:
             pass
     try:
-        await rk._forget_previous(bot, dmid, uid)   # drop the screen they came from
+        rec_mid = (database.get().kv_get(rk.key(dmid, uid), None) or {}).get("mid")
+        if rec_mid != keep_mid:   # the live card can sit in the record - never delete it
+            await rk._forget_previous(bot, dmid, uid)   # drop the screen they came from
         m = await bot.send_message(dmid, "🎛 <b>Controls</b>", parse_mode="HTML", reply_markup=kb)
     except TelegramError:
         return
@@ -1043,10 +1045,8 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
             raise _NoPanel   # nothing registered: fall to the fresh send below
         else:
             m = await _edit_panel_msg(bot, dmid, qmsg.message_id,
-                                      _private_text(cid, p), p is not None and dmid in p.dm_media)
+                                      _private_text(cid, p), bool(getattr(qmsg, "photo", None)))
     except (TelegramError, _NoPanel):
-        if not isinstance(q, rk.RKQuery):
-            return
         try:
             m = await _dm_card_send(bot, dmid, _private_text(cid, p), q.from_user.id)
         except TelegramError:
@@ -1054,8 +1054,8 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
     if p is not None:
         _register_dm_panel(p, dmid, m, mid, src="show", uid=q.from_user.id,
                            bot=bot)
-    if isinstance(q, rk.RKQuery):
-        await _dm_controls(bot, dmid, q.from_user.id, cid, p, back)
+    await _dm_controls(bot, dmid, q.from_user.id, cid, p, back,
+                       keep_mid=(p.dm_panels.get(dmid) if p is not None else None))
 
 
 async def _animate_search(bot, chat_id: int, mid: int, query: str,
