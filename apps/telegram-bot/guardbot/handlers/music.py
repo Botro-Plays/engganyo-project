@@ -470,6 +470,43 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
         await _post_panel(bot, chat_id, p)
 
 
+def _panels_put(chat_id: int, p: "voice.Player | None",
+                extra_kb: tuple[int, int] | None = None) -> None:
+    """Remember the live panel/carrier ids so a post-restart sweep can delete
+    the frozen Now-playing cards a dead process left behind."""
+    rec = database.get().kv_get(f"musp:{chat_id}", {}) or {}
+    kb = rec.get("kb") or {}
+    if p is not None:
+        kb.update({str(k): v for k, v in p.dm_kb.items()})
+        rec["g"] = [x for x in (p.panel_id, p.kb_reply) if x]
+        rec["dm"] = {str(k): v for k, v in p.dm_panels.items()}
+    if extra_kb is not None:
+        kb[str(extra_kb[0])] = extra_kb[1]
+    rec["kb"] = kb
+    database.get().kv_set(f"musp:{chat_id}", rec)
+
+
+async def _sweep_stale_panels(bot, chat_id: int, p: "voice.Player | None") -> None:
+    """Persisted panel ids point at frozen pre-restart cards: every id not in
+    the fresh player's memory is a corpse - delete it."""
+    rec = database.get().kv_get(f"musp:{chat_id}", {}) or {}
+    if not rec:
+        return
+    live = set()
+    if p is not None:
+        live = {x for x in (p.panel_id, p.kb_reply,
+                          *p.dm_panels.values(), *p.dm_kb.values()) if x}
+    sites = [(chat_id, m) for m in rec.get("g") or []]
+    sites += [(int(k), v) for k, v in (rec.get("dm") or {}).items()]
+    sites += [(int(k), v) for k, v in (rec.get("kb") or {}).items()]
+    for cid, mid in sites:
+        if mid and mid not in live:
+            try:
+                await bot.delete_message(cid, mid)
+            except TelegramError:
+                pass
+
+
 async def _post_panel(bot, chat_id: int, p: "voice.Player") -> None:
     """The panel message stays reply-keyboard-free so the clock keeps editing
     it in place (Telegram refuses to edit a message that carries a reply
@@ -480,6 +517,7 @@ async def _post_panel(bot, chat_id: int, p: "voice.Player") -> None:
     t = p.now
     if p.chan:
         return await _show_channel_panel(bot, chat_id, p)
+    await _sweep_stale_panels(bot, chat_id, p)
     if p.kb_reply is not None and p.kb_uid != t.get("uid"):
         await _drop_keyboard(bot, chat_id, p)   # a different requester takes over: their keyboard replaces the old one
     for mid in (p.panel_id, p.kb_reply):
@@ -522,6 +560,7 @@ async def _post_panel(bot, chat_id: int, p: "voice.Player") -> None:
     except Exception as e:  # noqa: BLE001 - a failed keyboard must never break the panel or the progress task
         log.info("music controls keyboard failed in %s: %s", chat_id, e)
     p.kb_uid, p.kb_track, p.kb_by = t.get("uid"), t, t.get("by")
+    _panels_put(chat_id, p)
 
 
 async def _show_channel_panel(bot, chat_id: int, p: "voice.Player") -> None:
@@ -535,6 +574,7 @@ async def _show_channel_panel(bot, chat_id: int, p: "voice.Player") -> None:
             pass
         p.panel_id = None
     p.kb_track = p.now
+    _panels_put(chat_id, p)
 
 
 async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
@@ -555,6 +595,7 @@ async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
     except TelegramError:
         pass
     p.kb_uid = p.kb_reply = p.kb_track = p.kb_by = None
+    _panels_put(chat_id, p)
 
 
 async def _refresh_panel(bot, chat_id: int) -> None:
@@ -612,6 +653,7 @@ async def _refresh_panel(bot, chat_id: int) -> None:
             if not await _resend_dm_panel(bot, dmid, chat_id, p):
                 p.dm_panels.pop(dmid, None)
                 p.dm_media.discard(dmid)
+                _panels_put(chat_id, p)
     p.panel_txt = text
     if t is None:
         from . import rk
@@ -629,6 +671,7 @@ async def _refresh_panel(bot, chat_id: int) -> None:
                 pass
         p.dm_kb.clear()
         await _drop_keyboard(bot, chat_id, p)
+        database.get().kv_set(f"musp:{chat_id}", {})   # cards are tombstones now: nothing left to sweep
 
 
 async def _progress_loop(chat_id: int) -> None:
@@ -922,7 +965,7 @@ _DM_SRC: dict = {}   # {dm chat id: "src:mid"} - what the registered panel mid a
 
 
 def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None = None,
-                       src: str = "?", uid: int = 0, bot=None) -> None:
+                       src: str = "?", uid: int = 0, bot=None, cid: int = 0) -> None:
     """Track a private player screen for ticking. Photo cards (rk section
     pictures) take caption edits; plain text panels take text edits. The mid
     also leaves rk's tidy list: some callers register a message that was sent
@@ -936,12 +979,13 @@ def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None
     if bot is not None:
         from . import rk
         rk.untrack(dmid, mid, uid or dmid, rk.bot_id_of(bot))
-    if m is None:
-        return   # registration repair only: the photo/text flag stays as it was
-    if getattr(m, "photo", None):
-        p.dm_media.add(dmid)
-    else:
-        p.dm_media.discard(dmid)
+    if m is not None:
+        if getattr(m, "photo", None):
+            p.dm_media.add(dmid)
+        else:
+            p.dm_media.discard(dmid)
+    if cid:
+        _panels_put(cid, p)
 
 
 _CARRIERS: dict = {}   # {dm chat id: Controls message id} - survives player restarts, dedupes carrier posts
@@ -986,6 +1030,7 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player | No
     if not conv:
         return
     kb, mapping = conv
+    await _sweep_stale_panels(bot, cid, p)
     old = _CARRIERS.pop(dmid, None)
     if p is not None:
         p.dm_kb.pop(dmid, None)
@@ -1008,6 +1053,7 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player | No
     _CARRIERS[dmid] = m.message_id
     if p is not None:
         p.dm_kb[dmid] = m.message_id
+    _panels_put(cid, p, extra_kb=(dmid, m.message_id))
     rk.untrack(dmid, m.message_id, uid, rk.bot_id_of(bot))
     rk._save(dmid, uid, mapping, "🎛", None,
              [[b.text for b in r] for r in kb.keyboard], bot_id=rk.bot_id_of(bot))
@@ -1038,7 +1084,7 @@ async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
         m = await _dm_card_send(bot, dmid, _private_text(cid, p))
     except TelegramError:
         return False
-    _register_dm_panel(p, dmid, m, src="resend", bot=bot)
+    _register_dm_panel(p, dmid, m, src="resend", bot=bot, cid=cid)
     p.panel_txt = None   # the new message must not be skipped as a no-op edit
     if dmid not in _CARRIERS:
         await _dm_controls(bot, dmid, dmid, cid, p, "c_music" if p.chan else "home")
@@ -1057,7 +1103,7 @@ async def _send_private_panel(bot, uid: int, cid: int, p: "voice.Player") -> boo
         log.info("private music panel for %s failed: %s", uid, e)
         return False
     if m is not None:
-        _register_dm_panel(p, uid, m, src="priv", uid=uid, bot=bot)
+        _register_dm_panel(p, uid, m, src="priv", uid=uid, bot=bot, cid=cid)
         await _dm_controls(bot, uid, uid, cid, p, "home")
         return True
     return False
@@ -1092,7 +1138,7 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
             return
     if p is not None:
         _register_dm_panel(p, dmid, m, mid, src="show", uid=q.from_user.id,
-                           bot=bot)
+                           bot=bot, cid=cid)
     await _dm_controls(bot, dmid, q.from_user.id, cid, p, back,
                        keep_mid=(p.dm_panels.get(dmid) if p is not None else None))
 
@@ -1225,7 +1271,7 @@ async def in_music_add(update, ctx, pend, msg):
                 m = await _dm_card_send(ctx.bot, msg.chat.id, _private_text(cid, p),
                                         msg.from_user.id)
             _register_dm_panel(p, msg.chat.id, m, src="add",
-                               uid=msg.from_user.id, bot=ctx.bot)
+                               uid=msg.from_user.id, bot=ctx.bot, cid=cid)
             await _dm_controls(ctx.bot, msg.chat.id, msg.from_user.id, cid, p, "c_music")
         return True
     if res == "queued" and p is not None:
@@ -1424,7 +1470,7 @@ async def open_private(update, ctx, cid: int):
     m = await _dm_card_send(ctx.bot, update.effective_chat.id, _private_text(cid, p), u.id)
     if m is not None and p is not None:
         _register_dm_panel(p, update.effective_chat.id, m,
-                           src="open", uid=u.id, bot=ctx.bot)
+                           src="open", uid=u.id, bot=ctx.bot, cid=cid)
         await _dm_controls(ctx.bot, update.effective_chat.id, u.id, cid, p,
                            "c_music" if p.chan else "home")
 
