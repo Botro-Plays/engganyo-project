@@ -137,7 +137,7 @@ async def _yt_search(query: str, limit: int) -> list | None:
         def _run():
             with yt_dlp.YoutubeDL(_yt_opts(extract_flat=True)) as ydl:
                 return ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
-        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=40)
+        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=20)
         found = [e for e in (info or {}).get("entries") or [] if e]
         if found:
             _cache_put_mem(_search_cache, ckey, found)
@@ -228,7 +228,7 @@ async def _yt_probe(url: str, fresh: bool = False) -> dict | None:
         def _run():
             with yt_dlp.YoutubeDL(_yt_opts(format="bestaudio[ext=m4a]/bestaudio")) as ydl:
                 return ydl.extract_info(url, download=False)
-        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=40)
+        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=20)
         if info:
             _cache_put_mem(_probe_cache, url, info)
         return info
@@ -252,7 +252,7 @@ def _stream_url(info: dict) -> str | None:
 async def _stream_ok(url: str, headers: dict | None) -> bool:
     """Decode 4 seconds of the stream before trusting it: a URL ffmpeg cannot
     read (403, expired, token-gated) would 'play' as pure silence."""
-    args = ["ffmpeg", "-v", "error", "-nostdin", "-t", "4",
+    args = ["ffmpeg", "-v", "error", "-nostdin", "-t", "2",
             "-reconnect", "1", "-reconnect_streamed", "1"]
     if headers:
         args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())]
@@ -263,7 +263,7 @@ async def _stream_ok(url: str, headers: dict | None) -> bool:
     except FileNotFoundError:
         return True   # no ffmpeg here to test with - the call engine will tell
     try:
-        _, err = await asyncio.wait_for(proc.communicate(), timeout=25)
+        _, err = await asyncio.wait_for(proc.communicate(), timeout=15)
     except asyncio.TimeoutError:
         proc.kill()
         return False
@@ -312,8 +312,7 @@ async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False,
         tmpdir = voice.make_track_dir()
     except OSError:
         return None
-    path, info = await _yt_download(e, tmpdir, cap,
-                                    timeout=1800 if stream else 600)
+    path, info = await _yt_download(e, tmpdir, cap, timeout=300)
     real_dur = int(info.get("duration") or 0) or dur
     # pasted links arrive with no duration metadata: check the real one
     # after the download so an over-limit video does not slip through
@@ -333,28 +332,99 @@ async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False,
     return track
 
 
+async def _first_stream(cands: list, limit: int, cap: int) -> dict | None:
+    """Probe candidates at once; the first whose stream passes the test decode
+    wins. Gathering all of them first let one slow loser delay a ready match."""
+    tasks = [asyncio.ensure_future(
+        _yt_track(e, limit, cap, stream=True, download=False)) for e in cands]
+    try:
+        pending = set(tasks)
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                try:
+                    tr = t.result()
+                except Exception:  # noqa: BLE001
+                    tr = None
+                if isinstance(tr, dict):
+                    return tr
+    finally:
+        for t in tasks:
+            t.cancel()
+    return None
+
+
+async def _yt_serial(ranked: list, limit: int, cap: int) -> dict | None:
+    """Last-ditch downloads, best-ranked first, bounded to two entries - the
+    old loop walked every result with half-hour timeouts each."""
+    for e in ranked[:2]:
+        try:
+            track = await _yt_track(e, limit, cap)
+        except Exception:  # noqa: BLE001
+            track = None
+        if track is not None:
+            return track
+    return None
+
+
+async def _tg_track(m, cap: int) -> dict | None:
+    data = await userbot.music_download(m)
+    if not data or len(data) > cap:
+        return None
+    title, performer, duration = _tg_meta(m)
+    tmpdir = voice.make_track_dir()
+    path = os.path.join(tmpdir, "song.mp3")
+    try:
+        with open(path, "wb") as f:
+            f.write(data)
+    except OSError:
+        return None
+    track = voice.new_track(_clean_title(title), performer, duration, path, tmpdir)
+    track["key"] = f"mu:tg:{getattr(m, 'chat_id', 0) or 0}:{getattr(m, 'id', 0)}"
+    return track
+
+
+async def _tg_best(tg_task, cap: int) -> dict | None:
+    try:
+        hits = await tg_task
+    except BaseException:
+        hits = []
+    for m in hits or []:
+        try:
+            track = await _tg_track(m, cap)
+        except Exception:  # noqa: BLE001
+            track = None
+        if track is not None:
+            return track
+    return None
+
+
+FALLBACK_BUDGET = 75   # seconds the download race may take before giving up
+
+
 async def _resolve(query: str, vc: bool = False) -> dict | None:
-    """Best-effort local file for the query: a pasted YouTube link downloads
-    directly; otherwise YouTube search first, global Telegram audio search
-    through the Helper second - both in parallel, loser gets cancelled.
-    Voice-chat playback allows hours-long streams; the send-file path keeps
-    the Bot-API friendly caps."""
+    """Best-effort track for the query: a pasted YouTube link resolves
+    directly; otherwise YouTube search first, then a bounded race between the
+    remaining YouTube downloads and the Helper's Telegram audio search.
+    Voice-chat playback streams source URLs (no duration cap); the send-file
+    path keeps the Bot-API friendly limits."""
     limit = VC_MAX_SECONDS if vc else MAX_SECONDS
     cap = VC_MAX_BYTES if vc else MAX_BYTES
     tg_task = asyncio.create_task(userbot.music_search(query, RESULTS))
+    ranked = []
     link = _YT_LINK.search(query)
     if link:
         url = link.group(0)
         if not url.lower().startswith("http"):
             url = "https://" + url
         try:
-            track = await _yt_track({"url": url}, limit, cap, stream=vc)
-        except Exception as e:  # noqa: BLE001 - fall through to the telegram search
+            track = await asyncio.wait_for(
+                _yt_track({"url": url}, limit, cap, stream=vc), timeout=90)
+        except Exception as e:  # noqa: BLE001 - fall through to the fallback race
             log.info("music link resolve crashed: %s", e)
             track = None
         if track is not None:
-            if not tg_task.done():
-                tg_task.cancel()
+            tg_task.cancel()
             return track
     else:
         try:
@@ -363,52 +433,45 @@ async def _resolve(query: str, vc: bool = False) -> dict | None:
             log.info("music yt search crashed: %s", e)
             entries = []
         ranked = sorted(entries or [], key=_track_penalty)
-        tried = 0
         if vc and len(ranked) > 1:
-            # probe and test-decode the two best matches at once instead of
-            # one after the other; the better-ranked working one wins
-            tried = 2
-            both = await asyncio.gather(
-                *[_yt_track(e, limit, cap, stream=True, download=False) for e in ranked[:2]],
-                return_exceptions=True)
-            for track in both:
-                if isinstance(track, dict):
-                    if not tg_task.done():
-                        tg_task.cancel()
-                    return track
-        for i, e in enumerate(ranked):
-            # the two already failed their stream test: go straight to a download
-            track = await _yt_track(e, limit, cap, stream=vc and i >= tried)
+            # probe and test-decode the best matches at once; first success wins
+            track = await _first_stream(ranked[:3], limit, cap)
             if track is not None:
-                if not tg_task.done():
-                    tg_task.cancel()   # YouTube won - the helper search is no longer needed
+                tg_task.cancel()
                 return track
+            ranked = ranked[:2]   # their streams all failed - keep just the best for a download
+        else:
+            ranked = ranked[:3]
+    # the YouTube download chain and the Helper's Telegram search run side by
+    # side; whichever hands over a playable track first ends the request
+    yt_dl = asyncio.ensure_future(_yt_serial(ranked, limit, cap)) if ranked else None
+    tg_dl = asyncio.ensure_future(_tg_best(tg_task, cap))
+    tasks = [t for t in (yt_dl, tg_dl) if t is not None]
+    track = None
     try:
-        hits = await tg_task
-    except asyncio.CancelledError:
-        hits = []
-    except Exception as e:  # noqa: BLE001
-        log.info("music tg search crashed: %s", e)
-        hits = []
+        deadline = time.monotonic() + FALLBACK_BUDGET
+        while tasks:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            done, pending = await asyncio.wait(
+                tasks, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+            tasks = list(pending)
+            for t in done:
+                try:
+                    tr = t.result()
+                except Exception:  # noqa: BLE001
+                    tr = None
+                if isinstance(tr, dict):
+                    track = tr
+            if track is not None:
+                break
     finally:
+        for t in tasks:
+            t.cancel()
         if not tg_task.done():
             tg_task.cancel()
-    for m in hits or []:
-        data = await userbot.music_download(m)
-        if not data or len(data) > cap:
-            continue
-        title, performer, duration = _tg_meta(m)
-        tmpdir = voice.make_track_dir()
-        path = os.path.join(tmpdir, "song.mp3")
-        try:
-            with open(path, "wb") as f:
-                f.write(data)
-        except OSError:
-            continue
-        track = voice.new_track(_clean_title(title), performer, duration, path, tmpdir)
-        track["key"] = f"mu:tg:{getattr(m, 'chat_id', 0) or 0}:{getattr(m, 'id', 0)}"
-        return track
-    return None
+    return track
 
 
 # ------------------------------------------------------------------ player panel
@@ -779,7 +842,7 @@ async def _silent_fallback(chat_id: int, t: dict) -> None:
         return
     import shutil
     tmpdir = voice.make_track_dir()
-    path, _info = await _yt_download({"url": t["url"]}, tmpdir, VC_MAX_BYTES, timeout=1800)
+    path, _info = await _yt_download({"url": t["url"]}, tmpdir, VC_MAX_BYTES, timeout=420)
     p = voice.get(chat_id)
     if not path or p is None or p.now is not t:
         shutil.rmtree(tmpdir, ignore_errors=True)
@@ -1242,6 +1305,9 @@ async def in_music_add(update, ctx, pend, msg):
     anim = asyncio.get_running_loop().create_task(
         _animate_search(ctx.bot, msg.chat.id, status.message_id, query, lang=cid,
                         photo=bool(getattr(status, "photo", None)))) if status else None
+    if vc:
+        warm = asyncio.get_running_loop().create_task(voice.seat(cid, ctx.bot))
+        warm.add_done_callback(lambda t: None if t.cancelled() else t.exception())
     try:
         track = await _resolve(query, vc)
     except Exception:  # noqa: BLE001 - a resolver crash still gets a clean answer
@@ -1318,9 +1384,9 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
             _animate_search(ctx.bot, chat.id, status.message_id, query,
                             photo=bool(getattr(status, "photo", None))))
     if vc:
-        # the call engine takes seconds to boot - start it while the song resolves;
-        # the callback drains any startup error so nothing is left unretrieved
-        warm = asyncio.get_running_loop().create_task(voice._app())
+        # boot the call engine AND join/promote the Helper while the song
+        # resolves; the callback drains any startup error so nothing is left
+        warm = asyncio.get_running_loop().create_task(voice.seat(chat.id, ctx.bot))
         warm.add_done_callback(lambda t: None if t.cancelled() else t.exception())
     try:
         track = await _resolve(query, vc)
@@ -1377,7 +1443,7 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
                 # send-audio fallback has something real to send
                 import shutil
                 tmpdir = voice.make_track_dir()
-                path, _info = await _yt_download({"url": track["url"]}, tmpdir, VC_MAX_BYTES, timeout=1800)
+                path, _info = await _yt_download({"url": track["url"]}, tmpdir, VC_MAX_BYTES, timeout=420)
                 if path:
                     track.update(path=path, tmpdir=tmpdir)
                 else:

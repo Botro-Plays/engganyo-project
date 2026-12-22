@@ -13,6 +13,7 @@ import logging
 import os
 import shutil
 import tempfile
+import time
 from collections import deque
 
 log = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ _bot = None                        # fallback PTB bot (any family bot can see ou
 _on_track_end = None               # async cb(chat_id) -> advance + panel refresh
 _on_silent = None                  # async cb(chat_id, track) -> re-play a silent stream from a download
 _start_locks: dict[int, asyncio.Lock] = {}
+_ready: dict[int, float] = {}      # chat_id -> ts: helper already joined + promoted here
 
 
 def _start_lock(chat_id: int) -> asyncio.Lock:
@@ -299,6 +301,35 @@ async def helper_status(chat_id: int | None = None, bot=None) -> str:
     return out
 
 
+async def _seat(cli, chat_id: int) -> tuple:
+    """Join + promote the Helper, then trust the seat for 30 minutes: repeat
+    plays skip the entity/permissions/promote RPCs entirely."""
+    join_err = None
+    if not await _member(cli, chat_id):
+        join_err = await _try_join(cli, chat_id)
+    promote_err = None
+    if join_err is None:
+        promote_err = await _promote(cli, chat_id)
+    if join_err is None and promote_err is None:
+        _ready[chat_id] = time.time() + 1800
+    return join_err, promote_err
+
+
+async def seat(chat_id: int, bot=None) -> None:
+    """Warm the Helper's seat in a chat while the track still resolves, so the
+    later enqueue() goes straight to play()."""
+    if bot is not None:
+        _bots[chat_id] = bot
+    if _ready.get(chat_id, 0) > time.time():
+        return
+    try:
+        pair = await _app()
+        if pair is not None:
+            await _seat(pair[1], chat_id)
+    except Exception as e:  # noqa: BLE001 - warming must never break the caller
+        log.info("voice seat warm failed in %s: %s", chat_id, e)
+
+
 async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     track = p.queue.popleft()
     from pytgcalls.types import AudioQuality, MediaStream
@@ -318,12 +349,10 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
     # settle everything up front, then a single play(): every extra play()
     # while already in the call hot-swaps the source, and the killed stream
     # fires a phantom stream_end that looks exactly like track-finished
-    join_err = None
-    if not await _member(cli, chat_id):
-        join_err = await _try_join(cli, chat_id)
-    promote_err = None
-    if join_err is None:
-        promote_err = await _promote(cli, chat_id)
+    join_err = promote_err = None
+    seated = _ready.get(chat_id, 0) > time.time()
+    if not seated:
+        join_err, promote_err = await _seat(cli, chat_id)
     if p.chan and (join_err is not None or promote_err is not None):
         # a channel live stream only accepts admin broadcasters: a plain-member
         # Helper can never play, so skip the doomed play() and report why
@@ -335,14 +364,34 @@ async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
         raise RuntimeError("; ".join(parts))
     try:
         await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
-    except Exception as e:
+        play_err = None
+    except Exception as e:  # noqa: BLE001
+        play_err = e
+    if play_err is not None and seated:
+        # a remembered seat can still be stale - the Helper may have been
+        # kicked or demoted since: join and promote for real, then retry once
+        _ready.pop(chat_id, None)
+        join_err, promote_err = await _seat(cli, chat_id)
+        if p.chan and (join_err is not None or promote_err is not None):
+            parts = []
+            if join_err is not None:
+                parts.append(f"join: {join_err}")
+            if promote_err is not None:
+                parts.append(f"promote: {promote_err}")
+            raise RuntimeError("; ".join(parts))
+        try:
+            await asyncio.wait_for(app.play(chat_id, stream), timeout=60)
+            play_err = None
+        except Exception as e2:  # noqa: BLE001
+            play_err = e2
+    if play_err is not None:
         parts = []
         if join_err is not None:
             parts.append(f"join: {join_err}")
         if promote_err is not None:
             parts.append(f"promote: {promote_err}")
-        parts.append(f"play: {type(e).__name__}: {e}")
-        raise RuntimeError("; ".join(parts)) from e
+        parts.append(f"play: {type(play_err).__name__}: {play_err}")
+        raise RuntimeError("; ".join(parts)) from play_err
     try:
         await app.unmute(chat_id)
     except Exception:  # noqa: BLE001
