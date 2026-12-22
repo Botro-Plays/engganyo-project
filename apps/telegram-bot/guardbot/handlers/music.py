@@ -894,8 +894,9 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player",
     without a screen to delete: the carrier survives rk sweeps and keeps the
     buttons armed until the player ends. Re-sent on each interaction so labels
     like the repeat state stay fresh."""
-    if p is None or p.now is None:
-        return   # nothing to control: the end-of-player teardown drops the keyboard
+    if p is None or (p.now is None and back != "c_music"):
+        return   # nothing to control: the end-of-player teardown drops the keyboard.
+    # a channel screen keeps its carrier even when idle - it carries Add Song.
     from . import rk
     conv = rk.convert(_ctl_kb(cid, p, back), persistent=True)
     if not conv:
