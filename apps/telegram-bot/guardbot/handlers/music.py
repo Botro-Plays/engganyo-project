@@ -510,8 +510,9 @@ async def _show_panel(bot, chat_id: int, p: "voice.Player") -> None:
         return
     if kb is not None:
         try:
-            c = await bot.send_message(chat_id, "🎛\nControls", entities=_hidden_mention(uid),
-                                       reply_markup=kb, reply_to_message_id=p.panel_id)
+            c = await bot.send_message(chat_id, "🎛 Controls", entities=_hidden_mention(uid),
+                                       reply_markup=kb,
+                                       reply_to_message_id=t.get("cmd_mid") or p.panel_id)
             p.kb_reply = c.message_id   # the carrier's id doubles as the "keyboard armed" flag
             rk.untrack(chat_id, c.message_id, uid, bid)
         except TelegramError:
@@ -551,7 +552,8 @@ async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
             pass
     try:
         m = await bot.send_message(chat_id, "🎵", entities=_hidden_mention(p.kb_uid),
-                                   reply_markup=ReplyKeyboardRemove(selective=True))
+                                   reply_markup=ReplyKeyboardRemove(selective=True),
+                                   reply_to_message_id=(p.kb_track or {}).get("cmd_mid"))
         asyncio.get_running_loop().create_task(rk._later_delete(bot, chat_id, m.message_id, 6))
     except TelegramError:
         pass
@@ -997,7 +999,11 @@ async def _dm_controls(bot, dmid: int, uid: int, cid: int, p: "voice.Player | No
         rec_mid = (database.get().kv_get(rk.key(dmid, uid), None) or {}).get("mid")
         if rec_mid != keep_mid:   # the live card can sit in the record - never delete it
             await rk._forget_previous(bot, dmid, uid)   # drop the screen they came from
-        m = await bot.send_message(dmid, "🎛\n<b>Controls</b>", parse_mode="HTML", reply_markup=kb)
+        np = rk.NO_PICTURE.set(True)   # the carrier stays a plain text line, not a photo card
+        try:
+            m = await bot.send_message(dmid, "🎛 <b>Controls</b>", parse_mode="HTML", reply_markup=kb)
+        finally:
+            rk.NO_PICTURE.reset(np)
     except TelegramError:
         return
     _CARRIERS[dmid] = m.message_id

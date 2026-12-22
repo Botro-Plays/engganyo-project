@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 PH = "Pick an option…"
 
 
+NO_PICTURE: ContextVar = ContextVar("no_picture", default=False)  # opt a single send out of the section-photo card
 CUR_BOT: ContextVar = ContextVar("cur_bot", default=0)    # the bot (main or clone) handling this update
 CUR_CHAT: ContextVar = ContextVar("cur_chat", default=0)  # the chat the update came from
 CUR_USER: ContextVar = ContextVar("cur_user", default=0)
@@ -495,7 +496,7 @@ class KBot(ExtBot):
             await asyncio.gather(*cleanups)
         slug = None
         if endpoint == "sendMessage" and reply_markup is not None and isinstance(chat_id, int) and chat_id > 0:
-            slug = None if isinstance(reply_markup, (ForceReply, ReplyKeyboardRemove)) else _picture_for(orig_text)
+            slug = None if NO_PICTURE.get() or isinstance(reply_markup, (ForceReply, ReplyKeyboardRemove)) else _picture_for(orig_text)
         if slug:
             from .. import cards
             text = data.get("text")
