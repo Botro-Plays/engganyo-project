@@ -538,22 +538,11 @@ async def _refresh_panel(bot, chat_id: int) -> None:
         return
     t = p.now
     if t is not None and p.kb_track is not t:
-        # a new track: the requester gets the controls in their DM; chats where
-        # the requester has no open DM keep the classic group/channel post
-        if not p.chan and t.get("uid") and await _send_private_panel(bot, t["uid"], chat_id, p):
-            p.dm_panels = {k: v for k, v in p.dm_panels.items() if k == t["uid"]}   # only the live requester's screen ticks
-            p.dm_media.intersection_update(p.dm_panels)
-            p.kb_track = t
-            if p.panel_id is not None:
-                try:
-                    await bot.delete_message(chat_id, p.panel_id)
-                except TelegramError:
-                    pass
-                p.panel_id = None
+        # a new track: groups get a fresh panel post; channels post nothing
+        if p.chan:
+            p.kb_track = t   # channel post edits in place - no fresh post per track
         else:
             return await _show_panel(bot, chat_id, p)
-    if p.chan and t is not None and p.kb_track is not t:
-        p.kb_track = t   # channel post edits in place - no fresh post per track
     if p.panel_id is None and not p.dm_panels:
         if t is None:
             await _drop_keyboard(bot, chat_id, p)
@@ -1097,26 +1086,11 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
 
     vc = database.get().get_path(chat.id, "music.vc", True)
     status = None if chan else await say(ctx, chat.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])))
-    # the requester's DM gets its own animated searching post: when the song
-    # plays it edits into the private player card - one message, never churned
-    dm_status = None
-    u0 = update.effective_user
-    if not chan and u0 is not None:
-        try:
-            dm_status = await ctx.bot.send_message(
-                u0.id, tr(chat.id, "MUSIC_SEARCHING", query=esc(query[:80])),
-                parse_mode="HTML", disable_web_page_preview=True)
-        except TelegramError:
-            dm_status = None
-    anims = []
+    anim = None
     if status is not None:
-        anims.append(asyncio.get_running_loop().create_task(
+        anim = asyncio.get_running_loop().create_task(
             _animate_search(ctx.bot, chat.id, status.message_id, query,
-                            photo=bool(getattr(status, "photo", None)))))
-    if dm_status is not None:
-        anims.append(asyncio.get_running_loop().create_task(
-            _animate_search(ctx.bot, u0.id, dm_status.message_id, query,
-                            photo=bool(getattr(dm_status, "photo", None)))))
+                            photo=bool(getattr(status, "photo", None))))
     if vc:
         # the call engine takes seconds to boot - start it while the song resolves;
         # the callback drains any startup error so nothing is left unretrieved
@@ -1125,8 +1099,7 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     try:
         track = await _resolve(query, vc)
     finally:
-        for a in anims:
-            await _stop_search_anim(a)
+        await _stop_search_anim(anim)
 
     res = None
     if track is not None:
@@ -1147,50 +1120,17 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
         if p is not None:
             p.chan = chat.type == "channel"
         if res == "playing" and p is not None:
-            _ensure_progress(chat.id)   # before the panel send: the clock must survive a failed keyboard
-            # groups go private-first: the requester's DM searching post edits
-            # into the player card - one message for the whole request. A user
-            # with no open DM keeps the classic group panel as the fallback.
-            if p.chan:
-                await _show_panel(ctx.bot, chat.id, p)
-            elif dm_status is not None:
-                m = await _edit_status(ctx.bot, u0.id, dm_status,
-                                       _private_text(chat.id, p), _ctl_kb(chat.id, p, "home"))
-                if m is not None:
-                    _register_dm_panel(p, u0.id, m, dm_status.message_id)
-                    p.kb_track = p.now
-                else:
-                    await _show_panel(ctx.bot, chat.id, p)
-            elif not track.get("uid") or \
-                    not await _send_private_panel(ctx.bot, track["uid"], chat.id, p):
-                await _show_panel(ctx.bot, chat.id, p)
-            else:
-                p.kb_track = p.now
             if status is not None:
                 try:
                     await status.delete()
                 except TelegramError:
                     pass
+            _ensure_progress(chat.id)   # before the panel send: the clock must survive a failed keyboard
+            await _show_panel(ctx.bot, chat.id, p)   # groups: the classic panel post; channels: silent
             return
         if res == "queued" and p is not None:
             text = tr(chat.id, "MUSIC_QUEUED", n=len(p.queue), title=esc(track["title"]))
-            sent_dm = False
-            if not p.chan and dm_status is not None:
-                sent_dm = await _edit_status(ctx.bot, u0.id, dm_status, text) is not None
-            elif not p.chan and track.get("uid"):
-                try:
-                    await ctx.bot.send_message(track["uid"], text, parse_mode="HTML",
-                                               disable_web_page_preview=True)
-                    sent_dm = True
-                except TelegramError:
-                    pass
-            if sent_dm:
-                if status is not None:
-                    try:
-                        await status.delete()
-                    except TelegramError:
-                        pass
-            elif status is not None:
+            if status is not None:
                 try:
                     await ctx.bot.edit_message_text(
                         chat_id=chat.id, message_id=status.message_id,
@@ -1240,8 +1180,6 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
     if not sent and not chan:
         key = "MUSIC_FULL" if track is not None and res == "full" else "MUSIC_NOT_FOUND"
         # one message per request: the searching post becomes the answer
-        if dm_status is not None:
-            await _edit_status(ctx.bot, u0.id, dm_status, tr(chat.id, key))
         if status is not None:
             try:
                 await ctx.bot.edit_message_text(chat_id=chat.id, message_id=status.message_id,
@@ -1250,17 +1188,11 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
                 pass
         else:
             await say(ctx, chat.id, tr(chat.id, key))
-    else:
-        if dm_status is not None:
-            try:
-                await dm_status.delete()   # the file went to the group - no orphan DM note
-            except TelegramError:
-                pass
-        if status is not None:
-            try:
-                await status.delete()
-            except TelegramError:
-                pass
+    elif status is not None:
+        try:
+            await status.delete()
+        except TelegramError:
+            pass
 
 
 async def channel_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> bool:
