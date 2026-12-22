@@ -592,6 +592,15 @@ async def on_press(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     rec = database.get().kv_get(key(chat.id, user.id), None)
     cb = rec["map"].get(msg.text) if rec else None
+    if cb is None and rec:
+        # clients may trim or re-encode the button label (emoji, spaces,
+        # dropped VS16 variation selectors): fall back to normalized matches
+        # before calling it a dead button
+        _t = msg.text.strip()
+        cb = next((v for k, v in rec["map"].items() if k.strip() == _t), None)
+        if cb is None:
+            _bare = _t.replace("\ufe0f", "")
+            cb = next((v for k, v in rec["map"].items() if k.strip().replace("\ufe0f", "") == _bare), None)
     if cb is None:
         # a tap on a bottom button of an older screen: navigation labels still work, they lead to the Main menu
         import re as _re

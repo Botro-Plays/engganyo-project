@@ -1051,8 +1051,8 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
         except TelegramError:
             return
     if p is not None:
-        _register_dm_panel(p, dmid, m, mid or qmsg.message_id,
-                           src="show", uid=q.from_user.id, bot=bot)
+        _register_dm_panel(p, dmid, m, mid, src="show", uid=q.from_user.id,
+                           bot=bot)
     if isinstance(q, rk.RKQuery):
         await _dm_controls(bot, dmid, q.from_user.id, cid, p, back)
 
@@ -1141,8 +1141,11 @@ async def in_music_add(update, ctx, pend, msg):
     from .menu import clear_pending
     clear_pending(pend["user_id"], pend["chat_id"])
     vc = database.get().get_path(cid, "music.vc", True)
-    status = await msg.reply_text(tr(cid, "MUSIC_SEARCHING", query=esc(query[:80])),
-                                  parse_mode="HTML")
+    # plain card, not reply_text: a home keyboard on the status would freeze
+    # the searching animation and block the morph into the player card
+    status = await _dm_card_send(ctx.bot, msg.chat.id,
+                                 tr(cid, "MUSIC_SEARCHING", query=esc(query[:80])),
+                                 u.id if u else 0)
     anim = asyncio.get_running_loop().create_task(
         _animate_search(ctx.bot, msg.chat.id, status.message_id, query, lang=cid,
                         photo=bool(getattr(status, "photo", None)))) if status else None
@@ -1172,10 +1175,9 @@ async def in_music_add(update, ctx, pend, msg):
                                uid=msg.from_user.id)
         if p is not None:
             mid = getattr(m, "message_id", None)
-            if mid is None or (status is not None and mid == status.message_id):
-                # the edit landed on the searching message itself: it was sent
-                # in update context, so rk attached the home keyboard and made
-                # it uneditable - swap in a truly plain card
+            if mid is None:
+                # a non-Message reply (bool/None) would register the status
+                # mid as the panel - send a real card instead
                 m = await _dm_card_send(ctx.bot, msg.chat.id, _private_text(cid, p),
                                         msg.from_user.id)
             _register_dm_panel(p, msg.chat.id, m, src="add",
