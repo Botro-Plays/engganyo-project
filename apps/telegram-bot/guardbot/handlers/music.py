@@ -569,7 +569,9 @@ async def _refresh_panel(bot, chat_id: int) -> None:
         except TelegramError as e:
             # the screen is gone (deleted, or rk replayed it as a new message):
             # re-send the player once, drop the screen only if even that fails
-            voice._last_errors[chat_id] = f"dm edit {mid}: {type(e).__name__}: {e}"   # Check Helper shows it
+            voice._last_errors[chat_id] = (
+                f"dm edit {mid} ({_DM_SRC.get(dmid, '?')} photo={dmid in p.dm_media}): "
+                f"{type(e).__name__}: {e}")   # Check Helper shows it
             if not await _resend_dm_panel(bot, dmid, chat_id, p):
                 p.dm_panels.pop(dmid, None)
                 p.dm_media.discard(dmid)
@@ -878,13 +880,23 @@ def _private_text(cid: int, p: "voice.Player | None") -> str:
     return _panel_text(cid, p) if p is not None and p.now is not None else tr(cid, "MUSIC_DONE")
 
 
-def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None = None) -> None:
+_DM_SRC: dict = {}   # {dm chat id: "src:mid"} - what the registered panel mid actually is
+
+
+def _register_dm_panel(p: "voice.Player", dmid: int, m, fallback_mid: int | None = None,
+                       src: str = "?", uid: int = 0, bot=None) -> None:
     """Track a private player screen for ticking. Photo cards (rk section
-    pictures) take caption edits; plain text panels take text edits."""
+    pictures) take caption edits; plain text panels take text edits. The mid
+    also leaves rk's tidy list: some callers register a message that was sent
+    by the prompt machinery and a later sweep would delete the live card."""
     mid = getattr(m, "message_id", None) or fallback_mid
     if mid is None:
         return
     p.dm_panels[dmid] = mid
+    _DM_SRC[dmid] = f"{src}:{mid}"
+    if bot is not None:
+        from . import rk
+        rk.untrack(dmid, mid, uid or dmid, rk.bot_id_of(bot))
     if m is None:
         return   # registration repair only: the photo/text flag stays as it was
     if getattr(m, "photo", None):
@@ -981,7 +993,7 @@ async def _resend_dm_panel(bot, dmid: int, cid: int, p: "voice.Player") -> bool:
         m = await _dm_card_send(bot, dmid, _private_text(cid, p))
     except TelegramError:
         return False
-    _register_dm_panel(p, dmid, m)
+    _register_dm_panel(p, dmid, m, src="resend", bot=bot)
     p.panel_txt = None   # the new message must not be skipped as a no-op edit
     if dmid not in _CARRIERS:
         await _dm_controls(bot, dmid, dmid, cid, p, "c_music" if p.chan else "home")
@@ -1000,7 +1012,7 @@ async def _send_private_panel(bot, uid: int, cid: int, p: "voice.Player") -> boo
         log.info("private music panel for %s failed: %s", uid, e)
         return False
     if m is not None:
-        _register_dm_panel(p, uid, m)
+        _register_dm_panel(p, uid, m, src="priv", uid=uid, bot=bot)
         await _dm_controls(bot, uid, uid, cid, p, "home")
         return True
     return False
@@ -1036,7 +1048,8 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
         except TelegramError:
             return
     if p is not None:
-        _register_dm_panel(p, dmid, m, mid or qmsg.message_id)
+        _register_dm_panel(p, dmid, m, mid or qmsg.message_id,
+                           src="show", uid=q.from_user.id, bot=bot)
     if isinstance(q, rk.RKQuery):
         await _dm_controls(bot, dmid, q.from_user.id, cid, p, back)
 
@@ -1155,7 +1168,8 @@ async def in_music_add(update, ctx, pend, msg):
         m = await _edit_status(ctx.bot, msg.chat.id, status, _private_text(cid, p),
                                uid=msg.from_user.id)
         if p is not None:
-            _register_dm_panel(p, msg.chat.id, m, status.message_id)
+            _register_dm_panel(p, msg.chat.id, m, status.message_id,
+                               src="add", uid=msg.from_user.id, bot=ctx.bot)
             await _dm_controls(ctx.bot, msg.chat.id, msg.from_user.id, cid, p, "c_music")
         return True
     if res == "queued" and p is not None:
@@ -1353,7 +1367,8 @@ async def open_private(update, ctx, cid: int):
                                           parse_mode="HTML")
     m = await _dm_card_send(ctx.bot, update.effective_chat.id, _private_text(cid, p), u.id)
     if m is not None and p is not None:
-        _register_dm_panel(p, update.effective_chat.id, m)
+        _register_dm_panel(p, update.effective_chat.id, m,
+                           src="open", uid=u.id, bot=ctx.bot)
         await _dm_controls(ctx.bot, update.effective_chat.id, u.id, cid, p,
                            "c_music" if p.chan else "home")
 
