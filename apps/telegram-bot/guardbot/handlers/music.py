@@ -508,13 +508,14 @@ async def _show_channel_panel(bot, chat_id: int, p: "voice.Player") -> None:
 
 async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
     """Playback ended or a new requester: the old requester's keyboard goes away."""
-    if p.kb_reply is None:
+    if p.kb_reply is None and not (p.kb_by or p.kb_uid):
         return
     from . import rk
-    try:
-        await bot.delete_message(chat_id, p.kb_reply)   # the carrier message - its keyboard dies with it
-    except TelegramError:
-        pass
+    if p.kb_reply is not None:
+        try:
+            await bot.delete_message(chat_id, p.kb_reply)   # the carrier message - its keyboard dies with it
+        except TelegramError:
+            pass
     try:
         m = await bot.send_message(chat_id, f"🎵 {p.kb_by or ''}".strip(), parse_mode="HTML",
                                    reply_markup=ReplyKeyboardRemove(selective=True))
