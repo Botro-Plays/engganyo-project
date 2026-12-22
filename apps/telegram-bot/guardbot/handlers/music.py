@@ -828,6 +828,10 @@ def _ctl_kb(cid: int, p: "voice.Player | None", back: str | None = "c_music") ->
                  B("🔀 Shuffle", callback_data=f"mu|{cid}|h"),
                  B("⏩ +30s", callback_data=f"mu|{cid}|k")],
                 [B("📃 Queue", callback_data=f"mu|{cid}|q")]]
+    # a switch-inline button carries no callback_data, so rk.convert() leaves the
+    # whole markup inline: the player screen keeps real buttons that edits can
+    # attach and refresh, instead of becoming a delete+re-send bottom-keyboard
+    rows.append([B("🔎 New Song", switch_inline_query_current_chat="/music ")])
     if back == "c_music":
         rows.append([B("🎵 Add Song", callback_data=f"mu|{cid}|a")])
         rows.append([B("🔙 Back", callback_data=f"m|{cid}|{back}")])
@@ -939,6 +943,13 @@ async def _show_private_panel(q, cid: int, p: "voice.Player | None", back: str =
             return
     if p is not None:
         _register_dm_panel(p, dmid, m, mid or qmsg.message_id)
+        mid = p.dm_panels.get(dmid)
+        if mid is not None:
+            try:   # keep the controls' repeat label fresh on the same message
+                await bot.edit_message_reply_markup(chat_id=dmid, message_id=mid,
+                                                    reply_markup=_ctl_kb(cid, p, back))
+            except TelegramError:
+                pass
 
 
 async def _animate_search(bot, chat_id: int, mid: int, query: str,
