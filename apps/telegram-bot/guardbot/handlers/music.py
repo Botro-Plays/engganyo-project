@@ -557,9 +557,10 @@ async def _refresh_panel(bot, chat_id: int) -> None:
                 parse_mode="HTML", disable_web_page_preview=True)
         except RetryAfter:
             return   # rate limited: skip this tick, retry the same text next second
-        except TelegramError:
+        except TelegramError as e:
             # the panel message is gone or uneditable: editing a ghost freezes
             # the card at whatever it last showed - rebuild it once instead
+            voice._last_errors[chat_id] = f"panel edit: {type(e).__name__}: {e}"   # debug: Check Helper shows it
             p.panel_id = None
             if t is not None:
                 return await _show_panel(bot, chat_id, p)
