@@ -554,20 +554,6 @@ function inviteUrlField(): string {
   </table>`;
 }
 
-/* Promotional banner: gold-bordered panel advertising the free first campaign. */
-function promoBanner(): string {
-  const inner = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-    <tr>
-      <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.gold};padding:16px 18px;">
-        <p style="margin:0;font-size:14px;font-weight:800;color:${PX.gold};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;">
-          <a href="${INVITE_BASE}" target="_blank" style="color:${PX.gold};text-decoration:none;">Run your campaign for free</a>
-        </p>
-      </td>
-    </tr>
-  </table>`;
-  return hardShadow(inner, true, 3);
-}
-
 export function campaignInviteEmailTemplate(data: { username?: string }): string {
   const greeting = data.username
     ? `Hi <strong style="color:${PX.text};">${data.username}</strong>, `
@@ -576,7 +562,7 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
     ${cardHead(
       'Launch',
       PX.brand,
-      'Create a campaign',
+      'Create a campaign for free!',
       `${greeting}here is your campaign form, ready to go. Tap any field and it opens on the site so you can finish it there.`,
     )}
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -593,11 +579,6 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
         </td>
       </tr>
       <tr>
-        <td class="px-pad" style="padding:18px 36px 8px;">
-          ${promoBanner()}
-        </td>
-      </tr>
-      <tr>
         <td class="px-pad" align="center" style="padding:24px 36px 30px;">
           ${ctaButton(INVITE_BASE, 'Create campaign', PX.brand)}
         </td>
@@ -605,8 +586,8 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
       <tr>
         <td class="px-pad" style="padding:0 36px 34px;">
           ${noteBox(
-            `New here? No problem. Tap any field and we will ask you to sign up or log in first. ` +
-            `Then you come right back to this same form.`,
+            `It only takes a minute. Sign up or log in and you land right back on this form, ` +
+            `ready to launch.`,
           )}
         </td>
       </tr>
