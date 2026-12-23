@@ -475,6 +475,19 @@ async def enqueue(chat_id: int, track: dict, bot=None) -> str:
     return "playing" if p.now is track else "queued"
 
 
+async def played_seconds(chat_id: int) -> float | None:
+    """The engine's own played-time for this chat's call, None when there is no
+    call or the engine cannot say. A stalled stream keeps reporting the same
+    number, which is how a silent freeze is noticed."""
+    try:
+        pair = await _app()
+        if pair is None or chat_id not in (await pair[0].calls):
+            return None
+        return float(await pair[0].time(chat_id))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 async def call_alive(chat_id: int) -> bool:
     """True while the Helper's call in this chat is still registered - when it
     drops (kick, crash, closed voice chat) no stream_end may ever arrive, so the

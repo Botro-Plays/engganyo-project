@@ -43,6 +43,7 @@ PROGRESS_EVERY = 5     # seconds between panel edits while a track plays:
                        # saturates it and queues every real reply behind retries
 ALIVE_EVERY = 16       # seconds between "is the call still alive" checks
 _progress_tasks: dict[int, asyncio.Task] = {}
+_played_at: dict[int, tuple[float, float]] = {}   # chat_id -> (engine played seconds, probed at)
 _panel_locks: dict[int, asyncio.Lock] = {}   # serialize _show_panel: a tick and a callback must never repost at once
 
 RESULTS = 6          # hits to try in order until one downloads and sends
@@ -763,8 +764,19 @@ async def _refresh_panel(bot, chat_id: int) -> None:
                 chat_id=chat_id, message_id=p.panel_id, text=text,
                 parse_mode="HTML", disable_web_page_preview=True,
                 **({} if t is not None else {"reply_markup": InlineKeyboardMarkup([])}))
-        except RetryAfter:
-            return   # rate limited: skip this tick, retry the same text next second
+        except RetryAfter as e:
+            if t is not None:
+                return   # rate limited: skip this tick, retry the same text next tick
+            # the final write has no next tick - a skipped "Playback stopped"
+            # leaves a frozen Now-playing card forever, so wait it out once
+            await asyncio.sleep(min(getattr(e, "retry_after", 1) or 1, 10))
+            try:
+                await bot.edit_message_text(
+                    chat_id=chat_id, message_id=p.panel_id, text=text,
+                    parse_mode="HTML", disable_web_page_preview=True,
+                    reply_markup=InlineKeyboardMarkup([]))
+            except TelegramError:
+                pass
         except TelegramError as e:
             # the panel message is gone or uneditable: editing a ghost freezes
             # the card at whatever it last showed - rebuild it instead. Keep
@@ -772,11 +784,21 @@ async def _refresh_panel(bot, chat_id: int) -> None:
             voice._last_errors[chat_id] = f"panel edit: {type(e).__name__}: {e}"   # Check Helper shows it
             if t is not None:
                 return await _show_panel(bot, chat_id, p)
+            try:   # nothing may edit it, but a stale "Now playing" corpse must not stay
+                await bot.delete_message(chat_id, p.panel_id)
+            except TelegramError:
+                pass
             p.panel_id = None
     for dmid, mid in list(p.dm_panels.items()):
         try:
             await _edit_panel_msg(bot, dmid, mid, text, dmid in p.dm_media)
-        except RetryAfter:
+        except RetryAfter as e:
+            if t is None:   # final write: no next tick will ever come
+                await asyncio.sleep(min(getattr(e, "retry_after", 1) or 1, 10))
+                try:
+                    await _edit_panel_msg(bot, dmid, mid, text, dmid in p.dm_media)
+                except TelegramError:
+                    pass
             continue   # rate limited: this screen just skips a tick
         except TelegramError as e:
             # the screen is gone (deleted, or rk replayed it as a new message):
@@ -827,10 +849,34 @@ async def _progress_loop(chat_id: int) -> None:
                 p = voice.get(chat_id)
                 if p is None or (p.now is None and not p.queue):
                     return
-                if p.now is not None and tick % (ALIVE_EVERY // PROGRESS_EVERY) == 0 \
-                        and not await voice.call_alive(chat_id):
-                    await _track_ended(chat_id)   # the call died without stream_end (kick/crash): move on
-                    continue
+                if p.now is not None and tick % (ALIVE_EVERY // PROGRESS_EVERY) == 0:
+                    if not p.paused:
+                        dur = p.now.get("duration") or 0
+                        if dur and voice.elapsed(p.now) > dur + 30:
+                            # wall-clock overran the full track and no stream_end
+                            # ever arrived - the call is a zombie: move on
+                            _played_at.pop(chat_id, None)
+                            await _track_ended(chat_id)
+                            continue
+                        played = await voice.played_seconds(chat_id)
+                        if played is not None:
+                            prev = _played_at.get(chat_id)
+                            _played_at[chat_id] = (played, time.time())
+                            if dur and played >= dur - 2:
+                                _played_at.pop(chat_id, None)
+                                await _track_ended(chat_id)   # finished, stream_end never came
+                                continue
+                            if prev and abs(played - prev[0]) <= 0.5 and time.time() - prev[1] > 45:
+                                # the engine reports no audio progress for 45s while
+                                # the call looks alive: a silent stall - end it, the
+                                # resume path restarts the track where it froze
+                                _played_at.pop(chat_id, None)
+                                log.info("music stream stalled at %ss in %s - restarting", played, chat_id)
+                                await _track_ended(chat_id)
+                                continue
+                    if not await voice.call_alive(chat_id):
+                        await _track_ended(chat_id)   # the call died without stream_end (kick/crash): move on
+                        continue
                 if p.now is None or p.paused \
                         or not database.get().get_path(chat_id, "music.progress", True):
                     continue
