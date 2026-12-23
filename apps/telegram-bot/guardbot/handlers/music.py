@@ -38,7 +38,9 @@ async def _music_thread(fn, timeout: float):
     return await asyncio.wait_for(
         asyncio.get_running_loop().run_in_executor(_MUSIC_POOL, fn), timeout=timeout)
 
-PROGRESS_EVERY = 1     # seconds between panel edits while a track plays
+PROGRESS_EVERY = 5     # seconds between panel edits while a track plays:
+                       # ~20 msgs/min is the per-chat bot cap, one edit a second
+                       # saturates it and queues every real reply behind retries
 ALIVE_EVERY = 16       # seconds between "is the call still alive" checks
 _progress_tasks: dict[int, asyncio.Task] = {}
 _panel_locks: dict[int, asyncio.Lock] = {}   # serialize _show_panel: a tick and a callback must never repost at once
