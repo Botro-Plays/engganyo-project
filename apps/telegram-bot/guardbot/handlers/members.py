@@ -917,6 +917,8 @@ async def fsub_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = int(q.data.split(":")[1])
     if q.from_user.id != uid:
         return await q.answer(tr(None, "NOT_FOR_YOU"), show_alert=True)
+    from . import filters as _f   # they say they joined: the next message must re-probe, not reuse the cache
+    _f._fsub_cache.pop((q.message.chat.id, uid), None)
     await q.answer("✅")
     try:
         await q.message.delete()

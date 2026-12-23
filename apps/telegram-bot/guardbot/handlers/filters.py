@@ -23,6 +23,10 @@ log = logging.getLogger(__name__)
 _pic_cache: dict[int, tuple[float, bool]] = {}
 _bio_cache: dict[int, tuple[float, str]] = {}
 _nsfw_seen: dict[str, bool] = {}
+# force-subscribe membership probes: one Bot-API round trip per message otherwise.
+# Members are trusted for 10 min, non-members for 1 min (their messages are deleted
+# anyway - the short window just keeps a spam burst from hammering the API).
+_fsub_cache: dict[tuple[int, int], tuple[float, bool]] = {}
 
 
 # ------------------------------------------------------------------ blocklists
@@ -531,11 +535,19 @@ async def _force_checks(ctx, chat, msg, uid, name, perms, s, thread) -> bool:
         return False
     fs = s["fsub"]
     if fs["on"] and fs["channel"]:
-        try:
-            m = await ctx.bot.get_chat_member(fs["channel"], uid)
-            ok = m.status in ("member", "administrator", "creator") or (m.status == "restricted" and m.is_member)
-        except TelegramError:
-            ok = True  # bot cannot verify -> do not punish
+        fkey = (chat.id, uid)
+        ent = _fsub_cache.get(fkey)
+        if ent is not None and time.time() - ent[0] < (600 if ent[1] else 60):
+            ok = ent[1]
+        else:
+            try:
+                m = await ctx.bot.get_chat_member(fs["channel"], uid)
+                ok = m.status in ("member", "administrator", "creator") or (m.status == "restricted" and m.is_member)
+            except TelegramError:
+                ok = True  # bot cannot verify -> do not punish
+            if len(_fsub_cache) > 20000:
+                _fsub_cache.clear()
+            _fsub_cache[fkey] = (time.time(), ok)
         if not ok:
             try:
                 await msg.delete()
