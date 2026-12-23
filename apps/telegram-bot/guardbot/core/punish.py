@@ -43,6 +43,29 @@ def schedule_delete(chat_id: int, message_id: int, secs: int):
                          (chat_id, message_id, now() + min(int(secs), 47 * 3600)))
 
 
+async def delete_any(ctx, chat_id: int, message_id: int) -> bool:
+    """Delete a message, trying every family bot that serves the chat when this bot cannot
+    (the poster may be a clone, or this app may lack delete rights there)."""
+    try:
+        await ctx.bot.delete_message(chat_id, message_id)
+        return True
+    except TelegramError:
+        pass
+    from ..handlers.clones import bot_for
+    for bid in database.get().bots_in(chat_id):
+        if bid == ctx.bot.id:
+            continue
+        b = bot_for(bid)
+        if not b:
+            continue
+        try:
+            await b.delete_message(chat_id, message_id)
+            return True
+        except TelegramError:
+            continue
+    return False
+
+
 async def say(ctx: ContextTypes.DEFAULT_TYPE, chat_id: int, text: str, *, kind: str = "reply", thread: int | None = None,
               reply_to: int | None = None, markup=None, auto_delete: int | None = None, for_user: int | None = None):
     """Send an HTML message to the group, honouring the 'scheduled deletion' settings.

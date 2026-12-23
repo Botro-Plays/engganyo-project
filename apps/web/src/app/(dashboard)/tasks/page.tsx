@@ -8,7 +8,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import {
   Loader2, ExternalLink, X, CheckCircle2, Clock,
   ChevronLeft, ChevronRight, Send, Flag, Upload, AlertTriangle,
-  CircleDot, Loader, XCircle, Plus, Swords, Search,
+  CircleDot, Loader, XCircle, Plus, Swords, Search, Megaphone,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -421,28 +421,6 @@ function TasksPageInner() {
 
   const enabledPlatforms = publicConfig?.enabledPlatforms ?? null;
 
-  // ─── Daily task limits ───────────────────────────────────
-  const { data: limitsData } = useQuery({
-    queryKey: ['tasks', 'limits'],
-    queryFn: async () => {
-      try {
-        const res = await apiClient.get<ApiResponse<{
-          dailyLimit: number | null;
-          tasksCompletedToday: number | null;
-          remaining: number | null;
-          bonus: number;
-          trustLevel: string;
-          vipTier: { name: string; displayName: string; level: number; color: string } | null;
-        }>>('tasks/limits');
-        return res.data.data;
-      } catch (err) {
-        console.error('Failed to fetch task limits:', err);
-        return null;
-      }
-    },
-    enabled: !!user && isAuthenticated,
-  });
-
   // ─── Browse tasks ──────────────────────────────────────────
   // Accumulating "Show more" feed: each page is a separate cached request so
   // revisiting a filter never refetches earlier batches. Server meta keeps
@@ -478,7 +456,7 @@ function TasksPageInner() {
           ? lastPage.meta.page + 1
           : undefined,
       enabled: tab === 'browse' && isAuthenticated,
-      refetchInterval: 60_000,
+      refetchInterval: 300_000,
     });
 
   const browseItems = useMemo(
@@ -517,7 +495,7 @@ function TasksPageInner() {
       }
     },
     enabled: tab === 'challenges' && isAuthenticated,
-    refetchInterval: 60_000,
+    refetchInterval: 300_000,
   });
 
   const claimMutation = useMutation({
@@ -573,7 +551,7 @@ function TasksPageInner() {
     },
     // also needed on the browse tab: myTaskStatusMap drives the "resume" badges
     enabled: isAuthenticated,
-    refetchInterval: 60_000,
+    refetchInterval: 300_000,
   });
 
   // My-tasks status strip: same server summary the dashboard uses, shared
@@ -855,22 +833,6 @@ function TasksPageInner() {
             <ChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
-        {limitsData && typeof limitsData.dailyLimit === 'number' && (
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-sc-text">Daily limit:</span>
-            <span className={`font-medium ${limitsData.remaining === 0 ? 'text-red-400' : 'text-sc-text'}`}>
-              {limitsData.tasksCompletedToday ?? 0}/{limitsData.dailyLimit} done
-            </span>
-            {typeof limitsData.remaining === 'number' && limitsData.remaining > 0 && (
-              <span className="text-green-400">({limitsData.remaining} left)</span>
-            )}
-            {limitsData.bonus > 0 && limitsData.vipTier && (
-              <span className="text-brand-400 flex items-center gap-0.5" style={{ color: limitsData.vipTier.color }}>
-                +{limitsData.bonus} {limitsData.vipTier.displayName}
-              </span>
-            )}
-          </div>
-        )}
       </div>
 
       {/* ── Assign error banner ── */}
@@ -884,6 +846,20 @@ function TasksPageInner() {
       {/* ── Browse tab ── */}
       {tab === 'browse' && (
         <>
+          {/* Campaign-creation nudge: earning is only half the loop */}
+          <Link
+            href="/campaigns?new=1"
+            className="card-glass rounded-xl p-4 mb-4 border-brand-500/30 bg-brand-500/5 flex items-center gap-3 hover:bg-brand-500/10 transition-colors group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-brand-500/15 flex items-center justify-center shrink-0">
+              <Megaphone className="w-5 h-5 text-brand-300" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-sc-text">Want results faster? Create a campaign</p>
+              <p className="text-xs text-sc-muted mt-0.5">Put your link in front of everyone earning here - credits you earn become the reward pool.</p>
+            </div>
+            <ChevronRight className="w-4 h-4 text-sc-dim group-hover:text-brand-300 transition-colors shrink-0" />
+          </Link>
           {/* Platform ToS disclaimer */}
           <div className="mb-4 px-4 py-3 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />

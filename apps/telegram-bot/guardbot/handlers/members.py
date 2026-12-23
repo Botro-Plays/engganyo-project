@@ -18,7 +18,7 @@ from telegram.ext import (CallbackQueryHandler, ChatJoinRequestHandler, ChatMemb
 
 from .. import database
 from ..core import perms as P
-from ..core.punish import apply_pun, ban, kick, log_event, mute, say, schedule_delete, unmute
+from ..core.punish import apply_pun, ban, delete_any, kick, log_event, mute, say, schedule_delete, unmute
 from ..core.registry import ACTIONS, action, on_input
 from ..core.utils import esc, fmt_dur, fullname, mention, now, send_msgdata, tz_now
 from ..lang import tr
@@ -123,6 +123,7 @@ async def handle_join(ctx, chat, user, inviter=None, link_name=None, at: int = 0
             await apply_pun(ctx, chat, inviter.id, fullname(inviter), s["blocks"]["bots_added"], tr(chat.id, "R_BOTADD"))
         return
     if perms.level >= 3:
+        await _clear_captcha(ctx, chat.id, user.id)  # staff never checks: any stale pending + note go away
         return
 
     # multiple join (raid) protection
@@ -141,6 +142,7 @@ async def handle_join(ctx, chat, user, inviter=None, link_name=None, at: int = 0
         if hit and (s["checks"]["mode"] in ("both", "join") or hit[1] == tr(chat.id, "R_BLOCKLIST")):
             pun, reason = hit
             if await apply_pun(ctx, chat, user.id, fullname(user), pun, reason):
+                await _clear_captcha(ctx, chat.id, user.id)  # punished on arrival: the pending check + note go too
                 return
 
     # captcha / welcome
@@ -161,6 +163,7 @@ async def handle_join(ctx, chat, user, inviter=None, link_name=None, at: int = 0
         if not cap["mute_until_solved"] or cap["kind"] == "presentation":
             await apply_join_block(ctx, chat, user, s)
         return
+    await _clear_captcha(ctx, chat.id, user.id)  # no check is running for them (off / skipped): nothing stays pending
     await apply_join_block(ctx, chat, user, s)
     if s["welcome"]["on"] and not helper:
         await send_welcome(ctx, chat.id, user)
@@ -182,15 +185,9 @@ async def handle_leave(ctx, chat, user, at: int = 0):
     if pend_c:  # the unanswered check disappears with the person who left
         extra = json.loads(pend_c["extra"] or "{}")
         if pend_c["msg_id"]:
-            try:
-                await ctx.bot.delete_message(extra.get("dm") or chat.id, pend_c["msg_id"])
-            except TelegramError:
-                pass
+            await delete_any(ctx, extra.get("dm") or chat.id, pend_c["msg_id"])
         if extra.get("gmsg"):
-            try:
-                await ctx.bot.delete_message(chat.id, extra["gmsg"])
-            except TelegramError:
-                pass
+            await delete_any(ctx, chat.id, extra["gmsg"])
     await log_event(ctx, chat.id, f"➖ {mention(user.id, fullname(user))} (<code>{user.id}</code>)", "leave")
     try:  # Helper accounts are staff: leave-blocks never ban them
         from .. import userbot
@@ -375,16 +372,21 @@ async def _post_dm_note(ctx, chat_id: int, user, cap: dict):
     text = tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=limit)
     markup = InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_DM_BTN"), url=link)]])
     thread = cap.get("topic") or None
+    note = None
     try:
-        return await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
+        note = await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
                                           **({"message_thread_id": thread} if thread else {}))
     except TelegramError:
-        if not thread:
-            return None
-        try:
-            return await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup)
-        except TelegramError:
-            return None
+        if thread:
+            try:
+                note = await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup)
+            except TelegramError:
+                note = None
+    if note is not None:
+        # the note exists only to push the person into the DM: it dies with the check
+        # (or in a day for untimed checks) even when no resolve path reaches it
+        schedule_delete(chat_id, note.message_id, cap["timeout"] or 86400)
+    return note
 
 
 def _captcha_expiry(cap: dict) -> int:
@@ -400,10 +402,13 @@ async def _drop_pending_msgs(ctx, chat_id: int, user_id: int):
     x = json.loads(old["extra"] or "{}")
     for mid, where in ((x.get("gmsg"), chat_id), (old["msg_id"], x.get("dm") or chat_id), (x.get("dmmsg"), user_id)):
         if mid:
-            try:
-                await ctx.bot.delete_message(where, mid)
-            except TelegramError:
-                pass
+            await delete_any(ctx, where, mid)
+
+
+async def _clear_captcha(ctx, chat_id: int, user_id: int):
+    """No check will run for this person: drop the pending row AND its group note + check."""
+    await _drop_pending_msgs(ctx, chat_id, user_id)
+    database.get().x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user_id))
 
 
 async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
@@ -578,20 +583,11 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
     extra = json.loads(pend["extra"] or "{}")
     d.x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user.id))
     if pend["msg_id"] and (s["captcha"]["del_msg"] or pend["join_request"]):
-        try:
-            await ctx.bot.delete_message(extra.get("dm") or chat_id, pend["msg_id"])
-        except TelegramError:
-            pass
+        await delete_any(ctx, extra.get("dm") or chat_id, pend["msg_id"])
     if extra.get("gmsg"):
-        try:
-            await ctx.bot.delete_message(chat_id, extra["gmsg"])
-        except TelegramError:
-            pass
+        await delete_any(ctx, chat_id, extra["gmsg"])
     if extra.get("dmmsg"):
-        try:
-            await ctx.bot.delete_message(pend["user_id"], extra["dmmsg"])
-        except TelegramError:
-            pass
+        await delete_any(ctx, pend["user_id"], extra["dmmsg"])
     await log_event(ctx, chat_id, f"✅ Captcha solved: {mention(user.id, fullname(user))}", "captcha")
     chat = types_ns(chat_id)
     if pend["join_request"]:
@@ -655,20 +651,11 @@ async def fail_captcha(ctx, pend):
     extra = json.loads(pend["extra"] or "{}")
     d.x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (cid, uid))
     if pend["msg_id"]:
-        try:
-            await ctx.bot.delete_message(extra.get("dm") or cid, pend["msg_id"])
-        except TelegramError:
-            pass
+        await delete_any(ctx, extra.get("dm") or cid, pend["msg_id"])
     if extra.get("gmsg"):
-        try:
-            await ctx.bot.delete_message(cid, extra["gmsg"])
-        except TelegramError:
-            pass
+        await delete_any(ctx, cid, extra["gmsg"])
     if extra.get("dmmsg"):
-        try:
-            await ctx.bot.delete_message(uid, extra["dmmsg"])
-        except TelegramError:
-            pass
+        await delete_any(ctx, uid, extra["dmmsg"])
     u = d.user(uid)
     name = (u["first_name"] if u else None) or str(uid)
     await log_event(ctx, cid, f"❌ Captcha failed: {mention(uid, name)}", "captcha")

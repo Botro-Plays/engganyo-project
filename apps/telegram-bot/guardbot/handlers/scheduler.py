@@ -10,7 +10,7 @@ from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from .. import database
-from ..core.punish import FULL_PERMS, NO_PERMS, say
+from ..core.punish import FULL_PERMS, NO_PERMS, delete_any, say
 from ..core.utils import hhmm, now, send_msgdata, tz_now
 from ..lang import tr
 
@@ -160,10 +160,7 @@ async def _delete_due(ctx):
     rows = [r for r in d.q("SELECT id,chat_id,message_id FROM scheduled_deletes WHERE at<=? LIMIT 200", (now(),))
             if d.serves(ctx.bot.id, r["chat_id"])]
     for r in rows:
-        try:
-            await ctx.bot.delete_message(r["chat_id"], r["message_id"])
-        except TelegramError:
-            pass
+        await delete_any(ctx, r["chat_id"], r["message_id"])
     if rows:
         d.x(f"DELETE FROM scheduled_deletes WHERE id IN ({','.join(str(r['id']) for r in rows)})")
 

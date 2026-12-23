@@ -5,7 +5,7 @@ import {
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
-import { CompletionStatus, CampaignStatus, ChallengeStatus, TaskType, TransactionType, TrustLevel, NotificationType, Prisma } from '@prisma/client';
+import { CompletionStatus, CampaignStatus, ChallengeStatus, TaskType, TransactionType, NotificationType, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { RedisService } from '../../database/redis.service';
@@ -198,54 +198,6 @@ export class TasksService {
       throw new BadRequestException('Campaign has expired');
     }
 
-    // ── Trust gate: enforce per-tier daily task limits ──────────────────────
-    const isAdminUser = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'MODERATOR';
-    if (!isAdminUser) {
-      const trustRecord = await this.prisma.trustScore.findUnique({
-        where: { userId },
-        select: { level: true },
-      });
-      const trustLevel = trustRecord?.level ?? TrustLevel.NEW;
-      const DAILY_LIMITS: Partial<Record<TrustLevel, number>> = {
-        [TrustLevel.NEW]: 5,
-        [TrustLevel.LOW]: 20,
-        [TrustLevel.MEDIUM]: 50,
-        [TrustLevel.HIGH]: 100,
-        [TrustLevel.VERIFIED]: 200,
-      };
-      let dailyLimit = DAILY_LIMITS[trustLevel];
-      if (dailyLimit !== undefined) {
-        // Apply VIP tier task limit bonus
-        const vipStatus = await this.gamificationService.getVipStatus(userId);
-        const bonus = vipStatus.perks.taskLimitBonus ?? 0;
-        if (bonus > 0) {
-          dailyLimit = dailyLimit + bonus;
-        }
-
-        // Apply active store task-limit boost if present (DB-backed with Redis cache)
-        const taskBoost = await this.storeService.getActiveTaskLimitBoost(userId);
-        const storeBonus = taskBoost?.bonusSlots ?? 0;
-        if (storeBonus > 0) {
-          dailyLimit = dailyLimit + storeBonus;
-        }
-
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
-        const todayCount = await this.prisma.taskCompletion.count({
-          where: {
-            userId,
-            assignedAt: { gte: todayStart },
-            status: { not: CompletionStatus.EXPIRED },
-          },
-        });
-        if (todayCount >= dailyLimit) {
-          throw new BadRequestException(
-            `Daily task limit reached (${dailyLimit} tasks/day for trust level ${trustLevel}${bonus > 0 ? ` + VIP bonus ${bonus}` : ''}${storeBonus > 0 ? ` + Store boost ${storeBonus}` : ''}). Complete more tasks and link social accounts to increase your trust score.`,
-          );
-        }
-      }
-    }
-
     // Check if already assigned or completed
     const existing = await this.prisma.taskCompletion.findUnique({
       where: { campaignId_userId: { campaignId, userId } },
@@ -331,6 +283,7 @@ export class TasksService {
 
     // ── Anti-abuse: social graph concentration ─────────────────
     // Flag (don't block) users whose verified completions are heavily concentrated on one creator
+    const isAdminUser = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'MODERATOR';
     if (!isAdminUser) {
       const creatorCompletions = await this.prisma.taskCompletion.count({
         where: {
@@ -960,65 +913,17 @@ export class TasksService {
   }
 
   async getDailyLimits(userId: string, userRole: string) {
-    const isAdminUser = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'MODERATOR';
-    if (isAdminUser) {
-      return { dailyLimit: null, tasksCompletedToday: null, bonus: 0, vipTier: null };
-    }
-
-    const trustRecord = await this.prisma.trustScore.findUnique({
-      where: { userId },
-      select: { level: true },
-    });
-    const trustLevel = trustRecord?.level ?? TrustLevel.NEW;
-    const DAILY_LIMITS: Partial<Record<TrustLevel, number>> = {
-      [TrustLevel.NEW]: 5,
-      [TrustLevel.LOW]: 20,
-      [TrustLevel.MEDIUM]: 50,
-      [TrustLevel.HIGH]: 100,
-      [TrustLevel.VERIFIED]: 200,
-    };
-    let dailyLimit = DAILY_LIMITS[trustLevel];
-    let bonus = 0;
-    const vipStatus = await this.gamificationService.getVipStatus(userId);
-    if (dailyLimit !== undefined) {
-      bonus = vipStatus.perks.taskLimitBonus ?? 0;
-      if (bonus > 0) {
-        dailyLimit = dailyLimit + bonus;
-      }
-    }
-
-    // Apply active store task-limit boost (DB-backed with Redis cache)
-    const taskBoost = await this.storeService.getActiveTaskLimitBoost(userId);
-    const storeBonus = taskBoost?.bonusSlots ?? 0;
-    if (storeBonus > 0 && dailyLimit !== undefined) {
-      dailyLimit = dailyLimit + storeBonus;
-    }
-
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const tasksCompletedToday = await this.prisma.taskCompletion.count({
-      where: {
-        userId,
-        assignedAt: { gte: todayStart },
-        status: { not: CompletionStatus.EXPIRED },
-      },
-    });
-
+    // Daily task limits were removed: everyone can take as many tasks as they want.
+    void userId;
+    void userRole;
     return {
-      dailyLimit,
-      tasksCompletedToday,
-      remaining: dailyLimit !== undefined ? Math.max(0, dailyLimit - tasksCompletedToday) : null,
-      bonus,
-      storeBonus,
-      trustLevel,
-      vipTier: vipStatus.currentTier
-        ? {
-            name: vipStatus.currentTier.name,
-            displayName: vipStatus.currentTier.displayName,
-            level: vipStatus.currentTier.level,
-            color: ((vipStatus.currentTier.perks as Record<string, unknown>)?.color as string) ?? '#888888',
-          }
-        : null,
+      dailyLimit: null,
+      tasksCompletedToday: null,
+      remaining: null,
+      bonus: 0,
+      storeBonus: 0,
+      trustLevel: null,
+      vipTier: null,
     };
   }
 
