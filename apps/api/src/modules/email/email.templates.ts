@@ -475,22 +475,47 @@ function inviteLabel(text: string): string {
   return `<p style="margin:0 0 8px;font-size:11px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};letter-spacing:1.5px;text-transform:uppercase;">${text}</p>`;
 }
 
-/* One row of the open PlatformSelect listbox: icon glyph in the platform's
-   brand color + task label, matching the site's option rows. Whole row links. */
-function dropdownOption(label: string, glyphColor: string, task: string, first = false): string {
-  return `<tr>
-    <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};${first ? '' : 'border-top:none;'}">
-      <a href="${INVITE_BASE}&task=${task}" target="_blank"
-         style="display:block;padding:10px 14px;font-size:12px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.5px;text-decoration:none;">
-        <span style="color:${glyphColor};">&#9632;</span>&nbsp;&nbsp;${label}
-      </a>
-    </td>
-  </tr>`;
+/* One grid cell under the Task type select: icon glyph in the platform's
+   brand color + task label. Whole cell links to the prefilled form. */
+function gridOption(label: string, glyphColor: string, task: string): string {
+  return `<td width="50%" style="padding:4px;">
+    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+      <tr>
+        <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
+          <a href="${INVITE_BASE}&task=${task}" target="_blank"
+             style="display:block;padding:11px 12px;font-size:11px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.5px;text-decoration:none;">
+            <span style="color:${glyphColor};">&#9632;</span>&nbsp;${label}
+          </a>
+        </td>
+      </tr>
+    </table>
+  </td>`;
 }
 
-/* The site's Task type PlatformSelect, drawn open: select box with icon +
-   label + chevron on top, option rows stacked below. */
+/* The site's Task type PlatformSelect: select box with icon + label + chevron
+   on top, then all supported platforms as a 2-column option grid - reads far
+   better on phones than one long straight list. */
 function inviteDropdown(): string {
+  const options: [string, string, string][] = [
+    ['YouTube &middot; Subscribe', '#FF0000', 'YOUTUBE_SUBSCRIBE'],
+    ['TikTok &middot; Follow', '#FE2C55', 'TIKTOK_FOLLOW'],
+    ['Instagram &middot; Follow', '#E879F9', 'INSTAGRAM_FOLLOW'],
+    ['X (Twitter) &middot; Follow', '#FFFFFF', 'TWITTER_FOLLOW'],
+    ['Facebook &middot; Page Like', '#1877F2', 'FACEBOOK_PAGE_LIKE'],
+    ['Twitch &middot; Follow', '#9146FF', 'TWITCH_FOLLOW'],
+    ['Spotify &middot; Follow', '#1DB954', 'SPOTIFY_FOLLOW'],
+    ['Telegram &middot; Join Channel', '#54A9EB', 'TELEGRAM_JOIN_CHANNEL'],
+    ['Discord &middot; Join Server', '#5865F2', 'DISCORD_JOIN_SERVER'],
+    ['WhatsApp &middot; Join Group', '#25D366', 'WHATSAPP_JOIN_GROUP'],
+    ['Trustpilot &middot; Review', '#00B67A', 'TRUSTPILOT_REVIEW'],
+    ['Google &middot; Review', '#4285F4', 'GOOGLE_REVIEW'],
+    ['Website &middot; Visit', PX.gold, 'WEBSITE_VISIT'],
+    ['Custom &middot; Link', PX.dim, 'CUSTOM_LINK'],
+  ];
+  const rows: string[] = [];
+  for (let i = 0; i < options.length; i += 2) {
+    rows.push(`<tr>${gridOption(...options[i])}${options[i + 1] ? gridOption(...options[i + 1]) : '<td width="50%"></td>'}</tr>`);
+  }
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
       <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.light};padding:0;">
@@ -510,20 +535,10 @@ function inviteDropdown(): string {
         </table>
       </td>
     </tr>
-    ${dropdownOption('YouTube &middot; Subscribe', '#FF0000', 'YOUTUBE_SUBSCRIBE', true)}
-    ${dropdownOption('TikTok &middot; Follow', '#FE2C55', 'TIKTOK_FOLLOW')}
-    ${dropdownOption('Instagram &middot; Follow', '#E879F9', 'INSTAGRAM_FOLLOW')}
-    ${dropdownOption('X (Twitter) &middot; Follow', '#FFFFFF', 'TWITTER_FOLLOW')}
-    ${dropdownOption('Facebook &middot; Page Like', '#1877F2', 'FACEBOOK_PAGE_LIKE')}
-    ${dropdownOption('Twitch &middot; Follow', '#9146FF', 'TWITCH_FOLLOW')}
-    ${dropdownOption('Spotify &middot; Follow', '#1DB954', 'SPOTIFY_FOLLOW')}
-    ${dropdownOption('Telegram &middot; Join Channel', '#54A9EB', 'TELEGRAM_JOIN_CHANNEL')}
-    ${dropdownOption('Discord &middot; Join Server', '#5865F2', 'DISCORD_JOIN_SERVER')}
-    ${dropdownOption('WhatsApp &middot; Join Group', '#25D366', 'WHATSAPP_JOIN_GROUP')}
-    ${dropdownOption('Trustpilot &middot; Write Review', '#00B67A', 'TRUSTPILOT_REVIEW')}
-    ${dropdownOption('Google &middot; Write Review', '#4285F4', 'GOOGLE_REVIEW')}
-    ${dropdownOption('Website &middot; Visit', PX.gold, 'WEBSITE_VISIT')}
-    ${dropdownOption('Custom &middot; Link', PX.dim, 'CUSTOM_LINK')}
+    <tr><td style="font-size:4px;line-height:4px;">&nbsp;</td></tr>
+  </table>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    ${rows.join('\n    ')}
   </table>`;
 }
 
@@ -544,11 +559,8 @@ function promoBanner(): string {
   const inner = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
       <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.gold};padding:16px 18px;">
-        <p style="margin:0 0 4px;font-size:14px;font-weight:800;color:${PX.gold};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;">
-          <a href="${INVITE_BASE}" target="_blank" style="color:${PX.gold};text-decoration:none;">Run your first campaign free</a>
-        </p>
-        <p style="margin:0;font-size:12px;color:${PX.muted};font-family:${PX.sans};line-height:1.6;">
-          Sign up, earn credits doing quick tasks, and put them straight into your campaign. No card, no upfront cost.
+        <p style="margin:0;font-size:14px;font-weight:800;color:${PX.gold};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;">
+          <a href="${INVITE_BASE}" target="_blank" style="color:${PX.gold};text-decoration:none;">Run your campaign for free</a>
         </p>
       </td>
     </tr>
