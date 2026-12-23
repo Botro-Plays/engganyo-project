@@ -77,6 +77,9 @@ async def on_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     d.ensure_chat(chat.id, chat.title or "", chat.type)
     user = new.user
     d.touch_user(user)
+    from .announcements import family_yield
+    if await family_yield(ctx, chat.id):
+        return  # a lower-id family bot owns this chat - joins/leaves are its job
     at = int(cmu.date.timestamp()) if cmu.date else 0
     if _joined(old, new):
         inviter = cmu.from_user if cmu.from_user and cmu.from_user.id != user.id else None
@@ -735,6 +738,9 @@ async def on_join_request(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     d = database.get()
     d.ensure_chat(chat.id, chat.title or "", chat.type)
     d.touch_user(user)
+    from .announcements import family_yield
+    if await family_yield(ctx, chat.id):
+        return  # a lower-id family bot owns this chat - requests are its job
     s = d.settings(chat.id)
     ap = s["approval"]
     if not ap["on"] and not ap["auto"] and not ap["captcha"] and not ap.get("pre_on", True):
