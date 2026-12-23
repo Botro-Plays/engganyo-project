@@ -531,18 +531,21 @@ function inviteUrlField(): string {
   </table>`;
 }
 
-/* The site's quick-spend buttons: 25% / 50% / 100% bordered chips. */
-function spendChip(label: string): string {
-  return `<td width="33.33%" style="padding-right:6px;">
-    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-      <tr>
-        <td align="center" bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.brand};">
-          <a href="${INVITE_BASE}" target="_blank"
-             style="display:block;padding:10px 4px;font-size:14px;font-weight:800;color:${PX.light};font-family:${PX.pixelNum};text-decoration:none;">${label}</a>
-        </td>
-      </tr>
-    </table>
-  </td>`;
+/* Promotional banner: gold-bordered panel advertising the free first campaign. */
+function promoBanner(): string {
+  const inner = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+      <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.gold};padding:16px 18px;">
+        <p style="margin:0 0 4px;font-size:14px;font-weight:800;color:${PX.gold};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;">
+          <a href="${INVITE_BASE}" target="_blank" style="color:${PX.gold};text-decoration:none;">Free first campaign</a>
+        </p>
+        <p style="margin:0;font-size:12px;color:${PX.muted};font-family:${PX.sans};line-height:1.6;">
+          Earn credits from tasks to fund it. No card needed.
+        </p>
+      </td>
+    </tr>
+  </table>`;
+  return hardShadow(inner, true, 3);
 }
 
 export function campaignInviteEmailTemplate(data: { username?: string }): string {
@@ -571,17 +574,7 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
       </tr>
       <tr>
         <td class="px-pad" style="padding:18px 36px 8px;">
-          ${inviteLabel('Quick spend')}
-          <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-            <tr>
-              ${spendChip('25%')}
-              ${spendChip('50%')}
-              ${spendChip('100%')}
-            </tr>
-          </table>
-          <p style="margin:10px 0 0;font-size:11px;color:${PX.dim};font-family:${PX.sans};line-height:1.6;">
-            Credits only. No card needed to look around.
-          </p>
+          ${promoBanner()}
         </td>
       </tr>
       <tr>
