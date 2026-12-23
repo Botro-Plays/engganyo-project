@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import glob
+import json
 import logging
 import os
 import random
@@ -22,7 +23,7 @@ from telegram.ext import CallbackQueryHandler, ContextTypes
 from .. import database, userbot, voice
 from ..core.punish import say
 from ..core.registry import action, command, on_input
-from ..core.utils import esc, fullname, mention
+from ..core.utils import esc, fullname, mention, now
 from ..lang import tr
 
 log = logging.getLogger(__name__)
@@ -550,6 +551,7 @@ def _panels_put(chat_id: int, p: "voice.Player | None",
         kb.update({str(k): v for k, v in p.dm_kb.items()})
         rec["g"] = [x for x in (p.panel_id, p.kb_reply) if x]
         rec["dm"] = {str(k): v for k, v in p.dm_panels.items()}
+        rec["kbu"], rec["kbt"], rec["kbm"] = p.kb_uid, p.kb_at, p.kb_reply   # who owns the armed bottom keyboard + when it armed
     if extra_kb is not None:
         kb[str(extra_kb[0])] = extra_kb[1]
     rec["kb"] = kb
@@ -619,6 +621,7 @@ async def _post_panel(bot, chat_id: int, p: "voice.Player") -> None:
                                        reply_markup=kb,
                                        reply_to_message_id=t.get("cmd_mid") or p.panel_id)
             p.kb_reply = c.message_id   # the carrier's id doubles as the "keyboard armed" flag
+            p.kb_at = now()
             rk.untrack(chat_id, c.message_id, uid, bid)
         except TelegramError:
             pass
@@ -663,9 +666,60 @@ async def _drop_keyboard(bot, chat_id: int, p: "voice.Player") -> None:
                                    reply_to_message_id=(p.kb_track or {}).get("cmd_mid"))
         asyncio.get_running_loop().create_task(rk._later_delete(bot, chat_id, m.message_id, 6))
     except TelegramError:
-        pass
+        try:
+            # the command was already tidied: a hidden mention reaches the same requester
+            m = await bot.send_message(chat_id, f"🎵 {mention(p.kb_uid, '​')}", parse_mode="HTML",
+                                       reply_markup=ReplyKeyboardRemove(selective=True))
+            asyncio.get_running_loop().create_task(rk._later_delete(bot, chat_id, m.message_id, 6))
+        except TelegramError:
+            pass
     p.kb_uid = p.kb_reply = p.kb_track = p.kb_by = None
+    p.kb_at = 0
     _panels_put(chat_id, p)
+
+
+_KB_IDLE_TTL = 3600   # an idle bottom keyboard dies an hour after the last play
+
+
+async def kb_sweep(ctx) -> None:
+    """The requester's bottom keyboard must not pin people's composer forever:
+    once the player sits idle for an hour it is pulled back - the next play
+    arms a fresh one. Records persist across restarts so orphaned keyboards
+    expire too."""
+    from . import rk
+    d = database.get()
+    t = now()
+    for r in d.q("SELECT key,value FROM kv WHERE key LIKE 'musp:%'"):
+        try:
+            rec = json.loads(r["value"]) or {}
+        except Exception:  # noqa: BLE001
+            continue
+        kbu, kbt, kbm = rec.get("kbu"), rec.get("kbt") or 0, rec.get("kbm")
+        if not kbu or t - kbt < _KB_IDLE_TTL:
+            continue
+        cid = int(r["key"].split(":", 1)[1])
+        if not d.serves(ctx.bot.id, cid):
+            continue   # a family bot owns this chat: its own sweep handles the keyboard
+        p = voice.get(cid)
+        if p is not None and p.now is not None:
+            continue   # still playing: the keyboard stays
+        if p is not None and p.kb_reply is not None:
+            await _drop_keyboard(ctx.bot, cid, p)
+            continue
+        if kbm:
+            try:
+                await ctx.bot.delete_message(cid, kbm)
+            except TelegramError:
+                pass
+        try:
+            m = await ctx.bot.send_message(cid, f"🎵 {mention(kbu, '​')}", parse_mode="HTML",
+                                           reply_markup=ReplyKeyboardRemove(selective=True))
+            asyncio.get_running_loop().create_task(rk._later_delete(ctx.bot, cid, m.message_id, 6))
+        except TelegramError:
+            pass
+        for k in ("kbu", "kbt", "kbm"):
+            rec.pop(k, None)
+        d.kv_set(r["key"], rec)
 
 
 async def _refresh_panel(bot, chat_id: int) -> None:

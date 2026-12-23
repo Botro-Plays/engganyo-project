@@ -39,7 +39,7 @@ def _start_lock(chat_id: int) -> asyncio.Lock:
 
 
 class Player:
-    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "repeat", "chan", "panel_txt", "dm_panels", "dm_media", "dm_kb")
+    __slots__ = ("queue", "now", "panel_id", "paused", "kb_uid", "kb_reply", "kb_track", "kb_by", "kb_at", "repeat", "chan", "panel_txt", "dm_panels", "dm_media", "dm_kb")
 
     def __init__(self):
         self.queue = deque()
@@ -50,6 +50,7 @@ class Player:
         self.kb_reply = None         # message id of the bottom-keyboard carrier under the panel (doubled as "armed" flag)
         self.kb_track = None         # the track the shown controls belong to
         self.kb_by = None            # the requester's mention (selective keyboard remove target)
+        self.kb_at = 0               # when the bottom keyboard was armed: idle keyboards expire after an hour
         self.repeat = "off"          # off -> track -> queue
         self.chan = False            # a channel player: only channel admins control it
         self.panel_txt = None        # last panel text sent: skips no-op edits

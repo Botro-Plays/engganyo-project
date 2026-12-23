@@ -269,8 +269,13 @@ async def _channels_tick(ctx):
     await chtools.tick(ctx)
 
 
+async def _music_tick(ctx):
+    from . import music
+    await music.kb_sweep(ctx)
+
+
 async def tick(ctx: ContextTypes.DEFAULT_TYPE):
-    for fn in (_delete_due, _night_tick, _recurring_tick, _silence_expiry, _storm_summary, _posts_tick, _channels_tick):
+    for fn in (_delete_due, _night_tick, _recurring_tick, _silence_expiry, _storm_summary, _posts_tick, _channels_tick, _music_tick):
         try:
             await fn(ctx)
         except Exception as e:  # noqa
