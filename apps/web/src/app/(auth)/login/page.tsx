@@ -14,6 +14,7 @@ import { useRecaptcha } from '@/app/providers';
 
 import axios from 'axios';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
+import { takeAuthNext, takeNewSignupFlag } from '@/lib/auth-next';
 import { useAuthStore } from '@/store/auth.store';
 import type { ApiResponse, User } from '@/types';
 
@@ -34,6 +35,20 @@ interface TwoFactorRequired {
   requiresTwoFactor: true;
   twoFactorToken: string;
   availableMethods: ('totp' | 'email')[];
+}
+
+/**
+ * Where to land after login.
+ * Fresh signups go to the dashboard so the intro tour still runs - the tour
+ * consumes the pending deep link when it finishes. Everyone else goes
+ * straight to the page they originally asked for (e.g. /campaigns?new=1).
+ */
+function pushPostLogin(router: ReturnType<typeof useRouter>) {
+  if (takeNewSignupFlag()) {
+    router.push('/dashboard?welcome=1');
+    return;
+  }
+  router.push(takeAuthNext() ?? '/dashboard');
 }
 
 export default function LoginPage() {
@@ -82,7 +97,7 @@ export default function LoginPage() {
       const authData = data as LoginResponse;
       setUser(authData.user);
       setAccessToken(authData.accessToken);
-      router.push('/dashboard');
+      pushPostLogin(router);
     },
     onError: (error) => {
       if (axios.isAxiosError(error)) {
@@ -152,7 +167,7 @@ export default function LoginPage() {
     onSuccess: (data) => {
       setUser(data.user);
       setAccessToken(data.accessToken);
-      router.push('/dashboard');
+      pushPostLogin(router);
     },
     onError: (err) => setServerError(getApiErrorMessage(err)),
   });

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { HelpCircle, X } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
+import { takeAuthNext } from '@/lib/auth-next';
 import { useConsentResolved } from '@/hooks/use-cookie-consent-resolved';
 import { TOUR_STEPS, useTourStore, type TourStep } from '@/store/tour.store';
 
@@ -707,10 +708,16 @@ export function OnboardingTour() {
     return () => document.removeEventListener('keydown', onKey);
   }, [shouldShow, handleSkip]);
 
-  // Brief confirmation after the final step.
+  // Brief confirmation after the final step. A pending deep link (email
+  // invite flow: signup -> tour -> target page) resumes here once the tour
+  // is done or skipped.
   useEffect(() => {
     const prev = prevStatusRef.current;
     prevStatusRef.current = status;
+    if (prev === 'active' && (status === 'completed' || status === 'skipped')) {
+      const next = takeAuthNext();
+      if (next) router.push(next);
+    }
     if (prev === 'active' && status === 'completed') {
       previousFocusRef.current = null;
       setShowDone(true);
@@ -722,7 +729,7 @@ export function OnboardingTour() {
       };
     }
     if (status !== 'active' && status !== 'completed') previousFocusRef.current = null;
-  }, [status]);
+  }, [status, router]);
 
   if (!mounted) return null;
 

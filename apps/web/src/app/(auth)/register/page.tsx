@@ -13,6 +13,7 @@ import ReCAPTCHA from 'react-google-recaptcha';
 import { useRecaptcha } from '@/app/providers';
 
 import { apiClient, getApiErrorMessage } from '@/lib/api';
+import { markNewSignup } from '@/lib/auth-next';
 import type { ApiResponse, User } from '@/types';
 import { useAuthStore } from '@/store/auth.store';
 
@@ -86,6 +87,9 @@ function RegisterPageInner() {
       return response.data.data;
     },
     onSuccess: (data) => {
+      // Fresh signup: flag it so the post-login redirect sends this account to
+      // the dashboard tour first; any pending deep link resumes after the tour.
+      markNewSignup();
       if (data.user.status === 'PENDING_VERIFICATION') {
         router.push(`/checkemail?email=${encodeURIComponent(data.user.email)}`);
         return;

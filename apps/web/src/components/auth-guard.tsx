@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
+import { stashAuthNext } from '@/lib/auth-next';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -21,6 +22,10 @@ export function AuthGuard({ children, roles = [], redirectTo = '/login' }: AuthG
     if (!hasHydrated) return;
 
     if (!isAuthenticated || !user) {
+      // Keep the deep link (e.g. /campaigns?new=1&task=X from a promo email)
+      // so login/signup can resume it instead of dropping the visitor on a
+      // bare /login and losing the prefill.
+      stashAuthNext(`${window.location.pathname}${window.location.search}`);
       void router.replace(redirectTo);
       return;
     }
