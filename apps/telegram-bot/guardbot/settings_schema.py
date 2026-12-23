@@ -780,7 +780,7 @@ MENUS.update({
         [("act", "c_fw", "🪞 Mirror"), ("act", "c_lock", "🗝 Locked")],
         [("act", "c_broadcast", "📨 Fans DM"), ("act", "c_by", "🚪 Goodbye")],
         [("sub", "c_log", "📒 Log"), ("act", "c_cs", "⚙️ Setup")],
-        [("act", "c_bot", "🧬 Own Bot"), ("act", "c_support", "💬 Support")],
+        [("act", "c_bot", "🧬 Own Bot")],
         [("sub", "lang", "🌍 Lang"), ("act", "c_guide", "📚 Tips"), ("sub", "c_portal", "🚪 Portal")],
         [("act", "delete_all", "🧹 Cleanup"), ("sub", "c_music", "🎵 Music")],
         [("act", "close", "Close")]]},

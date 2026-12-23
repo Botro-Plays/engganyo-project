@@ -265,13 +265,6 @@ async def act_bot(update, ctx, cid, q):
                                reply_markup=_M([[_B("⬅️ Back", callback_data=f"m|{cid}|c_main")]]))
 
 
-@action("c_support")
-async def act_support(update, ctx, cid, q):
-    await q.answer()
-    from .home import send_contact
-    await send_contact(ctx, q.message.chat.id)
-
-
 @action("c_guide")
 async def act_guide(update, ctx, cid, q):
     await q.answer()
