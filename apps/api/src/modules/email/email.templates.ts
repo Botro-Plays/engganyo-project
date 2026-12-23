@@ -545,10 +545,10 @@ function promoBanner(): string {
     <tr>
       <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.gold};padding:16px 18px;">
         <p style="margin:0 0 4px;font-size:14px;font-weight:800;color:${PX.gold};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;">
-          <a href="${INVITE_BASE}" target="_blank" style="color:${PX.gold};text-decoration:none;">Your first campaign is free</a>
+          <a href="${INVITE_BASE}" target="_blank" style="color:${PX.gold};text-decoration:none;">Run your first campaign free</a>
         </p>
         <p style="margin:0;font-size:12px;color:${PX.muted};font-family:${PX.sans};line-height:1.6;">
-          Do a few tasks, earn the credits, spend them on your campaign. No card needed.
+          Sign up, earn credits doing quick tasks, and put them straight into your campaign. No card, no upfront cost.
         </p>
       </td>
     </tr>
@@ -570,14 +570,14 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td class="px-pad" style="padding:26px 36px 8px;">
-          ${inviteLabel('Task type')}
-          ${inviteDropdown()}
+          ${inviteLabel('Your link')}
+          ${inviteUrlField()}
         </td>
       </tr>
       <tr>
         <td class="px-pad" style="padding:18px 36px 8px;">
-          ${inviteLabel('Target URL')}
-          ${inviteUrlField()}
+          ${inviteLabel('Task type')}
+          ${inviteDropdown()}
         </td>
       </tr>
       <tr>
