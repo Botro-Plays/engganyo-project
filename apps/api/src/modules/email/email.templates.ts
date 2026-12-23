@@ -475,13 +475,19 @@ function inviteLabel(text: string): string {
   return `<p style="margin:0 0 8px;font-size:11px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};letter-spacing:1.5px;text-transform:uppercase;">${text}</p>`;
 }
 
-/* The site's Target URL input: bordered field with placeholder text. */
+/* The site's Target URL input with its submit button fused on the right -
+   one control, like the form on the site. Both cells link to the prefilled
+   form; the field has a light hard-shadow to read as interactive. */
 function inviteUrlField(): string {
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
       <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
         <a href="${INVITE_BASE}" target="_blank"
            style="display:block;padding:11px 14px;font-size:12px;color:${PX.dim};font-family:${PX.mono};text-decoration:none;">https://youtube.com/@yourchannel</a>
+      </td>
+      <td width="96" bgcolor="${PX.brand}" style="background-color:${PX.brand};" align="center">
+        <a href="${INVITE_BASE}" target="_blank"
+           style="display:block;padding:11px 10px;font-size:12px;font-weight:700;color:#0A1024;font-family:${PX.pixel};letter-spacing:1px;text-decoration:none;white-space:nowrap;">START &raquo;</a>
       </td>
     </tr>
   </table>`;
@@ -554,11 +560,6 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
           <p style="margin:8px 0 0;font-size:12px;color:${PX.dim};line-height:1.6;font-family:${PX.sans};">
             And any link at all - your shop, your video, your profile.
           </p>
-        </td>
-      </tr>
-      <tr>
-        <td class="px-pad" align="center" style="padding:22px 36px 18px;">
-          ${ctaButton(INVITE_BASE, 'Open the form', PX.brand)}
         </td>
       </tr>
       <tr>
