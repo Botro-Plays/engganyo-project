@@ -461,85 +461,17 @@ export function twoFactorEmailTemplate(code: string): string {
   return baseLayout(content, `Your Engganyo sign-in code: ${code}. Expires in 10 minutes.`);
 }
 
-/* ─── Interactive campaign invite ─────────────────────────────────────────
-   A mini version of the site's "Create campaign" form rendered inside the
-   email: the Task type PlatformSelect shown open with platform-icon glyphs,
-   a Target URL mock input, and the site's 25/50/100% quick-spend buttons.
-   Email clients cannot run real forms - every control is a deep link to the
-   prefilled form at /campaigns?new=1&task=X (sign-up/login first if needed,
-   then straight back to the form). */
+/* ─── Campaign invite ─────────────────────────────────────────────────────
+   Written like a personal note from the team, not a marketing blast. Gmail's
+   Promotions classifier keys on marketing signals - banners, claim-heavy
+   headlines, and a dozen links - so this one stays conversational: a greeting,
+   a couple of short paragraphs, the link field, and a single CTA (~4 links
+   total). Platforms are mentioned in plain text instead of a linked grid. */
 
 const INVITE_BASE = 'https://engganyo.com/campaigns?new=1';
 
 function inviteLabel(text: string): string {
   return `<p style="margin:0 0 8px;font-size:11px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};letter-spacing:1.5px;text-transform:uppercase;">${text}</p>`;
-}
-
-/* One grid cell under the Task type select: icon glyph in the platform's
-   brand color + task label. Whole cell links to the prefilled form. */
-function gridOption(label: string, glyphColor: string, task: string): string {
-  return `<td width="50%" style="padding:4px;">
-    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-      <tr>
-        <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
-          <a href="${INVITE_BASE}&task=${task}" target="_blank"
-             style="display:block;padding:11px 12px;font-size:12px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.5px;text-decoration:none;white-space:nowrap;">
-            <span style="color:${glyphColor};">&#9632;</span>&nbsp;${label}
-          </a>
-        </td>
-      </tr>
-    </table>
-  </td>`;
-}
-
-/* The site's Task type PlatformSelect: select box with icon + label + chevron
-   on top, then all supported platforms as a 2-column option grid - reads far
-   better on phones than one long straight list. */
-function inviteDropdown(): string {
-  const options: [string, string, string][] = [
-    ['YouTube', '#FF0000', 'YOUTUBE_SUBSCRIBE'],
-    ['TikTok', '#FE2C55', 'TIKTOK_FOLLOW'],
-    ['Instagram', '#E879F9', 'INSTAGRAM_FOLLOW'],
-    ['X (Twitter)', '#FFFFFF', 'TWITTER_FOLLOW'],
-    ['Facebook', '#1877F2', 'FACEBOOK_PAGE_LIKE'],
-    ['Twitch', '#9146FF', 'TWITCH_FOLLOW'],
-    ['Spotify', '#1DB954', 'SPOTIFY_FOLLOW'],
-    ['Telegram', '#54A9EB', 'TELEGRAM_JOIN_CHANNEL'],
-    ['Discord', '#5865F2', 'DISCORD_JOIN_SERVER'],
-    ['WhatsApp', '#25D366', 'WHATSAPP_JOIN_GROUP'],
-    ['Trustpilot', '#00B67A', 'TRUSTPILOT_REVIEW'],
-    ['Google', '#4285F4', 'GOOGLE_REVIEW'],
-    ['Website', PX.gold, 'WEBSITE_VISIT'],
-    ['Custom link', PX.dim, 'CUSTOM_LINK'],
-  ];
-  const rows: string[] = [];
-  for (let i = 0; i < options.length; i += 2) {
-    rows.push(`<tr>${gridOption(...options[i])}${options[i + 1] ? gridOption(...options[i + 1]) : '<td width="50%"></td>'}</tr>`);
-  }
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-    <tr>
-      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.light};padding:0;">
-        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-          <tr>
-            <td style="padding:11px 14px;">
-              <a href="${INVITE_BASE}" target="_blank"
-                 style="display:block;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};letter-spacing:0.5px;text-decoration:none;">
-                <span style="color:${PX.brand};">&#9632;</span>&nbsp;&nbsp;Select type
-              </a>
-            </td>
-            <td width="30" align="center" style="padding:11px 14px 11px 0;">
-              <a href="${INVITE_BASE}" target="_blank"
-                 style="display:block;font-size:11px;color:${PX.dim};text-decoration:none;">&#9662;</a>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-    <tr><td style="font-size:4px;line-height:4px;">&nbsp;</td></tr>
-  </table>
-  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-    ${rows.join('\n    ')}
-  </table>`;
 }
 
 /* The site's Target URL input: bordered field with placeholder text. */
@@ -555,47 +487,58 @@ function inviteUrlField(): string {
 }
 
 export function campaignInviteEmailTemplate(data: { username?: string }): string {
-  const greeting = data.username
-    ? `Hi <strong style="color:${PX.text};">${data.username}</strong>, `
-    : '';
+  const name = data.username ? ` <strong style="color:${PX.text};">${data.username}</strong>` : '';
   const content = `
-    ${cardHead(
-      'Launch',
-      PX.brand,
-      'Create a campaign for free!',
-      `${greeting}here is your campaign form, ready to go. Tap any field and it opens on the site so you can finish it there.`,
-    )}
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
-        <td class="px-pad" style="padding:26px 36px 8px;">
+        <td class="px-pad" style="padding:36px 36px 6px;">
+          <p style="margin:0 0 18px;font-size:15px;color:${PX.text};line-height:1.7;font-family:${PX.sans};">
+            Hi${name ? `${name}` : ' there'},
+          </p>
+          <p style="margin:0 0 18px;font-size:15px;color:${PX.muted};line-height:1.7;font-family:${PX.sans};">
+            Quick one. You can now launch a campaign in about a minute: paste
+            your link, pick a platform, set your budget. That is it.
+          </p>
+          <p style="margin:0 0 20px;font-size:15px;color:${PX.muted};line-height:1.7;font-family:${PX.sans};">
+            Works for YouTube, TikTok, Instagram, Telegram, Discord, WhatsApp,
+            Twitch, Spotify, Facebook, X, reviews on Google and Trustpilot, or
+            any link you want people to visit.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" style="padding:0 36px 8px;">
           ${inviteLabel('Your link')}
           ${inviteUrlField()}
         </td>
       </tr>
       <tr>
-        <td class="px-pad" style="padding:18px 36px 8px;">
-          ${inviteLabel('Task type')}
-          ${inviteDropdown()}
+        <td class="px-pad" align="center" style="padding:24px 36px 22px;">
+          ${ctaButton(INVITE_BASE, 'Open the form', PX.brand)}
         </td>
       </tr>
       <tr>
-        <td class="px-pad" align="center" style="padding:24px 36px 30px;">
-          ${ctaButton(INVITE_BASE, 'Create campaign', PX.brand)}
+        <td class="px-pad" style="padding:0 36px 10px;">
+          <p style="margin:0;font-size:13px;color:${PX.dim};line-height:1.7;font-family:${PX.sans};">
+            If you are new it will ask you to sign up or log in first - takes a
+            minute, then you land right back on the form. And the first campaign
+            can be on us: earn a few credits doing tasks and put them straight
+            into it.
+          </p>
         </td>
       </tr>
       <tr>
-        <td class="px-pad" style="padding:0 36px 34px;">
-          ${noteBox(
-            `It only takes a minute. Sign up or log in and you land right back on this form, ` +
-            `ready to launch.`,
-          )}
+        <td class="px-pad" style="padding:20px 36px 34px;">
+          <p style="margin:0;font-size:14px;color:${PX.muted};line-height:1.7;font-family:${PX.sans};">
+            - Team Engganyo
+          </p>
         </td>
       </tr>
       <tr><td style="padding:0;">${gridStrip()}</td></tr>
     </table>
   `;
 
-  return baseLayout(content, 'Your campaign form is ready. Pick a platform, paste your link, and go live.');
+  return baseLayout(content, 'A quicker way to launch a campaign on Engganyo.');
 }
 
 export function announcementEmailTemplate(data: {

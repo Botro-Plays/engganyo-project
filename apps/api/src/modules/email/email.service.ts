@@ -177,7 +177,7 @@ export class EmailService {
         }),
       },
       'campaign-invite': {
-        subject: '[Test] Create your first campaign - Engganyo',
+        subject: '[Test] A quicker way to launch a campaign',
         html: campaignInviteEmailTemplate({ username: 'TestUser' }),
       },
     };
