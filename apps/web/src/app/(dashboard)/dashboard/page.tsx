@@ -462,7 +462,7 @@ function DashboardPageInner() {
               </p>
             )}
           </div>
-          <div className="mt-3 sm:mt-auto sm:flex sm:justify-center">
+          <div className="mt-5 sm:mt-auto sm:flex sm:justify-center">
             <button
               onClick={() => setWheelOpen(true)}
               disabled={!wheelStatus.freeSpinAvailable && wheelStatus.paidSpinsRemaining === 0}
@@ -526,7 +526,7 @@ function DashboardPageInner() {
                   </linearGradient>
                 </defs>
                 <XAxis dataKey="date" tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
+                <YAxis width={28} tickMargin={4} tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={{ background: '#121C38', border: '1px solid #27407A', borderRadius: 0, fontSize: 12 }} />
                 <Area type="monotone" dataKey="Tasks" stroke="#1F62F0" fill="url(#gradActivity)" strokeWidth={2} />
               </AreaChart>

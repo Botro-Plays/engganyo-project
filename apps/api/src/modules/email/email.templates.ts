@@ -213,7 +213,7 @@ export function verificationEmailTemplate(verifyUrl: string): string {
     )}
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
-        <td style="padding:30px 36px 8px;">
+        <td style="padding:20px 36px 20px;">
           ${ctaButton(verifyUrl, 'Verify Email', PX.brand)}
         </td>
       </tr>
@@ -244,7 +244,7 @@ export function passwordResetEmailTemplate(resetUrl: string): string {
     )}
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
-        <td style="padding:30px 36px 8px;">
+        <td style="padding:20px 36px 20px;">
           ${ctaButton(resetUrl, 'Reset Password', PX.gold)}
         </td>
       </tr>
