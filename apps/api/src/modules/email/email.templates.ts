@@ -513,9 +513,17 @@ function inviteDropdown(): string {
     ${dropdownOption('YouTube &middot; Subscribe', '#FF0000', 'YOUTUBE_SUBSCRIBE', true)}
     ${dropdownOption('TikTok &middot; Follow', '#FE2C55', 'TIKTOK_FOLLOW')}
     ${dropdownOption('Instagram &middot; Follow', '#E879F9', 'INSTAGRAM_FOLLOW')}
+    ${dropdownOption('X (Twitter) &middot; Follow', '#FFFFFF', 'TWITTER_FOLLOW')}
+    ${dropdownOption('Facebook &middot; Page Like', '#1877F2', 'FACEBOOK_PAGE_LIKE')}
+    ${dropdownOption('Twitch &middot; Follow', '#9146FF', 'TWITCH_FOLLOW')}
+    ${dropdownOption('Spotify &middot; Follow', '#1DB954', 'SPOTIFY_FOLLOW')}
     ${dropdownOption('Telegram &middot; Join Channel', '#54A9EB', 'TELEGRAM_JOIN_CHANNEL')}
     ${dropdownOption('Discord &middot; Join Server', '#5865F2', 'DISCORD_JOIN_SERVER')}
+    ${dropdownOption('WhatsApp &middot; Join Group', '#25D366', 'WHATSAPP_JOIN_GROUP')}
+    ${dropdownOption('Trustpilot &middot; Write Review', '#00B67A', 'TRUSTPILOT_REVIEW')}
+    ${dropdownOption('Google &middot; Write Review', '#4285F4', 'GOOGLE_REVIEW')}
     ${dropdownOption('Website &middot; Visit', PX.gold, 'WEBSITE_VISIT')}
+    ${dropdownOption('Custom &middot; Link', PX.dim, 'CUSTOM_LINK')}
   </table>`;
 }
 
@@ -537,10 +545,10 @@ function promoBanner(): string {
     <tr>
       <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.gold};padding:16px 18px;">
         <p style="margin:0 0 4px;font-size:14px;font-weight:800;color:${PX.gold};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;">
-          <a href="${INVITE_BASE}" target="_blank" style="color:${PX.gold};text-decoration:none;">Free first campaign</a>
+          <a href="${INVITE_BASE}" target="_blank" style="color:${PX.gold};text-decoration:none;">Your first campaign is free</a>
         </p>
         <p style="margin:0;font-size:12px;color:${PX.muted};font-family:${PX.sans};line-height:1.6;">
-          Earn credits from tasks to fund it. No card needed.
+          Do a few tasks, earn the credits, spend them on your campaign. No card needed.
         </p>
       </td>
     </tr>
@@ -550,14 +558,14 @@ function promoBanner(): string {
 
 export function campaignInviteEmailTemplate(data: { username?: string }): string {
   const greeting = data.username
-    ? `Hi <strong style="color:${PX.text};">${data.username}</strong>, your audience is waiting. `
-    : 'Your audience is waiting. ';
+    ? `Hi <strong style="color:${PX.text};">${data.username}</strong>, `
+    : '';
   const content = `
     ${cardHead(
       'Launch',
       PX.brand,
       'Create a campaign',
-      `${greeting}Fill in the form below - tap any field to open it on the site.`,
+      `${greeting}here is your campaign form, ready to go. Tap any field and it opens on the site so you can finish it there.`,
     )}
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
@@ -585,8 +593,8 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
       <tr>
         <td class="px-pad" style="padding:0 36px 34px;">
           ${noteBox(
-            `New here? Tap any field above and we will ask you to sign up or log in first. ` +
-            `Then you land right back in this form to finish your campaign.`,
+            `New here? No problem. Tap any field and we will ask you to sign up or log in first. ` +
+            `Then you come right back to this same form.`,
           )}
         </td>
       </tr>
@@ -594,7 +602,7 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
     </table>
   `;
 
-  return baseLayout(content, 'Create your first Engganyo campaign: pick a platform, paste a link, set a budget.');
+  return baseLayout(content, 'Your campaign form is ready. Pick a platform, paste your link, and go live.');
 }
 
 export function announcementEmailTemplate(data: {
