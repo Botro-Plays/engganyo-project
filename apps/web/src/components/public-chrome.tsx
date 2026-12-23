@@ -126,7 +126,7 @@ export function PublicFooter() {
           <p className="mt-3 text-sm leading-6 text-sc-dim max-w-xs">
             Small Taps. Big Crowds. Real engagement between real creators.
           </p>
-          <ul className="mt-4 space-y-1">
+          <ul className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 lg:justify-start">
             <li>
               <a
                 href="https://t.me/Engganyo"
@@ -178,7 +178,7 @@ export function PublicFooter() {
         </nav>
       </div>
       <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-surface-border/60">
-        <p className="text-sc-dim text-sm leading-5">
+        <p className="text-sc-dim text-sm leading-5 text-center">
           © {new Date().getFullYear()} Engganyo. All rights reserved.
         </p>
       </div>

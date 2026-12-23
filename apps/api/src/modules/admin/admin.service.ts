@@ -18,7 +18,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PayPalService } from '../paypal/paypal.service';
 import { PayMongoService } from '../paymongo/paymongo.service';
 import { SocialAuthService } from '../social-auth/social-auth.service';
-import { EmailService } from '../email/email.service';
+import { EmailService, TESTABLE_TEMPLATES, type TestableTemplate } from '../email/email.service';
 import { WeeklyDigestService } from '../email/weekly-digest.service';
 import { ReferralsService } from '../referrals/referrals.service';
 import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
@@ -2933,6 +2933,32 @@ export class AdminService {
     });
 
     return { sent: true, to: admin.email };
+  }
+
+  /** Sends a sample of a first-party email template to the admin's own inbox.
+   *  Used by the Communications page to eyeball every template after restyles. */
+  async sendTestTemplate(adminId: string, template: string): Promise<{ sent: boolean; to: string; template: string }> {
+    const admin = await this.prisma.user.findUnique({
+      where: { id: adminId },
+      select: { email: true },
+    });
+    if (!admin?.email) throw new NotFoundException('Admin email not found');
+    if (!TESTABLE_TEMPLATES.includes(template as TestableTemplate)) {
+      throw new BadRequestException('Unknown email template');
+    }
+    await this.emailService.sendTemplateSampleDirect(admin.email, template as TestableTemplate);
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action: 'email.test_template_sent',
+        entityType: 'User',
+        entityId: adminId,
+        metadata: { to: admin.email, template },
+      },
+    });
+
+    return { sent: true, to: admin.email, template };
   }
 
   // ─── Abuse Flags & Social Graph ───────────────────────────

@@ -86,6 +86,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (pinStatus === undefined) return;
     if (pinStatus.hasPin && !adminPin) {
+      (window as unknown as { __adminPinRequired?: boolean }).__adminPinRequired = true;
       window.dispatchEvent(new CustomEvent('admin:pin-required'));
     }
   }, [pinStatus, adminPin]);

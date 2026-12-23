@@ -3,7 +3,24 @@ import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bullmq';
 import { SmtpSettingsService } from './smtp-settings.service';
 
-import { announcementEmailTemplate } from './email.templates';
+import {
+  announcementEmailTemplate,
+  passwordResetEmailTemplate,
+  twoFactorEmailTemplate,
+  verificationEmailTemplate,
+  weeklyDigestEmailTemplate,
+} from './email.templates';
+
+/** The fixed set of first-party templates an admin can test-send to themselves. */
+export const TESTABLE_TEMPLATES = [
+  'verification',
+  'password-reset',
+  'two-factor',
+  'weekly-digest',
+  'announcement',
+] as const;
+
+export type TestableTemplate = (typeof TESTABLE_TEMPLATES)[number];
 
 export const EMAIL_QUEUE = 'email';
 
@@ -109,6 +126,62 @@ export class EmailService {
       this.logger.error(
         `Direct announcement FAILED → ${to} | error: ${msg}`,
       );
+      throw new Error(`Email send failed: ${msg}`);
+    }
+  }
+
+  /** Send a sample of any first-party template directly (test sends). */
+  async sendTemplateSampleDirect(to: string, template: TestableTemplate): Promise<void> {
+    const samples: Record<TestableTemplate, { subject: string; html: string }> = {
+      verification: {
+        subject: '[Test] Verify your email address - Engganyo',
+        html: verificationEmailTemplate('https://engganyo.com/verify-email?token=sample-test-token'),
+      },
+      'password-reset': {
+        subject: '[Test] Reset your password - Engganyo',
+        html: passwordResetEmailTemplate('https://engganyo.com/reset-password?token=sample-test-token'),
+      },
+      'two-factor': {
+        subject: '[Test] Your sign-in code - Engganyo',
+        html: twoFactorEmailTemplate('483920'),
+      },
+      'weekly-digest': {
+        subject: '[Test] Your weekly digest - Engganyo',
+        html: weeklyDigestEmailTemplate({
+          username: 'TestUser',
+          tasksCompleted: 42,
+          creditsEarned: 1850,
+          currentBalance: 5230,
+          newCampaigns: 7,
+          weekStart: 'Sample week',
+          weekEnd: 'sample',
+          xpEarned: 640,
+          tasksInProgress: 3,
+          tasksPending: 2,
+          totalTasksCompleted: 318,
+          weeklyRank: 12,
+          allTimeRank: 57,
+          streak: 9,
+        }),
+      },
+      announcement: {
+        subject: '[Test] Announcement sample - Engganyo',
+        html: announcementEmailTemplate({
+          title: 'Sample announcement',
+          bodyHtml: '<p>This is a sample announcement email for template testing.</p>',
+          theme: 'blue',
+          ctaLabel: 'Open Engganyo',
+          ctaUrl: 'https://engganyo.com',
+        }),
+      },
+    };
+    const sample = samples[template];
+    try {
+      await this.smtp.sendMail({ to, subject: sample.subject, html: sample.html });
+      this.logger.log(`Template sample "${template}" sent → ${to}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Template sample "${template}" FAILED → ${to} | error: ${msg}`);
       throw new Error(`Email send failed: ${msg}`);
     }
   }

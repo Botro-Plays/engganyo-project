@@ -278,6 +278,31 @@ function DashboardPageInner() {
               muted: false,
             };
 
+  // The hero rotates: task status first, then a campaign-creation nudge -
+  // campaign volume is low, so every dashboard visit reminds the member.
+  // Brand-new accounts get asked to create one right away.
+  const campaignSlide = {
+    title: 'Create your campaign',
+    body: 'Put your link in front of real people across social media - start a campaign and the community boosts it for credits.',
+    href: '/campaigns?new=1',
+    cta: 'Create campaign',
+    muted: false,
+    icon: Megaphone,
+  };
+  const heroSlides = isWelcome
+    ? [campaignSlide, { title: 'Earn your first credits', body: 'Pick a task, finish it with proof and the creator reviews it - credits land in your wallet.', href: '/tasks', cta: 'Find tasks', muted: false, icon: CheckSquare }]
+    : [{ ...nextAction, icon: CheckSquare }, campaignSlide];
+
+  const heroCount = heroSlides.length;
+  const [heroIdx, setHeroIdx] = useState(0);
+  useEffect(() => {
+    if (heroCount < 2) return;
+    const t = setInterval(() => setHeroIdx((i) => (i + 1) % heroCount), 6000);
+    return () => clearInterval(t);
+  }, [heroCount]);
+  const hero = heroSlides[heroIdx % heroCount];
+  const HeroIcon = hero.icon;
+
   const statCards = [
     {
       label: 'Credits',
@@ -339,33 +364,31 @@ function DashboardPageInner() {
         )}
       </div>
 
-      {/* Next useful action - primary hero card */}
-      {!isWelcome && (
-        <Link
-          href={nextAction.href}
-          className={`block rounded-2xl p-5 sm:p-6 mb-6 group transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
-            nextAction.muted
-              ? 'card-glass hover:border-sc-line'
-              : 'bg-brand-500/10 border border-brand-500/25 hover:bg-brand-500/15 hover:border-brand-500/40'
-          }`}
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-            <div className="flex items-center gap-4 flex-1 min-w-0">
-              <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${nextAction.muted ? 'bg-surface-hover border-surface-border' : 'bg-brand-500/20 border-brand-500/30'}`}>
-                <CheckSquare className={`w-5 h-5 ${nextAction.muted ? 'text-sc-text' : 'text-brand-300'}`} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className={`font-semibold text-base ${nextAction.muted ? 'text-sc-text' : 'text-sc-text'}`}>{nextAction.title}</p>
-                <p className="text-sm text-sc-muted mt-0.5 leading-snug">{nextAction.body}</p>
-              </div>
+      {/* Next useful action + campaign nudge - rotates with a fade */}
+      <Link
+        href={hero.href}
+        className={`block rounded-2xl p-5 sm:p-6 mb-6 group transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+          hero.muted
+            ? 'card-glass hover:border-sc-line'
+            : 'bg-brand-500/10 border border-brand-500/25 hover:bg-brand-500/15 hover:border-brand-500/40'
+        }`}
+      >
+        <div key={heroIdx} className="hero-fade flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-4 flex-1 min-w-0">
+            <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${hero.muted ? 'bg-surface-hover border-surface-border' : 'bg-brand-500/20 border-brand-500/30'}`}>
+              <HeroIcon className={`w-5 h-5 ${hero.muted ? 'text-sc-text' : 'text-brand-300'}`} />
             </div>
-            <span className={`shrink-0 inline-flex items-center gap-1 text-sm font-semibold transition-colors pl-[3.75rem] sm:pl-0 ${nextAction.muted ? 'text-sc-muted group-hover:text-sc-text' : 'text-brand-300 group-hover:text-brand-200'}`}>
-              {nextAction.cta}
-              <ChevronRight className="w-4 h-4" />
-            </span>
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-base text-sc-text">{hero.title}</p>
+              <p className="text-sm text-sc-muted mt-0.5 leading-snug">{hero.body}</p>
+            </div>
           </div>
-        </Link>
-      )}
+          <span className={`shrink-0 inline-flex items-center gap-1 text-sm font-semibold transition-colors pl-[3.75rem] sm:pl-0 ${hero.muted ? 'text-sc-muted group-hover:text-sc-text' : 'text-brand-300 group-hover:text-brand-200'}`}>
+            {hero.cta}
+            <ChevronRight className="w-4 h-4" />
+          </span>
+        </div>
+      </Link>
 
       {/* ── Compact 4-metric strip ─────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
@@ -489,11 +512,12 @@ function DashboardPageInner() {
       {/* ── Activity + stats ──────────────────────────────── */}
       <div className="grid lg:grid-cols-2 gap-6 mt-6">
         {/* Activity sparkline */}
-        <div className="card-glass rounded-xl p-6">
+        <div className="card-glass rounded-xl p-6 flex flex-col">
           <h2 className="font-semibold text-sc-text mb-1">Task Activity</h2>
           <p className="text-xs text-sc-text mb-4">Verified completions - last 30 days</p>
           {activityByDay.size > 0 ? (
-            <ResponsiveContainer width="100%" height={160}>
+            <div className="flex-1 min-h-[160px]">
+            <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={activityData}>
                 <defs>
                   <linearGradient id="gradActivity" x1="0" y1="0" x2="0" y2="1">
@@ -507,6 +531,7 @@ function DashboardPageInner() {
                 <Area type="monotone" dataKey="Tasks" stroke="#1F62F0" fill="url(#gradActivity)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
+            </div>
           ) : (
             <div className="h-40 flex items-center justify-center">
               <p className="text-sc-text text-sm">No activity yet - complete some tasks!</p>

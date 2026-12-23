@@ -814,6 +814,13 @@ export class AdminController {
     return this.adminService.sendTestAnnouncement(admin.sub, dto);
   }
 
+  @Post('email/test-template')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send a sample of any first-party email template to yourself' })
+  sendTestTemplate(@CurrentUser() admin: JwtPayload, @Body() dto: { template: string }) {
+    return this.adminService.sendTestTemplate(admin.sub, dto.template);
+  }
+
   // ─── Abuse Flags & Social Graph ───────────────────────────
 
   @Get('abuse/flags')

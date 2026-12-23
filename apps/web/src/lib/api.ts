@@ -176,8 +176,10 @@ apiClient.interceptors.response.use(
         return Promise.reject(error);
       }
       if (data?.code === 'ADMIN_PIN_REQUIRED') {
-        // Emit a custom event that the admin layout can listen for
+        // Set a sticky flag (checked by the modal on mount, so a dispatch that
+        // lands before its listener registers is not lost) plus a live event.
         if (typeof window !== 'undefined') {
+          (window as unknown as { __adminPinRequired?: boolean }).__adminPinRequired = true;
           window.dispatchEvent(new CustomEvent('admin:pin-required'));
         }
         return Promise.reject(error);
@@ -185,6 +187,7 @@ apiClient.interceptors.response.use(
       if (data?.code === 'ADMIN_PIN_INVALID') {
         // Wrong PIN: clear it from store so the modal re-opens with an error
         if (typeof window !== 'undefined') {
+          (window as unknown as { __adminPinRequired?: boolean }).__adminPinRequired = true;
           useAuthStore.setState({ adminPin: null });
           window.dispatchEvent(
             new CustomEvent('admin:pin-invalid', {

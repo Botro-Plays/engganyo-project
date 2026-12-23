@@ -274,6 +274,18 @@ export default function CampaignsPage() {
     defaultValues: { requiresProof: true, autoVerify: true, creditPerTask: 50, totalSlots: 100 },
   });
 
+  useEffect(() => {   // /campaigns?new=1&task=X&url=Y - the dashboard nudge and bot announcements land on a prefilled form
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('new') === '1') setShowCreate(true);
+    const task = params.get('task');
+    if (task && ALL_TASK_TYPES.some((t) => t.value === task)) {
+      form.setValue('taskType', task as CreateFormData['taskType']);
+    }
+    const url = params.get('url');
+    if (url && /^https?:\/\//i.test(url)) form.setValue('targetUrl', url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const watchedTaskType = form.watch('taskType');
   const watchedAutoVerify = form.watch('autoVerify');
   const totalSlots = form.watch('totalSlots') || 0;
@@ -304,6 +316,13 @@ export default function CampaignsPage() {
   const applyRecommendation = () => {
     form.setValue('totalSlots', recSlots, { shouldValidate: true });
     form.setValue('creditPerTask', recCredit, { shouldValidate: true });
+  };
+  // Quick-spend: fund the pool with a share of the wallet (fee-inclusive cap).
+  const applyPoolPercent = (pct: number) => {
+    const target = Math.floor((maxPool * pct) / 100);
+    const cpt = Math.max(10, Number(form.getValues('creditPerTask')) || 50);
+    form.setValue('creditPerTask', cpt, { shouldValidate: true });
+    form.setValue('totalSlots', Math.max(1, Math.floor(target / cpt)), { shouldValidate: true });
   };
 
   // Auto-set autoVerify when task type changes
@@ -478,8 +497,8 @@ export default function CampaignsPage() {
           <div className="w-full max-w-sm card-glass rounded-2xl p-6">
             <h2 className="text-lg font-semibold text-sc-text mb-2">Cancel campaign?</h2>
             <p className="text-sm text-sc-muted leading-relaxed">
-              This stops &quot;{cancelTarget.title}&quot; immediately. Any reserved slots are released and the
-              unused pool and its fee are refunded to your wallet.
+              Stops &quot;{cancelTarget.title}&quot; now. Reserved slots are released and the
+              unused pool plus its fee is refunded.
             </p>
             <div className="flex items-center gap-3 mt-5">
               <button
@@ -606,6 +625,23 @@ export default function CampaignsPage() {
 
               {/* Cost breakdown */}
               <div className="px-4 py-3 rounded-lg bg-surface-hover border border-surface-border space-y-2">
+                {walletBalance > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-sc-dim">Quick spend</span>
+                    <div className="flex gap-1.5">
+                      {[25, 50, 100].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => applyPoolPercent(pct)}
+                          className="px-2.5 py-1 rounded-md text-xs font-medium border border-brand-500/30 text-brand-300 hover:border-brand-500/50 hover:text-brand-200 transition-colors"
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-sc-dim">Campaign budget (pool)</span>
                   <span className="text-sm font-medium text-sc-text">{formatCredits(totalCost)} {creditLabel(totalCost)}</span>
@@ -727,8 +763,8 @@ export default function CampaignsPage() {
                     </p>
                     <p className="text-xs text-sc-dim mt-0.5">
                       {watchedAutoVerify
-                        ? 'Workers open your link, complete the action, and claim. Credits are paid instantly on claim.'
-                        : 'Workers submit a screenshot after completing the action. You approve or reject each one within 24 h; after that it escalates to admin.'}
+                        ? 'Workers complete the action and claim. Paid instantly.'
+                        : 'Workers submit a screenshot. You approve within 24 h or it escalates.'}
                     </p>
                   </div>
                   <button
@@ -745,7 +781,7 @@ export default function CampaignsPage() {
                 </div>
                 {watchedAutoVerify && (
                   <p className="text-xs text-sc-dim mt-2">
-                    Auto-verify trusts the worker&apos;s claim. Some completed engagements can be reversed later (unfollows, unlikes).
+                    Trusts the worker&apos;s claim. Some actions can be reversed later (unfollows, unlikes).
                   </p>
                 )}
               </div>
@@ -1021,7 +1057,7 @@ export default function CampaignsPage() {
             </div>
 
             <div className="mb-4 shrink-0 p-3 rounded-lg bg-amber-500/5 border border-amber-500/20 text-xs text-amber-300">
-              You have <strong>24 hours</strong> from submission to review. After that, unreviewed submissions escalate to admin.
+              You have <strong>24 hours</strong> to review each submission. After that it escalates to admin.
             </div>
 
             {reviewError && (

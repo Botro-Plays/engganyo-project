@@ -263,6 +263,9 @@ export default function CommunicationsPage() {
         </div>
       </div>
 
+      {/* Template test sends */}
+      <TemplateTestSends onStatus={(s) => setStatus(s)} />
+
       {/* Queue placeholder */}
       <div className="card-glass rounded-xl p-6 opacity-60">
         <div className="flex items-start gap-4">
@@ -285,6 +288,64 @@ export default function CommunicationsPage() {
         onConfirm={() => triggerMutation.mutate()}
         onCancel={() => setConfirmTrigger(false)}
       />
+    </div>
+  );
+}
+
+const TESTABLE_TEMPLATES = [
+  { key: 'verification', label: 'Verify email' },
+  { key: 'password-reset', label: 'Password reset' },
+  { key: 'two-factor', label: 'Sign-in code (2FA)' },
+  { key: 'weekly-digest', label: 'Weekly digest' },
+  { key: 'announcement', label: 'Announcement' },
+] as const;
+
+function TemplateTestSends({
+  onStatus,
+}: {
+  onStatus: (s: { type: 'success' | 'error'; message: string }) => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const send = async (template: string) => {
+    setBusy(template);
+    try {
+      const res = await apiClient.post<{ data: { sent: boolean; to: string } }>(
+        'admin/email/test-template',
+        { template },
+      );
+      onStatus({ type: 'success', message: `${template} sample sent to ${res.data.data.to}` });
+    } catch (err) {
+      onStatus({ type: 'error', message: getApiErrorMessage(err) });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="card-glass rounded-xl p-6 mb-6">
+      <div className="flex items-start gap-4 mb-4">
+        <div className="w-10 h-10 rounded-xl bg-brand-500/10 flex items-center justify-center shrink-0">
+          <Mail className="w-5 h-5 text-brand-400" />
+        </div>
+        <div>
+          <h2 className="font-semibold text-sc-text text-base">Template test sends</h2>
+          <p className="text-xs text-sc-dim mt-0.5 leading-relaxed max-w-md">
+            Sends a sample of each system template to your own inbox so you can check the theme.
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {TESTABLE_TEMPLATES.map((t) => (
+          <button
+            key={t.key}
+            onClick={() => void send(t.key)}
+            disabled={busy !== null}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 hover:bg-brand-500/20 text-xs font-medium transition-all disabled:opacity-50"
+          >
+            {busy === t.key ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+            {t.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -26,6 +26,12 @@ export function AdminPinModal() {
   useEffect(() => {
     window.addEventListener('admin:pin-required', handleEvent);
     window.addEventListener('admin:pin-invalid', handleInvalidEvent);
+    // An admin:pin-required event can fire before this listener registers
+    // (page queries race the modal mount). The interceptor leaves a sticky
+    // flag behind; honor it so the prompt can never be missed.
+    if ((window as unknown as { __adminPinRequired?: boolean }).__adminPinRequired) {
+      handleEvent();
+    }
     return () => {
       window.removeEventListener('admin:pin-required', handleEvent);
       window.removeEventListener('admin:pin-invalid', handleInvalidEvent);
@@ -51,6 +57,7 @@ export function AdminPinModal() {
       setError('Please enter your admin PIN.');
       return;
     }
+    (window as unknown as { __adminPinRequired?: boolean }).__adminPinRequired = false;
     // Store in auth store - the axios interceptor will attach it as x-admin-pin header
     setAdminPin(pin.trim());
     setOpen(false);

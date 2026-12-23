@@ -239,8 +239,11 @@ export default function IntegrationsPage() {
                   </div>
                 )}
 
-                {/* Save */}
-                <div className="flex justify-end">
+                {/* Save + last updated on one line */}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-sc-dim truncate">
+                    {cfg.updatedAt ? `Last updated ${new Date(cfg.updatedAt).toLocaleString()}` : ''}
+                  </span>
                   <button
                     onClick={() => {
                       const dto: { clientId?: string; clientSecret?: string; enabled?: boolean } = {
@@ -251,18 +254,12 @@ export default function IntegrationsPage() {
                       saveMutation.mutate({ platform: cfg.platform, dto });
                     }}
                     disabled={isPending || (!isDirty && !edit.clientSecret)}
-                    className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-sc-text text-xs font-medium transition-all"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors"
                   >
                     {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     Save
                   </button>
                 </div>
-
-                {cfg.updatedAt && (
-                  <p className="text-xs text-sc-dim mt-2 text-right">
-                    Last updated {new Date(cfg.updatedAt).toLocaleString()}
-                  </p>
-                )}
               </div>
             );
           })}

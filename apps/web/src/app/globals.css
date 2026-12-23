@@ -484,3 +484,12 @@
     bottom: calc(72px + env(safe-area-inset-bottom)) !important;
   }
 }
+
+/* Rotating dashboard hero: each slide fades in on swap. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes hero-fade {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: none; }
+  }
+  .hero-fade { animation: hero-fade 0.45s ease; }
+}

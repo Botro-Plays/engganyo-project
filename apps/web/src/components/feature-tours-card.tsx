@@ -193,9 +193,9 @@ export function FeatureToursCard() {
       {actionError && <p className="mb-3 text-xs text-red-400">{actionError}</p>}
       <ul className="space-y-2">
         <li className="flex items-center justify-between gap-3 text-sm">
-          <div className="min-w-0">
+          <div className="min-w-0 flex items-baseline flex-wrap gap-x-2">
             <span className="text-sc-text">Getting started tour</span>
-            {beginnerStatus && <span className="ml-2 text-xs text-sc-dim">· {beginnerStatus}</span>}
+            {beginnerStatus && <span className="text-xs text-sc-dim">· {beginnerStatus}</span>}
           </div>
           <button
             type="button"
@@ -209,10 +209,10 @@ export function FeatureToursCard() {
         </li>
         {state.tours.map((t) => (
           <li key={t.key} className="flex items-center justify-between gap-3 text-sm">
-            <div className="min-w-0">
+            <div className="min-w-0 flex items-baseline flex-wrap gap-x-2">
               <span className="text-sc-text">{t.title}</span>
-              <span className="ml-2 text-xs text-sc-dim">Level {t.minLevel}+</span>
-              {t.status && <span className="ml-2 text-xs text-sc-dim">· {statusLabel(t.status)}</span>}
+              <span className="text-xs text-sc-dim">Level {t.minLevel}+</span>
+              {t.status && <span className="text-xs text-sc-dim">· {statusLabel(t.status)}</span>}
             </div>
             {(t.status || t.seen) && (
               <button

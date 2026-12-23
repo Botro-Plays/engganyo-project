@@ -658,6 +658,99 @@ function SendMeTest({ payload, mainBotId }: { payload: Record<string, unknown>; 
   );
 }
 
+/** Social platforms a campaign can target, for the "create a campaign" nudge. */
+const CAMPAIGN_PLATFORMS: Array<{ label: string; task: string }> = [
+  { label: 'YouTube', task: 'YOUTUBE_SUBSCRIBE' },
+  { label: 'TikTok', task: 'TIKTOK_FOLLOW' },
+  { label: 'Instagram', task: 'INSTAGRAM_FOLLOW' },
+  { label: 'Twitter / X', task: 'TWITTER_FOLLOW' },
+  { label: 'Facebook', task: 'FACEBOOK_PAGE_LIKE' },
+  { label: 'Telegram', task: 'TELEGRAM_JOIN_CHANNEL' },
+  { label: 'Discord', task: 'DISCORD_JOIN_SERVER' },
+  { label: 'Twitch', task: 'TWITCH_FOLLOW' },
+  { label: 'Spotify', task: 'SPOTIFY_FOLLOW' },
+  { label: 'Website', task: 'WEBSITE_VISIT' },
+];
+
+/**
+ * Interactive "create a campaign" reminder: pick a platform, paste the link the
+ * users should promote, and it writes the reminder text plus a button that
+ * deep-links to the site's prefilled create-campaign form.
+ */
+function CampaignNudge({
+  onApply,
+}: {
+  onApply: (text: string, buttonRow: string) => void;
+}) {
+  const [platform, setPlatform] = useState(CAMPAIGN_PLATFORMS[0].label);
+  const [link, setLink] = useState('');
+  const [touched, setTouched] = useState(false);
+  const linkValid = /^https?:\/\/\S+$/i.test(link.trim());
+  const apply = () => {
+    setTouched(true);
+    if (!linkValid) return;
+    const task = CAMPAIGN_PLATFORMS.find((p) => p.label === platform)?.task ?? 'WEBSITE_VISIT';
+    const url = `https://engganyo.com/campaigns?new=1&task=${task}&url=${encodeURIComponent(link.trim())}`;
+    const text =
+      `Want more people on your <b>${platform}</b>?` +
+      `\n\nOpen Engganyo and turn this link into a campaign in seconds:` +
+      `\n<a href="${link.trim()}">${link.trim()}</a>` +
+      `\n\nTap below - the form is already filled in for you.`;
+    onApply(text, `Create your campaign - ${url}`);
+  };
+  return (
+    <div className="rounded-lg border border-brand-500/30 bg-brand-500/5 p-3 space-y-3">
+      <p className="text-xs font-medium text-brand-200">
+        Campaign nudge: reminds people they can promote their own link on Engganyo.
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div>
+          <label htmlFor="nudge-platform" className="block text-xs text-sc-dim">
+            Social platform
+          </label>
+          <select
+            id="nudge-platform"
+            value={platform}
+            onChange={(e) => setPlatform(e.target.value)}
+            className="mt-1 min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text"
+          >
+            {CAMPAIGN_PLATFORMS.map((p) => (
+              <option key={p.label} value={p.label}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="nudge-link" className="block text-xs text-sc-dim">
+            Example link to promote
+          </label>
+          <input
+            id="nudge-link"
+            value={link}
+            onChange={(e) => setLink(e.target.value.slice(0, 500))}
+            placeholder="https://youtube.com/@yourchannel"
+            aria-invalid={touched && !linkValid}
+            className="mt-1 min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+      </div>
+      {touched && !linkValid && (
+        <p role="alert" className="text-xs text-amber-200">
+          Paste a full link starting with https://
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={apply}
+        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-brand-500/40 bg-brand-500/10 px-4 py-2 text-sm text-brand-200 hover:bg-brand-500/20 focus:outline-none focus:ring-2 focus:ring-brand-500"
+      >
+        <Megaphone className="h-4 w-4" aria-hidden="true" /> Fill in the nudge
+      </button>
+    </div>
+  );
+}
+
 type AudienceMode = 'everyone' | 'owners' | 'custom';
 
 function audienceText(audience: any): string {
@@ -864,6 +957,13 @@ export function AnnouncementComposer({
           </div>
         )}
       </div>
+
+      <CampaignNudge
+        onApply={(t, row) => {
+          setText(t);
+          setButtons((prev) => (prev.trim() ? `${prev.trimEnd()}\n${row}` : row));
+        }}
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div>
