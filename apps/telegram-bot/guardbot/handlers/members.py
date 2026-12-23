@@ -77,11 +77,12 @@ async def on_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     d.ensure_chat(chat.id, chat.title or "", chat.type)
     user = new.user
     d.touch_user(user)
+    at = int(cmu.date.timestamp()) if cmu.date else 0
     if _joined(old, new):
         inviter = cmu.from_user if cmu.from_user and cmu.from_user.id != user.id else None
-        await handle_join(ctx, chat, user, inviter, cmu.invite_link.name if cmu.invite_link else None)
+        await handle_join(ctx, chat, user, inviter, cmu.invite_link.name if cmu.invite_link else None, at=at)
     elif _left(old, new) and new.status in (ChatMember.LEFT, ChatMember.RESTRICTED):  # a muted/unverified person leaves as "restricted"
-        await handle_leave(ctx, chat, user)
+        await handle_leave(ctx, chat, user, at=at)
     elif new.status in (ChatMember.ADMINISTRATOR, ChatMember.OWNER) or old.status in (ChatMember.ADMINISTRATOR,
                                                                                     ChatMember.OWNER):
         P.invalidate_admins(ctx, chat.id)
@@ -89,8 +90,12 @@ async def on_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await log_event(ctx, chat.id, f"👮 {mention(user.id, fullname(user))}: {old.status} ➜ {new.status}", "roles")
 
 
-async def handle_join(ctx, chat, user, inviter=None, link_name=None):
+async def handle_join(ctx, chat, user, inviter=None, link_name=None, at: int = 0):
     d = database.get()
+    last = int(d.kv_get(f"jlast:{chat.id}:{user.id}", 0) or 0)
+    if at and last == at:
+        return  # this exact join event was already processed - clone apps get their own copy, webhooks can redeliver
+    d.kv_set(f"jlast:{chat.id}:{user.id}", at or now())
     s = d.settings(chat.id)
     t = now()
     day = tz_now(d.chat(chat.id)).strftime("%Y-%m-%d")
@@ -158,13 +163,16 @@ async def handle_join(ctx, chat, user, inviter=None, link_name=None):
         await send_welcome(ctx, chat.id, user)
 
 
-async def handle_leave(ctx, chat, user):
+async def handle_leave(ctx, chat, user, at: int = 0):
     d = database.get()
+    if at and int(d.kv_get(f"llast:{chat.id}:{user.id}", 0) or 0) == at:
+        return  # this exact leave event was already processed - clones and redeliveries must not goodbye twice
+    d.kv_set(f"llast:{chat.id}:{user.id}", at or now())
     s = d.settings(chat.id)
+    m = d.one('SELECT joined_at,"left" FROM members WHERE chat_id=? AND user_id=?', (chat.id, user.id))
     day = tz_now(d.chat(chat.id)).strftime("%Y-%m-%d")
     d.x("INSERT INTO stats_daily(chat_id,day,leaves) VALUES(?,?,1) ON CONFLICT(chat_id,day) DO UPDATE SET leaves=leaves+1",
         (chat.id, day))
-    m = d.one("SELECT joined_at FROM members WHERE chat_id=? AND user_id=?", (chat.id, user.id))
     d.x("UPDATE members SET left=1 WHERE chat_id=? AND user_id=?", (chat.id, user.id))
     pend_c = d.one("SELECT msg_id,extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat.id, user.id))
     d.x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat.id, user.id))
@@ -244,6 +252,10 @@ async def send_welcome(ctx, chat_id: int, user, force_where: str | None = None):
     data = w["msg"] or {"text": tr(chat_id, "WELCOME_DEFAULT")}
     if where_mode == "none":
         return
+    mark = d.kv_get(f"wel:{chat_id}:{user.id}", 0)
+    if mark and now() - int(mark) < 300:
+        return None   # the greeting already went out for this join - never double-post it
+    d.kv_set(f"wel:{chat_id}:{user.id}", now())
     if w.get("mode") == "first":  # "Send 1st join": only the first time this user ever joins
         r = d.one("SELECT joins FROM members WHERE chat_id=? AND user_id=?", (chat_id, user.id))
         if r and (r["joins"] or 1) > 1:
@@ -739,7 +751,10 @@ async def on_join_request(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await log_event(ctx, chat.id, f"🚫 Join request declined: {mention(user.id, fullname(user))} - {esc(hit[1])}", "join")
         return
     from .prejoin import send_pre_join
-    await send_pre_join(ctx, chat, user, req.user_chat_id)  # welcome before join: picture + title + short description
+    pre = d.kv_get(f"jpre:{chat.id}:{user.id}", 0)
+    if not pre or now() - int(pre) > 600:
+        d.kv_set(f"jpre:{chat.id}:{user.id}", now())   # clone apps each see the request: first sender wins
+        await send_pre_join(ctx, chat, user, req.user_chat_id)  # welcome before join: picture + title + short description
     if not ap["on"] and not ap["auto"] and not ap["captcha"]:
         return  # only the before-join message is on: the admins accept people by hand
     if ap["auto"] or not ap["captcha"]:
