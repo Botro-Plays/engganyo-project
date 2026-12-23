@@ -15,6 +15,7 @@ import random
 import re
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
 from telegram.error import RetryAfter, TelegramError
@@ -27,6 +28,15 @@ from ..core.utils import esc, fullname, mention, now
 from ..lang import tr
 
 log = logging.getLogger(__name__)
+
+# yt-dlp calls block for tens of seconds; they get their own pool so concurrent
+# resolves can never starve the default executor that cards/nsfw/translator use.
+_MUSIC_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="music")
+
+
+async def _music_thread(fn, timeout: float):
+    return await asyncio.wait_for(
+        asyncio.get_running_loop().run_in_executor(_MUSIC_POOL, fn), timeout=timeout)
 
 PROGRESS_EVERY = 1     # seconds between panel edits while a track plays
 ALIVE_EVERY = 16       # seconds between "is the call still alive" checks
@@ -138,7 +148,7 @@ async def _yt_search(query: str, limit: int) -> list | None:
         def _run():
             with yt_dlp.YoutubeDL(_yt_opts(extract_flat=True)) as ydl:
                 return ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
-        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=20)
+        info = await _music_thread(_run, 20)
         found = [e for e in (info or {}).get("entries") or [] if e]
         if found:
             _cache_put_mem(_search_cache, ckey, found)
@@ -165,7 +175,7 @@ async def _yt_download(entry: dict, workdir: str, max_bytes: int = MAX_BYTES,
         def _run():
             with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(url, download=True)
-        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=timeout)
+        info = await _music_thread(_run, timeout)
     except Exception as e:  # noqa: BLE001
         log.info("yt music download failed: %s", e)
         return None, {}
@@ -229,7 +239,7 @@ async def _yt_probe(url: str, fresh: bool = False) -> dict | None:
         def _run():
             with yt_dlp.YoutubeDL(_yt_opts(format="bestaudio[ext=m4a]/bestaudio")) as ydl:
                 return ydl.extract_info(url, download=False)
-        info = await asyncio.wait_for(asyncio.to_thread(_run), timeout=20)
+        info = await _music_thread(_run, 20)
         if info:
             _cache_put_mem(_probe_cache, url, info)
         return info
