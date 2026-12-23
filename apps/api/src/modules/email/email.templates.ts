@@ -24,6 +24,10 @@ const PX = {
   cyan: '#3DE0FF',
   ok: '#4ADE80',
   danger: '#FF6B81',
+  /* Site faces, loaded from Google Fonts in <head>. Clients that strip web
+     fonts (Gmail, Outlook desktop) fall back to Courier New - same as before. */
+  pixel: "'DotGothic16', 'Courier New', Courier, monospace",
+  pixelNum: "'VT323', 'Courier New', Courier, monospace",
   mono: "'Courier New', Courier, monospace",
   sans: "Verdana, Geneva, Arial, sans-serif",
 };
@@ -34,7 +38,7 @@ function kicker(text: string, color: string): string {
     <tr>
       <td style="background:${PX.panel2};border:1px solid ${PX.border};padding:7px 14px;">
         <span style="display:inline-block;width:8px;height:8px;background:${color};vertical-align:middle;"></span>
-        <span style="font-size:11px;font-weight:700;color:${color};font-family:${PX.mono};letter-spacing:2px;text-transform:uppercase;vertical-align:middle;padding-left:8px;">${text}</span>
+        <span style="font-size:11px;font-weight:700;color:${color};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;vertical-align:middle;padding-left:8px;">${text}</span>
       </td>
     </tr>
   </table>`;
@@ -47,7 +51,7 @@ function ctaButton(url: string, label: string, color: string): string {
       <td style="background:${color};border:1px solid ${PX.border};box-shadow:4px 4px 0 0 ${PX.hard};">
         <a href="${url}"
            target="_blank"
-           style="display:inline-block;padding:15px 38px;font-size:15px;font-weight:800;color:#FFFFFF;text-decoration:none;font-family:${PX.mono};letter-spacing:1.5px;text-transform:uppercase;">
+           style="display:inline-block;padding:15px 38px;font-size:15px;font-weight:800;color:#FFFFFF;text-decoration:none;font-family:${PX.pixel};letter-spacing:1.5px;text-transform:uppercase;">
           ${label} &raquo;
         </a>
       </td>
@@ -71,8 +75,8 @@ function statCell(label: string, value: string | number, color: string, padSide:
   return `<td width="50%" style="padding-${padSide}:7px;">
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background:${PX.panel2};border:1px solid ${PX.border};box-shadow:3px 3px 0 0 ${PX.hard};">
       <tr><td style="padding:18px;">
-        <p style="margin:0 0 6px;font-size:11px;font-weight:700;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.mono};">${label}</p>
-        <p style="margin:0;font-size:30px;font-weight:800;color:${color};font-family:${PX.mono};">${value}</p>
+        <p style="margin:0 0 6px;font-size:11px;font-weight:700;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.pixel};">${label}</p>
+        <p style="margin:0;font-size:30px;font-weight:800;color:${color};font-family:${PX.pixelNum};">${value}</p>
       </td></tr>
     </table>
   </td>`;
@@ -96,7 +100,9 @@ function baseLayout(content: string, previewText: string): string {
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="x-apple-disable-message-reformatting" />
   <title>Engganyo</title>
-  <style>${BASE_STYLES}</style>
+  <!-- Site pixel faces: DotGothic16 (display text) + VT323 (numbers) -->
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&amp;family=VT323&amp;display=swap" rel="stylesheet" />
+  <style>@import url('https://fonts.googleapis.com/css2?family=DotGothic16&amp;display=swap');@import url('https://fonts.googleapis.com/css2?family=VT323&amp;display=swap');${BASE_STYLES}</style>
 </head>
 <body style="margin:0;padding:0;background-color:${PX.bg};font-family:${PX.sans};">
 
@@ -123,8 +129,8 @@ function baseLayout(content: string, previewText: string): string {
                      height="52"
                      style="display:block;border:0;height:auto;" />
               </a>
-              <p style="margin:12px 0 2px;font-size:13px;font-weight:800;color:${PX.text};font-family:${PX.mono};letter-spacing:4px;text-transform:uppercase;">ENGGANYO</p>
-              <p style="margin:0;font-size:10px;color:${PX.light};font-family:${PX.mono};letter-spacing:2px;text-transform:uppercase;">SMALL TAPS. BIG CROWDS.</p>
+              <p style="margin:12px 0 2px;font-size:13px;font-weight:800;color:${PX.text};font-family:${PX.pixel};letter-spacing:4px;text-transform:uppercase;">ENGGANYO</p>
+              <p style="margin:0;font-size:10px;color:${PX.light};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;">SMALL TAPS. BIG CROWDS.</p>
             </td>
           </tr>
 
@@ -165,7 +171,7 @@ function cardHead(kickerText: string, accent: string, title: string, intro: stri
       <tr>
         <td style="padding:36px 36px 0;">
           ${kicker(kickerText, accent)}
-          <h1 style="margin:20px 0 10px;font-size:26px;font-weight:800;color:${PX.text};line-height:1.25;font-family:${PX.mono};text-transform:uppercase;letter-spacing:0.5px;">
+          <h1 style="margin:20px 0 10px;font-size:28px;font-weight:800;color:${PX.text};line-height:1.25;font-family:${PX.pixel};text-transform:uppercase;letter-spacing:0.5px;">
             ${title}
           </h1>
           ${intro
@@ -306,16 +312,16 @@ export function weeklyDigestEmailTemplate(data: {
         <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background:${PX.panel2};border:1px solid ${PX.border};">
           <tr>
             <td style="padding:16px 20px;">
-              <p style="margin:0 0 10px;font-size:11px;font-weight:700;color:${PX.muted};font-family:${PX.mono};text-transform:uppercase;letter-spacing:1.5px;">Leaderboard Rankings</p>
+              <p style="margin:0 0 10px;font-size:11px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};text-transform:uppercase;letter-spacing:1.5px;">Leaderboard Rankings</p>
               <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
                   <td width="50%" style="padding-right:8px;">
-                    <p style="margin:0 0 2px;font-size:11px;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.mono};">Weekly</p>
-                    <p style="margin:0;font-size:22px;font-weight:800;color:${PX.ok};font-family:${PX.mono};">#${weeklyRank}</p>
+                    <p style="margin:0 0 2px;font-size:11px;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.pixel};">Weekly</p>
+                    <p style="margin:0;font-size:22px;font-weight:800;color:${PX.ok};font-family:${PX.pixelNum};">#${weeklyRank}</p>
                   </td>
                   <td width="50%" style="padding-left:8px;">
-                    <p style="margin:0 0 2px;font-size:11px;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.mono};">All-Time</p>
-                    <p style="margin:0;font-size:22px;font-weight:800;color:${PX.light};font-family:${PX.mono};">#${allTimeRank}</p>
+                    <p style="margin:0 0 2px;font-size:11px;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.pixel};">All-Time</p>
+                    <p style="margin:0;font-size:22px;font-weight:800;color:${PX.light};font-family:${PX.pixelNum};">#${allTimeRank}</p>
                   </td>
                 </tr>
               </table>
@@ -382,8 +388,8 @@ export function twoFactorEmailTemplate(code: string): string {
                  style="background:${PX.panel2};border:1px solid ${PX.border};box-shadow:4px 4px 0 0 ${PX.hard};">
             <tr>
               <td align="center" style="padding:30px 20px;">
-                <p style="margin:0 0 10px;font-size:11px;font-weight:700;color:${PX.dim};letter-spacing:1.5px;text-transform:uppercase;font-family:${PX.mono};">Verification code</p>
-                <p style="margin:0;font-size:44px;font-weight:800;color:${PX.text};letter-spacing:10px;font-family:${PX.mono};">${code}</p>
+                <p style="margin:0 0 10px;font-size:11px;font-weight:700;color:${PX.dim};letter-spacing:1.5px;text-transform:uppercase;font-family:${PX.pixel};">Verification code</p>
+                <p style="margin:0;font-size:44px;font-weight:800;color:${PX.text};letter-spacing:10px;font-family:${PX.pixelNum};">${code}</p>
               </td>
             </tr>
           </table>
