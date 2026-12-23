@@ -298,6 +298,7 @@ const TESTABLE_TEMPLATES = [
   { key: 'two-factor', label: 'Sign-in code (2FA)' },
   { key: 'weekly-digest', label: 'Weekly digest' },
   { key: 'announcement', label: 'Announcement' },
+  { key: 'campaign-invite', label: 'Campaign invite' },
 ] as const;
 
 function TemplateTestSends({

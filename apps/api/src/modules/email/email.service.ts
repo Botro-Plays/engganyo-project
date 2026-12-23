@@ -5,6 +5,7 @@ import { SmtpSettingsService } from './smtp-settings.service';
 
 import {
   announcementEmailTemplate,
+  campaignInviteEmailTemplate,
   passwordResetEmailTemplate,
   twoFactorEmailTemplate,
   verificationEmailTemplate,
@@ -18,6 +19,7 @@ export const TESTABLE_TEMPLATES = [
   'two-factor',
   'weekly-digest',
   'announcement',
+  'campaign-invite',
 ] as const;
 
 export type TestableTemplate = (typeof TESTABLE_TEMPLATES)[number];
@@ -173,6 +175,10 @@ export class EmailService {
           ctaLabel: 'Open Engganyo',
           ctaUrl: 'https://engganyo.com',
         }),
+      },
+      'campaign-invite': {
+        subject: '[Test] Create your first campaign - Engganyo',
+        html: campaignInviteEmailTemplate({ username: 'TestUser' }),
       },
     };
     const sample = samples[template];

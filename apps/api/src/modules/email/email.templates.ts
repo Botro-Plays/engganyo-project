@@ -461,6 +461,149 @@ export function twoFactorEmailTemplate(code: string): string {
   return baseLayout(content, `Your Engganyo sign-in code: ${code}. Expires in 10 minutes.`);
 }
 
+/* ─── Interactive campaign invite ─────────────────────────────────────────
+   A mini version of the site's "Create campaign" form rendered inside the
+   email: the Task type PlatformSelect shown open with platform-icon glyphs,
+   a Target URL mock input, and the site's 25/50/100% quick-spend buttons.
+   Email clients cannot run real forms - every control is a deep link to the
+   prefilled form at /campaigns?new=1&task=X (sign-up/login first if needed,
+   then straight back to the form). */
+
+const INVITE_BASE = 'https://engganyo.com/campaigns?new=1';
+
+function inviteLabel(text: string): string {
+  return `<p style="margin:0 0 8px;font-size:11px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};letter-spacing:1.5px;text-transform:uppercase;">${text}</p>`;
+}
+
+/* One row of the open PlatformSelect listbox: icon glyph in the platform's
+   brand color + task label, matching the site's option rows. Whole row links. */
+function dropdownOption(label: string, glyphColor: string, task: string, first = false): string {
+  return `<tr>
+    <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};${first ? '' : 'border-top:none;'}">
+      <a href="${INVITE_BASE}&task=${task}" target="_blank"
+         style="display:block;padding:10px 14px;font-size:12px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.5px;text-decoration:none;">
+        <span style="color:${glyphColor};">&#9632;</span>&nbsp;&nbsp;${label}
+      </a>
+    </td>
+  </tr>`;
+}
+
+/* The site's Task type PlatformSelect, drawn open: select box with icon +
+   label + chevron on top, option rows stacked below. */
+function inviteDropdown(): string {
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.light};padding:0;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+          <tr>
+            <td style="padding:11px 14px;">
+              <a href="${INVITE_BASE}" target="_blank"
+                 style="display:block;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};letter-spacing:0.5px;text-decoration:none;">
+                <span style="color:${PX.brand};">&#9632;</span>&nbsp;&nbsp;Select type
+              </a>
+            </td>
+            <td width="30" align="center" style="padding:11px 14px 11px 0;">
+              <a href="${INVITE_BASE}" target="_blank"
+                 style="display:block;font-size:11px;color:${PX.dim};text-decoration:none;">&#9662;</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    ${dropdownOption('YouTube &middot; Subscribe', '#FF0000', 'YOUTUBE_SUBSCRIBE', true)}
+    ${dropdownOption('TikTok &middot; Follow', '#FE2C55', 'TIKTOK_FOLLOW')}
+    ${dropdownOption('Instagram &middot; Follow', '#E879F9', 'INSTAGRAM_FOLLOW')}
+    ${dropdownOption('Telegram &middot; Join Channel', '#54A9EB', 'TELEGRAM_JOIN_CHANNEL')}
+    ${dropdownOption('Discord &middot; Join Server', '#5865F2', 'DISCORD_JOIN_SERVER')}
+    ${dropdownOption('Website &middot; Visit', PX.gold, 'WEBSITE_VISIT')}
+  </table>`;
+}
+
+/* The site's Target URL input: bordered field with placeholder text. */
+function inviteUrlField(): string {
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
+        <a href="${INVITE_BASE}" target="_blank"
+           style="display:block;padding:11px 14px;font-size:12px;color:${PX.dim};font-family:${PX.mono};text-decoration:none;">https://youtube.com/@yourchannel</a>
+      </td>
+    </tr>
+  </table>`;
+}
+
+/* The site's quick-spend buttons: 25% / 50% / 100% bordered chips. */
+function spendChip(label: string): string {
+  return `<td width="33.33%" style="padding-right:6px;">
+    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+      <tr>
+        <td align="center" bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.brand};">
+          <a href="${INVITE_BASE}" target="_blank"
+             style="display:block;padding:10px 4px;font-size:14px;font-weight:800;color:${PX.light};font-family:${PX.pixelNum};text-decoration:none;">${label}</a>
+        </td>
+      </tr>
+    </table>
+  </td>`;
+}
+
+export function campaignInviteEmailTemplate(data: { username?: string }): string {
+  const greeting = data.username
+    ? `Hi <strong style="color:${PX.text};">${data.username}</strong>, your audience is waiting. `
+    : 'Your audience is waiting. ';
+  const content = `
+    ${cardHead(
+      'Launch',
+      PX.brand,
+      'Create a campaign',
+      `${greeting}Fill in the form below - tap any field to open it on the site.`,
+    )}
+    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+      <tr>
+        <td class="px-pad" style="padding:26px 36px 8px;">
+          ${inviteLabel('Task type')}
+          ${inviteDropdown()}
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" style="padding:18px 36px 8px;">
+          ${inviteLabel('Target URL')}
+          ${inviteUrlField()}
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" style="padding:18px 36px 8px;">
+          ${inviteLabel('Quick spend')}
+          <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+            <tr>
+              ${spendChip('25%')}
+              ${spendChip('50%')}
+              ${spendChip('100%')}
+            </tr>
+          </table>
+          <p style="margin:10px 0 0;font-size:11px;color:${PX.dim};font-family:${PX.sans};line-height:1.6;">
+            Credits only. No card needed to look around.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" align="center" style="padding:24px 36px 30px;">
+          ${ctaButton(INVITE_BASE, 'Create campaign', PX.brand)}
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" style="padding:0 36px 34px;">
+          ${noteBox(
+            `New here? Tap any field above and we will ask you to sign up or log in first. ` +
+            `Then you land right back in this form to finish your campaign.`,
+          )}
+        </td>
+      </tr>
+      <tr><td style="padding:0;">${gridStrip()}</td></tr>
+    </table>
+  `;
+
+  return baseLayout(content, 'Create your first Engganyo campaign: pick a platform, paste a link, set a budget.');
+}
+
 export function announcementEmailTemplate(data: {
   title: string;
   bodyHtml: string;
