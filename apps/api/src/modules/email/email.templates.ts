@@ -487,7 +487,7 @@ function inviteUrlField(): string {
       </td>
       <td width="72" bgcolor="${PX.brand}" style="background-color:${PX.brand};" align="center">
         <a href="${INVITE_BASE}" target="_blank"
-           style="display:block;padding:11px 8px;font-size:12px;font-weight:700;color:#0A1024;font-family:${PX.pixel};letter-spacing:1px;text-decoration:none;white-space:nowrap;">GO &raquo;</a>
+           style="display:block;padding:11px 8px;font-size:12px;font-weight:700;color:#FFFFFF;font-family:${PX.pixel};letter-spacing:1px;text-decoration:none;white-space:nowrap;">GO &raquo;</a>
       </td>
     </tr>
   </table>`;
