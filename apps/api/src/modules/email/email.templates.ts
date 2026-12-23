@@ -46,7 +46,7 @@ function kicker(text: string, color: string): string {
 
 /* Site button: square, blue, thin edge border, hard 3px offset shadow. */
 function ctaButton(url: string, label: string, color: string): string {
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;">
     <tr>
       <td style="background:${color};border:1px solid ${PX.border};box-shadow:4px 4px 0 0 ${PX.hard};">
         <a href="${url}"
