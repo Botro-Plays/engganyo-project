@@ -462,11 +462,12 @@ export function twoFactorEmailTemplate(code: string): string {
 }
 
 /* ─── Campaign invite ─────────────────────────────────────────────────────
-   Written like a personal note from the team, not a marketing blast. Gmail's
-   Promotions classifier keys on marketing signals - banners, claim-heavy
-   headlines, and a dozen links - so this one stays conversational: a greeting,
-   a couple of short paragraphs, the link field, and a single CTA (~4 links
-   total). Platforms are mentioned in plain text instead of a linked grid. */
+   Promotional look, personal structure. Gmail's Promotions classifier weighs
+   marketing signals - claim-heavy headlines, dozens of links, blast-style
+   copy - so this keeps the designed mini-form (all 14 platforms as a visual
+   chip grid, the link field, one CTA) but the chips are NOT links, the copy
+   reads like a note from the team, and the whole email carries only ~4 links
+   (logo, link field, CTA, footer). */
 
 const INVITE_BASE = 'https://engganyo.com/campaigns?new=1';
 
@@ -486,34 +487,77 @@ function inviteUrlField(): string {
   </table>`;
 }
 
+/* One visual chip in the platform grid: colored glyph + platform name.
+   Deliberately a <td> box, not a link - link count is what tips Gmail's
+   Promotions classifier, so only the CTA and the link field carry hrefs. */
+function platformChip(label: string, glyphColor: string): string {
+  return `<td width="50%" style="padding:4px;">
+    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+      <tr>
+        <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:10px 12px;">
+          <span style="font-size:12px;color:${glyphColor};">&#9632;</span>&nbsp;
+          <span style="font-size:12px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.5px;white-space:nowrap;">${label}</span>
+        </td>
+      </tr>
+    </table>
+  </td>`;
+}
+
+/* All 14 supported platforms as a static 2-column grid - the promotional
+   visual without the link weight. */
+function invitePlatformGrid(): string {
+  const platforms: [string, string][] = [
+    ['YouTube', '#FF0000'],
+    ['TikTok', '#FE2C55'],
+    ['Instagram', '#E879F9'],
+    ['X (Twitter)', '#FFFFFF'],
+    ['Facebook', '#1877F2'],
+    ['Twitch', '#9146FF'],
+    ['Spotify', '#1DB954'],
+    ['Telegram', '#54A9EB'],
+    ['Discord', '#5865F2'],
+    ['WhatsApp', '#25D366'],
+    ['Trustpilot', '#00B67A'],
+    ['Google', '#4285F4'],
+    ['Website', PX.gold],
+    ['Custom link', PX.dim],
+  ];
+  const rows: string[] = [];
+  for (let i = 0; i < platforms.length; i += 2) {
+    rows.push(`<tr>${platformChip(...platforms[i])}${platforms[i + 1] ? platformChip(...platforms[i + 1]) : '<td width="50%"></td>'}</tr>`);
+  }
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    ${rows.join('\n    ')}
+  </table>`;
+}
+
 export function campaignInviteEmailTemplate(data: { username?: string }): string {
   const name = data.username ? ` <strong style="color:${PX.text};">${data.username}</strong>` : '';
   const content = `
+    ${cardHead(
+      'New',
+      PX.brand,
+      'Launch a campaign in a minute',
+      `Hi${name ? `${name}` : ' there'}, paste your link, pick a platform, set your budget. That is it.`,
+    )}
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
-        <td class="px-pad" style="padding:36px 36px 6px;">
-          <p style="margin:0 0 18px;font-size:15px;color:${PX.text};line-height:1.7;font-family:${PX.sans};">
-            Hi${name ? `${name}` : ' there'},
-          </p>
-          <p style="margin:0 0 18px;font-size:15px;color:${PX.muted};line-height:1.7;font-family:${PX.sans};">
-            Quick one. You can now launch a campaign in about a minute: paste
-            your link, pick a platform, set your budget. That is it.
-          </p>
-          <p style="margin:0 0 20px;font-size:15px;color:${PX.muted};line-height:1.7;font-family:${PX.sans};">
-            Works for YouTube, TikTok, Instagram, Telegram, Discord, WhatsApp,
-            Twitch, Spotify, Facebook, X, reviews on Google and Trustpilot, or
-            any link you want people to visit.
-          </p>
-        </td>
-      </tr>
-      <tr>
-        <td class="px-pad" style="padding:0 36px 8px;">
+        <td class="px-pad" style="padding:26px 36px 8px;">
           ${inviteLabel('Your link')}
           ${inviteUrlField()}
         </td>
       </tr>
       <tr>
-        <td class="px-pad" align="center" style="padding:24px 36px 22px;">
+        <td class="px-pad" style="padding:18px 36px 8px;">
+          ${inviteLabel('Works with all these')}
+          ${invitePlatformGrid()}
+          <p style="margin:8px 0 0;font-size:12px;color:${PX.dim};line-height:1.6;font-family:${PX.sans};">
+            And any link at all - your shop, your video, your profile.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" align="center" style="padding:22px 36px 18px;">
           ${ctaButton(INVITE_BASE, 'Open the form', PX.brand)}
         </td>
       </tr>
