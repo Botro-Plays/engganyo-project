@@ -186,7 +186,7 @@ async def handle_leave(ctx, chat, user, at: int = 0):
         extra = json.loads(pend_c["extra"] or "{}")
         if pend_c["msg_id"]:
             await delete_any(ctx, extra.get("dm") or chat.id, pend_c["msg_id"])
-        if extra.get("gmsg"):
+        if extra.get("gmsg") and s["captcha"]["del_msg"]:
             await delete_any(ctx, chat.id, extra["gmsg"])
     await log_event(ctx, chat.id, f"➖ {mention(user.id, fullname(user))} (<code>{user.id}</code>)", "leave")
     try:  # Helper accounts are staff: leave-blocks never ban them
@@ -382,7 +382,7 @@ async def _post_dm_note(ctx, chat_id: int, user, cap: dict):
                 note = await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup)
             except TelegramError:
                 note = None
-    if note is not None:
+    if note is not None and cap["del_msg"]:
         # the note exists only to push the person into the DM: it dies with the check
         # (or in a day for untimed checks) even when no resolve path reaches it
         schedule_delete(chat_id, note.message_id, cap["timeout"] or 86400)
@@ -400,7 +400,8 @@ async def _drop_pending_msgs(ctx, chat_id: int, user_id: int):
     if not old:
         return
     x = json.loads(old["extra"] or "{}")
-    for mid, where in ((x.get("gmsg"), chat_id), (old["msg_id"], x.get("dm") or chat_id), (x.get("dmmsg"), user_id)):
+    gmsg = x.get("gmsg") if d.settings(chat_id)["captcha"]["del_msg"] else None  # Delete Check off: note stays
+    for mid, where in ((gmsg, chat_id), (old["msg_id"], x.get("dm") or chat_id), (x.get("dmmsg"), user_id)):
         if mid:
             await delete_any(ctx, where, mid)
 
@@ -416,9 +417,16 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
     s = d.settings(chat_id)
     cap = s["captcha"]
     kind = cap["kind"]
-    await _drop_pending_msgs(ctx, chat_id, user.id)  # re-applying replaces the earlier check + note
     if cap["mute_until_solved"] and kind != "presentation" and not join_request:
         await mute(ctx, chat_id, user.id, 0)
+    old_pend = d.one("SELECT join_request FROM captcha_pending WHERE chat_id=? AND user_id=? AND expires>?",
+                     (chat_id, user.id, now()))
+    if old_pend and old_pend["join_request"] and not join_request:
+        # a join-request check is still running for them (an admin added them by hand
+        # before they finished it): the note and the pending stay untouched so they can
+        # still tap it and finish the DM - only the join-time mute applies on top
+        return
+    await _drop_pending_msgs(ctx, chat_id, user.id)  # re-applying replaces the earlier check + note
     if dm_chat is None and not join_request and kind not in ("presentation",) and cap.get("where", "dm") != "group":
         # the check itself happens in private chat: the group only gets a small note that points
         # that one person at the bot's DM, and it is removed as soon as they are done
@@ -584,7 +592,7 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
     d.x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user.id))
     if pend["msg_id"] and (s["captcha"]["del_msg"] or pend["join_request"]):
         await delete_any(ctx, extra.get("dm") or chat_id, pend["msg_id"])
-    if extra.get("gmsg"):
+    if extra.get("gmsg") and s["captcha"]["del_msg"]:
         await delete_any(ctx, chat_id, extra["gmsg"])
     if extra.get("dmmsg"):
         await delete_any(ctx, pend["user_id"], extra["dmmsg"])
@@ -596,6 +604,15 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
         except TelegramError as e:
             log.info("approve failed: %s", e)
         d.kv_set(f"jrqok:{chat_id}:{user.id}", now())  # the member-join update must not re-check or re-welcome them
+        if d.one('SELECT 1 FROM members WHERE chat_id=? AND user_id=? AND "left"=0', (chat_id, user.id)):
+            # an admin added them by hand before they solved: the join already ran, so the
+            # mute and the join block it skipped still have to be applied now
+            if s["captcha"]["mute_until_solved"]:
+                try:
+                    await unmute(ctx, chat_id, user.id)
+                except TelegramError:
+                    pass
+            await apply_join_block(ctx, chat, user, s)
         where = s["welcome"].get("where", "group")
         if s["welcome"]["on"] and where != "none":
             await send_welcome(ctx, chat_id, user, force_where=where)
@@ -652,7 +669,7 @@ async def fail_captcha(ctx, pend):
     d.x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (cid, uid))
     if pend["msg_id"]:
         await delete_any(ctx, extra.get("dm") or cid, pend["msg_id"])
-    if extra.get("gmsg"):
+    if extra.get("gmsg") and s["captcha"]["del_msg"]:
         await delete_any(ctx, cid, extra["gmsg"])
     if extra.get("dmmsg"):
         await delete_any(ctx, uid, extra["dmmsg"])
