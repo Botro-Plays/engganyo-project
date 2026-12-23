@@ -483,7 +483,7 @@ function gridOption(label: string, glyphColor: string, task: string): string {
       <tr>
         <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
           <a href="${INVITE_BASE}&task=${task}" target="_blank"
-             style="display:block;padding:11px 12px;font-size:11px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.5px;text-decoration:none;">
+             style="display:block;padding:11px 12px;font-size:12px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.5px;text-decoration:none;white-space:nowrap;">
             <span style="color:${glyphColor};">&#9632;</span>&nbsp;${label}
           </a>
         </td>
@@ -497,20 +497,20 @@ function gridOption(label: string, glyphColor: string, task: string): string {
    better on phones than one long straight list. */
 function inviteDropdown(): string {
   const options: [string, string, string][] = [
-    ['YouTube &middot; Subscribe', '#FF0000', 'YOUTUBE_SUBSCRIBE'],
-    ['TikTok &middot; Follow', '#FE2C55', 'TIKTOK_FOLLOW'],
-    ['Instagram &middot; Follow', '#E879F9', 'INSTAGRAM_FOLLOW'],
-    ['X (Twitter) &middot; Follow', '#FFFFFF', 'TWITTER_FOLLOW'],
-    ['Facebook &middot; Page Like', '#1877F2', 'FACEBOOK_PAGE_LIKE'],
-    ['Twitch &middot; Follow', '#9146FF', 'TWITCH_FOLLOW'],
-    ['Spotify &middot; Follow', '#1DB954', 'SPOTIFY_FOLLOW'],
-    ['Telegram &middot; Join Channel', '#54A9EB', 'TELEGRAM_JOIN_CHANNEL'],
-    ['Discord &middot; Join Server', '#5865F2', 'DISCORD_JOIN_SERVER'],
-    ['WhatsApp &middot; Join Group', '#25D366', 'WHATSAPP_JOIN_GROUP'],
-    ['Trustpilot &middot; Review', '#00B67A', 'TRUSTPILOT_REVIEW'],
-    ['Google &middot; Review', '#4285F4', 'GOOGLE_REVIEW'],
-    ['Website &middot; Visit', PX.gold, 'WEBSITE_VISIT'],
-    ['Custom &middot; Link', PX.dim, 'CUSTOM_LINK'],
+    ['YouTube', '#FF0000', 'YOUTUBE_SUBSCRIBE'],
+    ['TikTok', '#FE2C55', 'TIKTOK_FOLLOW'],
+    ['Instagram', '#E879F9', 'INSTAGRAM_FOLLOW'],
+    ['X (Twitter)', '#FFFFFF', 'TWITTER_FOLLOW'],
+    ['Facebook', '#1877F2', 'FACEBOOK_PAGE_LIKE'],
+    ['Twitch', '#9146FF', 'TWITCH_FOLLOW'],
+    ['Spotify', '#1DB954', 'SPOTIFY_FOLLOW'],
+    ['Telegram', '#54A9EB', 'TELEGRAM_JOIN_CHANNEL'],
+    ['Discord', '#5865F2', 'DISCORD_JOIN_SERVER'],
+    ['WhatsApp', '#25D366', 'WHATSAPP_JOIN_GROUP'],
+    ['Trustpilot', '#00B67A', 'TRUSTPILOT_REVIEW'],
+    ['Google', '#4285F4', 'GOOGLE_REVIEW'],
+    ['Website', PX.gold, 'WEBSITE_VISIT'],
+    ['Custom link', PX.dim, 'CUSTOM_LINK'],
   ];
   const rows: string[] = [];
   for (let i = 0; i < options.length; i += 2) {
