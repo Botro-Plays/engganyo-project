@@ -39,20 +39,21 @@ interface Segment {
   label: string;
   short: string;
   color: string;
+  light: string;
   icon: React.ReactNode;
 }
 
 // Visual segments mirror the server prize table in gamification.service.ts
 // (server remains authoritative - animation targets the returned prize id).
 const SEGMENTS: Segment[] = [
-  { id: 'credits_5', label: '5 Credits', short: '5', color: '#f97316', icon: <Coins className="w-4 h-4" /> },
-  { id: 'credits_10', label: '10 Credits', short: '10', color: '#eab308', icon: <Coins className="w-4 h-4" /> },
-  { id: 'credits_25', label: '25 Credits', short: '25', color: '#10b981', icon: <Coins className="w-4 h-4" /> },
-  { id: 'credits_100', label: '100 Credits', short: '100', color: '#fbbf24', icon: <Coins className="w-4 h-4" /> },
-  { id: 'xp_boost_1h', label: 'XP Boost 1h', short: 'XP', color: '#E8A800', icon: <Zap className="w-4 h-4" /> },
-  { id: 'loot_box', label: 'Mystery Box', short: 'BOX', color: '#1F62F0', icon: <Package className="w-4 h-4" /> },
-  { id: 'streak_freeze', label: 'Streak Freeze', short: 'FRZ', color: '#0ea5e9', icon: <Snowflake className="w-4 h-4" /> },
-  { id: 'credits_5', label: '5 Credits', short: '5', color: '#f59e0b', icon: <Coins className="w-4 h-4" /> },
+  { id: 'credits_5', label: '5 Credits', short: '5', color: '#f97316', light: '#fb923c', icon: <Coins className="w-4 h-4" /> },
+  { id: 'credits_10', label: '10 Credits', short: '10', color: '#a855f7', light: '#c084fc', icon: <Coins className="w-4 h-4" /> },
+  { id: 'credits_25', label: '25 Credits', short: '25', color: '#10b981', light: '#34d399', icon: <Coins className="w-4 h-4" /> },
+  { id: 'credits_100', label: '100 Credits', short: '100', color: '#ef4444', light: '#f87171', icon: <Coins className="w-4 h-4" /> },
+  { id: 'xp_boost_1h', label: 'XP Boost 1h', short: 'XP', color: '#E8A800', light: '#fbbf24', icon: <Zap className="w-4 h-4" /> },
+  { id: 'loot_box', label: 'Mystery Box', short: 'BOX', color: '#1F62F0', light: '#4f83f5', icon: <Package className="w-4 h-4" /> },
+  { id: 'streak_freeze', label: 'Streak Freeze', short: 'FRZ', color: '#0ea5e9', light: '#38bdf8', icon: <Snowflake className="w-4 h-4" /> },
+  { id: 'credits_5', label: '5 Credits', short: '5', color: '#ec4899', light: '#f472b6', icon: <Coins className="w-4 h-4" /> },
 ];
 
 const SPIN_DURATION = 4000; // ms
@@ -281,7 +282,7 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
               </div>
             </div>
 
-            {/* Rotating wheel */}
+            {/* Rotating wheel - SVG wedges with pixel checker fills */}
             <div
               className="absolute inset-[14px] rounded-full overflow-hidden"
               style={{
@@ -289,26 +290,35 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
                 transition: isSpinning && !reducedMotion.current
                   ? `transform ${SPIN_DURATION}ms cubic-bezier(0.15, 0.9, 0.25, 1)`
                   : 'none',
-                background: `conic-gradient(
-                  from 0deg,
-                  #f97316 0deg 45deg,
-                  #eab308 45deg 90deg,
-                  #10b981 90deg 135deg,
-                  #fbbf24 135deg 180deg,
-                  #E8A800 180deg 225deg,
-                  #1F62F0 225deg 270deg,
-                  #0ea5e9 270deg 315deg,
-                  #f59e0b 315deg 360deg
-                )`,
               }}
             >
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="absolute top-0 left-1/2 w-[2px] h-full bg-[#0d1330]/60 origin-center"
-                  style={{ transform: `rotate(${i * 45}deg)` }}
-                />
-              ))}
+              <svg viewBox="0 0 300 300" className="w-full h-full" shapeRendering="crispEdges" aria-hidden="true">
+                <defs>
+                  {SEGMENTS.map((seg, i) => (
+                    <pattern key={i} id={`wpx${i}`} width="10" height="10" patternUnits="userSpaceOnUse">
+                      <rect width="10" height="10" fill={seg.color} />
+                      <rect width="5" height="5" fill={seg.light} />
+                      <rect x="5" y="5" width="5" height="5" fill={seg.light} />
+                    </pattern>
+                  ))}
+                </defs>
+                {SEGMENTS.map((seg, i) => {
+                  const a0 = (i * SEGMENT_ANGLE * Math.PI) / 180;
+                  const a1 = ((i + 1) * SEGMENT_ANGLE * Math.PI) / 180;
+                  const r = 148;
+                  const x0 = 150 + r * Math.sin(a0), y0 = 150 - r * Math.cos(a0);
+                  const x1 = 150 + r * Math.sin(a1), y1 = 150 - r * Math.cos(a1);
+                  return (
+                    <path
+                      key={i}
+                      d={`M150 150 L${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)} Z`}
+                      fill={`url(#wpx${i})`}
+                      stroke="#0d1330"
+                      strokeWidth="3"
+                    />
+                  );
+                })}
+              </svg>
 
               {/* Segment labels - counter-rotated so they always stay upright */}
               {SEGMENTS.map((seg, i) => {
@@ -323,10 +333,10 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
                       className="flex flex-col items-center justify-center gap-1"
                       style={{ transform: `rotate(${-angle}deg)` }}
                     >
-                      <span className="text-white" style={{ filter: 'drop-shadow(0 1px 0 rgba(0,0,0,0.9))' }}>{seg.icon}</span>
+                      <span className="text-white [&>svg]:w-5 [&>svg]:h-5" style={{ filter: 'drop-shadow(0 1px 0 rgba(0,0,0,0.9))' }}>{seg.icon}</span>
                       <span
-                        className="font-mono text-sm font-bold leading-none text-white"
-                        style={{ textShadow: '0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000' }}
+                        className="font-mono text-base font-bold leading-none text-white"
+                        style={{ textShadow: '0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 0 2px 0 #000' }}
                       >
                         {seg.short}
                       </span>
