@@ -4,6 +4,9 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     /** Opt out of the network/5xx retry interceptor for non-idempotent calls. */
     skipRetry?: boolean;
+    /** Opt IN to retries for a mutation (POST/PATCH/DELETE) - only for endpoints
+     *  that are idempotent server-side (idempotency key / conditional claim). */
+    retryable?: boolean;
     /** Optional/background call (tours, prefs): still attempts the shared
      *  token refresh and retries once, but a FAILED refresh must not clear
      *  auth state or redirect - the caller handles the error silently.
@@ -12,6 +15,7 @@ declare module 'axios' {
   }
 }
 import { useAuthStore } from '@/store/auth.store';
+import { shouldRetryRequest, shouldAttemptTokenRefresh } from '@/lib/retry-policy';
 
 function normalizeApiBaseUrl(input: string): string {
   // Ensure we always end up with .../api (not .../api/v1)
@@ -63,10 +67,6 @@ apiClient.interceptors.request.use(
 // ─── Retry config ───────────────────────────────────────────
 const MAX_RETRIES = 3;
 const RETRY_DELAY_MS = 1000;
-
-// Pre-session credential endpoints return 401 for expected failures (e.g. invalid
-// credentials). A refresh cannot help there and the redirect would discard the error.
-const NO_REFRESH_RE = /^\/?auth\/(login|2fa\/verify|2fa\/send-email-code)(\?|$)/;
 
 // Concurrent 401s share ONE in-flight refresh - without this, an expired
 // access token makes every pending query fire its own /auth/refresh and
@@ -140,10 +140,12 @@ function shouldRetry(error: AxiosError, config?: InternalAxiosRequestConfig): bo
   if (config?.skipRetry) {
     return false;
   }
-  // Retry on network errors (no response) or 5xx server errors
-  if (!error.response) return true;
-  const status = error.response.status;
-  return status >= 500 && status < 600;
+  // Only idempotent methods retry by default; mutations opt in via `retryable`.
+  return shouldRetryRequest({
+    method: config?.method,
+    retryable: config?.retryable,
+    status: error.response?.status ?? null,
+  });
 }
 
 function sleep(ms: number): Promise<void> {
@@ -200,9 +202,11 @@ apiClient.interceptors.response.use(
     }
 
     if (
-      error.response?.status === 401 &&
-      !originalRequest._retry &&
-      !NO_REFRESH_RE.test(originalRequest.url ?? '')
+      shouldAttemptTokenRefresh({
+        status: error.response?.status ?? null,
+        alreadyRetriedWithFreshToken: !!originalRequest?._retry,
+        url: originalRequest?.url,
+      })
     ) {
       originalRequest._retry = true;
 
