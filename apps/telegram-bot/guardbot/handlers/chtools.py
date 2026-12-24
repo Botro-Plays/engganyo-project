@@ -21,7 +21,7 @@ from .. import database
 from ..core import detect
 from ..core.punish import ban, log_event, schedule_delete
 from ..core.registry import action, on_input
-from ..core.utils import esc, fullname, mention, msg_to_data, now, parse_buttons, parse_duration, send_msgdata
+from ..core.utils import esc, fmt_dur, fullname, mention, msg_to_data, now, parse_buttons, parse_duration, send_msgdata
 from .chposts import build_markup, norm_buttons
 from .chui import chat_title, get_kv, jdump, put, rows_of, set_kv, tg, words_of
 from .menu import authorize, clear_pending, prompt, send_menu
@@ -233,8 +233,11 @@ async def ac_input(ctx, msg, uid, cid, op, arg, pend) -> bool:
 
 async def apply_sets(ctx, msg, cid: int):
     """Add the matching sets' additions to a post an admin just sent."""
+    ch_del = S(cid).get("del_posts", 0)
     sets = [s for s in sets_of(cid) if s["on"] and flt_ok(s["flt"], msg)]
     if not sets or msg.media_group_id:
+        if ch_del:
+            schedule_delete(cid, msg.message_id, ch_del)
         return
     text = msg.text_html if msg.text is not None else (msg.caption_html or "")
     head, sig, rows, react, stickers, dels = [], [], [], [], [], 0
@@ -274,6 +277,7 @@ async def apply_sets(ctx, msg, cid: int):
             await ctx.bot.send_sticker(cid, st, disable_notification=True)
         except TelegramError:
             pass
+    dels = dels or ch_del
     if dels:
         schedule_delete(cid, msg.message_id, dels)
 
@@ -1008,6 +1012,7 @@ def settings_defaults(cid: int):
     s = S(cid)
     s.setdefault("sig", "")
     s.setdefault("defreact", {"on": False, "list": ["👍", "❤️", "🔥"]})
+    s.setdefault("del_posts", 0)
     s.setdefault("svc", False)
     s.setdefault("preview", True)
     s.setdefault("vadmins", [])
@@ -1071,13 +1076,15 @@ async def cs_screen(ctx, q, uid, cid, op, args):
         return await put(ctx, q, uid, text, rows_of(X, rows))
     text = ("🎛 <b>Channel setup</b>\n\n"
             f"✍️ Signature: <b>{esc(s['sig'][:50]) or '-'}</b>\n😀 Default reactions: <b>{('on · ' + ' '.join(s['defreact']['list'])) if s['defreact']['on'] else 'off'}</b>\n"
-            f"🧹 Delete service messages: <b>{'on' if s['svc'] else 'off'}</b>\n🔗 Link previews by default: <b>{'on' if s['preview'] else 'off'}</b>\n"
+            f"🧹 Delete service messages: <b>{'on' if s['svc'] else 'off'}</b>\n🗑 Auto-delete posts: <b>{'every ' + fmt_dur(s['del_posts']) if s['del_posts'] else 'off'}</b>\n"
+            f"🔗 Link previews by default: <b>{'on' if s['preview'] else 'off'}</b>\n"
             f"👥 Virtual admins: <b>{len(s['vadmins'])}</b>")
     rows = [[R("cs", cid, "✍️ Signature", "in", 0, "sig"), R("cs", cid, "🧹 Clear signature", "sigclear")],
             [R("cs", cid, tg("😀 Default reactions", s["defreact"]["on"]), "dr"), R("cs", cid, "😀 Edit reactions", "in", 0, "drl")],
-            [R("cs", cid, tg("🧹 Service messages", s["svc"]), "svc"), R("cs", cid, tg("🔗 Link previews", s["preview"]), "prev")],
+            [R("cs", cid, "🗑 Auto-delete posts", "in", 0, "delposts"), R("cs", cid, tg("🧹 Service messages", s["svc"]), "svc")],
+            [R("cs", cid, tg("🔗 Link previews", s["preview"]), "prev"), R("cs", cid, "🕰 Time zone", "tz")],
             [R("cs", cid, "⭐ Favorite buttons", "fb"), R("cs", cid, "📚 Favorite channels", "fc")],
-            [R("cs", cid, "🕰 Time zone", "tz"), R("cs", cid, "👥 Virtual admins", "va")], back_row(cid)]
+            [R("cs", cid, "👥 Virtual admins", "va")], back_row(cid)]
     await put(ctx, q, uid, text, rows_of(X, rows))
 
 
@@ -1091,6 +1098,15 @@ async def cs_input(ctx, msg, uid, cid, op, arg, pend) -> bool:
         s["sig"] = msg_to_data(msg)["text"][:250]
     elif arg == "drl":
         s["defreact"]["list"] = raw.split()[:10] or s["defreact"]["list"]
+    elif arg == "delposts":
+        if raw in ("0", "off", "remove", "-"):
+            s["del_posts"] = 0
+        else:
+            secs, _ = parse_duration(raw)
+            if not secs:
+                await msg.reply_text("⚠️ I didn't get that. Send e.g. <code>10m</code>, <code>24h</code>, <code>7d</code> — or <code>0</code> to turn it off.")
+                return False
+            s["del_posts"] = secs
     elif arg == "va":
         uid2 = None
         if msg.forward_origin and getattr(msg.forward_origin, "sender_user", None):
@@ -1177,6 +1193,7 @@ _HINTS2 = {
     "shp": "✏️ <b>Message</b>\nSend the text shown to people who must share.",
     "bansecs": "⏱ <b>Ban length</b>\nSend a duration like <code>7d</code> or <code>0</code> for forever.",
     "sig": "✍️ <b>Signature</b>\nSend the signature (up to 250 characters, HTML allowed).",
+    "delposts": "🗑 <b>Auto-delete posts</b>\nEvery post on this channel is removed after this time. Send e.g. <code>10m</code>, <code>24h</code>, <code>7d</code> — or <code>0</code> to turn it off.",
     "drl": "😀 <b>Default reactions</b>\nSend up to 10 emoji separated by spaces.",
     "va": "👥 <b>Add a virtual admin</b>\nSend their numeric ID or @username, or forward one of their messages.",
     "fbn": "⭐ <b>New button set</b>\nSend a name for it.",

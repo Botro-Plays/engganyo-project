@@ -761,7 +761,7 @@ MENUS["music"] = {"t": "", "parent": "main", "rows": [
 
 # ------------------------------------------------------------------------------------------------ channel menus
 DEFAULT_SETTINGS["ch"] = {
-    "auto": {"on": False, "msg": None, "react": False}, "sets": [], "sig": "", "svc": False, "preview": True, "vadmins": [],
+    "auto": {"on": False, "msg": None, "react": False}, "sets": [], "sig": "", "svc": False, "del_posts": 0, "preview": True, "vadmins": [],
     "defreact": {"on": False, "list": ["👍", "❤️", "🔥"]},
     "fwd": {"on": False, "to": [], "copy": True, "auto": False, "flt": {}},
     "join": {"total": False, "multi": {"on": False, "n": 5, "mode": "kick"}, "names": [], "alpha": {}, "lang": {"mode": "off", "codes": []}},

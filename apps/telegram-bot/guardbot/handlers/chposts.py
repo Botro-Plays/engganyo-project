@@ -682,6 +682,9 @@ async def _dispatch(ctx, q, uid, st, chats):
 
 
 def _plan_delete(cid: int, mid: int, del_at: int):
+    if not (del_at and del_at > now()):
+        ch_del = database.get().settings(cid)["ch"].get("del_posts", 0)
+        del_at = now() + ch_del if ch_del else 0
     if del_at and del_at > now():
         schedule_delete(cid, mid, max(1, del_at - now()))
 
@@ -998,8 +1001,9 @@ async def tick(ctx):
             m = await send_post(ctx, cid, post)
             if m:
                 last.append([cid, m.message_id])
-                if r.get("del_after"):
-                    schedule_delete(cid, m.message_id, r["del_after"])
+                del_secs = r.get("del_after") or database.get().settings(cid)["ch"].get("del_posts", 0)
+                if del_secs:
+                    schedule_delete(cid, m.message_id, del_secs)
             else:
                 failed.append(cid)
         r["last"] = last

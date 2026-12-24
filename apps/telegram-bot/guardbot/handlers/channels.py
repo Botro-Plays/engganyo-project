@@ -22,6 +22,13 @@ from .menu import clear_pending, prompt, send_menu
 
 log = logging.getLogger(__name__)
 REACTIONS = ("👍", "❤️", "🔥")
+# service messages "clean service" deletes on channels (getattr-guarded for PTB version differences)
+CHANNEL_SVC_KINDS = ("new_chat_title", "new_chat_photo", "delete_chat_photo", "pinned_message", "channel_chat_created",
+                     "message_auto_delete_timer_changed", "boost_added", "video_chat_started", "video_chat_ended",
+                     "video_chat_scheduled", "video_chat_participants_invited", "proximity_alert_triggered",
+                     "checklist_tasks_done", "checklist_tasks_added", "direct_message_price_changed",
+                     "suggested_post_approved", "suggested_post_declined", "suggested_post_paid",
+                     "suggested_post_payment_failed", "suggested_post_refunded")
 
 
 def is_channel(chat_id: int) -> bool:
@@ -75,7 +82,7 @@ async def _handle_post(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if await channel_command(update, ctx):
         return
     s = S(chat.id)
-    if s.get("svc") and (msg.new_chat_title or msg.new_chat_photo or msg.delete_chat_photo or msg.pinned_message):
+    if s.get("svc") and any(getattr(msg, k, None) for k in CHANNEL_SVC_KINDS):
         try:
             await msg.delete()
         except TelegramError:
