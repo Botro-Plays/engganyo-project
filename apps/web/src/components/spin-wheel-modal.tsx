@@ -275,10 +275,11 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
               />
             ))}
 
-            {/* Pixel pointer */}
-            <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-30">
-              <div className="relative w-7 h-9" style={{ clipPath: PIXEL_ARROW, background: '#0b1026' }}>
-                <div className="absolute inset-[3px]" style={{ clipPath: PIXEL_ARROW, background: '#fbbf24' }} />
+            {/* Pixel pointer - chunky stepped arrow on a dark base plate */}
+            <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-30" style={{ filter: 'drop-shadow(0 2px 0 rgba(0,0,0,0.5))' }}>
+              <div className="relative w-9 h-11" style={{ clipPath: PIXEL_ARROW, background: '#fbbf24' }}>
+                <div className="absolute inset-[3px]" style={{ clipPath: PIXEL_ARROW, background: '#0b1026' }} />
+                <div className="absolute inset-[6px]" style={{ clipPath: PIXEL_ARROW, background: '#E8A800' }} />
               </div>
             </div>
 
@@ -327,7 +328,7 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
                   <div
                     key={i}
                     className="absolute top-1/2 left-1/2"
-                    style={{ transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-78px)` }}
+                    style={{ transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-96px)` }}
                   >
                     <div
                       className="flex flex-col items-center justify-center gap-1"
@@ -345,16 +346,21 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
                 );
               })}
 
-              {/* Pixel hub */}
+              {/* Pixel hub - layered medallion fills the wheel center */}
               <div
-                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 z-10"
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 z-10"
                 style={{ clipPath: PIXEL_OCT, background: '#E8A800' }}
               >
                 <div
-                  className="absolute inset-[3px] bg-[#0d1330] flex items-center justify-center"
+                  className="absolute inset-[4px] bg-[#0d1330]"
                   style={{ clipPath: PIXEL_OCT }}
                 >
-                  <Coins className="w-5 h-5 text-yellow-400" />
+                  <div
+                    className="absolute inset-[5px] flex items-center justify-center bg-[#1a2350]"
+                    style={{ clipPath: PIXEL_OCT }}
+                  >
+                    <Coins className="w-8 h-8 text-yellow-400" style={{ filter: 'drop-shadow(0 2px 0 rgba(0,0,0,0.6))' }} />
+                  </div>
                 </div>
               </div>
             </div>

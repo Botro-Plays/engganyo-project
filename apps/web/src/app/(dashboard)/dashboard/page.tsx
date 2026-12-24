@@ -410,7 +410,7 @@ function DashboardPageInner() {
       </div>
 
       {/* ── Bonuses row (secondary to the task action) ────── */}
-      <div className="grid sm:grid-cols-2 gap-4 mb-6">
+      <div className="grid sm:grid-cols-2 gap-4 mb-6 items-start">
       {/* Daily streak card */}
       {gamStats && (
         <DailyStreakCard
@@ -462,7 +462,7 @@ function DashboardPageInner() {
               </p>
             )}
           </div>
-          <div className="mt-4 sm:mt-auto sm:flex sm:justify-center">
+          <div className="mt-4 sm:flex sm:justify-center">
             <button
               onClick={() => setWheelOpen(true)}
               disabled={!wheelStatus.freeSpinAvailable && wheelStatus.paidSpinsRemaining === 0}
@@ -516,9 +516,9 @@ function DashboardPageInner() {
           <h2 className="font-semibold text-sc-text mb-1">Task Activity</h2>
           <p className="text-xs text-sc-text mb-4">Verified completions - last 30 days</p>
           {activityByDay.size > 0 ? (
-            <div className="flex-1 min-h-[160px]">
+            <div className="flex-1 min-h-[160px] rounded-lg border border-surface-border/70 bg-black/15 px-1 pt-3">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={activityData}>
+              <AreaChart data={activityData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gradActivity" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#1F62F0" stopOpacity={0.3} />
@@ -526,7 +526,7 @@ function DashboardPageInner() {
                   </linearGradient>
                 </defs>
                 <XAxis dataKey="date" tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis width={28} tickMargin={4} tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
+                <YAxis width={34} tickMargin={4} tick={{ fill: '#6E7CA3', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={{ background: '#121C38', border: '1px solid #27407A', borderRadius: 0, fontSize: 12 }} />
                 <Area type="monotone" dataKey="Tasks" stroke="#1F62F0" fill="url(#gradActivity)" strokeWidth={2} />
               </AreaChart>

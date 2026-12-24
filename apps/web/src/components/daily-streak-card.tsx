@@ -181,7 +181,7 @@ export function DailyStreakCard({
         // Claimed state is a status, not an action - plain centered line, no boxed button
         <div className="mt-4 sm:mt-auto sm:pt-3 flex items-center justify-center gap-2 text-sm text-sc-dim">
           <Check className="w-4 h-4 text-green-400 shrink-0" />
-          <span>{nextClaimAt ? `Claimed · next ${formatNextClaim(nextClaimAt)}` : 'Claimed today'}</span>
+          <span>{nextClaimAt ? <>Claimed · next <span className="whitespace-nowrap">{formatNextClaim(nextClaimAt)}</span></> : 'Claimed today'}</span>
         </div>
       ) : (
         <div className="mt-4 sm:mt-auto sm:flex sm:justify-center">

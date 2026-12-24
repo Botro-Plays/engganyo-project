@@ -208,18 +208,18 @@ export default function LeaderboardPage() {
         return (
           <div
             key={entry.id}
-            className={`flex items-center gap-4 px-5 py-3.5 ${isSelf ? 'bg-brand-500/5' : 'hover:bg-surface-hover'} transition-colors`}
+            className={`flex items-center gap-3 px-4 sm:px-5 py-3.5 ${isSelf ? 'bg-brand-500/5' : 'hover:bg-surface-hover'} transition-colors`}
           >
-            <div className={`w-7 text-center font-bold text-sm ${rankColor}`}>
+            <div className={`w-7 shrink-0 text-center font-bold text-sm ${rankColor}`}>
               {entry.rank <= 3 ? <Trophy className="w-4 h-4 mx-auto" /> : entry.rank}
             </div>
-            <UserLink user={entry} cosmetics={cosmeticsMap[entry.id]} showAvatar size="md" />
-            <div className="flex-1 min-w-0">
-              {isSelf && <span className="ml-2 text-xs text-brand-400">(you)</span>}
-              <p className="text-xs text-sc-dim">Lvl {entry.level}</p>
+            <div className="flex-1 min-w-0 flex items-center gap-2">
+              <UserLink user={entry} cosmetics={cosmeticsMap[entry.id]} showAvatar size="md" className="min-w-0" />
+              {isSelf && <span className="text-xs text-brand-400 shrink-0">(you)</span>}
             </div>
+            <p className="shrink-0 text-xs text-sc-dim whitespace-nowrap">Lvl {entry.level}</p>
             <div className="text-right shrink-0">
-              <p className="text-sm font-semibold text-brand-300 flex items-center gap-1">
+              <p className="text-sm font-semibold text-brand-300 whitespace-nowrap flex items-center gap-1">
                 {getMetric(entry)}
               </p>
               {entry.currentStreak > 0 && (

@@ -42,7 +42,7 @@ export function UserLink({ user, cosmetics, showAvatar = true, size = 'sm', clas
       )}
       <span className="text-sm font-medium text-sc-text truncate">{name}</span>
       {user.displayName && (
-        <span className="text-xs text-sc-dim hidden sm:inline">@{user.username}</span>
+        <span className="text-xs text-sc-dim hidden sm:inline truncate">@{user.username}</span>
       )}
     </Link>
   );
