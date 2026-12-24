@@ -127,6 +127,9 @@ export default function MarketplaceListingPage() {
       const res = await apiClient.post<ApiResponse<{ order: { id: string; totalPrice: number }; replayed: boolean }>>(
         `marketplace/listings/${listingId}/purchase`,
         { quantity: intent.quantity, purchaseKey: intent.purchaseKey },
+        // The server replays the committed order for the same purchaseKey,
+        // so a lost-response retry can never double-charge.
+        { retryable: true },
       );
       return res.data.data;
     },
