@@ -192,16 +192,20 @@ export class ChallengesService {
       }
     }
 
-    // Trust gate mirrors campaign creation (admins bypass)
+    // Trust gate mirrors campaign creation: soft starter caps (admins bypass)
     if (!isAdmin) {
       const trust = await this.prisma.trustScore.findUnique({
         where: { userId },
         select: { level: true },
       });
       const level = trust?.level ?? TrustLevel.NEW;
-      if ((level === TrustLevel.NEW || level === TrustLevel.LOW) && dto.rewardCredits > 100) {
+      const starterCap =
+        level === TrustLevel.NEW ? 250
+        : level === TrustLevel.LOW ? 500
+        : null;
+      if (starterCap !== null && dto.rewardCredits > starterCap) {
         throw new BadRequestException(
-          'Challenges up to 100 credits are open at your trust level. Complete tasks to unlock larger challenges.',
+          `Challenges up to ${starterCap} credits are open at your trust level. Complete tasks and run a small campaign to grow your trust score: larger challenges unlock as it rises. (This reward: ${dto.rewardCredits} credits)`,
         );
       }
     }

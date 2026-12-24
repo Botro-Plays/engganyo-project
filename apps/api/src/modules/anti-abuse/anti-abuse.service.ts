@@ -1,7 +1,7 @@
 import {
   Injectable, Logger, BadRequestException, NotFoundException,
 } from '@nestjs/common';
-import { ReportReason, TrustLevel, UserStatus } from '@prisma/client';
+import { CampaignStatus, ReportReason, TrustLevel, UserStatus } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { RedisService } from '../../database/redis.service';
@@ -16,11 +16,12 @@ export const TRUST_SCORE_JOBS = {
 } as const;
 
 // ─── Trust score weights ──────────────────────────────────────
-// Max 100 pts:
+// Max 100 pts (sum of weights exceeds 100; total is capped):
 //  40 pts - completion rate (verified tasks / assigned tasks)
 //  20 pts - account age (capped at 365 days → 1 yr)
 //  25 pts - verified social accounts (5 pts each, max 5)
 //  15 pts - clean flags (penalised per high/critical abuse flag)
+//  15 pts - completed campaigns (5 pts each, max 3)
 // Penalty deductions:
 //  -10 pts max - received reports
 
@@ -87,7 +88,12 @@ export class AntiAbuseService {
         completions: {
           select: { status: true },
         },
-        _count: { select: { reportsReceived: true } },
+        _count: {
+          select: {
+            reportsReceived: true,
+            campaigns: { where: { status: CampaignStatus.COMPLETED } },
+          },
+        },
         abuseFlags: {
           where: { isResolved: false },
           select: { severity: true },
@@ -130,15 +136,18 @@ export class AntiAbuseService {
     const reportMax = c('trust_score_report_max', 10);
     const reportThreshold = c('trust_score_report_threshold', 10);
     const taskBonus = c('trust_score_task_bonus', 2);
+    const campaignBonus = c('trust_score_campaign_bonus', 5);
+    const campaignMax = c('trust_score_campaign_max', 15);
 
     // Score calculation
     const completionPts = completionRate * completionWeight + verifiedTasks * taskBonus;
     const agePts = Math.min(accountAgeDays / 365, 1) * ageMax;
     const socialPts = Math.min(verifiedSocials * socialPer, socialMax);
     const flagPts = Math.max(0, (1 - Math.min(totalBadFlags / flagThreshold, 1)) * flagMax);
+    const campaignPts = Math.min(user._count.campaigns * campaignBonus, campaignMax);
     const reportPenalty = Math.min(reportCount / reportThreshold, 1) * reportMax;
 
-    const score = Math.max(0, Math.min(100, completionPts + agePts + socialPts + flagPts - reportPenalty));
+    const score = Math.max(0, Math.min(100, completionPts + agePts + socialPts + flagPts + campaignPts - reportPenalty));
     const level = getTrustLevel(score);
 
     const trust = await this.prisma.trustScore.upsert({

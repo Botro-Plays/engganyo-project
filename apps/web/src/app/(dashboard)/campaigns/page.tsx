@@ -292,6 +292,16 @@ export default function CampaignsPage() {
   const creditPerTask = form.watch('creditPerTask') || 0;
   const totalCost = totalSlots * creditPerTask;
 
+  // Soft starter caps mirror the API trust gate: NEW < 250, LOW < 500.
+  // trustScore is absent on sessions cached before this shipped - the
+  // server-side gate still enforces in that case.
+  const trustLevel = authUser?.trustScore?.level;
+  const isAdminRole = authUser?.role === 'ADMIN' || authUser?.role === 'SUPER_ADMIN';
+  const starterCap = isAdminRole || !trustLevel ? null
+    : trustLevel === 'NEW' ? 250
+    : trustLevel === 'LOW' ? 500
+    : null;
+
   // Fee calculation - mirrors getFeeConfig() on the API: VIP discount applies
   // on top of the base/promo rate with a 1% floor
   const baseRate = publicConfig?.feePromoEnabled && publicConfig.feePromoUntil
@@ -664,6 +674,14 @@ export default function CampaignsPage() {
                 </div>
                 {totalCost > 0 && totalCost < minBudget && (
                   <p className="text-xs text-red-400">Minimum budget is {minBudget} credits.</p>
+                )}
+                {starterCap !== null && totalCost > starterCap && (
+                  <p className="text-xs text-amber-400">
+                    Campaigns up to {starterCap} credits are open at your trust level. Create a small campaign and let it complete: every completed campaign raises your trust score and unlocks larger budgets.
+                  </p>
+                )}
+                {starterCap !== null && totalCost > 0 && totalCost <= starterCap && (
+                  <p className="text-xs text-sc-dim">Your trust level allows campaigns up to {starterCap} credits.</p>
                 )}
                 {totalDebit > walletBalance && (
                   <p className="text-xs text-red-400">Exceeds your balance of {formatCredits(walletBalance)} credits.</p>

@@ -36,6 +36,7 @@ export interface AuthUser {
   referredBy?: { username: string; displayName: string | null } | null;
   twoFactorEnabled: boolean;
   nextTierProgress?: number;
+  trustScore?: { score: number; level: string } | null;
 }
 
 interface AuthState {

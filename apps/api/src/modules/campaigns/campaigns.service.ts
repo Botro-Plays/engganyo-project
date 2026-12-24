@@ -179,16 +179,21 @@ export class CampaignsService {
       }
     }
 
-    // ── Trust gate: enforce per-tier campaign restrictions ─────────────────
+    // ── Trust gate: soft starter caps that lift as trust grows ─────────────
+    // NEW users start small, each completed campaign raises their score.
     if (!isAdmin) {
       const trustRecord = await this.prisma.trustScore.findUnique({
         where: { userId },
         select: { level: true },
       });
       const trustLevel = trustRecord?.level ?? TrustLevel.NEW;
-      if ((trustLevel === TrustLevel.NEW || trustLevel === TrustLevel.LOW) && totalCost > 100) {
+      const starterCap =
+        trustLevel === TrustLevel.NEW ? 250
+        : trustLevel === TrustLevel.LOW ? 500
+        : null;
+      if (starterCap !== null && totalCost > starterCap) {
         throw new BadRequestException(
-          `Campaigns up to 100 credits are open at your trust level. Complete tasks and verify social accounts to unlock larger campaigns. (Current budget: ${totalCost} credits)`,
+          `Campaigns up to ${starterCap} credits are open at your trust level. Create a small campaign and let it complete: every completed campaign raises your trust score and unlocks larger budgets. (This campaign: ${totalCost} credits)`,
         );
       }
     }
@@ -445,6 +450,8 @@ export class CampaignsService {
           'All slots for your campaign have been filled.',
           { campaignId },
         ).catch(() => null);
+        // Completed campaigns feed the creator's trust score.
+        void this.antiAbuseService.queueRecalculate(campaign.userId).catch(() => null);
       }
 
       this.eventsService.emitToUser(completion.userId, 'task:reviewed', { campaignId, completionId: completion.id, status: 'VERIFIED' });

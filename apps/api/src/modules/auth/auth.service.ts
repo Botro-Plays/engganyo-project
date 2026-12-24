@@ -56,6 +56,7 @@ export interface SafeUser {
   createdAt: Date;
   twoFactorEnabled: boolean;
   nextTierProgress?: number;
+  trustScore?: { score: number; level: string } | null;
 }
 
 export interface AuthResult {
@@ -459,6 +460,7 @@ export class AuthService {
         vipTier: { select: { name: true, level: true, displayName: true, perks: true, requirementVp: true } },
         referredBy: { select: { username: true, displayName: true } },
         wallet: { select: { balance: true } },
+        trustScore: { select: { score: true, level: true } },
       },
     });
     if (!user) throw new NotFoundException('User not found');
@@ -704,6 +706,7 @@ export class AuthService {
     createdAt: Date;
     twoFactorTotpSecret?: string | null;
     twoFactorEmailEnabled?: boolean;
+    trustScore?: { score: number; level: string } | null;
   }): SafeUser {
     return {
       id: user.id,
@@ -726,6 +729,7 @@ export class AuthService {
       referredBy: user.referredBy ? { username: user.referredBy.username, displayName: user.referredBy.displayName } : null,
       createdAt: user.createdAt,
       twoFactorEnabled: !!(user.twoFactorTotpSecret || user.twoFactorEmailEnabled),
+      trustScore: user.trustScore ?? null,
     };
   }
 

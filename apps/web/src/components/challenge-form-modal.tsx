@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X, Loader2, Swords } from 'lucide-react';
 
 import { apiClient, getApiErrorMessage } from '@/lib/api';
+import { useAuthStore } from '@/store/auth.store';
 import { formatCredits, creditLabel } from '@/lib/utils';
 import { PlatformSelect } from '@/components/platform-select';
 import type { ApiResponse } from '@/types';
@@ -105,6 +106,7 @@ interface Props {
 export function ChallengeFormModal({ onClose, onCreated }: Props) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const { user: authUser } = useAuthStore();
 
   const { data: publicConfig } = useQuery({
     queryKey: ['public-config'],
@@ -142,6 +144,14 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
 
   const reward = form.watch('rewardCredits');
   const visibility = form.watch('visibility');
+
+  // Soft starter caps mirror the API trust gate: NEW < 250, LOW < 500.
+  const trustLevel = authUser?.trustScore?.level;
+  const isAdminRole = authUser?.role === 'ADMIN' || authUser?.role === 'SUPER_ADMIN' || authUser?.role === 'MODERATOR';
+  const starterCap = isAdminRole || !trustLevel ? null
+    : trustLevel === 'NEW' ? 250
+    : trustLevel === 'LOW' ? 500
+    : null;
 
   // the default can be a disabled platform - fall back to the first allowed type
   useEffect(() => {
@@ -262,6 +272,11 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
               />
               {outOfBounds && (
                 <p className="text-xs text-amber-400 mt-1">Rewards must be {quote.minReward}–{quote.maxReward} credits</p>
+              )}
+              {starterCap !== null && reward > starterCap && (
+                <p className="text-xs text-amber-400 mt-1">
+                  Challenges up to {starterCap} credits are open at your trust level. Complete tasks and run a small campaign to grow your trust score.
+                </p>
               )}
               {form.formState.errors.rewardCredits && <p className="text-xs text-red-400 mt-1">{form.formState.errors.rewardCredits.message}</p>}
             </div>
