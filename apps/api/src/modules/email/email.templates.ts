@@ -491,7 +491,7 @@ function inviteUrlField(): string {
       <td width="72" bgcolor="${PX.brand}" align="center" nowrap="nowrap"
           style="background-color:${PX.brand};white-space:nowrap;width:72px;">
         <a href="${INVITE_BASE}" target="_blank"
-           style="display:block;padding:11px 8px;font-size:12px;font-weight:700;color:#FFFFFF;font-family:${PX.pixel};letter-spacing:1px;text-decoration:none;white-space:nowrap;">GO &raquo;</a>
+           style="display:block;padding:11px 8px;font-size:12px;font-weight:700;color:#FFFFFF;font-family:${PX.pixel};letter-spacing:1px;text-decoration:none;white-space:nowrap;">GO&nbsp;&raquo;</a>
       </td>
     </tr>
   </table>`;
@@ -505,7 +505,7 @@ function platformChip(label: string, glyphColor: string): string {
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td bgcolor="${PX.panel2}" nowrap="nowrap" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:10px 10px;white-space:nowrap;overflow:hidden;">
-          <span style="font-size:11px;color:${glyphColor};">&#9632;</span>&nbsp;<span style="font-size:11px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.4px;white-space:nowrap;">${label}</span>
+          <span style="font-size:11px;color:${glyphColor};">&#9632;</span>&nbsp;<span style="font-size:11px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.4px;white-space:nowrap;">${label.replace(/ /g, '&nbsp;')}</span>
         </td>
       </tr>
     </table>
