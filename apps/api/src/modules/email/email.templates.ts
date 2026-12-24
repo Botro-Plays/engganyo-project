@@ -1,9 +1,9 @@
 /* Bulletproof email HTML: every layout-critical style is inline, colors are
-   solid hex (no rgba - Outlook/old Gmail drop it), "hard shadows" are real
-   nested tables (box-shadow is dropped by Gmail + Outlook), icons are text
-   glyphs (empty spans get stripped), and an MSO ghost table fixes the width
-   on desktop Outlook (Word engine ignores max-width). Degrades cleanly:
-   worst case is flat navy bg + Courier New + border-only panels. */
+   solid hex (no rgba - Outlook/old Gmail drop it), icons are text glyphs
+   (empty spans get stripped), and an MSO ghost table fixes the width on
+   desktop Outlook (Word engine ignores max-width). Corners use border-radius,
+   which Outlook desktop ignores (it renders square). Degrades cleanly: worst
+   case is flat navy bg + system mono + square bordered panels. */
 const BASE_STYLES = `
   body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
   table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
@@ -43,81 +43,55 @@ const PX = {
   sans: "Verdana, Geneva, Arial, sans-serif",
 };
 
-/* Real-table offset shadow: a dark cell behind the card, visible only on the
-   bottom/right edges. box-shadow is ignored by Gmail and Outlook desktop. */
-function hardShadow(inner: string, width100 = true, off = 4): string {
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0"${width100 ? ' width="100%"' : ''}>
-    <tr>
-      <td bgcolor="${PX.hard}" style="background-color:${PX.hard};padding:0 ${off}px ${off}px 0;">
-        ${inner}
-      </td>
-    </tr>
-  </table>`;
-}
+const R = { card: 16, panel: 12, field: 10, chip: 8 };
 
-/* The site's "live" pill badge. Uses a text block glyph + nbsp instead of an
-   empty styled span - empty spans are stripped by some webmail sanitizers. */
+/* Small rounded label above the title. Plain text, no glyph, no caps. */
 function kicker(text: string, color: string): string {
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0">
     <tr>
-      <td style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:7px 14px;font-family:${PX.pixel};font-size:11px;font-weight:700;color:${color};letter-spacing:2px;text-transform:uppercase;mso-line-height-rule:exactly;line-height:14px;">
-        <span style="color:${color};">&#9632;</span>&nbsp;&nbsp;${text}
-      </td>
+      <td style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:999px;padding:5px 13px;font-family:${PX.pixel};font-size:12px;font-weight:700;color:${color};letter-spacing:0.5px;mso-line-height-rule:exactly;line-height:16px;">${text}</td>
     </tr>
   </table>`;
 }
 
-/* Site button: square, colored, thin edge border, hard offset shadow. Padding
-   lives on the td so the button keeps its size in Outlook (anchor padding is
-   ignored by the Word engine). */
+/* Rounded solid button. Padding lives on the anchor inside a nowrap cell so
+   the label always stays on one line; gold gets dark ink for contrast. */
 function ctaButton(url: string, label: string, color: string): string {
-  const text = `${label.replace(/ /g, '&nbsp;')}&nbsp;&raquo;`;
-  const btn = `<table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  const text = label.replace(/ /g, '&nbsp;');
+  const ink = color === PX.gold ? '#0A1024' : '#FFFFFF';
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;">
     <tr>
-      <td align="center" bgcolor="${color}" nowrap="nowrap" style="background-color:${color};border:1px solid ${PX.border};white-space:nowrap;">
-        <a href="${url}"
-           target="_blank"
-           style="display:block;padding:15px 22px;font-size:14px;font-weight:800;color:#FFFFFF;text-decoration:none;font-family:${PX.pixel};letter-spacing:1px;text-transform:uppercase;white-space:nowrap;mso-line-height-rule:exactly;">${text}</a>
+      <td align="center" bgcolor="${color}" nowrap="nowrap" style="background-color:${color};border-radius:${R.field}px;white-space:nowrap;">
+        <a href="${url}" target="_blank"
+           style="display:block;padding:15px 30px;font-size:15px;font-weight:800;color:${ink};text-decoration:none;font-family:${PX.pixel};letter-spacing:0.5px;white-space:nowrap;mso-line-height-rule:exactly;">${text}</a>
       </td>
     </tr>
   </table>`;
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;">
-    <tr><td>${hardShadow(btn, false)}</td></tr>
-  </table>`;
 }
 
-/* Thin border note, same look as the site's fine-print panels. */
+/* Fine-print panel with rounded corners. */
 function noteBox(html: string): string {
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
-      <td style="padding:14px 18px;">
+      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.field}px;padding:14px 18px;">
         <p style="margin:0;font-size:12px;color:${PX.dim};line-height:1.7;font-weight:600;font-family:${PX.sans};">${html}</p>
       </td>
     </tr>
   </table>`;
 }
 
-/* Stat card: like the homepage step cards - panel bg, border, big bold number. */
+/* Stat card: rounded panel, pixel label, big number. */
 function statCell(label: string, value: string | number, color: string, padSide: 'right' | 'left'): string {
-  const card = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
-    <tr><td style="padding:18px;">
-      <p style="margin:0 0 6px;font-size:11px;font-weight:700;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.pixel};">${label}</p>
+  const card = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr><td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.panel}px;padding:16px 18px;">
+      <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};">${label}</p>
       <p style="margin:0;font-size:30px;font-weight:800;color:${color};font-family:${PX.pixelNum};">${value}</p>
     </td></tr>
   </table>`;
-  return `<td width="50%" style="padding-${padSide}:7px;">${hardShadow(card, true, 3)}</td>`;
+  return `<td width="50%" style="padding-${padSide}:7px;">${card}</td>`;
 }
 
-/* A strip of the site's signature pixel grid, drawn with real table cells so
-   it renders everywhere. Solid hex - rgba borders are dropped by Outlook. */
-function gridStrip(): string {
-  const cell = `<td style="border-left:1px solid ${PX.gridSolid};border-right:1px solid ${PX.gridSolid};font-size:0;line-height:0;height:26px;">&nbsp;</td>`;
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="border-top:1px solid ${PX.border};border-collapse:collapse;">
-    <tr>${cell.repeat(8)}</tr>
-  </table>`;
-}
-
-function baseLayout(content: string, previewText: string): string {
+function baseLayout(content: string, previewText: string, opts: { unsubscribeUrl?: string } = {}): string {
   return `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -170,21 +144,15 @@ function baseLayout(content: string, previewText: string): string {
                      height="52"
                      style="display:block;border:0;height:auto;color:${PX.text};font-family:${PX.mono};font-size:11px;" />
               </a>
-              <p style="margin:12px 0 2px;font-size:13px;font-weight:800;color:${PX.text};font-family:${PX.pixel};letter-spacing:4px;text-transform:uppercase;">ENGGANYO</p>
-              <p style="margin:0;font-size:10px;color:${PX.light};font-family:${PX.pixel};letter-spacing:2px;text-transform:uppercase;">SMALL TAPS. BIG CROWDS.</p>
+              <p style="margin:12px 0 2px;font-size:17px;font-weight:800;color:${PX.text};font-family:${PX.pixel};letter-spacing:1px;">Engganyo</p>
+              <p style="margin:0;font-size:12px;color:${PX.light};font-family:${PX.pixel};letter-spacing:0.5px;">Small Taps. Big Crowds.</p>
             </td>
           </tr>
 
-          <!-- Panel card (real-table hard shadow works in every client) -->
+          <!-- Panel card -->
           <tr>
-            <td>
-              ${hardShadow(`<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-                <tr>
-                  <td bgcolor="${PX.panel}" style="background-color:${PX.panel};border:1px solid ${PX.border};">
-                    ${content}
-                  </td>
-                </tr>
-              </table>`)}
+            <td bgcolor="${PX.panel}" style="background-color:${PX.panel};border:1px solid ${PX.border};border-radius:${R.card}px;">
+              ${content}
             </td>
           </tr>
 
@@ -195,8 +163,9 @@ function baseLayout(content: string, previewText: string): string {
                 You received this email because you have an account at
                 <a href="https://engganyo.com" style="color:${PX.light};text-decoration:none;font-weight:700;">engganyo.com</a>
               </p>
-              <p style="margin:0;font-size:11px;font-weight:700;color:${PX.dim};font-family:${PX.mono};letter-spacing:1px;">
-                &copy; ${new Date().getFullYear()} ENGGANYO &middot; SMALL TAPS. BIG CROWDS.
+              ${opts.unsubscribeUrl ? `<p style="margin:0 0 6px;font-size:12px;line-height:1.6;font-weight:600;font-family:${PX.sans};"><a href="${opts.unsubscribeUrl}" style="color:${PX.light};text-decoration:underline;">Unsubscribe from these emails</a></p>` : ''}
+              <p style="margin:0;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};">
+                &copy; ${new Date().getFullYear()} Engganyo
               </p>
             </td>
           </tr>
@@ -215,15 +184,14 @@ function baseLayout(content: string, previewText: string): string {
 </html>`;
 }
 
-/* Shared card scaffold: kicker pill, bold mono title, intro copy, then a
-   grid strip before the action area - mirroring the homepage hero block. */
+/* Shared card scaffold: small label, pixel title, intro copy. */
 function cardHead(kickerText: string, accent: string, title: string, intro: string): string {
   return `
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td class="px-pad" style="padding:36px 36px 0;">
           ${kicker(kickerText, accent)}
-          <h1 class="px-title" style="margin:20px 0 10px;font-size:28px;font-weight:800;color:${PX.text};line-height:1.25;font-family:${PX.pixel};text-transform:uppercase;letter-spacing:0.5px;">
+          <h1 class="px-title" style="margin:18px 0 10px;font-size:27px;font-weight:800;color:${PX.text};line-height:1.3;font-family:${PX.pixel};">
             ${title}
           </h1>
           ${intro
@@ -241,8 +209,8 @@ function linkFallback(url: string): string {
           <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
             <tr>
               <td style="border-top:1px solid ${PX.border};padding-top:22px;">
-                <p style="margin:0 0 8px;font-size:11px;font-weight:700;color:${PX.dim};font-family:${PX.mono};letter-spacing:1.5px;">
-                  BUTTON NOT WORKING? PASTE THIS LINK:
+                <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.sans};">
+                  Button not working? Paste this link into your browser:
                 </p>
                 <p style="margin:0;font-size:12px;word-break:break-all;font-weight:600;font-family:${PX.sans};">
                   <a href="${url}" style="color:${PX.light};text-decoration:none;font-weight:700;">${url}</a>
@@ -266,7 +234,7 @@ export function verificationEmailTemplate(verifyUrl: string): string {
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td class="px-pad" style="padding:20px 36px 20px;">
-          ${ctaButton(verifyUrl, 'Verify Email', PX.brand)}
+          ${ctaButton(verifyUrl, 'Verify email', PX.brand)}
         </td>
       </tr>
       ${linkFallback(verifyUrl)}
@@ -278,7 +246,6 @@ export function verificationEmailTemplate(verifyUrl: string): string {
           )}
         </td>
       </tr>
-      <tr><td style="padding:0;">${gridStrip()}</td></tr>
     </table>
   `;
 
@@ -297,7 +264,7 @@ export function passwordResetEmailTemplate(resetUrl: string): string {
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td class="px-pad" style="padding:20px 36px 20px;">
-          ${ctaButton(resetUrl, 'Reset Password', PX.gold)}
+          ${ctaButton(resetUrl, 'Reset password', PX.gold)}
         </td>
       </tr>
       ${linkFallback(resetUrl)}
@@ -310,7 +277,6 @@ export function passwordResetEmailTemplate(resetUrl: string): string {
           )}
         </td>
       </tr>
-      <tr><td style="padding:0;">${gridStrip()}</td></tr>
     </table>
   `;
 
@@ -344,16 +310,16 @@ export function weeklyDigestEmailTemplate(data: {
 
   const extraStatsRow1 = (tasksInProgress > 0 || tasksPending > 0 || xpEarned > 0)
     ? `<tr>
-      ${statCell('XP Earned', xpEarned, PX.cyan, 'right')}
-      ${statCell('In Progress', tasksInProgress, PX.light, 'left')}
+      ${statCell('XP earned', xpEarned, PX.cyan, 'right')}
+      ${statCell('In progress', tasksInProgress, PX.light, 'left')}
     </tr>
     <tr><td colspan="2" style="height:14px;font-size:14px;line-height:14px;">&nbsp;</td></tr>`
     : '';
 
   const extraStatsRow2 = (totalTasksCompleted > 0 || weeklyRank > 0 || allTimeRank > 0 || streak > 0)
     ? `<tr>
-      ${statCell('Total Completed', totalTasksCompleted, PX.light, 'right')}
-      ${statCell('Current Streak', `${streak}d`, PX.gold, 'left')}
+      ${statCell('Total completed', totalTasksCompleted, PX.light, 'right')}
+      ${statCell('Current streak', `${streak}d`, PX.gold, 'left')}
     </tr>
     <tr><td colspan="2" style="height:14px;font-size:14px;line-height:14px;">&nbsp;</td></tr>`
     : '';
@@ -361,19 +327,19 @@ export function weeklyDigestEmailTemplate(data: {
   const rankSection = (weeklyRank > 0 || allTimeRank > 0)
     ? `<tr>
       <td class="px-pad" style="padding:0 36px 26px;">
-        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
           <tr>
-            <td style="padding:16px 20px;">
-              <p style="margin:0 0 10px;font-size:11px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};text-transform:uppercase;letter-spacing:1.5px;">Leaderboard Rankings</p>
+            <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.panel}px;padding:16px 20px;">
+              <p style="margin:0 0 10px;font-size:12px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};">Leaderboard rankings</p>
               <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
                   <td width="50%" style="padding-right:8px;">
-                    <p style="margin:0 0 2px;font-size:11px;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.pixel};">Weekly</p>
-                    <p style="margin:0;font-size:22px;font-weight:800;color:${PX.ok};font-family:${PX.pixelNum};">#${weeklyRank}</p>
+                    <p style="margin:0 0 2px;font-size:12px;color:${PX.dim};font-family:${PX.pixel};">Weekly</p>
+                    <p style="margin:0;font-size:24px;font-weight:800;color:${PX.ok};font-family:${PX.pixelNum};">#${weeklyRank}</p>
                   </td>
                   <td width="50%" style="padding-left:8px;">
-                    <p style="margin:0 0 2px;font-size:11px;color:${PX.dim};text-transform:uppercase;letter-spacing:1.5px;font-family:${PX.pixel};">All-Time</p>
-                    <p style="margin:0;font-size:22px;font-weight:800;color:${PX.light};font-family:${PX.pixelNum};">#${allTimeRank}</p>
+                    <p style="margin:0 0 2px;font-size:12px;color:${PX.dim};font-family:${PX.pixel};">All-time</p>
+                    <p style="margin:0;font-size:24px;font-weight:800;color:${PX.light};font-family:${PX.pixelNum};">#${allTimeRank}</p>
                   </td>
                 </tr>
               </table>
@@ -397,13 +363,13 @@ export function weeklyDigestEmailTemplate(data: {
           <!-- Stats grid -->
           <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
             <tr>
-              ${statCell('Tasks Completed', tasksCompleted, PX.ok, 'right')}
-              ${statCell('Credits Earned', creditsEarned, PX.light, 'left')}
+              ${statCell('Tasks completed', tasksCompleted, PX.ok, 'right')}
+              ${statCell('Credits earned', creditsEarned, PX.light, 'left')}
             </tr>
             <tr><td colspan="2" style="height:14px;font-size:14px;line-height:14px;">&nbsp;</td></tr>
             <tr>
-              ${statCell('Current Balance', currentBalance, PX.gold, 'right')}
-              ${statCell('New Campaigns', newCampaigns, PX.cyan, 'left')}
+              ${statCell('Current balance', currentBalance, PX.gold, 'right')}
+              ${statCell('New campaigns', newCampaigns, PX.cyan, 'left')}
             </tr>
             <tr><td colspan="2" style="height:14px;font-size:14px;line-height:14px;">&nbsp;</td></tr>
             ${extraStatsRow1}
@@ -414,10 +380,9 @@ export function weeklyDigestEmailTemplate(data: {
       ${rankSection}
       <tr>
         <td class="px-pad" align="center" style="padding:0 36px 34px;">
-          ${ctaButton('https://engganyo.com/dashboard', 'Go to Dashboard', PX.brand)}
+          ${ctaButton('https://engganyo.com/dashboard', 'Go to dashboard', PX.brand)}
         </td>
       </tr>
-      <tr><td style="padding:0;">${gridStrip()}</td></tr>
     </table>
   `;
 
@@ -427,9 +392,9 @@ export function weeklyDigestEmailTemplate(data: {
 export function twoFactorEmailTemplate(code: string): string {
   const codePanel = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
-      <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:30px 20px;">
-        <p style="margin:0 0 10px;font-size:11px;font-weight:700;color:${PX.dim};letter-spacing:1.5px;text-transform:uppercase;font-family:${PX.pixel};">Verification code</p>
-        <p style="margin:0;font-size:44px;font-weight:800;color:${PX.text};letter-spacing:10px;font-family:${PX.pixelNum};mso-line-height-rule:exactly;line-height:44px;">${code}</p>
+      <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.panel}px;padding:28px 12px;text-align:center;">
+        <p style="margin:0 0 10px;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};text-align:center;">Verification code</p>
+        <p style="margin:0;padding-left:10px;font-size:44px;font-weight:800;color:${PX.text};letter-spacing:10px;font-family:${PX.pixelNum};mso-line-height-rule:exactly;line-height:44px;text-align:center;">${code}</p>
       </td>
     </tr>
   </table>`;
@@ -445,7 +410,7 @@ export function twoFactorEmailTemplate(code: string): string {
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td class="px-pad" style="padding:30px 36px 26px;">
-          ${hardShadow(codePanel)}
+          ${codePanel}
         </td>
       </tr>
       <tr>
@@ -456,7 +421,6 @@ export function twoFactorEmailTemplate(code: string): string {
           )}
         </td>
       </tr>
-      <tr><td style="padding:0;">${gridStrip()}</td></tr>
     </table>
   `;
 
@@ -474,23 +438,23 @@ export function twoFactorEmailTemplate(code: string): string {
 const INVITE_BASE = 'https://engganyo.com/campaigns?new=1';
 
 function inviteLabel(text: string): string {
-  return `<p style="margin:0 0 8px;font-size:11px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};letter-spacing:1.5px;text-transform:uppercase;">${text}</p>`;
+  return `<p style="margin:0 0 8px;font-size:13px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};">${text}</p>`;
 }
 
 /* The site's Target URL input with its submit button fused on the right -
    one control, like the form on the site. Both cells link to the prefilled
-   form; the field has a light hard-shadow to read as interactive. */
+   form. Rounded on the outer corners only. */
 function inviteUrlField(): string {
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
-      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
+      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.field}px 0 0 ${R.field}px;">
         <a href="${INVITE_BASE}" target="_blank"
-           style="display:block;padding:11px 12px;font-size:12px;color:${PX.dim};font-family:${PX.mono};text-decoration:none;white-space:nowrap;overflow:hidden;">https://link.here</a>
+           style="display:block;padding:12px 14px;font-size:13px;color:${PX.dim};font-family:${PX.mono};text-decoration:none;white-space:nowrap;overflow:hidden;">https://link.here</a>
       </td>
-      <td width="72" bgcolor="${PX.brand}" align="center" nowrap="nowrap"
-          style="background-color:${PX.brand};white-space:nowrap;width:72px;">
+      <td width="76" bgcolor="${PX.brand}" align="center" nowrap="nowrap"
+          style="background-color:${PX.brand};border:1px solid ${PX.brand};border-radius:0 ${R.field}px ${R.field}px 0;white-space:nowrap;width:76px;">
         <a href="${INVITE_BASE}" target="_blank"
-           style="display:block;padding:11px 8px;font-size:12px;font-weight:700;color:#FFFFFF;font-family:${PX.pixel};letter-spacing:1px;text-decoration:none;white-space:nowrap;">GO&nbsp;&raquo;</a>
+           style="display:block;padding:12px 8px;font-size:14px;font-weight:800;color:#FFFFFF;font-family:${PX.pixel};text-decoration:none;white-space:nowrap;">Start</a>
       </td>
     </tr>
   </table>`;
@@ -503,8 +467,8 @@ function platformChip(label: string, glyphColor: string): string {
   return `<td width="50%" style="padding:4px;">
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
-        <td bgcolor="${PX.panel2}" nowrap="nowrap" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:10px 10px;white-space:nowrap;overflow:hidden;">
-          <span style="font-size:11px;color:${glyphColor};">&#9632;</span>&nbsp;<span style="font-size:11px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.4px;white-space:nowrap;">${label.replace(/ /g, '&nbsp;')}</span>
+        <td bgcolor="${PX.panel2}" nowrap="nowrap" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.chip}px;padding:10px 10px;white-space:nowrap;overflow:hidden;">
+          <span style="font-size:12px;color:${glyphColor};">&#9679;</span>&nbsp;<span style="font-size:12px;font-weight:700;color:${PX.text};font-family:${PX.pixel};white-space:nowrap;">${label.replace(/ /g, '&nbsp;')}</span>
         </td>
       </tr>
     </table>
@@ -557,7 +521,7 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
       </tr>
       <tr>
         <td class="px-pad" style="padding:18px 36px 8px;">
-          ${inviteLabel('Works with all these')}
+          ${inviteLabel('Works with all of these')}
           ${invitePlatformGrid()}
           <p style="margin:8px 0 0;font-size:12px;color:${PX.dim};line-height:1.6;font-weight:600;font-family:${PX.sans};">
             And any link at all - your shop, your video, your profile.
@@ -577,11 +541,10 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
       <tr>
         <td class="px-pad" style="padding:20px 36px 34px;">
           <p style="margin:0;font-size:14px;color:${PX.muted};line-height:1.7;font-weight:600;font-family:${PX.sans};">
-            - Team Engganyo
+            The Engganyo team
           </p>
         </td>
       </tr>
-      <tr><td style="padding:0;">${gridStrip()}</td></tr>
     </table>
   `;
 
@@ -639,7 +602,6 @@ export function announcementEmailTemplate(data: {
           )}
         </td>
       </tr>
-      <tr><td style="padding:0;">${gridStrip()}</td></tr>
     </table>
   `;
 
