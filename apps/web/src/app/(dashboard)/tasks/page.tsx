@@ -44,18 +44,6 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   CUSTOM_LINK: 'CUSTOM',
 };
 
-// Mirrors the assign gate on the API (TasksService.assignTask): the worker
-// must have a saved profile handle for the offer's platform before accepting.
-// There is no platform API in the loop - the declared handle is the only
-// accountability signal for reversal audits and abuse review. Handles are
-// saved manually in Settings -> Connected Accounts (no OAuth).
-const LINK_REQUIRED_PLATFORMS = new Set([
-  'YOUTUBE', 'TIKTOK', 'INSTAGRAM', 'TWITTER', 'FACEBOOK',
-  'TWITCH', 'SPOTIFY', 'TRUSTPILOT', 'GOOGLE',
-]);
-const offerRequiresLinkedAccount = (taskType: string) =>
-  LINK_REQUIRED_PLATFORMS.has(TASK_TYPE_TO_PLATFORM[taskType]);
-
 // sessionStorage record for the pinned "task accepted" panel: keeps the panel
 // across reloads and records whether the return-visit proof prompt already ran.
 const JUST_ACCEPTED_KEY = 'tasks:justAccepted';
@@ -371,37 +359,6 @@ function TasksPageInner() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadedProofUrl, setUploadedProofUrl] = useState<string | null>(null);
   const [uploadedProofHash, setUploadedProofHash] = useState<string | null>(null);
-
-  // ─── Connected social accounts (for task gating) ──────────
-  const { data: linkedAccounts } = useQuery({
-    queryKey: ['social-accounts', user?.id],
-    queryFn: async () => {
-      try {
-        const res = await apiClient.get<ApiResponse<Array<{ platform: string }>>>('social-auth/accounts');
-        const data = res.data.data;
-        // Ensure data is an array before mapping
-        const accounts = Array.isArray(data) ? data : [];
-        // Filter out any malformed entries and extract platform safely
-        return new Set(
-          accounts
-            .filter((a): a is { platform: string } => a && typeof a === 'object' && typeof a.platform === 'string')
-            .map((a) => a.platform),
-        );
-      } catch (err) {
-        console.error('Failed to fetch linked accounts:', err);
-        return new Set<string>();
-      }
-    },
-    enabled: tab === 'browse' && !!user && isAuthenticated,
-    staleTime: 60_000,
-  });
-
-  // Defensive normalization: React Query doesn't preserve Set/Map during serialization
-  const safeLinkedAccounts = useMemo(() => {
-    if (linkedAccounts instanceof Set) return linkedAccounts;
-    if (Array.isArray(linkedAccounts)) return new Set(linkedAccounts);
-    return new Set<string>();
-  }, [linkedAccounts]);
 
   // ─── Enabled platforms (for task gating) ───────────────────
   const { data: publicConfig } = useQuery({
@@ -1024,20 +981,6 @@ function TasksPageInner() {
                             Owner View Only
                           </div>
                         ) : (() => {
-                          const reqPlatform = TASK_TYPE_TO_PLATFORM[task.taskType];
-                          const needsLink = offerRequiresLinkedAccount(task.taskType)
-                            && !!reqPlatform
-                            && !(safeLinkedAccounts?.has(reqPlatform) ?? false);
-                          if (needsLink) {
-                            return (
-                              <Link
-                                href="/settings/connectedaccounts"
-                                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 hover:bg-amber-500/20 text-xs font-medium transition-all"
-                              >
-                                Link {PLATFORM_LABEL[reqPlatform]} to accept
-                              </Link>
-                            );
-                          }
                           const myStatus = myTaskStatusMap.get(task.id);
                           if (myStatus) {
                             const isDone = myStatus === 'VERIFIED' || myStatus === 'REJECTED';

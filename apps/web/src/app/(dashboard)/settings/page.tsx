@@ -7,8 +7,8 @@ const SETTING_TILES = [
   {
     href: '/settings/connectedaccounts',
     icon: Link2,
-    label: 'Connected Accounts',
-    description: 'Save the social profiles you complete tasks with.',
+    label: 'Telegram',
+    description: 'Optionally link Telegram so the Engganyo bot can message you.',
     available: true,
   },
   {

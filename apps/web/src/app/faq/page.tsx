@@ -92,7 +92,7 @@ const faqs = [
       },
       {
         q: 'How are tasks verified?',
-        a: 'Auto-verify tasks credit you the moment you claim after completing the action. Manual-review tasks ask for a screenshot the campaign owner approves or rejects. Before accepting a platform task you save the profile you use in Settings -> Connected Accounts.',
+        a: 'Auto-verify tasks credit you the moment you claim after completing the action. Manual-review tasks ask for a screenshot the campaign owner approves or rejects. You do not need to link any social account to accept a task.',
       },
       {
         q: 'Can I complete the same campaign twice?',

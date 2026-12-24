@@ -1,6 +1,4 @@
-import {
-  Injectable, Logger, BadRequestException, NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { SocialPlatform, TaskType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { SocialIdentityService } from '../../database/social-identity.service';
@@ -42,106 +40,6 @@ export class SocialAuthService {
     private readonly socialIdentity: SocialIdentityService,
     private readonly crypto: CryptoUtil,
   ) {}
-
-  // ─── Check if user has a saved profile for a platform ─────────────────────
-
-  async hasLinkedAccount(userId: string, platform: SocialPlatform): Promise<boolean> {
-    const account = await this.prisma.socialAccount.findUnique({
-      where: { userId_platform: { userId, platform } },
-      select: { id: true },
-    });
-    return !!account;
-  }
-
-  // ─── Save a profile link or @handle (all platforms - no OAuth) ──────────
-  // The saved handle is the accountability signal for auto-verify claims:
-  // reversal audits and abuse review key off it. It is self-declared, so
-  // isVerified stays false.
-
-  async manualLink(userId: string, platform: SocialPlatform, input: string) {
-    const enabled = await this.isPlatformEnabled(platform);
-    if (!enabled) {
-      throw new BadRequestException(`${platform} tasks are currently disabled.`);
-    }
-
-    const { profileUrl, username } = this.normalizeInput(platform, input);
-
-    await this.prisma.socialAccount.upsert({
-      where: { userId_platform: { userId, platform } },
-      create: {
-        userId,
-        platform,
-        platformUserId: `manual_${userId}_${platform}`,
-        platformUsername: username,
-        profileUrl,
-        isVerified: false,
-        lastSyncedAt: new Date(),
-      },
-      update: {
-        platformUsername: username,
-        profileUrl,
-        isVerified: false,
-        lastSyncedAt: new Date(),
-      },
-    });
-
-    return { linked: true, platform, profileUrl, username, verified: false };
-  }
-
-  private normalizeInput(
-    platform: SocialPlatform,
-    input: string,
-  ): { profileUrl: string | null; username: string | null } {
-    const trimmed = input.trim();
-
-    // Already a full URL - keep it and extract username
-    if (/^https?:\/\//i.test(trimmed)) {
-      return { profileUrl: trimmed, username: this.extractUsernameFromUrl(trimmed) };
-    }
-
-    // Handle or bare username (strip leading @)
-    const handle = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
-
-    switch (platform) {
-      case SocialPlatform.TWITTER:
-        return { profileUrl: `https://x.com/${handle}`, username: handle };
-      case SocialPlatform.INSTAGRAM:
-        return { profileUrl: `https://instagram.com/${handle}`, username: handle };
-      case SocialPlatform.TIKTOK:
-        return { profileUrl: `https://tiktok.com/@${handle}`, username: handle };
-      case SocialPlatform.FACEBOOK:
-        return { profileUrl: `https://facebook.com/${handle}`, username: handle };
-      case SocialPlatform.YOUTUBE:
-        return { profileUrl: `https://youtube.com/@${handle}`, username: handle };
-      case SocialPlatform.TWITCH:
-        return { profileUrl: `https://twitch.tv/${handle}`, username: handle };
-      case SocialPlatform.SPOTIFY:
-        return { profileUrl: `https://open.spotify.com/user/${handle}`, username: handle };
-      case SocialPlatform.TRUSTPILOT:
-        return { profileUrl: `https://trustpilot.com/users/${handle}`, username: handle };
-      case SocialPlatform.GOOGLE:
-        // Google reviews attach to the user profile URL when given as a
-        // full link; a bare handle is kept as-is (no canonical URL).
-        return { profileUrl: null, username: handle };
-      case SocialPlatform.TELEGRAM:
-        return { profileUrl: `https://t.me/${handle}`, username: handle };
-      case SocialPlatform.DISCORD:
-        if (/^discord\.gg\//i.test(trimmed)) {
-          return { profileUrl: `https://${trimmed}`, username: null };
-        }
-        // Discord has no canonical profile URL derivable from a username
-        return { profileUrl: null, username: handle };
-      default:
-        return { profileUrl: trimmed, username: this.extractUsernameFromUrl(trimmed) };
-    }
-  }
-
-  private extractUsernameFromUrl(url: string): string | null {
-    // e.g. https://twitter.com/username  https://tiktok.com/@username  https://instagram.com/username
-    // Skip scheme+host so the hostname itself is never captured as the username.
-    const match = url.match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+\/(?:@)?([\w.-]+)(?:[/?#]|$)/i);
-    return match ? match[1] : null;
-  }
 
   /**
    * Transactional verified-identity link - the canonical write path for an
@@ -234,27 +132,6 @@ export class SocialAuthService {
         platform,
         identityKey: profile.platformUserId,
       });
-    });
-  }
-
-  // ─── List connected accounts ────────────────────────────────────────────────
-
-  async getConnectedAccounts(userId: string) {
-    return this.prisma.socialAccount.findMany({
-      where: { userId },
-      select: {
-        id: true,
-        platform: true,
-        platformUserId: true,
-        platformUsername: true,
-        profileUrl: true,
-        avatarUrl: true,
-        followerCount: true,
-        isVerified: true,
-        lastSyncedAt: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: 'asc' },
     });
   }
 

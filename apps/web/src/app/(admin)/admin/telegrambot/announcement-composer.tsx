@@ -615,7 +615,7 @@ function SendMeTest({ payload, mainBotId }: { payload: Record<string, unknown>; 
     return (
       <p className="text-xs text-sc-dim">
         To receive a test message in Telegram, link your Telegram account first in Settings &gt;
-        Connected Accounts, then start the bot once so it can message you.
+        Telegram, then start the bot once so it can message you.
       </p>
     );
   }

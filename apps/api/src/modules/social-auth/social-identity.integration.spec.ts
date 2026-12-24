@@ -157,8 +157,14 @@ run('social identity uniqueness + unlink reservation - real PostgreSQL', () => {
     const b = await mkUser();
     const handle = `${PREFIX}shared_handle`;
     // Two users declare the same public handle - allowed (manual proof path).
-    await socialAuth.manualLink(a.id, SocialPlatform.TWITTER, `@${handle}`);
-    await socialAuth.manualLink(b.id, SocialPlatform.TWITTER, handle);
+    for (const user of [a, b]) {
+      await prisma.socialAccount.create({
+        data: {
+          userId: user.id, platform: SocialPlatform.TWITTER, platformUserId: `manual_${user.id}_TWITTER`,
+          platformUsername: handle, profileUrl: `https://x.com/${handle}`, isVerified: false,
+        },
+      });
+    }
     const rows = await prisma.socialAccount.findMany({
       where: { platform: SocialPlatform.TWITTER, platformUsername: handle },
     });
@@ -166,16 +172,6 @@ run('social identity uniqueness + unlink reservation - real PostgreSQL', () => {
     expect(rows.every((r) => !r.isVerified)).toBe(true);
     // And no reservation was created for either.
     expect(await prisma.socialIdentityReservation.count({ where: { platform: SocialPlatform.TWITTER } })).toBe(0);
-  });
-
-  it('manualLink normalizes handle/URL variants per platform', async () => {
-    const u = await mkUser();
-    await socialAuth.manualLink(u.id, SocialPlatform.TWITTER, `https://x.com/${PREFIX}norm1`);
-    const row = await prisma.socialAccount.findUnique({
-      where: { userId_platform: { userId: u.id, platform: SocialPlatform.TWITTER } },
-    });
-    expect(row?.platformUsername).toBe(`${PREFIX}norm1`);
-    expect(row?.profileUrl).toBe(`https://x.com/${PREFIX}norm1`);
   });
 
   it('PUT /users/me/social never rewrites a verified platformUserId', async () => {
@@ -222,7 +218,12 @@ run('social identity uniqueness + unlink reservation - real PostgreSQL', () => {
 
   it('unverified disconnect reserves nothing', async () => {
     const a = await mkUser();
-    await socialAuth.manualLink(a.id, SocialPlatform.TWITTER, `${PREFIX}tmp1`);
+    await prisma.socialAccount.create({
+      data: {
+        userId: a.id, platform: SocialPlatform.TWITTER, platformUserId: `manual_${a.id}_TWITTER`,
+        platformUsername: `${PREFIX}tmp1`, isVerified: false,
+      },
+    });
     const res = await socialAuth.disconnect(a.id, SocialPlatform.TWITTER);
     expect(res.disconnected).toBe(true);
     expect(res.reservedUntil).toBeUndefined();

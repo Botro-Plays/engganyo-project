@@ -49,7 +49,6 @@ run('Campaign cancellation - real PostgreSQL integration', () => {
     gamification.getVipStatus = jest.fn().mockResolvedValue({ perks: {} });
     const social = mockService();
     social.isPlatformEnabled = jest.fn().mockResolvedValue(true);
-    social.hasLinkedAccount = jest.fn().mockResolvedValue(true);
     const notifications = mockService();
     notifications.createNotification = jest.fn().mockResolvedValue({});
     const events = mockService();

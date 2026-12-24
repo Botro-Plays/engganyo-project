@@ -270,7 +270,7 @@ function makeService(overrides: Partial<Record<string, any>> = {}) {
     walletService as any,
     { awardVp: jest.fn().mockResolvedValue(undefined), updateMissionProgress: jest.fn().mockResolvedValue(undefined), checkAchievements: jest.fn().mockResolvedValue(undefined), awardTaskCompletionOutcome: jest.fn().mockResolvedValue(undefined), recordTaskCompletionOutcome: jest.fn().mockResolvedValue(undefined) } as any,
     { flagUser: jest.fn().mockResolvedValue(undefined), queueRecalculate: jest.fn().mockResolvedValue(undefined) } as any,
-    { isPlatformEnabled: jest.fn().mockResolvedValue(true), hasLinkedAccount: jest.fn().mockResolvedValue(true), getPlatformForTaskType: jest.fn().mockReturnValue(null) } as any,
+    { isPlatformEnabled: jest.fn().mockResolvedValue(true), getPlatformForTaskType: jest.fn().mockReturnValue(null) } as any,
     { createNotification: jest.fn().mockResolvedValue(undefined) } as any,
     noop as any,
     { qualifyReferral: jest.fn().mockResolvedValue(undefined), checkMilestones: jest.fn().mockResolvedValue(undefined) } as any,
@@ -463,18 +463,15 @@ describe('ChallengesService', () => {
       expect(state.completions.size).toBe(1);
     });
 
-    it('claims an API-capable task type without a linked account (always manual review)', async () => {
+    it('claims an API-capable task type with no linked account (no link feature exists)', async () => {
       const { service, state } = makeService();
       const social = (service as any).socialAuthService;
       social.getPlatformForTaskType.mockImplementation((t: string) =>
         t === 'TWITCH_FOLLOW' ? 'TWITCH' : null);
-      social.hasLinkedAccount.mockResolvedValue(false);
       const ch = await setupOpenChallenge(service, state, { ...baseDto, taskType: 'TWITCH_FOLLOW', targetUrl: 'https://twitch.tv/creator' });
       const res = await service.claim('player2', ch.id, {} as any, '9.9.9.9');
       expect(res.challengeId).toBe(ch.id);
       expect(res.status).toBe(CompletionStatus.ASSIGNED);
-      // Challenge proofs are always creator-reviewed - linking is never consulted.
-      expect(social.hasLinkedAccount).not.toHaveBeenCalled();
     });
 
     it('blocks self-claims', async () => {

@@ -164,12 +164,8 @@ export class TasksService {
       throw new BadRequestException('Cannot assign your own campaign');
     }
 
-    // ── Require a saved profile handle for the campaign's platform ────────
-    // Verification is the like4like model: open the link, do the action,
-    // come back and claim. There is no platform API in the loop, so the
-    // worker's declared handle is the only accountability signal we keep
-    // (reversal audits, abuse review). Saved via Settings → Connected
-    // Accounts as a plain profile link or @username - no OAuth.
+    // Admins can switch a platform's tasks off. No profile link is required
+    // to accept: the user opens the task, does the action and claims.
     const requiredPlatform = SocialAuthService.getPlatformForTaskType(campaign.taskType as never);
     if (requiredPlatform) {
       const enabled = await this.socialAuthService.isPlatformEnabled(requiredPlatform);
@@ -177,13 +173,6 @@ export class TasksService {
         const platformLabel = requiredPlatform.charAt(0) + requiredPlatform.slice(1).toLowerCase();
         throw new BadRequestException(
           `${platformLabel} tasks are currently disabled.`,
-        );
-      }
-      const linked = await this.socialAuthService.hasLinkedAccount(userId, requiredPlatform);
-      if (!linked) {
-        const platformLabel = requiredPlatform.charAt(0) + requiredPlatform.slice(1).toLowerCase();
-        throw new BadRequestException(
-          `Add your ${platformLabel} profile link or username first. Go to Settings → Connected Accounts.`,
         );
       }
     }

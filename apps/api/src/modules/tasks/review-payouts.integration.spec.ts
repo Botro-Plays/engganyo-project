@@ -45,7 +45,6 @@ run('Review payouts - real PostgreSQL integration', () => {
     gamification.getVipStatus = jest.fn().mockResolvedValue({ perks: {} });
     const social = mockService();
     social.isPlatformEnabled = jest.fn().mockResolvedValue(true);
-    social.hasLinkedAccount = jest.fn().mockResolvedValue(true);
     const notifications = mockService();
     notifications.createNotification = jest.fn().mockResolvedValue({});
     const events = mockService();
@@ -424,24 +423,19 @@ run('Review payouts - real PostgreSQL integration', () => {
     ).toBeLessThanOrEqual(1);
   });
 
-  it('platform task always requires a saved profile handle (manual or auto-verify)', async () => {
+  it('platform task can be accepted without any linked profile (manual or auto-verify)', async () => {
     const owner = await makeUser();
     const worker = await makeUser();
     const svc = buildServices(prisma);
-    svc.social.hasLinkedAccount.mockResolvedValue(false);
     for (const autoVerify of [false, true]) {
       const campaign = await makeCampaign(owner.id, autoVerify, 2, 'TWITCH_FOLLOW');
-      await expect(svc.tasksSvc.assignTask(worker.id, campaign.id, 'USER'))
-        .rejects.toThrow(/add your twitch profile/i);
+      const res = await svc.tasksSvc.assignTask(worker.id, campaign.id, 'USER');
+      expect(res.id).toBeTruthy();
       expect(await prisma.taskCompletion.count({
         where: { campaignId: campaign.id, userId: worker.id },
-      })).toBe(0);
+      })).toBe(1);
+      await prisma.taskCompletion.deleteMany({ where: { campaignId: campaign.id, userId: worker.id } });
     }
-
-    svc.social.hasLinkedAccount.mockResolvedValue(true);
-    const campaign = await makeCampaign(owner.id, true, 2, 'TWITCH_FOLLOW');
-    const res = await svc.tasksSvc.assignTask(worker.id, campaign.id, 'USER');
-    expect(res.id).toBeTruthy();
   });
 
   it('auto-verify claim under the dwell floor is rejected and keeps the slot', async () => {

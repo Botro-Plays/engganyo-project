@@ -19,7 +19,7 @@ export interface SocialIdentityClaim {
  *
  * Scope rules (see docs/SOCIAL_IDENTITY_UNIQUENESS.md):
  * - Only verified accounts participate. Unverified handle declarations
- *   (manualLink, PUT /users/me/social) never reserve or block identities
+ *   (PUT /users/me/social) never reserve or block identities
  *   and remain available for manual-proof task participation.
  * - Reservations are keyed by (platform, stable platform user id), so
  *   handle renames cannot bypass them.

@@ -110,7 +110,6 @@ run('1v1 challenges - real PostgreSQL', () => {
   };
   const socialStub = {
     isPlatformEnabled: jest.fn().mockResolvedValue(true),
-    hasLinkedAccount: jest.fn().mockResolvedValue(true),
   };
 
   const baseDto = {
