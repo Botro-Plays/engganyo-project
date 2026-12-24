@@ -27,8 +27,8 @@ const PX = {
   border: '#2E4A8C',
   hard: '#0A0E1F',
   text: '#F2F5FF',
-  muted: '#A9B6D8',
-  dim: '#7E8DB3',
+  muted: '#C3CDE8',
+  dim: '#9CAACF',
   brand: '#1F62F0',
   light: '#8FB0FF',
   gold: '#E8A800',
@@ -37,9 +37,9 @@ const PX = {
   danger: '#FF6B81',
   /* Site faces, loaded from Google Fonts in <head>. Clients that strip web
      fonts (Gmail, Outlook) fall back to Courier New - same mono look. */
-  pixel: "'DotGothic16', 'Courier New', Courier, monospace",
-  pixelNum: "'VT323', 'Courier New', Courier, monospace",
-  mono: "'Courier New', Courier, monospace",
+  pixel: "'DotGothic16', Menlo, Consolas, 'Roboto Mono', monospace",
+  pixelNum: "'VT323', Menlo, Consolas, 'Roboto Mono', monospace",
+  mono: "Menlo, Consolas, 'Roboto Mono', monospace",
   sans: "Verdana, Geneva, Arial, sans-serif",
 };
 
@@ -71,14 +71,13 @@ function kicker(text: string, color: string): string {
    lives on the td so the button keeps its size in Outlook (anchor padding is
    ignored by the Word engine). */
 function ctaButton(url: string, label: string, color: string): string {
+  const text = `${label.replace(/ /g, '&nbsp;')}&nbsp;&raquo;`;
   const btn = `<table role="presentation" border="0" cellpadding="0" cellspacing="0">
     <tr>
-      <td align="center" bgcolor="${color}" style="background-color:${color};border:1px solid ${PX.border};">
+      <td align="center" bgcolor="${color}" nowrap="nowrap" style="background-color:${color};border:1px solid ${PX.border};white-space:nowrap;">
         <a href="${url}"
            target="_blank"
-           style="display:block;padding:15px 38px;font-size:15px;font-weight:800;color:#FFFFFF;text-decoration:none;font-family:${PX.pixel};letter-spacing:1.5px;text-transform:uppercase;mso-line-height-rule:exactly;">
-          ${label} &raquo;
-        </a>
+           style="display:block;padding:15px 22px;font-size:14px;font-weight:800;color:#FFFFFF;text-decoration:none;font-family:${PX.pixel};letter-spacing:1px;text-transform:uppercase;white-space:nowrap;mso-line-height-rule:exactly;">${text}</a>
       </td>
     </tr>
   </table>`;
@@ -92,7 +91,7 @@ function noteBox(html: string): string {
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
     <tr>
       <td style="padding:14px 18px;">
-        <p style="margin:0;font-size:12px;color:${PX.dim};line-height:1.7;font-family:${PX.sans};">${html}</p>
+        <p style="margin:0;font-size:12px;color:${PX.dim};line-height:1.7;font-weight:600;font-family:${PX.sans};">${html}</p>
       </td>
     </tr>
   </table>`;
@@ -138,7 +137,7 @@ function baseLayout(content: string, previewText: string): string {
   <style>table{border-collapse:collapse}.px-pad{}</style>
   <![endif]-->
 </head>
-<body style="margin:0;padding:0;background-color:${PX.bg};font-family:${PX.sans};">
+<body style="margin:0;padding:0;background-color:${PX.bg};font-weight:600;font-family:${PX.sans};">
 
   <!-- Preview text (hidden) -->
   <div style="display:none;font-size:1px;color:${PX.bg};line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${previewText}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
@@ -192,7 +191,7 @@ function baseLayout(content: string, previewText: string): string {
           <!-- Footer -->
           <tr>
             <td align="center" style="padding-top:28px;">
-              <p style="margin:0 0 6px;font-size:12px;color:${PX.dim};line-height:1.6;font-family:${PX.sans};">
+              <p style="margin:0 0 6px;font-size:12px;color:${PX.dim};line-height:1.6;font-weight:600;font-family:${PX.sans};">
                 You received this email because you have an account at
                 <a href="https://engganyo.com" style="color:${PX.light};text-decoration:none;font-weight:700;">engganyo.com</a>
               </p>
@@ -228,7 +227,7 @@ function cardHead(kickerText: string, accent: string, title: string, intro: stri
             ${title}
           </h1>
           ${intro
-            ? `<p style="margin:0;font-size:15px;color:${PX.muted};line-height:1.7;font-family:${PX.sans};">${intro}</p>`
+            ? `<p style="margin:0;font-size:15px;color:${PX.muted};line-height:1.7;font-weight:600;font-family:${PX.sans};">${intro}</p>`
             : ''}
         </td>
       </tr>
@@ -245,7 +244,7 @@ function linkFallback(url: string): string {
                 <p style="margin:0 0 8px;font-size:11px;font-weight:700;color:${PX.dim};font-family:${PX.mono};letter-spacing:1.5px;">
                   BUTTON NOT WORKING? PASTE THIS LINK:
                 </p>
-                <p style="margin:0;font-size:12px;word-break:break-all;font-family:${PX.sans};">
+                <p style="margin:0;font-size:12px;word-break:break-all;font-weight:600;font-family:${PX.sans};">
                   <a href="${url}" style="color:${PX.light};text-decoration:none;font-weight:700;">${url}</a>
                 </p>
               </td>
@@ -560,14 +559,14 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
         <td class="px-pad" style="padding:18px 36px 8px;">
           ${inviteLabel('Works with all these')}
           ${invitePlatformGrid()}
-          <p style="margin:8px 0 0;font-size:12px;color:${PX.dim};line-height:1.6;font-family:${PX.sans};">
+          <p style="margin:8px 0 0;font-size:12px;color:${PX.dim};line-height:1.6;font-weight:600;font-family:${PX.sans};">
             And any link at all - your shop, your video, your profile.
           </p>
         </td>
       </tr>
       <tr>
         <td class="px-pad" style="padding:0 36px 10px;">
-          <p style="margin:0;font-size:13px;color:${PX.dim};line-height:1.7;font-family:${PX.sans};">
+          <p style="margin:0;font-size:13px;color:${PX.dim};line-height:1.7;font-weight:600;font-family:${PX.sans};">
             If you are new it will ask you to sign up or log in first - takes a
             minute, then you land right back on the form. And the first campaign
             can be on us: earn a few credits doing tasks and put them straight
@@ -577,7 +576,7 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
       </tr>
       <tr>
         <td class="px-pad" style="padding:20px 36px 34px;">
-          <p style="margin:0;font-size:14px;color:${PX.muted};line-height:1.7;font-family:${PX.sans};">
+          <p style="margin:0;font-size:14px;color:${PX.muted};line-height:1.7;font-weight:600;font-family:${PX.sans};">
             - Team Engganyo
           </p>
         </td>
@@ -623,7 +622,7 @@ export function announcementEmailTemplate(data: {
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
         <td class="px-pad" style="padding:0 36px 30px;">
-          <div style="font-size:15px;color:${PX.muted};line-height:1.8;font-family:${PX.sans};">
+          <div style="font-size:15px;color:${PX.muted};line-height:1.8;font-weight:600;font-family:${PX.sans};">
             ${bodyHtml}
           </div>
         </td>
