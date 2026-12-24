@@ -133,8 +133,12 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
   afterEach(async () => {
     for (const c of clients.splice(0)) c.close();
     redis['map'].clear();
-    await prisma.wallet.deleteMany({});
-    await prisma.user.deleteMany({});
+    // Only this suite's rows: the CI database is shared with the other
+    // integration suites, so an unscoped deleteMany wipes their data and
+    // trips the transactions -> wallets foreign key.
+    const mine = { username: { startsWith: PREFIX } };
+    await prisma.wallet.deleteMany({ where: { user: mine } });
+    await prisma.user.deleteMany({ where: mine });
   });
 
   afterAll(async () => {
