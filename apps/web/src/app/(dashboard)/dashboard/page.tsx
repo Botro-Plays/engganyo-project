@@ -462,7 +462,7 @@ function DashboardPageInner() {
               </p>
             )}
           </div>
-          <div className="mt-5 sm:mt-auto sm:flex sm:justify-center">
+          <div className="mt-4 sm:mt-auto sm:flex sm:justify-center">
             <button
               onClick={() => setWheelOpen(true)}
               disabled={!wheelStatus.freeSpinAvailable && wheelStatus.paidSpinsRemaining === 0}

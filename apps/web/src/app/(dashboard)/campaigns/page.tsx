@@ -776,13 +776,13 @@ export default function CampaignsPage() {
                   <div>
                     <p className="text-sm font-medium text-sc-text flex items-center gap-1.5">
                       {watchedAutoVerify
-                        ? <><Zap className="w-3.5 h-3.5 text-green-400" /> Auto-verify submissions</>
-                        : <><Eye className="w-3.5 h-3.5 text-amber-400" /> Manual review required</>}
+                        ? <><Zap className="w-3.5 h-3.5 text-green-400" /> Auto-approve</>
+                        : <><Eye className="w-3.5 h-3.5 text-amber-400" /> You review</>}
                     </p>
                     <p className="text-xs text-sc-dim mt-0.5">
                       {watchedAutoVerify
-                        ? 'Workers complete the action and claim. Paid instantly.'
-                        : 'Workers submit a screenshot. You approve within 24 h or it escalates.'}
+                        ? 'Workers get paid right away.'
+                        : 'Workers send a screenshot. You approve within 24 hours.'}
                     </p>
                   </div>
                   <button
@@ -799,7 +799,7 @@ export default function CampaignsPage() {
                 </div>
                 {watchedAutoVerify && (
                   <p className="text-xs text-sc-dim mt-2">
-                    Trusts the worker&apos;s claim. Some actions can be reversed later (unfollows, unlikes).
+                    You pay on trust. Some actions can be undone later.
                   </p>
                 )}
               </div>
@@ -917,7 +917,7 @@ export default function CampaignsPage() {
             const progress = c.totalSlots > 0 ? (c.completedSlots / c.totalSlots) * 100 : 0;
             const available = c.totalSlots - c.completedSlots - c.pendingSlots;
             return (
-              <div key={c.id} className="card-glass rounded-xl p-5">
+              <div key={c.id} className="card-glass rounded-xl p-4">
                 <div className="flex items-start gap-4 flex-wrap">
                   <div className="flex-1 min-w-0 basis-full sm:basis-auto">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -955,19 +955,19 @@ export default function CampaignsPage() {
                     </a>
                   </div>
 
-                  {/* Stats */}
-                  <div className="w-full sm:w-auto sm:shrink-0 sm:text-right text-xs text-sc-dim flex flex-wrap gap-x-3 sm:block sm:space-y-0.5">
+                  {/* Stats - one horizontal row, no stacked column */}
+                  <div className="w-full text-xs text-sc-dim flex flex-wrap items-center gap-x-4 gap-y-0.5">
                     <p><span className="text-sc-text font-medium">{c.completedSlots}</span>/{c.totalSlots} done</p>
-                    <p>{available} available</p>
+                    <p>{available} left</p>
                     <p className="text-brand-300 font-medium">{formatCredits(c.creditPerTask)} {creditLabel(c.creditPerTask)}/task</p>
                     {c.feeAmount > 0 && (
-                      <p className="text-sc-dim">Fee: {formatCredits(c.feeAmount)} {creditLabel(c.feeAmount)}</p>
+                      <p className="text-sc-dim">Fee {formatCredits(c.feeAmount)} {creditLabel(c.feeAmount)}</p>
                     )}
                   </div>
                 </div>
 
                 {/* Progress bar */}
-                <div className="mt-3 h-1.5 bg-sc-panel-2 rounded-full overflow-hidden">
+                <div className="mt-2.5 h-1.5 bg-sc-panel-2 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-brand-500 to-accent-500 rounded-full transition-all"
                     style={{ width: `${progress}%` }}
@@ -975,7 +975,7 @@ export default function CampaignsPage() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex gap-2 mt-3 flex-wrap">
+                <div className="flex gap-2 mt-2.5 flex-wrap">
                   <Link
                     href={`/campaigns/${c.id}/analytics`}
                     className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-400 hover:bg-brand-500/20 transition-colors"
@@ -1075,7 +1075,7 @@ export default function CampaignsPage() {
             </div>
 
             <div className="mb-4 shrink-0 p-3 rounded-lg bg-amber-500/5 border border-amber-500/20 text-xs text-amber-300">
-              You have <strong>24 hours</strong> to review each submission. After that it escalates to admin.
+              You have <strong>24 hours</strong> to review each submission. Late ones go to admin.
             </div>
 
             {reviewError && (

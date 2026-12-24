@@ -1362,7 +1362,9 @@ function TasksPageInner() {
                       <div className="flex-1 min-w-[10rem]">
                         <div className="flex items-start gap-2">
                           <p className="text-sm font-medium text-sc-text min-w-0 break-words">{offer.title}</p>
-                          <span className="text-xs font-semibold text-green-400 shrink-0">+{formatCredits(offer.creditPerTask)}</span>
+                          {effStatus !== 'VERIFIED' && (
+                            <span className="text-xs font-semibold text-green-400 shrink-0">+{formatCredits(offer.creditPerTask)}</span>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${platformColor}`}>
@@ -1392,7 +1394,7 @@ function TasksPageInner() {
                           )}
                           {task.status === 'SUBMITTED' && task.reviewDeadline && (
                             new Date(task.reviewDeadline).getTime() < Date.now() ? (
-                              <span className="text-[10px] text-amber-400/90 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Review overdue - escalated</span>
+                              <span className="text-[10px] text-amber-400/90 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Review overdue - sent to admin</span>
                             ) : (
                               <span className="text-[10px] text-sc-dim flex items-center gap-1"><Clock className="w-3 h-3" /> Review due {formatRelativeTime(task.reviewDeadline)}</span>
                             )
@@ -1531,7 +1533,7 @@ function TasksPageInner() {
               )}
               {submitOffer.requiresProof && !submitOffer.autoVerify && (
                 <p className="text-xs text-sc-text mt-2 border-t border-surface-border pt-2">
-                  Manual review - your screenshot must show the completed action and your account identity (username or profile) so the creator can verify it.
+                  Your screenshot must show the action done and your username or profile.
                 </p>
               )}
             </div>

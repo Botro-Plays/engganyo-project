@@ -179,7 +179,7 @@ export function DailyStreakCard({
         </div>
       ) : !claimable && !isPending ? (
         // Claimed state is a status, not an action - plain centered line, no boxed button
-        <div className="mt-5 sm:mt-auto sm:pt-3 flex items-center justify-center gap-2 text-sm text-sc-dim">
+        <div className="mt-4 sm:mt-auto sm:pt-3 flex items-center justify-center gap-2 text-sm text-sc-dim">
           <Check className="w-4 h-4 text-green-400 shrink-0" />
           <span>{nextClaimAt ? `Claimed · next ${formatNextClaim(nextClaimAt)}` : 'Claimed today'}</span>
         </div>
@@ -188,7 +188,7 @@ export function DailyStreakCard({
           <button
             onClick={onClaim}
             disabled={!claimable}
-            className="w-full sm:w-auto flex items-center justify-center gap-3.5 py-3 px-6 sm:px-10 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-300 hover:bg-orange-500/25 text-sm font-semibold tracking-wide transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 py-2.5 px-5 sm:px-8 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-300 hover:bg-orange-500/25 text-sm font-semibold whitespace-nowrap transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isPending ? (
               <><Loader2 className="w-4 h-4 animate-spin" /> Claiming…</>
