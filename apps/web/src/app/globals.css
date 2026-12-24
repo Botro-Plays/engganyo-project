@@ -78,7 +78,6 @@
   /* Larger screens get a proportional zoom: every rem-based utility
      (text, icon sizes, spacing, containers) scales together, so layouts
      stay balanced instead of looking miniaturized on big displays. */
-  @media (min-width: 768px) { html { font-size: 16.5px; } }
   @media (min-width: 1024px) { html { font-size: 17px; } }
   @media (min-width: 1280px) { html { font-size: 18px; } }
   @media (min-width: 1536px) { html { font-size: 19px; } }

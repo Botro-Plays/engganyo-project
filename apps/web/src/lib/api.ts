@@ -135,15 +135,24 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
   return failureCount < 1;
 }
 
+function hasIdempotencyKey(config?: InternalAxiosRequestConfig): boolean {
+  if (!config) return false;
+  const headers = config.headers as { get?: (name: string) => unknown } | undefined;
+  if (headers?.get?.('Idempotency-Key')) return true;
+  return typeof config.data === 'string' && /"idempotencyKey"\s*:\s*"[^"]+"/.test(config.data);
+}
+
 function shouldRetry(error: AxiosError, config?: InternalAxiosRequestConfig): boolean {
   // Mutations can opt out - a replayed non-idempotent POST is not safe.
   if (config?.skipRetry) {
     return false;
   }
-  // Only idempotent methods retry by default; mutations opt in via `retryable`.
+  // Only idempotent methods retry by default. Mutations retry when they opt in
+  // via `retryable` or carry an idempotency key (the server replays the
+  // committed result for the same key, so a retry can never double-apply).
   return shouldRetryRequest({
     method: config?.method,
-    retryable: config?.retryable,
+    retryable: config?.retryable ?? hasIdempotencyKey(config),
     status: error.response?.status ?? null,
   });
 }
