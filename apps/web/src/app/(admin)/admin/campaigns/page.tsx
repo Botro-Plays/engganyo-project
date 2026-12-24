@@ -469,11 +469,11 @@ export default function AdminCampaignsPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-sc-text truncate">{t.title}</p>
                       <dl className="mt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
-                        <div><dt className="inline text-sc-dim">Type: </dt><dd className="inline text-sc-text">{t.taskType.replace(/_/g, ' ')}</dd></div>
-                        <div><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(t.creditPerTask)} {creditLabel(t.creditPerTask)} / completion</dd></div>
-                        <div><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{t.completedSlots} done · {t.pendingSlots} pending · {available} free of {t.totalSlots}</dd></div>
-                        <div><dt className="inline text-sc-dim">Created by: </dt><dd className="inline text-sc-text">@{t.user.username}</dd></div>
-                        <div><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(t.createdAt)}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Type: </dt><dd className="inline text-sc-text">{t.taskType.replace(/_/g, ' ')}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(t.creditPerTask)} {creditLabel(t.creditPerTask)} / completion</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{t.completedSlots} done · {t.pendingSlots} pending · {available} free of {t.totalSlots}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Created by: </dt><dd className="inline text-sc-text">@{t.user.username}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(t.createdAt)}</dd></div>
                       </dl>
                       <a href={t.targetUrl} target="_blank" rel="noopener noreferrer"
                         className="inline-flex max-w-full items-center gap-1 break-all text-xs text-sc-dim hover:text-brand-400 mt-1.5 transition-colors">
@@ -572,13 +572,13 @@ export default function AdminCampaignsPage() {
                         </span>
                       </div>
                       <dl className="mt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs">
-                        <div><dt className="inline text-sc-dim">Type: </dt><dd className="inline text-sc-text">{c.taskType.replace(/_/g, ' ')}</dd></div>
-                        <div><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(c.creditPerTask)} {creditLabel(c.creditPerTask)} / completion</dd></div>
-                        <div><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{c.completedSlots} done · {c.pendingSlots} pending · {available} free of {c.totalSlots}</dd></div>
-                        <div><dt className="inline text-sc-dim">Budget: </dt><dd className="inline text-sc-text">{formatCredits(c.totalCost)} {creditLabel(c.totalCost)}</dd></div>
-                        <div><dt className="inline text-sc-dim">Created by: </dt><dd className="inline text-sc-text">@{c.user.username}</dd></div>
-                        <div><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(c.createdAt)}</dd></div>
-                        <div className="sm:col-span-3"><dt className="inline text-sc-dim">Targeting: </dt><dd className="inline text-sc-text">
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Type: </dt><dd className="inline text-sc-text">{c.taskType.replace(/_/g, ' ')}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(c.creditPerTask)} {creditLabel(c.creditPerTask)} / completion</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{c.completedSlots} done · {c.pendingSlots} pending · {available} free of {c.totalSlots}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Budget: </dt><dd className="inline text-sc-text">{formatCredits(c.totalCost)} {creditLabel(c.totalCost)}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Created by: </dt><dd className="inline text-sc-text">@{c.user.username}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(c.createdAt)}</dd></div>
+                        <div className="sm:col-span-3 min-w-0 break-words"><dt className="inline text-sc-dim">Targeting: </dt><dd className="inline text-sc-text">
                           {(c.targetCountries ?? []).length ? `Countries: ${c.targetCountries.join(', ')}` : 'Worldwide'}
                           {c.targetLanguages?.length ? ` · Languages: ${c.targetLanguages.join(', ')}` : ''}
                         </dd></div>
