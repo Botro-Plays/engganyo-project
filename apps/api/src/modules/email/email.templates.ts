@@ -143,13 +143,16 @@ function baseLayout(content: string, previewText: string): string {
   <!-- Preview text (hidden) -->
   <div style="display:none;font-size:1px;color:${PX.bg};line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${previewText}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
 
-  <!-- Email wrapper: navy backdrop with the site's pixel grid where supported
-       (gradient is ignored by Gmail - falls back to flat navy) -->
+  <!-- Email wrapper: navy backdrop with the site's pixel grid. Gradients are
+       stripped by Gmail, so the grid is a real hosted PNG tile - the
+       background= attribute covers clients that read HTML attributes, the CSS
+       url() covers Gmail/Apple Mail, and color-only clients get flat navy. -->
   <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"
          bgcolor="${PX.bg}"
          style="background-color:${PX.bg};background-image:linear-gradient(${PX.grid} 1px, transparent 1px),linear-gradient(90deg, ${PX.grid} 1px, transparent 1px);background-size:28px 28px;">
     <tr>
-      <td align="center" style="padding:40px 16px;">
+      <td align="center" bgcolor="${PX.bg}" background="https://engganyo.com/brand/grid-tile.png"
+          style="padding:40px 16px;background-color:${PX.bg};background-image:url('https://engganyo.com/brand/grid-tile.png');">
 
         <!--[if mso]>
         <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="560" align="center"><tr><td>
