@@ -493,3 +493,9 @@
   }
   .hero-fade { animation: hero-fade 0.45s ease; }
 }
+
+/* Spin-wheel rim bulbs: hard on/off chase while the wheel spins. */
+@keyframes wheel-bulb {
+  0%, 49.99% { background-color: #fcd34d; box-shadow: 0 0 10px rgba(252, 211, 77, .9); }
+  50%, 100% { background-color: #4a3c12; box-shadow: none; }
+}

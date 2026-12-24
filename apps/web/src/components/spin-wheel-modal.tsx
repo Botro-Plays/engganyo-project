@@ -45,18 +45,25 @@ interface Segment {
 // Visual segments mirror the server prize table in gamification.service.ts
 // (server remains authoritative - animation targets the returned prize id).
 const SEGMENTS: Segment[] = [
-  { id: 'credits_5', label: '5 Credits', short: '5', color: '#f97316', icon: <Coins className="w-3 h-3" /> },
-  { id: 'credits_10', label: '10 Credits', short: '10', color: '#eab308', icon: <Coins className="w-3 h-3" /> },
-  { id: 'credits_25', label: '25 Credits', short: '25', color: '#10b981', icon: <Coins className="w-3 h-3" /> },
-  { id: 'credits_100', label: '100 Credits', short: '100', color: '#fbbf24', icon: <Coins className="w-3 h-3" /> },
-  { id: 'xp_boost_1h', label: 'XP Boost 1h', short: 'XP+', color: '#E8A800', icon: <Zap className="w-3 h-3" /> },
-  { id: 'loot_box', label: 'Mystery Box', short: 'BOX', color: '#1F62F0', icon: <Package className="w-3 h-3" /> },
-  { id: 'streak_freeze', label: 'Streak Freeze', short: 'FRZ', color: '#0ea5e9', icon: <Snowflake className="w-3 h-3" /> },
-  { id: 'credits_5', label: '5 Credits', short: '5', color: '#f59e0b', icon: <Coins className="w-3 h-3" /> },
+  { id: 'credits_5', label: '5 Credits', short: '5', color: '#f97316', icon: <Coins className="w-4 h-4" /> },
+  { id: 'credits_10', label: '10 Credits', short: '10', color: '#eab308', icon: <Coins className="w-4 h-4" /> },
+  { id: 'credits_25', label: '25 Credits', short: '25', color: '#10b981', icon: <Coins className="w-4 h-4" /> },
+  { id: 'credits_100', label: '100 Credits', short: '100', color: '#fbbf24', icon: <Coins className="w-4 h-4" /> },
+  { id: 'xp_boost_1h', label: 'XP Boost 1h', short: 'XP', color: '#E8A800', icon: <Zap className="w-4 h-4" /> },
+  { id: 'loot_box', label: 'Mystery Box', short: 'BOX', color: '#1F62F0', icon: <Package className="w-4 h-4" /> },
+  { id: 'streak_freeze', label: 'Streak Freeze', short: 'FRZ', color: '#0ea5e9', icon: <Snowflake className="w-4 h-4" /> },
+  { id: 'credits_5', label: '5 Credits', short: '5', color: '#f59e0b', icon: <Coins className="w-4 h-4" /> },
 ];
 
 const SPIN_DURATION = 4000; // ms
 const SEGMENT_ANGLE = 360 / SEGMENTS.length; // 45deg
+// stepped pixel shapes (clip-path polygons)
+const PIXEL_ARROW = 'polygon(50% 100%, 2% 55%, 20% 55%, 20% 20%, 38% 20%, 38% 0, 62% 0, 62% 20%, 80% 20%, 80% 55%, 98% 55%)';
+const PIXEL_OCT = 'polygon(28% 0, 72% 0, 100% 28%, 100% 72%, 72% 100%, 28% 100%, 0 72%, 0 28%)';
+const RIM_BULBS = Array.from({ length: 16 }, (_, i) => {
+  const t = ((i * 22.5) - 90) * Math.PI / 180;
+  return { left: `${50 + 50 * Math.cos(t)}%`, top: `${50 + 50 * Math.sin(t)}%` };
+});
 
 function getSegmentIndices(prizeId: string): number[] {
   const indices: number[] = [];
@@ -246,16 +253,37 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
 
         {/* Wheel - decorative; prize list is the accessible equivalent */}
         <div className="flex justify-center mb-5" aria-hidden="true">
-          <div className="relative w-[min(280px,calc(100vw-4rem))] aspect-square">
-            <div className="absolute inset-0 rounded-full border-4 border-sc-line shadow-[0_0_30px_rgba(232,168,0,0.18)]" />
+          <div className="relative w-[min(300px,calc(100vw-4rem))] aspect-square">
+            {/* Dark frame ring the bulbs sit on */}
+            <div className="absolute inset-0 rounded-full border-[14px] border-[#10152b] shadow-[0_0_30px_rgba(232,168,0,0.18)]" />
 
-            {/* Fixed pointer */}
-            <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20">
-              <div className="w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[20px] border-t-white drop-shadow-lg" />
+            {/* Rim bulbs - steady alternating while idle, chasing while spinning */}
+            {RIM_BULBS.map((pos, i) => (
+              <div
+                key={i}
+                className="absolute w-[11px] h-[11px] z-20"
+                style={{
+                  left: pos.left,
+                  top: pos.top,
+                  transform: 'translate(-50%, -50%)',
+                  backgroundColor: i % 2 ? '#fbbf24' : '#E8A800',
+                  ...(isSpinning && !reducedMotion.current
+                    ? { animation: 'wheel-bulb 1.6s steps(1, end) infinite', animationDelay: `${i * 100}ms` }
+                    : { boxShadow: '0 0 6px rgba(251,191,36,0.5)' }),
+                }}
+              />
+            ))}
+
+            {/* Pixel pointer */}
+            <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-30">
+              <div className="relative w-7 h-9" style={{ clipPath: PIXEL_ARROW, background: '#0b1026' }}>
+                <div className="absolute inset-[3px]" style={{ clipPath: PIXEL_ARROW, background: '#fbbf24' }} />
+              </div>
             </div>
 
+            {/* Rotating wheel */}
             <div
-              className="w-full h-full rounded-full relative overflow-hidden"
+              className="absolute inset-[14px] rounded-full overflow-hidden"
               style={{
                 transform: `rotate(${rotation}deg)`,
                 transition: isSpinning && !reducedMotion.current
@@ -277,35 +305,48 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
               {Array.from({ length: 8 }).map((_, i) => (
                 <div
                   key={i}
-                  className="absolute top-0 left-1/2 w-px h-full bg-white/10 origin-center"
+                  className="absolute top-0 left-1/2 w-[2px] h-full bg-[#0d1330]/60 origin-center"
                   style={{ transform: `rotate(${i * 45}deg)` }}
                 />
               ))}
 
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-sc-panel border-2 border-sc-line flex items-center justify-center z-10 shadow-lg">
-                <Coins className="w-5 h-5 text-yellow-400" />
-              </div>
-
+              {/* Segment labels - counter-rotated so they always stay upright */}
               {SEGMENTS.map((seg, i) => {
                 const angle = i * SEGMENT_ANGLE + SEGMENT_ANGLE / 2;
                 return (
                   <div
                     key={i}
-                    className="absolute top-1/2 left-1/2 flex flex-col items-center justify-center"
-                    style={{
-                      transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-88px)`,
-                      width: 76,
-                    }}
+                    className="absolute top-1/2 left-1/2"
+                    style={{ transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-78px)` }}
                   >
-                    <span className="text-[11px] font-extrabold text-sc-text drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] tracking-wide">
-                      {seg.short}
-                    </span>
-                    <span className="text-[8px] font-semibold text-sc-text/80 drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
-                      {seg.label}
-                    </span>
+                    <div
+                      className="flex flex-col items-center justify-center gap-1"
+                      style={{ transform: `rotate(${-angle}deg)` }}
+                    >
+                      <span className="text-white" style={{ filter: 'drop-shadow(0 1px 0 rgba(0,0,0,0.9))' }}>{seg.icon}</span>
+                      <span
+                        className="font-mono text-sm font-bold leading-none text-white"
+                        style={{ textShadow: '0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000' }}
+                      >
+                        {seg.short}
+                      </span>
+                    </div>
                   </div>
                 );
               })}
+
+              {/* Pixel hub */}
+              <div
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 z-10"
+                style={{ clipPath: PIXEL_OCT, background: '#E8A800' }}
+              >
+                <div
+                  className="absolute inset-[3px] bg-[#0d1330] flex items-center justify-center"
+                  style={{ clipPath: PIXEL_OCT }}
+                >
+                  <Coins className="w-5 h-5 text-yellow-400" />
+                </div>
+              </div>
             </div>
           </div>
         </div>
