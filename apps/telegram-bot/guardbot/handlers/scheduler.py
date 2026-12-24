@@ -159,10 +159,12 @@ async def _delete_due(ctx):
     d = database.get()
     rows = [r for r in d.q("SELECT id,chat_id,message_id FROM scheduled_deletes WHERE at<=? LIMIT 200", (now(),))
             if d.serves(ctx.bot.id, r["chat_id"])]
+    done = []
     for r in rows:
-        await delete_any(ctx, r["chat_id"], r["message_id"])
-    if rows:
-        d.x(f"DELETE FROM scheduled_deletes WHERE id IN ({','.join(str(r['id']) for r in rows)})")
+        if await delete_any(ctx, r["chat_id"], r["message_id"]):
+            done.append(r["id"])
+    if done:
+        d.x(f"DELETE FROM scheduled_deletes WHERE id IN ({','.join(str(i) for i in done)})")
 
 
 async def _silence_expiry(ctx):

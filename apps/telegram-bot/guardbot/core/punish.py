@@ -43,14 +43,25 @@ def schedule_delete(chat_id: int, message_id: int, secs: int):
                          (chat_id, message_id, now() + min(int(secs), 47 * 3600)))
 
 
+_GONE = ("to delete not found", "can't be deleted", "message_id_invalid", "chat not found", "message identifier is not specified")
+
+
+def _permanent(e: TelegramError) -> bool:
+    """The message is already gone or can never be deleted: retrying would never succeed."""
+    m = str(e).lower()
+    return any(s in m for s in _GONE)
+
+
 async def delete_any(ctx, chat_id: int, message_id: int) -> bool:
     """Delete a message, trying every family bot that serves the chat when this bot cannot
-    (the poster may be a clone, or this app may lack delete rights there)."""
+    (the poster may be a clone, or this app may lack delete rights there).
+    Returns False only for errors that are worth retrying (rate limits, network, lost rights)."""
     try:
         await ctx.bot.delete_message(chat_id, message_id)
         return True
-    except TelegramError:
-        pass
+    except TelegramError as e:
+        if _permanent(e):
+            return True
     from ..handlers.clones import bot_for
     for bid in database.get().bots_in(chat_id):
         if bid == ctx.bot.id:
@@ -61,8 +72,9 @@ async def delete_any(ctx, chat_id: int, message_id: int) -> bool:
         try:
             await b.delete_message(chat_id, message_id)
             return True
-        except TelegramError:
-            continue
+        except TelegramError as e:
+            if _permanent(e):
+                return True
     return False
 
 

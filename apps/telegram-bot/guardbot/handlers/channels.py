@@ -14,7 +14,7 @@ from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, ContextTy
 
 from .. import database
 from ..core import perms as P
-from ..core.punish import ban, log_event
+from ..core.punish import ban, log_event, schedule_delete
 from ..core.registry import action, on_input
 from ..core.utils import esc, fullname, mention, msg_to_data, now, send_msgdata
 from .chui import get_kv, set_kv
@@ -70,6 +70,14 @@ async def _handle_post(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     chat = msg.chat
     d = database.get()
     d.ensure_chat(chat.id, chat.title or "", "channel")
+    s = S(chat.id)
+    if any(getattr(msg, k, None) for k in CHANNEL_SVC_KINDS):
+        if s.get("svc"):
+            try:
+                await msg.delete()
+            except TelegramError:
+                schedule_delete(chat.id, msg.message_id, 60)  # transient failure: retry in a minute
+        return  # service notices are never real posts
     if msg.from_user and msg.from_user.id == ctx.bot.id:
         return  # my own posts
     if (msg.text or "").strip().lower().split("@")[0] == "/reload":
@@ -80,13 +88,6 @@ async def _handle_post(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     from .music import channel_command
     if await channel_command(update, ctx):
-        return
-    s = S(chat.id)
-    if s.get("svc") and any(getattr(msg, k, None) for k in CHANNEL_SVC_KINDS):
-        try:
-            await msg.delete()
-        except TelegramError:
-            pass
         return
     await log_event(ctx, chat.id, f"📝 New post <code>{msg.message_id}</code>", "post")
     fwd_auto = s["fwd"].get("auto", False)
