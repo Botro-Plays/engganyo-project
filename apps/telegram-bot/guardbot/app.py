@@ -13,7 +13,8 @@ from telegram.ext import Application, ApplicationBuilder, ContextTypes, Defaults
 from . import admin_bridge, config, database, directory_sync, lang, platform_api, userbot
 from .lang import CUR_LANG, user_lang
 from .handlers import (actions, actions2, announce, clones, custom, dispatch, engganyo, extra_cmds, extras, filters, helpmenu, members, menu, misc,
-                       moderation, roles, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, music)
+                       moderation, roles, scheduler, home, rk, channels, chposts, chtools, tagall, announcements, invites, portal, portal_setup, prejoin, studio, music,
+                       promo)
 
 log = logging.getLogger("guardbot")
 ALLOWED_UPDATES = clones.ALLOWED_UPDATES
@@ -65,6 +66,8 @@ async def set_user_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     lang.VIEW_LANG.set(CUR_LANG.get() if chat and chat.type == "private" else None)
     from .handlers import rk as _rk
     _rk.begin(update, ctx.bot.id)
+    from .handlers import promo
+    await promo.on_private(update, ctx)
 
 
 _IN_LOCK: ContextVar = ContextVar("in_lock", default=False)

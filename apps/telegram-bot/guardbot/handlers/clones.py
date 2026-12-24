@@ -77,6 +77,11 @@ def set_main_app(app):
     _main_app = app
 
 
+def main_bot():
+    """The main application's Bot instance (e.g. to check membership in the community chat from a clone)."""
+    return _main_app.bot if _main_app is not None else None
+
+
 def bot_for(bot_id: int):
     """Live Bot instance for any family bot (main or a running clone), or None."""
     if _main_app is not None and _main_app.bot.id == bot_id:

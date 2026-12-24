@@ -10,6 +10,7 @@ os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "flow.db")
 os.environ["BOT_TOKEN"] = "123456:TESTTOKENTESTTOKENTESTTOKENTESTTOKEN12"
 os.environ["OWNER_IDS"] = "42"
 os.environ["SCREEN_PICTURES"] = "0"  # the picture-on-top behaviour has its own test
+os.environ["PROMO_CHAT"] = "0"  # community nudge has its own test block (enabled there via config)
 
 from telegram import Bot, Update
 from telegram.error import Forbidden
@@ -147,6 +148,8 @@ async def main():
     lang.load_locales()
     app = build_application(config.BOT_TOKEN, False)
     await app.initialize()
+    from guardbot.handlers import clones as _clones
+    _clones.set_main_app(app)  # like run(): clones reach the community chat through the main bot
     d = database.get()
     d.ensure_chat(CHAT, "G", "supergroup", CREATOR)
     for uid in NAMES:
@@ -1675,6 +1678,31 @@ async def main():
     for right in ("promote_members", "manage_video_chats", "change_info", "delete_messages", "invite_users"):
         check(f"the add-me link requests the {right} admin right", right in ADD_URL)
     check("the add-to-channel link also asks to post and edit", "post_messages" in ADD_CHANNEL_URL and "edit_messages" in ADD_CHANNEL_URL)
+
+    print("- community nudge")
+    PROMO = -100777  # the fake getChatMember answers from JOINED for this chat
+    config.PROMO_CHAT = str(PROMO)
+    reset(); await feed(msg_update(USER + 2, "hi", chat=USER + 2, chat_type="private"))
+    await asyncio.sleep(0.3)  # the nudge runs as a background task
+    nudges = [m for m in sent("sendMessage") if int(m.get("chat_id") or 0) == USER + 2 and "Join @" in (m.get("text") or "")]
+    check("a non-member gets the community reminder while using the bot", len(nudges) == 1, calls[-3:])
+    note = d.kv_get(f"subnote:{USER + 2}", {})
+    check("the reminder message is remembered for auto-removal", str(BOT) in note and note[str(BOT)]["msg"], note)
+    check("the reminder carries a join button", nudges and "Join @" in str(nudges[0].get("reply_markup")), nudges)
+    reset(); await feed(msg_update(USER + 2, "again", chat=USER + 2, chat_type="private"))
+    await asyncio.sleep(0.3)
+    check("the reminder does not spam on every tap", not any("Join @" in (m.get("text") or "") for m in sent("sendMessage")), calls[-3:])
+    note_mid = note[str(BOT)]["msg"]
+    reset(); await feed(member_update(USER + 2, "left", "member", chat=PROMO))
+    await asyncio.sleep(0.3)
+    check("joining the community deletes the reminder instantly", any(int(c.get("message_id") or 0) == note_mid for c in sent("deleteMessage")), calls[-6:])
+    check("the reminder record is cleared on join", not d.kv_get(f"subnote:{USER + 2}", {}))
+    JOINED.add(USER + 3)
+    reset(); await feed(msg_update(USER + 3, "hi", chat=USER + 3, chat_type="private"))
+    await asyncio.sleep(0.3)
+    check("a subscriber is never nudged", not any("Join @" in (m.get("text") or "") for m in sent("sendMessage")), calls[-3:])
+    JOINED.discard(USER + 3)
+    config.PROMO_CHAT = ""
 
     await app.shutdown()
     bad = [n for n, ok in results if not ok]

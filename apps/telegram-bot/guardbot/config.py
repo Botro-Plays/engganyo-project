@@ -57,6 +57,14 @@ SUPPORT_URL = clean_url(os.getenv("SUPPORT_URL", ""), "https://engganyo.com")
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "").strip()
 SUPPORT_TELEGRAM = clean_telegram(os.getenv("SUPPORT_TELEGRAM", ""))
 SUPPORT_CHAT_ID = int(os.getenv("SUPPORT_CHAT_ID", "0") or 0)
+# Community chat promoted to bot users in private (username or chat id; PROMO_CHAT=0 disables the nudge)
+_promo = os.getenv("PROMO_CHAT", "").strip()
+if _promo.lower() in ("0", "off", "none"):
+    PROMO_CHAT = ""
+elif _promo.lstrip("-").isdigit():
+    PROMO_CHAT = _promo
+else:
+    PROMO_CHAT = clean_telegram(_promo or os.getenv("SUPPORT_TELEGRAM", ""))
 DB_PATH = os.getenv("DB_PATH", str(DATA_DIR / "guardbot.db"))
 DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
 DEFAULT_TZ = os.getenv("DEFAULT_TZ", "UTC")

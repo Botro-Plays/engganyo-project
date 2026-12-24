@@ -68,6 +68,9 @@ async def apply_join_block(ctx, chat, user, s) -> bool:
 async def on_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     cmu: ChatMemberUpdated = update.chat_member
     chat, old, new = cmu.chat, cmu.old_chat_member, cmu.new_chat_member
+    from .promo import joined_community, promo_chat_hit
+    if _joined(old, new) and promo_chat_hit(ctx, chat):
+        ctx.application.create_task(joined_community(ctx, new.user.id))
     if chat.type == "channel":
         from .channels import on_channel_member
         return await on_channel_member(update, ctx)
