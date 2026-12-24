@@ -488,7 +488,8 @@ function inviteUrlField(): string {
         <a href="${INVITE_BASE}" target="_blank"
            style="display:block;padding:11px 12px;font-size:12px;color:${PX.dim};font-family:${PX.mono};text-decoration:none;white-space:nowrap;overflow:hidden;">https://link.here</a>
       </td>
-      <td width="72" bgcolor="${PX.brand}" style="background-color:${PX.brand};" align="center">
+      <td width="72" bgcolor="${PX.brand}" align="center" nowrap="nowrap"
+          style="background-color:${PX.brand};white-space:nowrap;width:72px;">
         <a href="${INVITE_BASE}" target="_blank"
            style="display:block;padding:11px 8px;font-size:12px;font-weight:700;color:#FFFFFF;font-family:${PX.pixel};letter-spacing:1px;text-decoration:none;white-space:nowrap;">GO &raquo;</a>
       </td>
@@ -503,7 +504,7 @@ function platformChip(label: string, glyphColor: string): string {
   return `<td width="50%" style="padding:4px;">
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
-        <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:10px 10px;">
+        <td bgcolor="${PX.panel2}" nowrap="nowrap" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:10px 10px;white-space:nowrap;overflow:hidden;">
           <span style="font-size:11px;color:${glyphColor};">&#9632;</span>&nbsp;<span style="font-size:11px;font-weight:700;color:${PX.text};font-family:${PX.pixel};letter-spacing:0.4px;white-space:nowrap;">${label}</span>
         </td>
       </tr>
