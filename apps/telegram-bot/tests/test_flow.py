@@ -372,8 +372,18 @@ async def main():
               any(m.get("reply_markup") and not m.get("message_thread_id") for m in sent("sendMessage")), sent("sendMessage")[-4:])
     finally:
         Bot._do_post = ExtBot._do_post = orig_post
-    d.x("DELETE FROM captcha_pending WHERE user_id IN (?,?)", (BOB + 4, BOB + 5))
-    d.set_path(CHAT, "captcha.topic", 0); d.set_path(CHAT, "captcha.where", "dm")
+    # notes stay (Delete Check off), but a re-issued check never leaves its stale note behind
+    d.set_path(CHAT, "captcha.del_msg", False); d.set_path(CHAT, "captcha.where", "dm")
+    reset(); await feed(member_update(BOB + 6, "left", "member"))
+    pend6 = d.one("SELECT * FROM captcha_pending WHERE chat_id=? AND user_id=?", (CHAT, BOB + 6))
+    n1 = json.loads(pend6["extra"])["gmsg"] if pend6 else 0
+    check("the verify note stays in the group (Delete Check off)", n1 and any("private chat" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage")[-3:])
+    d.kv_set(f"jlast:{CHAT}:{BOB + 6}", int(time.time()) - 120)  # the rejoin lands on a different timestamp
+    reset(); await feed(member_update(BOB + 6, "left", "member"))
+    check("a re-issued check replaces its stale note - never stacks duplicates",
+          any(int(c.get("message_id") or 0) == n1 for c in sent("deleteMessage")), calls[-6:])
+    d.x("DELETE FROM captcha_pending WHERE user_id IN (?,?,?)", (BOB + 4, BOB + 5, BOB + 6))
+    d.set_path(CHAT, "captcha.topic", 0); d.set_path(CHAT, "captcha.where", "dm"); d.set_path(CHAT, "captcha.del_msg", True)
     d.set_path(CHAT, "captcha.on", False)
 
     print("- multijoin & leave blocks")

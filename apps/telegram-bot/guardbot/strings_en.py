@@ -57,7 +57,7 @@ STRINGS = {
     "CAPTCHA_RULES": "📖 Read the rules, then accept them to stay.",
     "CAPTCHA_PRESENT": "✍️ Introduce yourself in a short message (at least {n} characters).",
     "CAPTCHA_WRONG": "❌ <b>Not quite</b> - tries left: {left}",
-    "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button and finish the check in our private chat.\n⏱ You have <b>{secs}</b>.",
+    "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button below to verify in our private chat.\n⏱ You have <b>{secs}</b>.",
     "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
     "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now.",
     "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",

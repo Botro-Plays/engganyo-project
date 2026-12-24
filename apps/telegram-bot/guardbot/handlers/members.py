@@ -403,7 +403,7 @@ async def _drop_pending_msgs(ctx, chat_id: int, user_id: int):
     if not old:
         return
     x = json.loads(old["extra"] or "{}")
-    gmsg = x.get("gmsg") if d.settings(chat_id)["captcha"]["del_msg"] else None  # Delete Check off: note stays
+    gmsg = x.get("gmsg")  # a replaced note is superseded: the stale one always goes, even when Delete Check is off
     for mid, where in ((gmsg, chat_id), (old["msg_id"], x.get("dm") or chat_id), (x.get("dmmsg"), user_id)):
         if mid:
             await delete_any(ctx, where, mid)
