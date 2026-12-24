@@ -2821,6 +2821,29 @@ export class AdminService {
     ];
   }
 
+  /** Fills {{placeholders}} safely: keys are regex-escaped, values are inserted
+   *  literally (no `$&` expansion) and HTML-escaped in the body (the title and CTA
+   *  label are escaped by the email template itself). Also rejects a
+   *  CTA label without a URL (or the reverse), which would silently drop the button. */
+  private fillAnnouncement(dto: SendAnnouncementDto): { subject: string; title: string; bodyHtml: string } {
+    if (!!dto.ctaLabel?.trim() !== !!dto.ctaUrl?.trim()) {
+      throw new BadRequestException('CTA needs both a label and a URL');
+    }
+    const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    let subject = dto.subject;
+    let title = dto.title;
+    let bodyHtml = dto.bodyHtml;
+    for (const [key, raw] of Object.entries(dto.templateValues ?? {})) {
+      const value = String(raw ?? '');
+      const safeKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`\\{\\{\\s*${safeKey}\\s*\\}\\}`, 'g');
+      subject = subject.replace(regex, () => value);
+      title = title.replace(regex, () => value);
+      bodyHtml = bodyHtml.replace(regex, () => esc(value).replace(/\r?\n/g, '<br />'));
+    }
+    return { subject, title, bodyHtml };
+  }
+
   async sendAnnouncement(adminId: string, dto: SendAnnouncementDto): Promise<{ queued: number }> {
     let emails: string[] = [];
     if (dto.recipientType === 'DIGEST_ENABLED') {
@@ -2836,18 +2859,7 @@ export class AdminService {
       emails = users.map((u) => u.email).filter(Boolean) as string[];
     }
 
-    // Replace placeholders in subject, title, bodyHtml
-    let subject = dto.subject;
-    let title = dto.title;
-    let bodyHtml = dto.bodyHtml;
-    if (dto.templateValues) {
-      for (const [key, value] of Object.entries(dto.templateValues)) {
-        const regex = new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g');
-        subject = subject.replace(regex, value);
-        title = title.replace(regex, value);
-        bodyHtml = bodyHtml.replace(regex, value);
-      }
-    }
+    const { subject, title, bodyHtml } = this.fillAnnouncement(dto);
 
     const theme = dto.theme ?? 'blue';
     await Promise.all(
@@ -2891,18 +2903,7 @@ export class AdminService {
     });
     if (!admin?.email) throw new NotFoundException('Admin email not found');
 
-    // Replace placeholders
-    let subject = dto.subject;
-    let title = dto.title;
-    let bodyHtml = dto.bodyHtml;
-    if (dto.templateValues) {
-      for (const [key, value] of Object.entries(dto.templateValues)) {
-        const regex = new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g');
-        subject = subject.replace(regex, value);
-        title = title.replace(regex, value);
-        bodyHtml = bodyHtml.replace(regex, value);
-      }
-    }
+    const { subject, title, bodyHtml } = this.fillAnnouncement(dto);
 
     const theme = dto.theme ?? 'blue';
     await this.emailService.sendAnnouncementEmailDirect(admin.email, {

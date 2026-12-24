@@ -209,8 +209,8 @@ export default function CommunicationsPage() {
             <StatBox label="In Progress" value={preview.tasksInProgress} color="text-cyan-400" />
             <StatBox label="Pending Review" value={preview.tasksPending} color="text-orange-400" />
             <StatBox label="Streak" value={`${preview.streak}d`} color="text-rose-400" />
-            <StatBox label="Weekly Rank" value={`#${preview.weeklyRank || 'unranked'}`} color="text-emerald-400" />
-            <StatBox label="All-Time Rank" value={`#${preview.allTimeRank || 'unranked'}`} color="text-brand-400" />
+            <StatBox label="Weekly Rank" value={preview.weeklyRank ? `#${preview.weeklyRank}` : 'Unranked'} color="text-emerald-400" />
+            <StatBox label="All-Time Rank" value={preview.allTimeRank ? `#${preview.allTimeRank}` : 'Unranked'} color="text-brand-400" />
             <StatBox label="Total Done" value={preview.totalTasksCompleted} color="text-teal-400" />
             <StatBox label="Period" value={`${preview.weekStart} – ${preview.weekEnd}`} color="text-sc-text" />
           </div>
@@ -388,15 +388,30 @@ function AnnouncementComposer({
 
   const currentTemplate = templatesQuery.data?.find((t) => t.id === selectedTemplate);
 
+  const finalValues = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(templateValues)) {
+      const ph = currentTemplate?.placeholders.find((p) => p.key === k);
+      out[k] = ph?.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+        ? new Date(`${v}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+        : v;
+    }
+    return out;
+  }, [templateValues, currentTemplate]);
+
+  const ctaError = ctaLabel.trim() && !ctaUrl.trim()
+    ? 'Pick a destination page for the CTA button, or clear the label.'
+    : null;
+
   const buildPayload = () => ({
     subject,
     title,
     bodyHtml: body,
     recipientType,
     theme,
-    ctaLabel: ctaLabel || undefined,
-    ctaUrl: ctaUrl || undefined,
-    templateValues: Object.keys(templateValues).length > 0 ? templateValues : undefined,
+    ctaLabel: ctaLabel.trim() || undefined,
+    ctaUrl: ctaLabel.trim() ? ctaUrl.trim() || undefined : undefined,
+    templateValues: Object.keys(finalValues).length > 0 ? finalValues : undefined,
   });
 
   const sendMutation = useMutation({
@@ -458,23 +473,19 @@ function AnnouncementComposer({
   // Compute preview text with placeholders replaced
   const previewSubject = useMemo(() => {
     let s = subject;
-    if (templateValues) {
-      for (const [key, value] of Object.entries(templateValues)) {
-        s = s.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), value || `{{${key}}}`);
-      }
+    for (const [key, value] of Object.entries(finalValues)) {
+      s = s.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), () => value || `{{${key}}}`);
     }
     return s;
-  }, [subject, templateValues]);
+  }, [subject, finalValues]);
 
   const previewTitle = useMemo(() => {
     let s = title;
-    if (templateValues) {
-      for (const [key, value] of Object.entries(templateValues)) {
-        s = s.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), value || `{{${key}}}`);
-      }
+    for (const [key, value] of Object.entries(finalValues)) {
+      s = s.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), () => value || `{{${key}}}`);
     }
     return s;
-  }, [title, templateValues]);
+  }, [title, finalValues]);
 
   const canSend = subject.trim() && title.trim() && body.trim();
   const hasUnfilledPlaceholders = currentTemplate
@@ -656,7 +667,10 @@ function AnnouncementComposer({
           </label>
           <input
             value={ctaLabel}
-            onChange={(e) => setCtaLabel(e.target.value)}
+            onChange={(e) => {
+              setCtaLabel(e.target.value);
+              if (!e.target.value.trim()) { setCtaRoute(''); setCtaUrl(''); }
+            }}
             placeholder="e.g. Go to Dashboard (optional)"
             className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-1 focus:ring-brand-500/50"
           />
@@ -723,7 +737,7 @@ function AnnouncementComposer({
                 className="text-sm text-sc-muted leading-relaxed [&_a]:text-brand-400 [&_a]:underline [&_strong]:text-sc-text"
                 dangerouslySetInnerHTML={{ __html: body.replace(/\{\{[^}]+\}\}/g, (m) => {
                   const key = m.replace(/[{}]/g, '').trim();
-                  return templateValues[key] || m;
+                  return finalValues[key] || m;
                 }) }}
               />
               {ctaLabel && ctaUrl && (
@@ -747,6 +761,10 @@ function AnnouncementComposer({
               onStatus({ type: 'error', message: 'Please fill in all template variables before sending.' });
               return;
             }
+            if (ctaError) {
+              onStatus({ type: 'error', message: ctaError });
+              return;
+            }
             setConfirmSend(true);
           }}
           disabled={!canSend || sendMutation.isPending || testMutation.isPending}
@@ -766,6 +784,10 @@ function AnnouncementComposer({
             if (!canSend) return;
             if (hasUnfilledPlaceholders) {
               onStatus({ type: 'error', message: 'Please fill in all template variables before sending.' });
+              return;
+            }
+            if (ctaError) {
+              onStatus({ type: 'error', message: ctaError });
               return;
             }
             testMutation.mutate();

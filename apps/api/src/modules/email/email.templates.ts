@@ -595,7 +595,10 @@ export function announcementEmailTemplate(data: {
   ctaLabel?: string;
   ctaUrl?: string;
 }): string {
-  const { title, bodyHtml, theme, ctaLabel, ctaUrl } = data;
+  const { bodyHtml, theme, ctaUrl } = data;
+  const escText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const title = escText(data.title);
+  const ctaLabel = data.ctaLabel ? escText(data.ctaLabel) : data.ctaLabel;
 
   const themeColors: Record<string, string> = {
     blue:  PX.brand,
