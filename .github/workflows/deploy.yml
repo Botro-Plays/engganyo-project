@@ -488,12 +488,22 @@ jobs:
     runs-on: ubuntu-latest
     needs: [build, deploy]
     if: github.ref == 'refs/heads/main'
+    # Informational read-only measurement - a transient unready-site error
+    # must never mark the deploy run failed.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+
+      - name: Wait for deployed app to come back up
+        # The deploy finishes while the app is still restarting; measuring
+        # before the server paints yields NO_FCP flakes.
+        run: |
+          npx wait-on https://engganyo.com/api/health --timeout 180000
+          sleep 15
 
       - name: Record conditions
         run: |
