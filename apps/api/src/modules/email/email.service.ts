@@ -32,6 +32,7 @@ export const EMAIL_JOBS = {
   SEND_TWO_FACTOR: 'send-two-factor',
   SEND_WEEKLY_DIGEST: 'send-weekly-digest',
   SEND_ANNOUNCEMENT: 'send-announcement',
+  SEND_CAMPAIGN_INVITE: 'send-campaign-invite',
 } as const;
 
 const JOB_OPTIONS = {
@@ -133,7 +134,11 @@ export class EmailService {
   }
 
   /** Send a sample of any first-party template directly (test sends). */
-  async sendTemplateSampleDirect(to: string, template: TestableTemplate): Promise<void> {
+  async sendTemplateSampleDirect(
+    to: string,
+    template: TestableTemplate,
+    opts: { unsubscribeUrl?: string; headers?: Record<string, string> } = {},
+  ): Promise<void> {
     const samples: Record<TestableTemplate, { subject: string; html: string }> = {
       verification: {
         subject: '[Test] Verify your email address - Engganyo',
@@ -178,12 +183,12 @@ export class EmailService {
       },
       'campaign-invite': {
         subject: '[Test] A quicker way to launch a campaign',
-        html: campaignInviteEmailTemplate({ username: 'TestUser' }),
+        html: campaignInviteEmailTemplate({ username: 'TestUser', unsubscribeUrl: opts.unsubscribeUrl }),
       },
     };
     const sample = samples[template];
     try {
-      await this.smtp.sendMail({ to, subject: sample.subject, html: sample.html });
+      await this.smtp.sendMail({ to, subject: sample.subject, html: sample.html, headers: template === 'campaign-invite' ? opts.headers : undefined });
       this.logger.log(`Template sample "${template}" sent → ${to}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -191,4 +196,57 @@ export class EmailService {
       throw new Error(`Email send failed: ${msg}`);
     }
   }
+
+  /** Promotional invite, queued with a stagger so a large audience never hits the SMTP provider all at once. */
+  async queueCampaignInvite(to: string, data: { userId: string; username: string }, delayMs = 0): Promise<void> {
+    await this.queue.add(EMAIL_JOBS.SEND_CAMPAIGN_INVITE, { to, ...data }, { ...JOB_OPTIONS, delay: delayMs });
+  }
+
+  /** Live queue depth plus the most recent failures (recipient masked) for the admin Communications page. */
+  async getQueueStatus() {
+    const [counts, failedJobs, paused] = await Promise.all([
+      this.queue.getJobCounts(),
+      this.queue.getFailed(0, 9),
+      this.queue.isPaused(),
+    ]);
+    return {
+      paused,
+      counts: {
+        waiting: counts.waiting ?? 0,
+        active: counts.active ?? 0,
+        delayed: counts.delayed ?? 0,
+        completed: counts.completed ?? 0,
+        failed: counts.failed ?? 0,
+      },
+      failed: failedJobs.map((job) => ({
+        id: String(job.id),
+        type: job.name,
+        to: maskEmail((job.data as { to?: string } | undefined)?.to),
+        attempts: job.attemptsMade,
+        reason: (job.failedReason ?? '').slice(0, 160),
+        failedAt: job.finishedOn ?? null,
+      })),
+    };
+  }
+
+  /** Re-queues recently failed jobs (capped) after the cause, e.g. SMTP settings, has been fixed. */
+  async retryFailed(max = 100): Promise<{ retried: number }> {
+    const failed = await this.queue.getFailed(0, max - 1);
+    let retried = 0;
+    for (const job of failed) {
+      try {
+        await job.retry();
+        retried += 1;
+      } catch {
+        // job was removed or already re-queued
+      }
+    }
+    return { retried };
+  }
+}
+
+function maskEmail(email?: string): string {
+  if (!email || !email.includes('@')) return 'unknown';
+  const [local, domain] = email.split('@');
+  return `${local.slice(0, 2)}***@${domain}`;
 }

@@ -119,7 +119,7 @@ export class UsersController {
   @Patch('me/preferences')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update email/notification preferences' })
-  updatePreferences(@CurrentUser() user: JwtPayload, @Body() dto: { weeklyDigestEnabled?: boolean }) {
+  updatePreferences(@CurrentUser() user: JwtPayload, @Body() dto: { weeklyDigestEnabled?: boolean; marketingEmailsEnabled?: boolean }) {
     return this.usersService.updateEmailPreferences(user.sub, dto);
   }
 }

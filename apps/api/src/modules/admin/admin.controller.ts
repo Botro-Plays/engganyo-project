@@ -29,6 +29,9 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { SmtpSettingsService } from '../email/smtp-settings.service';
+import { EmailService } from '../email/email.service';
+import { CampaignInviteService } from '../email/campaign-invite.service';
+import { SendCampaignInviteDto } from './dto/send-campaign-invite.dto';
 import { SmtpSettingsDto } from '../email/smtp-settings.dto';
 import { RoomsService } from '../rooms/rooms.service';
 import { ResolveRoomDisputeDto } from '../rooms/dto/rooms.dto';
@@ -56,6 +59,8 @@ export class AdminController {
     private readonly telegramAdminService: TelegramAdminService,
     private readonly telegramDirectoryService: TelegramDirectoryService,
     private readonly telegramAttachmentService: TelegramAttachmentService,
+    private readonly emailService: EmailService,
+    private readonly campaignInviteService: CampaignInviteService,
     @InjectQueue('email') private readonly emailQueue: Queue,
     @InjectQueue('analytics') private readonly analyticsQueue: Queue,
     @InjectQueue('trust-score') private readonly trustScoreQueue: Queue,
@@ -818,7 +823,30 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send a sample of any first-party email template to yourself' })
   sendTestTemplate(@CurrentUser() admin: JwtPayload, @Body() dto: { template: string }) {
+    if (dto.template === 'campaign-invite') return this.campaignInviteService.sendTest(admin.sub);
     return this.adminService.sendTestTemplate(admin.sub, dto.template);
+  }
+
+  @Get('email/queue-status')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Email queue depth plus recent failures (recipients masked)' })
+  getEmailQueueStatus() {
+    return this.emailService.getQueueStatus();
+  }
+
+  @Post('email/queue-retry-failed')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Re-queue recently failed email jobs' })
+  retryFailedEmails() {
+    return this.emailService.retryFailed();
+  }
+
+  @Post('email/campaign-invite')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Preview (dryRun) or queue the campaign invite to a segment, skipping opt-outs and anyone already sent' })
+  sendCampaignInvite(@CurrentUser() admin: JwtPayload, @Body() dto: SendCampaignInviteDto) {
+    if (dto.dryRun) return this.campaignInviteService.preview(dto.segment);
+    return this.campaignInviteService.send(admin.sub, dto.segment, dto.limit ?? 200);
   }
 
   // ─── Abuse Flags & Social Graph ───────────────────────────

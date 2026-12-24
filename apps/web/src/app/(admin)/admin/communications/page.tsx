@@ -266,18 +266,11 @@ export default function CommunicationsPage() {
       {/* Template test sends */}
       <TemplateTestSends onStatus={(s) => setStatus(s)} />
 
-      {/* Queue placeholder */}
-      <div className="card-glass rounded-xl p-6 opacity-60">
-        <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-sc-soft/10 flex items-center justify-center shrink-0">
-            <Activity className="w-5 h-5 text-sc-muted" />
-          </div>
-          <div>
-            <h2 className="font-semibold text-sc-text text-base">Email Queue Status</h2>
-            <p className="text-xs text-sc-dim mt-0.5">Coming soon - monitor BullMQ email queue depth and retry counts.</p>
-          </div>
-        </div>
-      </div>
+      {/* Campaign invite broadcast */}
+      <CampaignInviteBroadcast onStatus={(s) => setStatus(s)} />
+
+      {/* Live email queue */}
+      <QueueStatusCard onStatus={(s) => setStatus(s)} />
 
       <ConfirmDialog
         open={confirmTrigger}
@@ -347,6 +340,253 @@ function TemplateTestSends({
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+interface QueueStatus {
+  paused: boolean;
+  counts: { waiting: number; active: number; delayed: number; completed: number; failed: number };
+  failed: { id: string; type: string; to: string; attempts: number; reason: string; failedAt: number | null }[];
+}
+
+function QueueStatusCard({
+  onStatus,
+}: {
+  onStatus: (s: { type: 'success' | 'error'; message: string }) => void;
+}) {
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ['admin', 'email-queue-status'],
+    queryFn: async () => {
+      const res = await apiClient.get<{ data: QueueStatus }>('admin/email/queue-status');
+      return res.data.data;
+    },
+    refetchInterval: 10_000,
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiClient.post<{ data: { retried: number } }>('admin/email/queue-retry-failed', undefined, { skipRetry: true });
+      return res.data.data;
+    },
+    onSuccess: (d) => {
+      onStatus({ type: 'success', message: `Re-queued ${d.retried} failed email${d.retried === 1 ? '' : 's'}` });
+      void refetch();
+    },
+    onError: (err) => onStatus({ type: 'error', message: getApiErrorMessage(err) }),
+  });
+
+  return (
+    <div className="card-glass rounded-xl p-6">
+      <div className="flex items-start justify-between gap-4 mb-4 flex-wrap">
+        <div className="flex items-start gap-4">
+          <div className="w-10 h-10 rounded-xl bg-brand-500/10 flex items-center justify-center shrink-0">
+            <Activity className="w-5 h-5 text-brand-400" />
+          </div>
+          <div>
+            <h2 className="font-semibold text-sc-text text-base">Email queue status</h2>
+            <p className="text-xs text-sc-dim mt-0.5">
+              Live queue depth, refreshed every 10 seconds.{' '}
+              <a href="/admin/queues" className="text-brand-400 hover:text-brand-300">All queues</a>
+            </p>
+          </div>
+        </div>
+        {data?.paused && (
+          <span className="text-xs px-2 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-300">Paused</span>
+        )}
+      </div>
+
+      {isLoading ? (
+        <div className="flex items-center gap-2 text-sc-dim text-sm">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          Loading queue...
+        </div>
+      ) : isError || !data ? (
+        <p className="text-sm text-red-400">Could not load the email queue. Check that Redis is reachable.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4">
+            <StatBox label="Waiting" value={data.counts.waiting} color="text-sc-text" />
+            <StatBox label="Active" value={data.counts.active} color="text-cyan-400" />
+            <StatBox label="Delayed" value={data.counts.delayed} color="text-amber-400" />
+            <StatBox label="Completed" value={data.counts.completed} color="text-green-400" />
+            <StatBox label="Failed" value={data.counts.failed} color={data.counts.failed > 0 ? 'text-red-400' : 'text-sc-text'} />
+          </div>
+
+          {data.failed.length > 0 ? (
+            <div>
+              <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
+                <p className="text-xs text-sc-dim">Most recent failures (recipients masked)</p>
+                <button
+                  onClick={() => retryMutation.mutate()}
+                  disabled={retryMutation.isPending}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 hover:bg-amber-500/20 text-xs font-medium transition-all disabled:opacity-50"
+                >
+                  {retryMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                  Retry failed
+                </button>
+              </div>
+              <div className="space-y-2">
+                {data.failed.map((job) => (
+                  <div key={job.id} className="bg-surface-hover rounded-lg p-3 border border-surface-border text-xs">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="text-sc-text font-medium">{job.type}</span>
+                      <span className="text-sc-muted">{job.to}</span>
+                      <span className="text-sc-dim">{job.attempts} attempt{job.attempts === 1 ? '' : 's'}</span>
+                      {job.failedAt && <span className="text-sc-dim">{new Date(job.failedAt).toLocaleString()}</span>}
+                    </div>
+                    {job.reason && <p className="text-red-400 mt-1 break-words">{job.reason}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-sc-dim">No failed emails.</p>
+          )}
+          {isFetching && !isLoading && <p className="text-[10px] text-sc-dim mt-3">Refreshing...</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+interface InvitePreview {
+  segment: string;
+  audience: number;
+  alreadySent: number;
+  wouldSend: number;
+}
+
+function CampaignInviteBroadcast({
+  onStatus,
+}: {
+  onStatus: (s: { type: 'success' | 'error'; message: string }) => void;
+}) {
+  const [segment, setSegment] = useState<'NO_CAMPAIGN' | 'ALL_ACTIVE'>('NO_CAMPAIGN');
+  const [limit, setLimit] = useState('200');
+  const [preview, setPreview] = useState<InvitePreview | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const runLimit = Math.min(1000, Math.max(1, parseInt(limit, 10) || 200));
+
+  const previewMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiClient.post<{ data: InvitePreview }>('admin/email/campaign-invite', { segment, dryRun: true });
+      return res.data.data;
+    },
+    onSuccess: (d) => setPreview(d),
+    onError: (err) => onStatus({ type: 'error', message: getApiErrorMessage(err) }),
+  });
+
+  const sendMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiClient.post<{ data: { queued: number; remaining: number; estimatedMinutes: number } }>(
+        'admin/email/campaign-invite',
+        { segment, limit: runLimit },
+        { skipRetry: true },
+      );
+      return res.data.data;
+    },
+    onSuccess: (d) => {
+      setConfirming(false);
+      setPreview(null);
+      onStatus({
+        type: 'success',
+        message: `Campaign invite queued for ${d.queued} users (${d.remaining} still to send, about ${d.estimatedMinutes} min to deliver)`,
+      });
+    },
+    onError: (err) => {
+      setConfirming(false);
+      onStatus({ type: 'error', message: getApiErrorMessage(err) });
+    },
+  });
+
+  const sendCount = preview ? Math.min(runLimit, preview.wouldSend) : 0;
+
+  return (
+    <div className="card-glass rounded-xl p-6 mb-6">
+      <div className="flex items-start gap-4 mb-4">
+        <div className="w-10 h-10 rounded-xl bg-brand-500/10 flex items-center justify-center shrink-0">
+          <Megaphone className="w-5 h-5 text-brand-400" />
+        </div>
+        <div>
+          <h2 className="font-semibold text-sc-text text-base">Campaign invite broadcast</h2>
+          <p className="text-xs text-sc-dim mt-0.5 leading-relaxed max-w-md">
+            Sends the campaign invite email to real users. Every email carries an unsubscribe link, people who opted
+            out are skipped, and nobody receives it twice. Use the Campaign invite test send above to check it first.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+        <div>
+          <label className="flex items-center gap-1.5 text-xs text-sc-dim mb-1.5">
+            <Users className="w-3 h-3" /> Audience
+          </label>
+          <select
+            value={segment}
+            onChange={(e) => {
+              setSegment(e.target.value as 'NO_CAMPAIGN' | 'ALL_ACTIVE');
+              setPreview(null);
+            }}
+            className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+          >
+            <option value="NO_CAMPAIGN">Active users who have not created a campaign</option>
+            <option value="ALL_ACTIVE">All active users</option>
+          </select>
+        </div>
+        <div>
+          <label className="flex items-center gap-1.5 text-xs text-sc-dim mb-1.5">
+            <Send className="w-3 h-3" /> Max recipients this run (1 to 1000)
+          </label>
+          <input
+            type="number"
+            min={1}
+            max={1000}
+            value={limit}
+            onChange={(e) => setLimit(e.target.value)}
+            className="w-full bg-surface-hover border border-surface-border rounded-lg px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+          />
+        </div>
+      </div>
+
+      {preview && (
+        <div className="mb-4 grid grid-cols-3 gap-3">
+          <StatBox label="In audience" value={preview.audience} color="text-sc-text" />
+          <StatBox label="Already sent" value={preview.alreadySent} color="text-amber-400" />
+          <StatBox label="Can receive now" value={preview.wouldSend} color="text-green-400" />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          onClick={() => previewMutation.mutate()}
+          disabled={previewMutation.isPending}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-300 hover:bg-brand-500/20 text-sm font-medium transition-all disabled:opacity-50"
+        >
+          {previewMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+          Count recipients
+        </button>
+        <button
+          onClick={() => setConfirming(true)}
+          disabled={!preview || sendCount === 0 || sendMutation.isPending}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 hover:bg-amber-500/20 text-sm font-medium transition-all disabled:opacity-40"
+        >
+          {sendMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          {preview && sendCount > 0 ? `Send to ${sendCount} users` : 'Send invite'}
+        </button>
+        {!preview && <span className="text-xs text-sc-dim">Count recipients first to unlock sending.</span>}
+      </div>
+
+      <ConfirmDialog
+        open={confirming}
+        title="Send campaign invite"
+        description={`This queues the invite for ${sendCount} real users, spread out over a few minutes. It cannot be recalled once sent. Continue?`}
+        confirmLabel="Send invite"
+        isLoading={sendMutation.isPending}
+        onConfirm={() => sendMutation.mutate()}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

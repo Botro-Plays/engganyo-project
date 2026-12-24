@@ -456,13 +456,13 @@ export class UsersService {
   async getEmailPreferences(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { weeklyDigestEnabled: true },
+      select: { weeklyDigestEnabled: true, marketingEmailsEnabled: true },
     });
     if (!user) throw new NotFoundException('User not found');
     return user;
   }
 
-  async updateEmailPreferences(userId: string, dto: { weeklyDigestEnabled?: boolean }) {
+  async updateEmailPreferences(userId: string, dto: { weeklyDigestEnabled?: boolean; marketingEmailsEnabled?: boolean }) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
     if (!user) throw new NotFoundException('User not found');
 
@@ -470,11 +470,14 @@ export class UsersService {
     if (dto.weeklyDigestEnabled !== undefined) {
       data.weeklyDigestEnabled = dto.weeklyDigestEnabled;
     }
+    if (dto.marketingEmailsEnabled !== undefined) {
+      data.marketingEmailsEnabled = dto.marketingEmailsEnabled;
+    }
 
     return this.prisma.user.update({
       where: { id: userId },
       data,
-      select: { weeklyDigestEnabled: true },
+      select: { weeklyDigestEnabled: true, marketingEmailsEnabled: true },
     });
   }
 }

@@ -503,7 +503,7 @@ function invitePlatformGrid(): string {
   </table>`;
 }
 
-export function campaignInviteEmailTemplate(data: { username?: string }): string {
+export function campaignInviteEmailTemplate(data: { username?: string; unsubscribeUrl?: string }): string {
   const name = data.username ? ` <strong style="color:${PX.text};">${data.username}</strong>` : '';
   const content = `
     ${cardHead(
@@ -548,7 +548,7 @@ export function campaignInviteEmailTemplate(data: { username?: string }): string
     </table>
   `;
 
-  return baseLayout(content, 'A quicker way to launch a campaign on Engganyo.');
+  return baseLayout(content, 'A quicker way to launch a campaign on Engganyo.', { unsubscribeUrl: data.unsubscribeUrl });
 }
 
 export function announcementEmailTemplate(data: {

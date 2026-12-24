@@ -3,9 +3,10 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Job } from 'bullmq';
 import { SmtpSettingsService } from './smtp-settings.service';
+import { UnsubscribeService } from './unsubscribe.service';
 
 import { EMAIL_QUEUE, EMAIL_JOBS } from './email.service';
-import { verificationEmailTemplate, passwordResetEmailTemplate, twoFactorEmailTemplate, weeklyDigestEmailTemplate, announcementEmailTemplate } from './email.templates';
+import { verificationEmailTemplate, passwordResetEmailTemplate, twoFactorEmailTemplate, weeklyDigestEmailTemplate, announcementEmailTemplate, campaignInviteEmailTemplate } from './email.templates';
 
 interface EmailJobData {
   to: string;
@@ -19,6 +20,7 @@ export class EmailProcessor {
   constructor(
     private readonly config: ConfigService,
     private readonly smtp: SmtpSettingsService,
+    private readonly unsubscribe: UnsubscribeService,
   ) {}
 
   @Process(EMAIL_JOBS.SEND_VERIFICATION)
@@ -80,6 +82,23 @@ export class EmailProcessor {
     });
 
     this.logger.log(`Weekly digest sent → ${to}`);
+  }
+
+  @Process(EMAIL_JOBS.SEND_CAMPAIGN_INVITE)
+  async handleCampaignInvite(job: Job<{ to: string; userId: string; username: string }>): Promise<void> {
+    const { to, userId, username } = job.data;
+    // Jobs are staggered, so re-check opt-in right before sending.
+    if (!(await this.unsubscribe.canReceiveMarketing(userId))) {
+      this.logger.log(`Campaign invite skipped (opted out or inactive) → ${to}`);
+      return;
+    }
+    await this.smtp.sendMail({
+      to,
+      subject: 'A quicker way to launch a campaign',
+      html: campaignInviteEmailTemplate({ username, unsubscribeUrl: this.unsubscribe.pageUrl(userId) }),
+      headers: this.unsubscribe.headers(userId),
+    });
+    this.logger.log(`Campaign invite sent → ${to}`);
   }
 
   @Process(EMAIL_JOBS.SEND_ANNOUNCEMENT)

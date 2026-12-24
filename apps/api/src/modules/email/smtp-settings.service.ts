@@ -94,7 +94,7 @@ export class SmtpSettingsService {
     return this.getSettings();
   }
 
-  async sendMail(message: Pick<nodemailer.SendMailOptions, 'to' | 'subject' | 'html' | 'text'>) {
+  async sendMail(message: Pick<nodemailer.SendMailOptions, 'to' | 'subject' | 'html' | 'text' | 'headers'>) {
     let mailer: nodemailer.Transporter | undefined;
     try {
       const row = await this.stored();

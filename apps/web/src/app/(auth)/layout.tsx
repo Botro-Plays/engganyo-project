@@ -16,6 +16,7 @@ const AUTH_PAGE_TITLES: [string, string][] = [
   ['/resetpassword', 'Reset password'],
   ['/checkemail', 'Check your email'],
   ['/verifyemail', 'Verify email'],
+  ['/unsubscribe', 'Unsubscribe'],
 ];
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
