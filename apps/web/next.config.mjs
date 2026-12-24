@@ -32,7 +32,7 @@ const nextConfig = {
       { source: '/forgot-password', destination: '/forgotpassword', permanent: true },
       { source: '/reset-password', destination: '/resetpassword', permanent: true },
       { source: '/verify-email', destination: '/verifyemail', permanent: true },
-      { source: '/settings/connected-accounts', destination: '/settings/connectedaccounts', permanent: true },
+      { source: '/settings/connected-accounts', destination: '/settings', permanent: true },
       { source: '/admin/telegram-bot', destination: '/admin/telegrambot', permanent: true },
       { source: '/admin/telegram-bot/:path*', destination: '/admin/telegrambot/:path*', permanent: true },
     ];

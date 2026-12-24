@@ -43,8 +43,8 @@ export class SocialAuthService {
 
   /**
    * Transactional verified-identity link - the canonical write path for an
-   * identity the platform itself verified (Telegram link challenges run the
-   * same ordering in TelegramService). Not reachable from OAuth any more;
+   * identity the platform itself verified (the retired Telegram link challenges ran the
+   * same ordering). Not reachable from OAuth any more;
    * kept as the single authority for verified-identity writes.
    *
    * Lock ordering (consistent across all social-identity writers):

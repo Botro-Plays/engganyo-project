@@ -1,16 +1,9 @@
 import Link from 'next/link';
-import { Link2, Bell, Shield, User, Users, Cookie } from 'lucide-react';
+import { Bell, Shield, User, Users, Cookie } from 'lucide-react';
 import { CookieConsentSettings } from '@/components/cookie-consent';
 import { FeatureToursCard } from '@/components/feature-tours-card';
 
 const SETTING_TILES = [
-  {
-    href: '/settings/connectedaccounts',
-    icon: Link2,
-    label: 'Telegram',
-    description: 'Optionally link Telegram so the Engganyo bot can message you.',
-    available: true,
-  },
   {
     href: '/profile',
     icon: User,

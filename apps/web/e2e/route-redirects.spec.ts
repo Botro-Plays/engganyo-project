@@ -91,7 +91,7 @@ test('hyphenated page slugs permanently redirect to dehyphenated paths', async (
     ['/forgot-password', '/forgotpassword'],
     ['/reset-password', '/resetpassword'],
     ['/verify-email', '/verifyemail'],
-    ['/settings/connected-accounts', '/settings/connectedaccounts'],
+    ['/settings/connected-accounts', '/settings'],
     ['/admin/telegram-bot', '/admin/telegrambot'],
     ['/admin/ai-support', '/admin/aisupport'],
     ['/admin/audit-log', '/admin/auditlog'],

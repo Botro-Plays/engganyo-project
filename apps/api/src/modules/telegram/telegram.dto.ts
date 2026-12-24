@@ -110,9 +110,4 @@ export class BotRecoverDto {
 }
 
 // Website-originated bodies.
-export class TelegramClaimIdDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(64)
-  claimId!: string;
-}
+

@@ -1,7 +1,7 @@
 /* Bulletproof email HTML: every layout-critical style is inline, colors are
    solid hex (no rgba - Outlook/old Gmail drop it), icons are text glyphs
    (empty spans get stripped), and an MSO ghost table fixes the width on
-   desktop Outlook (Word engine ignores max-width). Corners use border-radius,
+   desktop Outlook (Word engine ignores max-width). Corners are hard pixel edges.
    which Outlook desktop ignores (it renders square). Degrades cleanly: worst
    case is flat navy bg + system mono + square bordered panels. */
 const BASE_STYLES = `
@@ -43,25 +43,24 @@ const PX = {
   sans: "Verdana, Geneva, Arial, sans-serif",
 };
 
-const R = { card: 16, panel: 12, field: 10, chip: 8 };
 
-/* Small rounded label above the title. Plain text, no glyph, no caps. */
+/* Small boxed label above the title. Plain text, no glyph, no caps. */
 function kicker(text: string, color: string): string {
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0">
     <tr>
-      <td style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:999px;padding:5px 13px;font-family:${PX.pixel};font-size:12px;font-weight:700;color:${color};letter-spacing:0.5px;mso-line-height-rule:exactly;line-height:16px;">${text}</td>
+      <td style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:5px 13px;font-family:${PX.pixel};font-size:12px;font-weight:700;color:${color};letter-spacing:0.5px;mso-line-height-rule:exactly;line-height:16px;">${text}</td>
     </tr>
   </table>`;
 }
 
-/* Rounded solid button. Padding lives on the anchor inside a nowrap cell so
+/* Solid button. Padding lives on the anchor inside a nowrap cell so
    the label always stays on one line; gold gets dark ink for contrast. */
 function ctaButton(url: string, label: string, color: string): string {
   const text = label.replace(/ /g, '&nbsp;');
   const ink = color === PX.gold ? '#0A1024' : '#FFFFFF';
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;">
     <tr>
-      <td align="center" bgcolor="${color}" nowrap="nowrap" style="background-color:${color};border-radius:${R.field}px;white-space:nowrap;">
+      <td align="center" bgcolor="${color}" nowrap="nowrap" style="background-color:${color};white-space:nowrap;">
         <a href="${url}" target="_blank"
            style="display:block;padding:15px 30px;font-size:15px;font-weight:800;color:${ink};text-decoration:none;font-family:${PX.pixel};letter-spacing:0.5px;white-space:nowrap;mso-line-height-rule:exactly;">${text}</a>
       </td>
@@ -69,21 +68,21 @@ function ctaButton(url: string, label: string, color: string): string {
   </table>`;
 }
 
-/* Fine-print panel with rounded corners. */
+/* Fine-print panel. */
 function noteBox(html: string): string {
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
-      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.field}px;padding:14px 18px;">
+      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:14px 18px;">
         <p style="margin:0;font-size:12px;color:${PX.dim};line-height:1.7;font-weight:600;font-family:${PX.sans};">${html}</p>
       </td>
     </tr>
   </table>`;
 }
 
-/* Stat card: rounded panel, pixel label, big number. */
+/* Stat card: bordered panel, pixel label, big number. */
 function statCell(label: string, value: string | number, color: string, padSide: 'right' | 'left'): string {
   const card = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-    <tr><td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.panel}px;padding:16px 18px;">
+    <tr><td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:16px 18px;">
       <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};">${label}</p>
       <p style="margin:0;font-size:30px;font-weight:800;color:${color};font-family:${PX.pixelNum};">${value}</p>
     </td></tr>
@@ -151,7 +150,7 @@ function baseLayout(content: string, previewText: string, opts: { unsubscribeUrl
 
           <!-- Panel card -->
           <tr>
-            <td bgcolor="${PX.panel}" style="background-color:${PX.panel};border:1px solid ${PX.border};border-radius:${R.card}px;">
+            <td bgcolor="${PX.panel}" style="background-color:${PX.panel};border:1px solid ${PX.border};">
               ${content}
             </td>
           </tr>
@@ -164,6 +163,22 @@ function baseLayout(content: string, previewText: string, opts: { unsubscribeUrl
                 <a href="https://engganyo.com" style="color:${PX.light};text-decoration:none;font-weight:700;">engganyo.com</a>
               </p>
               ${opts.unsubscribeUrl ? `<p style="margin:0 0 6px;font-size:12px;line-height:1.6;font-weight:600;font-family:${PX.sans};"><a href="${opts.unsubscribeUrl}" style="color:${PX.light};text-decoration:underline;">Unsubscribe from these emails</a></p>` : ''}
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin:8px auto 10px;">
+                <tr>
+                  <td style="padding:0 10px;">
+                    <a href="https://engganyo.com/contact" target="_blank" style="text-decoration:none;">
+                      <img src="https://engganyo.com/brand/icon-mail.png" width="16" height="16" alt="Contact" style="display:inline-block;vertical-align:-3px;border:0;" />
+                      <span style="font-size:12px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};">&nbsp;Contact</span>
+                    </a>
+                  </td>
+                  <td style="padding:0 10px;">
+                    <a href="https://t.me/Engganyo" target="_blank" style="text-decoration:none;">
+                      <img src="https://engganyo.com/brand/icon-telegram.png" width="16" height="16" alt="Telegram" style="display:inline-block;vertical-align:-3px;border:0;" />
+                      <span style="font-size:12px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};">&nbsp;Telegram</span>
+                    </a>
+                  </td>
+                </tr>
+              </table>
               <p style="margin:0;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};">
                 &copy; ${new Date().getFullYear()} Engganyo
               </p>
@@ -191,7 +206,7 @@ function cardHead(kickerText: string, accent: string, title: string, intro: stri
       <tr>
         <td class="px-pad" style="padding:36px 36px 0;">
           ${kicker(kickerText, accent)}
-          <h1 class="px-title" style="margin:18px 0 10px;font-size:27px;font-weight:800;color:${PX.text};line-height:1.3;font-family:${PX.pixel};">
+          <h1 class="px-title" style="margin:18px 0 10px;font-size:27px;font-weight:700;color:${PX.text};line-height:1.3;font-family:${PX.pixel};">
             ${title}
           </h1>
           ${intro
@@ -329,7 +344,7 @@ export function weeklyDigestEmailTemplate(data: {
       <td class="px-pad" style="padding:0 36px 26px;">
         <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
           <tr>
-            <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.panel}px;padding:16px 20px;">
+            <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:16px 20px;">
               <p style="margin:0 0 10px;font-size:12px;font-weight:700;color:${PX.muted};font-family:${PX.pixel};">Leaderboard rankings</p>
               <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
@@ -392,9 +407,9 @@ export function weeklyDigestEmailTemplate(data: {
 export function twoFactorEmailTemplate(code: string): string {
   const codePanel = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
-      <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.panel}px;padding:28px 12px;text-align:center;">
+      <td bgcolor="${PX.panel2}" align="center" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:28px 12px;text-align:center;">
         <p style="margin:0 0 10px;font-size:12px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};text-align:center;">Verification code</p>
-        <p style="margin:0;padding-left:10px;font-size:44px;font-weight:800;color:${PX.text};letter-spacing:10px;font-family:${PX.pixelNum};mso-line-height-rule:exactly;line-height:44px;text-align:center;">${code}</p>
+        <p style="margin:0;padding-left:10px;font-size:44px;font-weight:700;color:${PX.text};letter-spacing:10px;font-family:${PX.pixelNum};mso-line-height-rule:exactly;line-height:44px;text-align:center;">${code}</p>
       </td>
     </tr>
   </table>`;
@@ -443,16 +458,16 @@ function inviteLabel(text: string): string {
 
 /* The site's Target URL input with its submit button fused on the right -
    one control, like the form on the site. Both cells link to the prefilled
-   form. Rounded on the outer corners only. */
+   form. Hard square edges like the pixel panels. */
 function inviteUrlField(): string {
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
     <tr>
-      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.field}px 0 0 ${R.field}px;">
+      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};">
         <a href="${INVITE_BASE}" target="_blank"
            style="display:block;padding:12px 14px;font-size:13px;color:${PX.dim};font-family:${PX.mono};text-decoration:none;white-space:nowrap;overflow:hidden;">https://link.here</a>
       </td>
       <td width="76" bgcolor="${PX.brand}" align="center" nowrap="nowrap"
-          style="background-color:${PX.brand};border:1px solid ${PX.brand};border-radius:0 ${R.field}px ${R.field}px 0;white-space:nowrap;width:76px;">
+          style="background-color:${PX.brand};border:1px solid ${PX.brand};white-space:nowrap;width:76px;">
         <a href="${INVITE_BASE}" target="_blank"
            style="display:block;padding:12px 8px;font-size:14px;font-weight:800;color:#FFFFFF;font-family:${PX.pixel};text-decoration:none;white-space:nowrap;">Start</a>
       </td>
@@ -467,7 +482,7 @@ function platformChip(label: string, glyphColor: string): string {
   return `<td width="50%" style="padding:4px;">
     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
       <tr>
-        <td bgcolor="${PX.panel2}" nowrap="nowrap" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-radius:${R.chip}px;padding:10px 10px;white-space:nowrap;overflow:hidden;">
+        <td bgcolor="${PX.panel2}" nowrap="nowrap" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:10px 10px;white-space:nowrap;overflow:hidden;">
           <span style="font-size:12px;color:${glyphColor};">&#9679;</span>&nbsp;<span style="font-size:12px;font-weight:700;color:${PX.text};font-family:${PX.pixel};white-space:nowrap;">${label.replace(/ /g, '&nbsp;')}</span>
         </td>
       </tr>

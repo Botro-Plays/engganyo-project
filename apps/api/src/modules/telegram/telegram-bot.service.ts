@@ -2,25 +2,17 @@ import {
   ConflictException, Injectable, Logger, NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma, SocialPlatform, TelegramLinkChallengeStatus, TelegramUpdateInboxStatus } from '@prisma/client';
+import { Prisma, TelegramUpdateInboxStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
 import { PrismaService } from '../../database/prisma.service';
-import { SocialIdentityService } from '../../database/social-identity.service';
-import { TelegramService } from './telegram.service';
 import type { BotIngestDto, BotApplyDto, BotAckDto, BotFailDto, BotRecoverDto } from './telegram.dto';
 
 type Tx = Prisma.TransactionClient;
 
 export type { BotCommand } from './telegram.dto';
 
-export type BotCommandOutcome =
-  | { outcome: 'claim_recorded'; engganyoUsername: string | null; expiresAt: string }
-  | { outcome: 'code_invalid' | 'code_expired' | 'code_used' | 'already_linked' }
-  | { outcome: 'linked'; engganyoUsername: string | null; telegramUsername: string | null; linkedAt: string }
-  | { outcome: 'unlinked'; engganyoUsername: string | null; reservedUntil: string | null }
-  | { outcome: 'not_linked'; reservedUntil: string | null }
-  | { outcome: 'info' };
+export type BotCommandOutcome = { outcome: 'info' };
 
 // Input captured once at ingest and never rewritten. Command execution is
 // bound to these stored fields - later calls may not substitute params.
@@ -60,8 +52,6 @@ export class TelegramBotService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly socialIdentity: SocialIdentityService,
-    private readonly telegramService: TelegramService,
     private readonly config: ConfigService,
   ) {}
 
@@ -284,164 +274,10 @@ export class TelegramBotService {
     });
   }
 
-  private async dispatchCommand(tx: Tx, input: ImmutableInput): Promise<BotCommandOutcome> {
-    const telegramUserId = input.telegramUserId;
-    switch (input.command) {
-      case 'connect':
-        if (telegramUserId == null) return { outcome: 'info' };
-        return this.claimChallenge(tx, input, telegramUserId);
-      case 'disconnect':
-        if (telegramUserId == null) return { outcome: 'info' };
-        return this.botUnlink(tx, telegramUserId);
-      case 'status':
-        if (telegramUserId == null) return { outcome: 'info' };
-        return this.botStatus(tx, telegramUserId);
-      default:
-        return { outcome: 'info' };
-    }
-  }
-
-  // /connect <code>: stamp the claiming Telegram identity onto the minted
-  // challenge. CAS on status=PENDING so concurrent claims resolve
-  // atomically - only the first succeeds.
-  private async claimChallenge(tx: Tx, input: ImmutableInput, telegramUserId: bigint): Promise<BotCommandOutcome> {
-    const code = (input.commandArgs ?? '').trim().toUpperCase();
-    if (!code) return { outcome: 'code_invalid' as const };
-
-    const already = await tx.telegramLink.findFirst({
-      where: { telegramUserId, unlinkedAt: null },
-      select: { id: true },
-    });
-    if (already) return { outcome: 'already_linked' as const };
-
-    const challenge = await tx.telegramLinkChallenge.findUnique({ where: { code } });
-    if (!challenge) return { outcome: 'code_invalid' as const };
-    if (challenge.expiresAt.getTime() <= Date.now() && challenge.status === TelegramLinkChallengeStatus.PENDING) {
-      await tx.telegramLinkChallenge.update({
-        where: { id: challenge.id },
-        data: { status: TelegramLinkChallengeStatus.EXPIRED },
-      });
-      return { outcome: 'code_expired' as const };
-    }
-    if (challenge.status !== TelegramLinkChallengeStatus.PENDING) return { outcome: 'code_used' as const };
-
-    const claimed = await tx.telegramLinkChallenge.updateMany({
-      where: { id: challenge.id, status: TelegramLinkChallengeStatus.PENDING },
-      data: {
-        status: TelegramLinkChallengeStatus.CLAIMED,
-        telegramUserId,
-        telegramUsername: input.telegramUsername ?? null,
-        telegramFirstName: input.telegramFirstName ?? null,
-        claimedAt: new Date(),
-      },
-    });
-    if (claimed.count === 0) return { outcome: 'code_used' as const };
-
-    const owner = await tx.user.findUnique({
-      where: { id: challenge.userId },
-      select: { username: true },
-    });
-    return {
-      outcome: 'claim_recorded' as const,
-      engganyoUsername: owner?.username ?? null,
-      expiresAt: challenge.expiresAt.toISOString(),
-    };
-  }
-
-  // /disconnect: the Telegram account's own unlink - same reservation
-  // semantics as the website path (verified release -> 24h cooldown), and
-  // the same shared detach helper, so link/history/challenge side state
-  // can never outlive the identity.
-  private async botUnlink(tx: Tx, telegramUserId: bigint): Promise<BotCommandOutcome> {
-    const link = await tx.telegramLink.findFirst({
-      where: { telegramUserId, unlinkedAt: null },
-      include: { user: { select: { id: true, username: true } } },
-    });
-    if (!link) {
-      const reserved = await this.reservationFor(telegramUserId);
-      return { outcome: 'not_linked' as const, reservedUntil: reserved?.toISOString() ?? null };
-    }
-    return this.executeBotUnlink(tx, telegramUserId, link);
-  }
-
-  // Post-read phase of a bot /disconnect, split so the lock ordering is
-  // deterministic-testable. The observed link is STALE the moment the read
-  // returns, so after locking the owner's social_accounts row we
-  // revalidate that the world did not move: the active link must still be
-  // the same row for the same user AND the verified identity must still
-  // belong to the requesting Telegram id. A disconnect delivered late must
-  // never detach a replacement link (e.g. the user unlinked A and already
-  // bound B through the website).
-  async executeBotUnlink(
-    tx: Tx,
-    telegramUserId: bigint,
-    observed: { id: string; user: { id: string; username: string } },
-  ): Promise<BotCommandOutcome> {
-    const slot = await tx.$queryRaw<Array<{ id: string; platform_user_id: string; is_verified: boolean }>>`
-      SELECT id, platform_user_id, is_verified
-      FROM social_accounts
-      WHERE user_id = ${observed.user.id} AND platform = 'TELEGRAM'::"SocialPlatform"
-      FOR UPDATE`;
-    const account = slot[0];
-
-    // Revalidate under the lock: the active link must still be the row we
-    // observed for this Telegram id, and the verified identity must still
-    // be the requester's.
-    const fresh = await tx.telegramLink.findFirst({
-      where: { telegramUserId, unlinkedAt: null },
-      select: { id: true, userId: true },
-    });
-    const stale = !fresh
-      || fresh.id !== observed.id
-      || fresh.userId !== observed.user.id
-      || (account != null && account.platform_user_id !== telegramUserId.toString());
-    if (stale) {
-      const reserved = await this.reservationFor(telegramUserId);
-      return { outcome: 'not_linked' as const, reservedUntil: reserved?.toISOString() ?? null };
-    }
-
-    let reservedUntil: Date | null = null;
-    if (account?.is_verified) {
-      reservedUntil = await this.socialIdentity.releaseVerifiedIdentity(tx, {
-        platform: SocialPlatform.TELEGRAM,
-        identityKey: account.platform_user_id,
-        releasedByUserId: observed.user.id,
-      });
-    }
-    if (account) {
-      await tx.socialAccount.delete({ where: { id: account.id } });
-    }
-    await this.socialIdentity.detachTelegramLinkState(tx, observed.user.id);
-    return {
-      outcome: 'unlinked' as const,
-      engganyoUsername: observed.user.username,
-      reservedUntil: reservedUntil?.toISOString() ?? null,
-    };
-  }
-
-  private async botStatus(tx: Tx, telegramUserId: bigint): Promise<BotCommandOutcome> {
-    const link = await tx.telegramLink.findFirst({
-      where: { telegramUserId, unlinkedAt: null },
-      include: { user: { select: { username: true } } },
-    });
-    if (link) {
-      return {
-        outcome: 'linked' as const,
-        engganyoUsername: link.user.username,
-        telegramUsername: link.telegramUsername,
-        linkedAt: link.linkedAt.toISOString(),
-      };
-    }
-    const reserved = await this.reservationFor(telegramUserId);
-    return { outcome: 'not_linked' as const, reservedUntil: reserved?.toISOString() ?? null };
-  }
-
-  private async reservationFor(telegramUserId: bigint) {
-    const r = await this.socialIdentity.getReservation(
-      SocialPlatform.TELEGRAM,
-      telegramUserId.toString(),
-    );
-    return r?.reservedUntil ?? null;
+  private async dispatchCommand(_tx: Tx, _input: ImmutableInput): Promise<BotCommandOutcome> {
+    // Account linking was removed - the user-facing connect/disconnect/status
+    // commands answer 'info' so the bot shows its generic reply.
+    return { outcome: 'info' };
   }
 
   // ─── Acknowledgement ────────────────────────────────────────────────────────
