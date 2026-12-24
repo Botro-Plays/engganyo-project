@@ -157,8 +157,8 @@ async def _recurring_tick(ctx):
 # ------------------------------------------------------------------ scheduled deletes / clear / housekeeping
 async def _delete_due(ctx):
     d = database.get()
-    rows = [r for r in d.q("SELECT id,chat_id,message_id FROM scheduled_deletes WHERE at<=? LIMIT 200", (now(),))
-            if d.serves(ctx.bot.id, r["chat_id"])]
+    rows = [r for r in d.q("SELECT id,chat_id,message_id FROM scheduled_deletes WHERE at<=?", (now(),))
+            if d.serves(ctx.bot.id, r["chat_id"])][:200]
     done = []
     for r in rows:
         if await delete_any(ctx, r["chat_id"], r["message_id"]):

@@ -59,6 +59,8 @@ async def on_channel_post(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await _handle_post(update, ctx)
     except TelegramError as e:
         log.info("channel post: %s", e)
+    except Exception as e:  # noqa
+        log.warning("channel post handler failed: %s", e)
     raise ApplicationHandlerStop  # channel posts never enter the group pipeline
 
 
