@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+import asyncio
 import json
 import logging
 import random
@@ -381,7 +382,9 @@ async def _post_dm_note(ctx, chat_id: int, user, cap: dict, keep: int | None = N
             await ctx.bot.edit_message_text(text, chat_id=chat_id, message_id=keep,
                                             parse_mode=ParseMode.HTML, reply_markup=markup)
             return keep
-        except TelegramError:
+        except TelegramError as e:
+            if "not modified" in str(e).lower():
+                return keep   # same check re-issued: the note already shows exactly this
             pass   # the old note is gone - a fresh one is posted below
     thread = cap.get("topic") or None
     note = None
@@ -428,7 +431,18 @@ async def _clear_captcha(ctx, chat_id: int, user_id: int):
     database.get().x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user_id))
 
 
+_cap_locks: dict = {}   # (chat_id, user_id) -> asyncio.Lock: a second join/update for the
+                        # same member must wait for the first note to post + land in the
+                        # pending row, otherwise both read "no note yet" and stack two
+
+
 async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
+    lock = _cap_locks.setdefault((chat_id, user.id), asyncio.Lock())
+    async with lock:
+        return await _start_captcha(ctx, chat_id, user, dm_chat, join_request)
+
+
+async def _start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
     d = database.get()
     s = d.settings(chat_id)
     cap = s["captcha"]

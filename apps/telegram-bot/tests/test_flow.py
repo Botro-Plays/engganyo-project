@@ -13,7 +13,7 @@ os.environ["SCREEN_PICTURES"] = "0"  # the picture-on-top behaviour has its own 
 os.environ["PROMO_CHAT"] = "0"  # community nudge has its own test block (enabled there via config)
 
 from telegram import Bot, Update
-from telegram.error import Forbidden
+from telegram.error import BadRequest, Forbidden
 from telegram.ext import ExtBot
 from guardbot import config, database, lang
 from guardbot.app import build_application
@@ -23,6 +23,7 @@ CHAT = -1001111111111
 CREATOR, ADMIN, BOT, MOD_TARGET, USER, BOB, CAROL = 1, 2, 999, 5, 10, 20, 30
 JOINED: set[int] = set()
 FAIL_SEND: set[int] = set()  # chat ids that refuse sendMessage/sendPhoto (e.g. a user who never opened the bot)
+EDIT_NOMOD = [False]         # editMessageText raises "message is not modified" like Telegram does on identical edits
 calls: list[tuple[str, dict]] = []
 _mid = [1000]
 NAMES = {CREATOR: "Founder", ADMIN: "Adm", USER: "Usr", BOB: "Bob", CAROL: "Carol", MOD_TARGET: "ModGuy", 42: "Dev"}
@@ -58,6 +59,8 @@ async def fake_post(self, endpoint, data, **kw):
         return member(int(data["user_id"]))
     if ep in ("sendMessage", "sendPhoto", "sendDocument", "sendSticker", "copyMessage", "forwardMessage", "sendDice",
               "editMessageText", "sendAnimation", "sendVideo"):
+        if ep == "editMessageText" and EDIT_NOMOD[0]:
+            raise BadRequest("Message is not modified")
         if int(data.get("chat_id") or 0) in FAIL_SEND:
             raise Forbidden("bot can't initiate conversation with a user")
         _mid[0] += 1
@@ -387,6 +390,14 @@ async def main():
           and json.loads(pend6r["extra"])["gmsg"] == n1, calls[-6:])
     check("a re-issued check never deletes its note when Delete Check is off",
           not any(int(c.get("message_id") or 0) == n1 for c in sent("deleteMessage")), calls[-6:])
+    d.kv_set(f"jlast:{CHAT}:{BOB + 6}", int(time.time()) - 140)
+    EDIT_NOMOD[0] = True   # an identical re-issue makes Telegram answer "message is not modified"
+    reset(); await feed(member_update(BOB + 6, "left", "member"))
+    EDIT_NOMOD[0] = False
+    pend6n = d.one("SELECT extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (CHAT, BOB + 6))
+    check("an unchanged re-issue keeps its note - 'not modified' is not a deleted note",
+          not any("private chat" in (m.get("text") or "") for m in sent("sendMessage"))
+          and json.loads(pend6n["extra"])["gmsg"] == n1, calls[-6:])
     pa6 = d.one("SELECT answer FROM captcha_pending WHERE chat_id=? AND user_id=?", (CHAT, BOB + 6))["answer"]
     reset(); await feed(cb_update(BOB + 6, f"cp|{CHAT}|{BOB + 6}|{pa6}"))
     check("verifying removes the group note even with Delete Check off",
