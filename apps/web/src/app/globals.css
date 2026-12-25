@@ -476,6 +476,14 @@
 .blog-body img { border-radius: 0.75rem; max-width: 100%; height: auto; }
 .blog-body hr { border-color: rgba(255, 255, 255, 0.1); }
 
+/* The badge is injected with z-index auto, so page content later in DOM
+   order can stack over it and it visibly slides underneath cards, the
+   footer and the bottom nav. Pin it above content but below the chat
+   widget (z-40) and dialogs (z-50+). */
+.grecaptcha-badge {
+  z-index: 30 !important;
+}
+
 /* reCAPTCHA v3 badge is injected fixed at bottom-right; on mobile it
    collides with the bottom nav (57px) and the chat bubble. Lift it
    clear of both. */

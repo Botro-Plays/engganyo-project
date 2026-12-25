@@ -54,6 +54,7 @@ PROGRESS_EVERY = 5     # seconds between panel edits while a track plays:
 ALIVE_EVERY = 16       # seconds between "is the call still alive" checks
 _progress_tasks: dict[int, asyncio.Task] = {}
 _played_at: dict[int, tuple[float, float]] = {}   # chat_id -> (engine played seconds, probed at)
+_played_none: dict[int, float] = {}               # chat_id -> since when the engine stopped reporting played time
 _panel_locks: dict[int, asyncio.Lock] = {}   # serialize _show_panel: a tick and a callback must never repost at once
 
 RESULTS = 6          # hits to try in order until one downloads and sends
@@ -897,6 +898,7 @@ async def _progress_loop(chat_id: int) -> None:
                             continue
                         played = await voice.played_seconds(chat_id)
                         if played is not None:
+                            _played_none.pop(chat_id, None)
                             prev = _played_at.get(chat_id)
                             _played_at[chat_id] = (played, time.time())
                             if dur and played >= dur - 2:
@@ -909,6 +911,18 @@ async def _progress_loop(chat_id: int) -> None:
                                 # resume path restarts the track where it froze
                                 _played_at.pop(chat_id, None)
                                 log.info("music stream stalled at %ss in %s - restarting", played, chat_id)
+                                await _track_ended(chat_id)
+                                continue
+                        elif p.now.get("stream") and not p.now.get("path"):
+                            # the call is registered but the engine stopped
+                            # reporting played time: dead air that looks alive.
+                            # A stream left like this ticks the clock forever
+                            # with no sound - treat 75s of it as a stall.
+                            none_since = _played_none.setdefault(chat_id, time.time())
+                            if time.time() - none_since > 75:
+                                _played_none.pop(chat_id, None)
+                                _played_at.pop(chat_id, None)
+                                log.info("music stream unreadable for 75s in %s - restarting", chat_id)
                                 await _track_ended(chat_id)
                                 continue
                     if not await voice.call_alive(chat_id):
