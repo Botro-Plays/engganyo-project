@@ -984,6 +984,15 @@ async def _silent_fallback(chat_id: int, t: dict) -> None:
     p = voice.get(chat_id)
     if p is None or p.now is not t or not t.get("url"):
         return
+    if int(t.get("duration") or 0) > DL_MAX_SECONDS:
+        # a silent long stream cannot be rescued by a download - the file
+        # would fill the disk first. Drop it and move to the next track.
+        await voice._advance(chat_id)
+        try:
+            await _refresh_panel(voice._bot_for(chat_id), chat_id)
+        except Exception:  # noqa: BLE001
+            pass
+        return
     import shutil
     tmpdir = voice.make_track_dir()
     path, _info = await _yt_download({"url": t["url"]}, tmpdir, VC_MAX_BYTES, timeout=420)
