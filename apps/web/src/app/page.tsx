@@ -185,7 +185,7 @@ export default async function LandingPage() {
 
         {/* ── Hero ─────────────────────────────────────────────── */}
         <section className="relative z-10 pt-7 pb-16 sm:pt-6 sm:pb-20 px-4 sm:px-6 max-w-6xl mx-auto">
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
+          <div className="grid lg:grid-cols-[1.5fr_1fr] lg:gap-8 gap-12 items-center">
             {/* Left: headline + CTA */}
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 text-brand-300 text-xs font-medium mb-3">
@@ -196,7 +196,7 @@ export default async function LandingPage() {
               <p className="text-gradient text-sm font-bold tracking-[0.2em] uppercase mb-2">
                 Small Taps. Big Crowds.
               </p>
-              <h1 className="text-[clamp(1.6rem,8vw,3.25rem)] font-bold tracking-tight leading-[1.1] mb-4">
+              <h1 className="text-[clamp(1.7rem,9vw,3.5rem)] xl:text-[3.75rem] font-bold tracking-tight leading-[1.1] mb-4">
                 <span className="whitespace-nowrap">Engganyo: a creator</span>
                 <br />
                 <span className="text-gradient whitespace-nowrap">engagement exchange.</span>
