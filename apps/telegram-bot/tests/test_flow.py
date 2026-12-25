@@ -387,6 +387,13 @@ async def main():
           and json.loads(pend6r["extra"])["gmsg"] == n1, calls[-6:])
     check("a re-issued check never deletes its note when Delete Check is off",
           not any(int(c.get("message_id") or 0) == n1 for c in sent("deleteMessage")), calls[-6:])
+    pa6 = d.one("SELECT answer FROM captcha_pending WHERE chat_id=? AND user_id=?", (CHAT, BOB + 6))["answer"]
+    reset(); await feed(cb_update(BOB + 6, f"cp|{CHAT}|{BOB + 6}|{pa6}"))
+    check("verifying removes the group note even with Delete Check off",
+          any(int(c.get("message_id") or 0) == n1 for c in sent("deleteMessage"))
+          and not d.one("SELECT 1 FROM captcha_pending WHERE user_id=?", (BOB + 6,)), calls[-6:])
+    d.kv_set(f"jlast:{CHAT}:{BOB + 6}", int(time.time()) - 150)
+    reset(); await feed(member_update(BOB + 6, "left", "member"))  # rejoin: a fresh check + note for the next assertions
     d.set_path(CHAT, "captcha.del_msg", True)
     d.kv_set(f"jlast:{CHAT}:{BOB + 6}", int(time.time()) - 180)  # another rejoin, now with Delete Check on
     pend6b = d.one("SELECT extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (CHAT, BOB + 6))
@@ -1641,6 +1648,31 @@ async def main():
     except Exception:
         pass
     check("a timed-out download worker is signalled to abort", abort_ev.is_set())
+
+    import types as _t5
+    _mctx = _t5.SimpleNamespace(bot=app.bot, application=app, bot_data=app.bot_data)
+    _kcid = 555001
+    d.ensure_chat(_kcid, "KG", "supergroup", CREATOR)
+    _v._players[_kcid] = _kp = _v.Player()
+    _kp.kb_uid, _kp.kb_reply, _kp.kb_at = USER, 4242, time.time() - 3700
+    _m._panels_put(_kcid, _kp)
+    reset(); await _m.kb_sweep(_mctx)
+    check("an idle hour-old music keyboard is pulled back", _kp.kb_reply is None)
+    _v._players.pop(_kcid, None)
+    _v._players[_kcid] = _kp2 = _v.Player()
+    _kp2.now = {"title": "T", "duration": 200}
+    _kp2.kb_uid, _kp2.kb_reply, _kp2.kb_at = USER, 4343, time.time() - 3700
+    _m._panels_put(_kcid, _kp2)
+    reset(); await _m.kb_sweep(_mctx)
+    check("a keyboard survives the sweep while a track plays", _kp2.kb_reply == 4343)
+    _v._players.pop(_kcid, None)
+    _v._players[_kcid] = _kp3 = _v.Player()
+    _kp3.kb_uid, _kp3.kb_reply, _kp3.kb_at = USER, 4545, time.time() - 60
+    _m._panels_put(_kcid, _kp3)
+    reset(); await _m.kb_sweep(_mctx)
+    check("a fresh keyboard survives the sweep while idle", _kp3.kb_reply == 4545)
+    _v._players.pop(_kcid, None)
+    d.x("DELETE FROM kv WHERE key LIKE 'musp:%'")
 
     sent_cmds = []
 

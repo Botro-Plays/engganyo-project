@@ -189,7 +189,7 @@ async def handle_leave(ctx, chat, user, at: int = 0):
         extra = json.loads(pend_c["extra"] or "{}")
         if pend_c["msg_id"]:
             await delete_any(ctx, extra.get("dm") or chat.id, pend_c["msg_id"])
-        if extra.get("gmsg") and s["captcha"]["del_msg"]:
+        if extra.get("gmsg"):
             await delete_any(ctx, chat.id, extra["gmsg"])
     await log_event(ctx, chat.id, f"➖ {mention(user.id, fullname(user))} (<code>{user.id}</code>)", "leave")
     try:  # Helper accounts are staff: leave-blocks never ban them
@@ -608,7 +608,7 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
     d.x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user.id))
     if pend["msg_id"] and (s["captcha"]["del_msg"] or pend["join_request"]):
         await delete_any(ctx, extra.get("dm") or chat_id, pend["msg_id"])
-    if extra.get("gmsg") and s["captcha"]["del_msg"]:
+    if extra.get("gmsg"):
         await delete_any(ctx, chat_id, extra["gmsg"])
     if extra.get("dmmsg"):
         await delete_any(ctx, pend["user_id"], extra["dmmsg"])
@@ -685,7 +685,7 @@ async def fail_captcha(ctx, pend):
     d.x("DELETE FROM captcha_pending WHERE chat_id=? AND user_id=?", (cid, uid))
     if pend["msg_id"]:
         await delete_any(ctx, extra.get("dm") or cid, pend["msg_id"])
-    if extra.get("gmsg") and s["captcha"]["del_msg"]:
+    if extra.get("gmsg"):
         await delete_any(ctx, cid, extra["gmsg"])
     if extra.get("dmmsg"):
         await delete_any(ctx, uid, extra["dmmsg"])
