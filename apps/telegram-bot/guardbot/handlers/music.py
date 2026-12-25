@@ -305,6 +305,7 @@ async def _stream_ok(url: str, headers: dict | None) -> bool:
         _, err = await asyncio.wait_for(proc.communicate(), timeout=15)
     except asyncio.TimeoutError:
         proc.kill()
+        await proc.wait()   # reap it - a killed child left unwaited stays a zombie
         return False
     if proc.returncode != 0:
         log.info("stream test decode failed: %s", (err or b"")[-200:].decode("utf-8", "replace"))

@@ -1589,6 +1589,54 @@ async def main():
     check("a normal track keeps the icon and the full bar", "▶" in ln and ln.count("─") + ln.count("━") >= 9, ln)
     _v._players.pop(CHAT, None)
 
+    print("- music: long tracks never download, dead workers cannot fill the disk")
+    dl_calls = []
+
+    async def _fake_dl(e, wd, cap, timeout=600):
+        dl_calls.append(e)
+        return None, {}
+    _orig_dl, _m._yt_download = _m._yt_download, _fake_dl
+    _orig_ok2, _m._stream_ok = _m._stream_ok, (lambda *_a, **_k: asyncio.sleep(0, result=False))
+
+    async def _probe_long(url, fresh=False):
+        return {"url": "https://x/a.m4a", "duration": 36000}
+
+    async def _probe_short(url, fresh=False):
+        return {"url": "https://x/a.m4a", "duration": 200}
+    _m._yt_probe = _probe_long
+    check("a 10-hour track whose stream fails is not downloaded",
+          await _m._yt_track({"url": "https://youtu.be/x"}, 0, _m.VC_MAX_BYTES, stream=True) is None
+          and not dl_calls)
+    _m._yt_probe = _probe_short
+    check("a normal-length track still uses the download fallback",
+          await _m._yt_track({"url": "https://youtu.be/x"}, 0, _m.VC_MAX_BYTES, stream=True) is None
+          and len(dl_calls) == 1)
+    _m._yt_download = _orig_dl
+    _m._yt_probe = _orig_probe
+    _m._stream_ok = _orig_ok2
+
+    import shutil as _sh
+    _orig_du = _sh.disk_usage
+    _sh.disk_usage = lambda p: NS(free=1)
+    check("a download never starts on a nearly-full disk",
+          await _m._yt_download({"url": "https://x/a.m4a"}, "workdir") == (None, {}))
+    _sh.disk_usage = _orig_du
+
+    import threading as _th
+    abort_ev = _th.Event()
+
+    def _runaway():
+        for _ in range(500):
+            if abort_ev.is_set():
+                return "aborted"
+            _th.Event().wait(0.01)
+        return "done"
+    try:
+        await _m._music_thread(_runaway, 0.2, abort_ev)
+    except Exception:
+        pass
+    check("a timed-out download worker is signalled to abort", abort_ev.is_set())
+
     sent_cmds = []
 
     async def _fake_cmd(upd, c, args): sent_cmds.append(args)
