@@ -19,6 +19,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, ReplyKeyboardRemove, Update
+from telegram.constants import ParseMode
 from telegram.error import RetryAfter, TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
@@ -662,7 +663,11 @@ async def _post_panel(bot, chat_id: int, p: "voice.Player") -> None:
         return
     if kb is not None:
         try:
-            c = await bot.send_message(chat_id, "🎛 Controls",
+            # the hidden mention is what actually targets the requester: a reply
+            # to a tidied command is a tombstone Telegram can no longer bind to
+            # them, which would hide the selective keyboard entirely
+            who = mention(uid, "​") if uid else ""
+            c = await bot.send_message(chat_id, f"🎛 Controls{who}", parse_mode=ParseMode.HTML,
                                        reply_markup=kb,
                                        reply_to_message_id=t.get("cmd_mid") or p.panel_id)
             p.kb_reply = c.message_id   # the carrier's id doubles as the "keyboard armed" flag

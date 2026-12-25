@@ -1713,6 +1713,24 @@ async def main():
     _m._search_cache["k"] = (time.time() - 9999, ["x"])
     check("an old cached search expires", _m._cache_take(_m._search_cache, "k", 600) is None)
 
+    # a reposted controls carrier must keep targeting the requester even when
+    # the original command message is already a tombstone
+    _v._players[CHAT] = pl7 = _v.Player()
+    pl7.now = {"title": "S", "performer": "", "duration": 200, "stream": "u", "tmpdir": None,
+               "started": time.time(), "by": "@me", "uid": 77, "cmd_mid": 0}
+    carrier_posts = []
+
+    async def _sm2(cid, text, **kw):
+        carrier_posts.append(str(text))
+        return NS(message_id=900 + len(carrier_posts))
+
+    async def _dm2(*a, **k): pass
+    fbot2 = NS(send_message=_sm2, delete_message=_dm2, id=BOT, username="GuardBot")
+    await _m._post_panel(fbot2, CHAT, pl7)
+    check("the controls carrier carries a hidden mention so the selective keyboard stays visible",
+          any("tg://user?id=77" in t for t in carrier_posts), carrier_posts)
+    _v._players.pop(CHAT, None)
+
     from guardbot.handlers import menu as _menu
     from guardbot.settings_schema import MENUS as _MENUS
     seen = {"find": 0, "show": []}
