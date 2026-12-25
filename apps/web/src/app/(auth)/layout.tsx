@@ -1,13 +1,11 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
 import { AuthenticatedProviders } from '@/app/providers';
 import { BrandLogo } from '@/components/brand-logo';
 import { PageTitle } from '@/components/page-title';
 
-// Auth flows are functional pages, not content - keep them out of the index.
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-};
+// Auth pages are indexable (owner decision - GSC validation for the
+// 'noindex' exclusion report). /unsubscribe keeps its own noindex via
+// its nested layout; it is a token-linked utility page, not content.
 
 const AUTH_PAGE_TITLES: [string, string][] = [
   ['/login', 'Sign in'],
