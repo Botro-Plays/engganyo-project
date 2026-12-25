@@ -164,6 +164,10 @@ async def run():
     else:
         print("platform channel: disabled - ENGGANYO_API_BASE / ENGGANYO_BOT_SERVICE_KEY / ENGGANYO_BOT_USERNAME incomplete", flush=True)
     await main_app.start()
+    try:
+        await clones.clear_command_list(main_app.bot)   # the design is menus, not slash hints: a stale /stop list dead-ends people
+    except TelegramError:
+        pass
     if platform_api.enabled() and main_app.job_queue is not None:
         # Recovery sweep: Telegram acknowledged updates are never resent,
         # so crash-abandoned inbox rows are finished from persisted state.
