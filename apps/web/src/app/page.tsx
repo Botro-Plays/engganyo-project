@@ -196,7 +196,7 @@ export default async function LandingPage() {
               <p className="text-gradient text-sm font-bold tracking-[0.2em] uppercase mb-2">
                 Small Taps. Big Crowds.
               </p>
-              <h1 className="text-[clamp(1.7rem,9vw,3.5rem)] xl:text-[3.75rem] font-bold tracking-tight leading-[1.1] mb-4">
+              <h1 className="text-[clamp(1.7rem,10vw,3.5rem)] xl:text-[3.75rem] font-bold tracking-tighter leading-[1.1] mb-4">
                 <span className="whitespace-nowrap">Engganyo: a creator</span>
                 <br />
                 <span className="text-gradient whitespace-nowrap">engagement exchange.</span>
