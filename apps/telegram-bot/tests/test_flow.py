@@ -372,7 +372,7 @@ async def main():
               any(m.get("reply_markup") and not m.get("message_thread_id") for m in sent("sendMessage")), sent("sendMessage")[-4:])
     finally:
         Bot._do_post = ExtBot._do_post = orig_post
-    # notes stay (Delete Check off), but a re-issued check never leaves its stale note behind
+    # notes stay (Delete Check off), and a re-issued check refreshes its note - never stacks a second one
     d.set_path(CHAT, "captcha.del_msg", False); d.set_path(CHAT, "captcha.where", "dm")
     reset(); await feed(member_update(BOB + 6, "left", "member"))
     pend6 = d.one("SELECT * FROM captcha_pending WHERE chat_id=? AND user_id=?", (CHAT, BOB + 6))
@@ -380,7 +380,12 @@ async def main():
     check("the verify note stays in the group (Delete Check off)", n1 and any("private chat" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage")[-3:])
     d.kv_set(f"jlast:{CHAT}:{BOB + 6}", int(time.time()) - 120)  # the rejoin lands on a different timestamp
     reset(); await feed(member_update(BOB + 6, "left", "member"))
-    check("a re-issued check keeps its stale note when Delete Check is off",
+    pend6r = d.one("SELECT extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (CHAT, BOB + 6))
+    check("a re-issued check refreshes the same note - no duplicate is posted",
+          not any("private chat" in (m.get("text") or "") for m in sent("sendMessage"))
+          and any(int(c.get("message_id") or 0) == n1 for c in sent("editMessageText"))
+          and json.loads(pend6r["extra"])["gmsg"] == n1, calls[-6:])
+    check("a re-issued check never deletes its note when Delete Check is off",
           not any(int(c.get("message_id") or 0) == n1 for c in sent("deleteMessage")), calls[-6:])
     d.set_path(CHAT, "captcha.del_msg", True)
     d.kv_set(f"jlast:{CHAT}:{BOB + 6}", int(time.time()) - 180)  # another rejoin, now with Delete Check on

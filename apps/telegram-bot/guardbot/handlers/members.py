@@ -367,13 +367,22 @@ async def _send_challenge(ctx, chat_id: int, user, where: int, s: dict, dm: bool
     return kind, answer, m.message_id if m else 0
 
 
-async def _post_dm_note(ctx, chat_id: int, user, cap: dict):
+async def _post_dm_note(ctx, chat_id: int, user, cap: dict, keep: int | None = None):
     """Post the small group note that points one person at the bot's private chat.
-    Retries on the group's main floor when the picked forum topic is gone. Returns the message or None."""
+    Retries on the group's main floor when the picked forum topic is gone.
+    keep=<old note id>: the re-issued check refreshes that note in place
+    instead of stacking a duplicate next to it. Returns the note id or None."""
     link = f"https://t.me/{ctx.bot.username}?start=vfy{abs(chat_id)}"
     limit = fmt_dur(cap["timeout"]) if cap["timeout"] else tr(chat_id, "NO_LIMIT")
     text = tr(chat_id, "CAPTCHA_DM_NOTE", user=mention(user.id, fullname(user)), secs=limit)
     markup = InlineKeyboardMarkup([[B(tr(chat_id, "CAPTCHA_DM_BTN"), url=link)]])
+    if keep:
+        try:
+            await ctx.bot.edit_message_text(text, chat_id=chat_id, message_id=keep,
+                                            parse_mode=ParseMode.HTML, reply_markup=markup)
+            return keep
+        except TelegramError:
+            pass   # the old note is gone - a fresh one is posted below
     thread = cap.get("topic") or None
     note = None
     try:
@@ -389,24 +398,28 @@ async def _post_dm_note(ctx, chat_id: int, user, cap: dict):
         # the note exists only to push the person into the DM: it dies with the check
         # (or in a day for untimed checks) even when no resolve path reaches it
         schedule_delete(chat_id, note.message_id, cap["timeout"] or 86400)
-    return note
+    return note.message_id if note is not None else None
 
 
 def _captcha_expiry(cap: dict) -> int:
     return now() + (cap["timeout"] or 10 * 365 * 86400)  # a zero timer means the check never runs out
 
 
-async def _drop_pending_msgs(ctx, chat_id: int, user_id: int):
-    """A replaced pending check leaves no orphan check messages; the group note follows Delete Check."""
+async def _drop_pending_msgs(ctx, chat_id: int, user_id: int) -> int | None:
+    """A replaced pending check leaves no orphan check messages; the group note
+    follows Delete Check. Returns the surviving note id so a re-issued check
+    can refresh it instead of posting a duplicate."""
     d = database.get()
     old = d.one("SELECT msg_id, extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user_id))
     if not old:
-        return
+        return None
     x = json.loads(old["extra"] or "{}")
-    gmsg = x.get("gmsg") if d.settings(chat_id)["captcha"]["del_msg"] else None  # Delete Check off: note stays
+    keep = None if d.settings(chat_id)["captcha"]["del_msg"] else x.get("gmsg")
+    gmsg = None if keep else x.get("gmsg")
     for mid, where in ((gmsg, chat_id), (old["msg_id"], x.get("dm") or chat_id), (x.get("dmmsg"), user_id)):
         if mid:
             await delete_any(ctx, where, mid)
+    return keep
 
 
 async def _clear_captcha(ctx, chat_id: int, user_id: int):
@@ -429,15 +442,15 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
         # before they finished it): the note and the pending stay untouched so they can
         # still tap it and finish the DM - only the join-time mute applies on top
         return
-    await _drop_pending_msgs(ctx, chat_id, user.id)  # re-applying replaces the earlier check + note
+    keep = await _drop_pending_msgs(ctx, chat_id, user.id)  # re-applying replaces the earlier check
     if dm_chat is None and not join_request and kind not in ("presentation",) and cap.get("where", "dm") != "group":
         # the check itself happens in private chat: the group only gets a small note that points
         # that one person at the bot's DM, and it is removed as soon as they are done
-        note = await _post_dm_note(ctx, chat_id, user, cap)
+        note = await _post_dm_note(ctx, chat_id, user, cap, keep)
         if note is not None:
             d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
                 "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, 0, _captcha_expiry(cap), kind, "",
-                                            0, json.dumps({"gmsg": note.message_id, "tries": 0})))
+                                            0, json.dumps({"gmsg": note, "tries": 0})))
             await log_event(ctx, chat_id, f"🧠 Captcha ({kind}) ➜ {mention(user.id, fullname(user))}", "captcha")
             return
         # the note could not be posted: run the check in the group instead of leaving them muted with no link
@@ -479,9 +492,9 @@ async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, joi
             if mid:
                 rk.untrack(dm_chat, mid)  # the check must survive the one-message-at-a-time sweep
                 extra["dm"] = dm_chat
-            note = await _post_dm_note(ctx, chat_id, user, cap)
+            note = await _post_dm_note(ctx, chat_id, user, cap, keep)
             if note is not None:
-                extra["gmsg"] = note.message_id
+                extra["gmsg"] = note
         d.x("INSERT OR REPLACE INTO captcha_pending(chat_id,user_id,msg_id,expires,kind,answer,join_request,extra) "
             "VALUES(?,?,?,?,?,?,?,?)", (chat_id, user.id, mid, _captcha_expiry(cap), kind,
                                         answer or "", 1, json.dumps(extra)))
