@@ -189,6 +189,10 @@ async def run():
     me = main_app.bot
     log.info("%s (@%s) is running - owners: %s", me.first_name, me.username, sorted(config.OWNER_IDS) or "NONE SET")
     await manager.start_all()
+    try:
+        await music.boot_resume(me)   # a redeploy killed any playing track: put it back where it died
+    except Exception as e:  # noqa: BLE001
+        log.info("music boot-resume failed: %s", e)
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

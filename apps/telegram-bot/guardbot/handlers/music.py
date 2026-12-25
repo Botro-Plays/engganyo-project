@@ -599,10 +599,44 @@ def _panels_put(chat_id: int, p: "voice.Player | None",
         rec["g"] = [x for x in (p.panel_id, p.kb_reply) if x]
         rec["dm"] = {str(k): v for k, v in p.dm_panels.items()}
         rec["kbu"], rec["kbt"], rec["kbm"] = p.kb_uid, p.kb_at, p.kb_reply   # who owns the armed bottom keyboard + when it armed
+        t = p.now
+        if t is not None and t.get("url"):
+            # crash/redeploy recovery state: players are memory-only, so the
+            # record must carry enough to put the track back where it died.
+            # A clean "Playback stopped" wipes the whole record - only
+            # interrupted plays ever resume.
+            rec["play"] = {"url": t["url"], "title": t.get("title") or "", "by": t.get("performer") or "",
+                           "dur": t.get("duration") or 0, "started": t.get("started"), "held": t.get("held"),
+                           "pos": int(voice.elapsed(t)), "at": now(), "paused": bool(p.paused),
+                           "rep": p.repeat, "uid": t.get("uid") or 0, "chan": bool(p.chan),
+                           "q": [{"url": x["url"], "title": x.get("title") or "", "by": x.get("performer") or "",
+                                  "dur": x.get("duration") or 0, "uid": x.get("uid") or 0}
+                                 for x in list(p.queue) if x.get("url")][:25]}
+        else:
+            rec.pop("play", None)
     if extra_kb is not None:
         kb[str(extra_kb[0])] = extra_kb[1]
     rec["kb"] = kb
     database.get().kv_set(f"musp:{chat_id}", rec)
+
+
+def _persist_play(chat_id: int) -> None:
+    """Keep the crash-resume position fresh: _panels_put only fires on panel
+    changes, so the progress loop stamps pos/at here every alive tick."""
+    p = voice.get(chat_id)
+    t = p.now if p else None
+    if t is None:
+        return
+    d = database.get()
+    rec = d.kv_get(f"musp:{chat_id}", {}) or {}
+    play = rec.get("play")
+    if not play:
+        return
+    play["pos"], play["at"], play["paused"] = int(voice.elapsed(t)), now(), bool(p.paused)
+    play["q"] = [{"url": x["url"], "title": x.get("title") or "", "by": x.get("performer") or "",
+                  "dur": x.get("duration") or 0, "uid": x.get("uid") or 0}
+                 for x in list(p.queue) if x.get("url")][:25]
+    d.kv_set(f"musp:{chat_id}", rec)
 
 
 async def _sweep_stale_panels(bot, chat_id: int, p: "voice.Player | None") -> None:
@@ -773,6 +807,68 @@ async def kb_sweep(ctx) -> None:
         d.kv_set(r["key"], rec)
 
 
+async def boot_resume(bot) -> None:
+    """Restart/redeploy recovery: a playing track lives only in memory, so the
+    musp record carries enough state to put it back where it died. A clean
+    'Playback stopped' wipes the record, so only interrupted plays resume.
+    The entry is consumed first: a failed resume must not loop every boot."""
+    d = database.get()
+    for r in d.q("SELECT key,value FROM kv WHERE key LIKE 'musp:%'"):
+        try:
+            rec = json.loads(r["value"] or "{}")
+        except Exception:  # noqa: BLE001
+            continue
+        play = rec.pop("play", None)
+        if play:
+            d.kv_set(r["key"], rec)
+        if not play or not play.get("url") or play.get("chan"):
+            continue
+        try:
+            cid = int(r["key"].split(":", 1)[1])
+        except (ValueError, IndexError):
+            continue
+        if not d.serves(bot.id, cid):
+            continue
+        p = voice.get(cid)
+        if p is not None and (p.now is not None or p.queue):
+            continue   # something fresh already plays here - never double up
+        pos = int(play.get("pos") or 0)
+        dur = int(play.get("dur") or 0)
+        if dur and pos >= dur - 2:
+            continue   # it had already finished before the process died
+        try:
+            track = await _yt_track({"url": play["url"]}, 0, VC_MAX_BYTES, stream=True, download=False)
+        except Exception:  # noqa: BLE001
+            track = None
+        if track is None:
+            log.info("music boot-resume: could not resolve %s in %s", play.get("title"), cid)
+            continue
+        track.update(resume_at=pos, uid=play.get("uid") or 0, cmd_mid=None)
+        ans = await voice.enqueue(cid, track, bot)
+        if ans != "playing":
+            continue
+        p = voice.get(cid)
+        if p is None or p.now is not track:
+            continue
+        p.repeat = play.get("rep") or "off"
+        for qe in (play.get("q") or [])[:25]:
+            try:
+                qt = await _yt_track({"url": qe["url"]}, 0, VC_MAX_BYTES, stream=True, download=False)
+            except Exception:  # noqa: BLE001
+                qt = None
+            if qt is not None:
+                qt["uid"] = qe.get("uid") or 0
+                await voice.enqueue(cid, qt, bot)
+        if play.get("paused"):
+            await voice.pause_toggle(cid)
+        _ensure_progress(cid)
+        try:
+            await _refresh_panel(bot, cid)
+        except Exception:  # noqa: BLE001
+            pass
+        log.info("music boot-resume: %s back at %ss in %s", play.get("title"), pos, cid)
+
+
 async def _refresh_panel(bot, chat_id: int) -> None:
     if bot is None:
         return
@@ -928,6 +1024,7 @@ async def _progress_loop(chat_id: int) -> None:
                     if not await voice.call_alive(chat_id):
                         await _track_ended(chat_id)   # the call died without stream_end (kick/crash): move on
                         continue
+                    _persist_play(chat_id)   # keep the crash-resume position within ~15s of death
                 if p.now is None or p.paused \
                         or not database.get().get_path(chat_id, "music.progress", True):
                     continue

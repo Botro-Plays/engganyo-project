@@ -1674,6 +1674,56 @@ async def main():
     _v._players.pop(_kcid, None)
     d.x("DELETE FROM kv WHERE key LIKE 'musp:%'")
 
+    # a killed mid-play comes back where it died (deploy/crash recovery)
+    _botid = app.bot.id
+    _fakebot = _t5.SimpleNamespace(id=_botid, username="guardbot", first_name="Engganyo")
+    enqueued = []
+
+    async def _fake_track(e, limit, cap, stream=False, download=True):
+        return {"title": "Resumed", "performer": "x", "duration": 36000, "url": e["url"],
+                "stream": "https://s/x.m4a", "tmpdir": None, "path": ""}
+
+    async def _fake_enq(cid, track, bot=None):
+        enqueued.append((cid, track.get("resume_at"), track.get("uid")))
+        _v._players[cid].now = track
+        return "playing"
+    _v._players[_kcid] = _v.Player()
+    d.kv_set(f"musp:{_kcid}", {"play": {"url": "https://youtu.be/abc", "title": "Resumed",
+                                        "dur": 36000, "pos": 1165, "rep": "queue", "paused": False, "uid": 7,
+                                        "q": [{"url": "https://youtu.be/q1", "dur": 200, "uid": 8}]}})
+    _orig_tr, _m._yt_track = _m._yt_track, _fake_track
+    _orig_enq, _v.enqueue = _v.enqueue, _fake_enq
+    _orig_ep, _m._ensure_progress = _m._ensure_progress, (lambda cid: None)   # no live clock in tests
+    _orig_rp, _m._refresh_panel = _m._refresh_panel, (lambda *a, **k: asyncio.sleep(0))
+    try:
+        await _m.boot_resume(_fakebot)
+        check("a killed mid-play resumes at its death position",
+              enqueued and enqueued[0] == (_kcid, 1165, 7), enqueued)
+        check("the queue behind it is restored too",
+              len(enqueued) == 2 and enqueued[1][2] == 8, enqueued)
+        check("the repeat mode survives the restart",
+              _v._players[_kcid].repeat == "queue")
+        check("the resume marker is consumed - no double-resume next boot",
+              not (d.kv_get(f"musp:{_kcid}", {}) or {}).get("play"))
+    finally:
+        _m._yt_track = _orig_tr
+        _v.enqueue = _orig_enq
+        _m._ensure_progress = _orig_ep
+        _m._refresh_panel = _orig_rp
+    # a finished track does not come back
+    enqueued.clear()
+    d.kv_set(f"musp:{_kcid}", {"play": {"url": "https://youtu.be/done", "dur": 200, "pos": 199}})
+    try:
+        _orig_tr2, _m._yt_track = _m._yt_track, _fake_track
+        _orig_enq2, _v.enqueue = _v.enqueue, _fake_enq
+        await _m.boot_resume(_fakebot)
+        check("a track already finished does not resurrect", not enqueued)
+    finally:
+        _m._yt_track = _orig_tr2
+        _v.enqueue = _orig_enq2
+    _v._players.pop(_kcid, None)
+    d.x("DELETE FROM kv WHERE key LIKE 'musp:%'")
+
     sent_cmds = []
 
     async def _fake_cmd(upd, c, args): sent_cmds.append(args)
