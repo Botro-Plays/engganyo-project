@@ -382,6 +382,13 @@ async def main():
     reset(); await feed(member_update(BOB + 6, "left", "member"))
     check("a re-issued check keeps its stale note when Delete Check is off",
           not any(int(c.get("message_id") or 0) == n1 for c in sent("deleteMessage")), calls[-6:])
+    d.set_path(CHAT, "captcha.del_msg", True)
+    d.kv_set(f"jlast:{CHAT}:{BOB + 6}", int(time.time()) - 180)  # another rejoin, now with Delete Check on
+    pend6b = d.one("SELECT extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (CHAT, BOB + 6))
+    n2 = json.loads(pend6b["extra"])["gmsg"]
+    reset(); await feed(member_update(BOB + 6, "left", "member"))
+    check("a re-issued check drops its stale note when Delete Check is on",
+          any(int(c.get("message_id") or 0) == n2 for c in sent("deleteMessage")), calls[-6:])
     d.x("DELETE FROM captcha_pending WHERE user_id IN (?,?,?)", (BOB + 4, BOB + 5, BOB + 6))
     d.set_path(CHAT, "captcha.topic", 0); d.set_path(CHAT, "captcha.where", "dm"); d.set_path(CHAT, "captcha.del_msg", True)
     d.set_path(CHAT, "captcha.on", False)
