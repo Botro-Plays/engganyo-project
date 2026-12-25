@@ -380,8 +380,8 @@ async def main():
     check("the verify note stays in the group (Delete Check off)", n1 and any("private chat" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage")[-3:])
     d.kv_set(f"jlast:{CHAT}:{BOB + 6}", int(time.time()) - 120)  # the rejoin lands on a different timestamp
     reset(); await feed(member_update(BOB + 6, "left", "member"))
-    check("a re-issued check replaces its stale note - never stacks duplicates",
-          any(int(c.get("message_id") or 0) == n1 for c in sent("deleteMessage")), calls[-6:])
+    check("a re-issued check keeps its stale note when Delete Check is off",
+          not any(int(c.get("message_id") or 0) == n1 for c in sent("deleteMessage")), calls[-6:])
     d.x("DELETE FROM captcha_pending WHERE user_id IN (?,?,?)", (BOB + 4, BOB + 5, BOB + 6))
     d.set_path(CHAT, "captcha.topic", 0); d.set_path(CHAT, "captcha.where", "dm"); d.set_path(CHAT, "captcha.del_msg", True)
     d.set_path(CHAT, "captcha.on", False)

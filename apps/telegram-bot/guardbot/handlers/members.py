@@ -397,13 +397,13 @@ def _captcha_expiry(cap: dict) -> int:
 
 
 async def _drop_pending_msgs(ctx, chat_id: int, user_id: int):
-    """A replaced pending check leaves no orphans: its group note and check message go with it."""
+    """A replaced pending check leaves no orphan check messages; the group note follows Delete Check."""
     d = database.get()
     old = d.one("SELECT msg_id, extra FROM captcha_pending WHERE chat_id=? AND user_id=?", (chat_id, user_id))
     if not old:
         return
     x = json.loads(old["extra"] or "{}")
-    gmsg = x.get("gmsg")  # a replaced note is superseded: the stale one always goes, even when Delete Check is off
+    gmsg = x.get("gmsg") if d.settings(chat_id)["captcha"]["del_msg"] else None  # Delete Check off: note stays
     for mid, where in ((gmsg, chat_id), (old["msg_id"], x.get("dm") or chat_id), (x.get("dmmsg"), user_id)):
         if mid:
             await delete_any(ctx, where, mid)
