@@ -14,6 +14,7 @@ import os
 import random
 import re
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -34,9 +35,17 @@ log = logging.getLogger(__name__)
 _MUSIC_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="music")
 
 
-async def _music_thread(fn, timeout: float):
-    return await asyncio.wait_for(
-        asyncio.get_running_loop().run_in_executor(_MUSIC_POOL, fn), timeout=timeout)
+async def _music_thread(fn, timeout: float, cancel: threading.Event | None = None):
+    """wait_for cancels the asyncio future but NOT the worker thread: a
+    timed-out yt-dlp download would keep filling the disk in the background.
+    Callers pass an Event the worker polls so the real work aborts too."""
+    try:
+        return await asyncio.wait_for(
+            asyncio.get_running_loop().run_in_executor(_MUSIC_POOL, fn), timeout=timeout)
+    except BaseException:
+        if cancel is not None:
+            cancel.set()
+        raise
 
 PROGRESS_EVERY = 5     # seconds between panel edits while a track plays:
                        # ~20 msgs/min is the per-chat bot cap, one edit a second
@@ -49,8 +58,10 @@ _panel_locks: dict[int, asyncio.Lock] = {}   # serialize _show_panel: a tick and
 RESULTS = 6          # hits to try in order until one downloads and sends
 MAX_SECONDS = 600    # uploads longer than 10 minutes are too slow to send as files
 VC_MAX_SECONDS = 0   # voice chat streams the source URL - no duration cap at all
+DL_MAX_SECONDS = 3600  # downloads are only a fallback: longer tracks stream or fail
 MAX_BYTES = 45 * 1024 * 1024   # stay under the 50 MB Bot-API upload cap
 VC_MAX_BYTES = 2 * 1024 * 1024 * 1024   # disk-safety for the rare download fallback
+DISK_MIN_FREE = 300 * 1024 * 1024  # never start a download on a nearly-full disk
 CACHE_MAX = 5000     # file_id rows kept in the kv table (each is ~100 bytes)
 _YT_LINK = re.compile(
     r"(?<![\w.-])(?:https?://)?(?:www\.|m\.|music\.)?"
@@ -169,16 +180,30 @@ async def _yt_download(entry: dict, workdir: str, max_bytes: int = MAX_BYTES,
     url = entry.get("url") or (f"https://www.youtube.com/watch?v={entry['id']}" if entry.get("id") else None)
     if not url:
         return None, {}
+    import shutil
+    try:
+        if shutil.disk_usage(workdir).free < DISK_MIN_FREE:
+            log.info("music download refused: low disk space")
+            return None, {}
+    except OSError:
+        return None, {}
+    cancel = threading.Event()
+
+    def _abort(d):
+        if cancel.is_set():
+            raise yt_dlp.utils.DownloadCancelled("music download timed out")
+
     opts = _yt_opts(
         format="bestaudio[ext=m4a]/bestaudio",
         outtmpl=os.path.join(workdir, "%(id)s.%(ext)s"),
         max_filesize=max_bytes,
+        progress_hooks=[_abort],
     )
     try:
         def _run():
             with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(url, download=True)
-        info = await _music_thread(_run, timeout)
+        info = await _music_thread(_run, timeout, cancel)
     except Exception as e:  # noqa: BLE001
         log.info("yt music download failed: %s", e)
         return None, {}
@@ -294,6 +319,7 @@ async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False,
     dur = int(e.get("duration") or 0)
     if limit and dur > limit:
         return None
+    info = None
     if stream:
         src = e.get("url") or (f"https://www.youtube.com/watch?v={e['id']}" if e.get("id") else None)
         info = await _yt_probe(src) if src else None
@@ -322,6 +348,11 @@ async def _yt_track(e: dict, limit: int, cap: int, stream: bool = False,
         # no usable stream URL - fall through to the download path
         if not download:
             return None
+    # a multi-hour file can fill the disk before it finishes: long tracks must
+    # stream, the download fallback is only for normal-length audio
+    real = int((info or {}).get("duration") or 0) or dur
+    if real > DL_MAX_SECONDS:
+        return None
     try:
         tmpdir = voice.make_track_dir()
     except OSError:
@@ -1550,12 +1581,14 @@ async def cmd_music(update: Update, ctx: ContextTypes.DEFAULT_TYPE, args: str):
             sent = False   # queue is full - say so below, do not pretend the song was missing
             voice.cleanup(track)   # channels never get file posts either
         else:
-            if not track.get("path") and track.get("url"):
+            if (not track.get("path") and track.get("url")
+                    and int(track.get("duration") or 0) <= MAX_SECONDS):
                 # stream-only track and no voice: fetch the audio file so the
-                # send-audio fallback has something real to send
+                # send-audio fallback has something real to send - but never
+                # fetch what send_audio could not carry anyway
                 import shutil
                 tmpdir = voice.make_track_dir()
-                path, _info = await _yt_download({"url": track["url"]}, tmpdir, VC_MAX_BYTES, timeout=420)
+                path, _info = await _yt_download({"url": track["url"]}, tmpdir, MAX_BYTES, timeout=420)
                 if path:
                     track.update(path=path, tmpdir=tmpdir)
                 else:
