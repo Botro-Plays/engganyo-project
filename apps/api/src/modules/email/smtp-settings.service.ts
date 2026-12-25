@@ -6,6 +6,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { CryptoUtil } from '../../common/utils/crypto.util';
 import { SmtpSettingsDto } from './smtp-settings.dto';
+import { emailHtmlToText } from './email.templates';
 
 const SETTINGS_KEY = 'smtp_settings';
 type StoredSettings = Omit<SmtpSettingsDto, 'password'> & { encryptedPassword: string };
@@ -113,6 +114,7 @@ export class SmtpSettingsService {
       });
       return await mailer.sendMail({
         ...message,
+        text: message.text ?? (typeof message.html === 'string' ? emailHtmlToText(message.html) : undefined),
         from: { name: settings.fromName, address: settings.fromEmail },
       });
     } catch {

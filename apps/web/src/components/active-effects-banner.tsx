@@ -41,7 +41,7 @@ export function ActiveEffectsBanner() {
   if (!hasAny) return null;
 
   return (
-    <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 mt-4 mb-6">
+    <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 mt-2 mb-3">
       <p className="text-xs font-medium text-amber-400 mb-2 flex items-center gap-1.5">
         <Zap className="w-3.5 h-3.5" />
         Active Boosts
