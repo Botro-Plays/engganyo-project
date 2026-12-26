@@ -237,7 +237,8 @@ apiClient.interceptors.response.use(
         // Refresh failed - clear tokens and redirect to login
         localStorage.removeItem('access_token');
         // Also clear zustand store so UI doesn't show stale authenticated state
-        useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false, adminPin: null });
+        // (adminPin stays - the stored PIN survives until the backend rejects it)
+        useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false });
         if (typeof window !== 'undefined') {
           window.location.href = '/login';
         }

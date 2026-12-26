@@ -225,7 +225,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const ip = req.ip ?? req.socket?.remoteAddress ?? '';
-    return this.authService.completeTwoFactorLogin(dto.twoFactorToken, dto.code, dto.method, res, ip, req.headers['user-agent'] ?? '');
+    return this.authService.completeTwoFactorLogin(dto.twoFactorToken, dto.code, dto.method, res, ip, req.headers['user-agent'] ?? '', dto.remember === true);
   }
 
   @Post('2fa/backup-codes/regenerate')

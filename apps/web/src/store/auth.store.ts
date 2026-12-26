@@ -44,7 +44,7 @@ interface AuthState {
   accessToken: string | null;
   isAuthenticated: boolean;
   hasHydrated: boolean;
-  adminPin: string | null; // ephemeral - not persisted; set after admin PIN verify
+  adminPin: string | null; // persisted in localStorage: one entry unlocks the whole admin area
 
   // Actions
   setUser: (user: AuthUser) => void;
@@ -89,7 +89,10 @@ export const useAuthStore = create<AuthState>()(
         if (typeof window !== 'undefined') {
           localStorage.removeItem('access_token');
         }
-        set({ user: null, accessToken: null, isAuthenticated: false, adminPin: null });
+        // adminPin stays: it is this browser's stored credential - an entered PIN
+        // unlocks the whole admin area until the PIN itself changes (a wrong or
+        // rotated one is rejected and cleared by ADMIN_PIN_INVALID).
+        set({ user: null, accessToken: null, isAuthenticated: false });
         if (typeof window !== 'undefined') {
           window.location.href = '/login';
         }

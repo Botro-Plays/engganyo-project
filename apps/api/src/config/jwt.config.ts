@@ -54,5 +54,6 @@ export default registerAs('jwt', () => {
     twoFactorSecret: validateTwoFactorSecret(process.env['JWT_2FA_SECRET'], accessSecret, refreshSecret),
     accessExpiresIn: process.env['JWT_ACCESS_EXPIRES_IN'] ?? '15m',
     refreshExpiresIn: process.env['JWT_REFRESH_EXPIRES_IN'] ?? '7d',
+    rememberExpiresIn: process.env['JWT_REMEMBER_EXPIRES_IN'] ?? '30d',
   };
 });

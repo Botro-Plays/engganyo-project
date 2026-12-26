@@ -1,4 +1,4 @@
-import { IsString, IsOptional, MinLength } from 'class-validator';
+import { IsBoolean, IsString, IsOptional, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 
@@ -17,4 +17,9 @@ export class LoginDto {
   @IsOptional()
   @IsString()
   recaptchaToken?: string;
+
+  @ApiPropertyOptional({ description: 'Keep the session alive for 30 days (persistent cookie)' })
+  @IsOptional()
+  @IsBoolean()
+  remember?: boolean;
 }

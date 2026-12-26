@@ -1,5 +1,5 @@
-import { IsString, IsIn, MinLength } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsBoolean, IsOptional, IsString, IsIn, MinLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class VerifyTwoFactorDto {
   @ApiProperty({ description: 'Short-lived token returned by login when 2FA is required' })
@@ -14,4 +14,9 @@ export class VerifyTwoFactorDto {
   @ApiProperty({ enum: ['totp', 'email', 'backup'] })
   @IsIn(['totp', 'email', 'backup'])
   method!: 'totp' | 'email' | 'backup';
+
+  @ApiPropertyOptional({ description: 'Carries the "keep me signed in" choice from the login step' })
+  @IsOptional()
+  @IsBoolean()
+  remember?: boolean;
 }

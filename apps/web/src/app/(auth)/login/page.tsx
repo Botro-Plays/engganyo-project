@@ -22,6 +22,7 @@ const loginSchema = z.object({
   emailOrUsername: z.string().min(1, 'Email or username is required'),
   password: z.string().min(1, 'Password is required'),
   recaptchaToken: z.string().optional(),
+  remember: z.boolean().optional(),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
@@ -60,6 +61,7 @@ export default function LoginPage() {
   const [twoFactorState, setTwoFactorState] = useState<TwoFactorRequired | null>(null);
   const [twoFactorMethod, setTwoFactorMethod] = useState<'totp' | 'email' | 'backup'>('totp');
   const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [rememberSession, setRememberSession] = useState(false);
   const [emailCodeSent, setEmailCodeSent] = useState(false);
 
   // Redirect if already logged in
@@ -87,11 +89,12 @@ export default function LoginPage() {
       const response = await apiClient.post<ApiResponse<LoginResponse>>('auth/login', data);
       return response.data.data;
     },
-    onSuccess: (data: LoginResponse | TwoFactorRequired) => {
+    onSuccess: (data: LoginResponse | TwoFactorRequired, variables) => {
       if ('requiresTwoFactor' in data && data.requiresTwoFactor) {
         const method = data.availableMethods[0] ?? 'totp';
         setTwoFactorState(data);
         setTwoFactorMethod(method);
+        setRememberSession(variables.remember === true);
         return;
       }
       const authData = data as LoginResponse;
@@ -161,6 +164,7 @@ export default function LoginPage() {
         twoFactorToken: twoFactorState.twoFactorToken,
         code: twoFactorCode,
         method: twoFactorMethod,
+        remember: rememberSession,
       });
       return res.data.data;
     },
@@ -330,6 +334,17 @@ export default function LoginPage() {
               <p className="mt-1.5 text-xs text-red-400">{errors.password.message}</p>
             )}
           </div>
+
+          {/* Remember me */}
+          <label htmlFor="remember" className="flex items-center gap-2 cursor-pointer select-none">
+            <input
+              {...register('remember')}
+              id="remember"
+              type="checkbox"
+              className="w-4 h-4 rounded border-surface-border bg-surface-hover text-brand-500 focus:ring-brand-500 focus:ring-offset-0"
+            />
+            <span className="text-sm text-sc-dim">Keep me signed in for 30 days</span>
+          </label>
 
           {/* reCAPTCHA v2 checkbox */}
           {enabled && version === 'v2' && v2SiteKey && (

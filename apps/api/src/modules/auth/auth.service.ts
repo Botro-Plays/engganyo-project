@@ -306,16 +306,17 @@ export class AuthService {
       data: { lastActiveAt: new Date() },
     });
 
+    const remember = dto.remember === true;
     const tokens = await this.generateTokens({
       sub: user.id,
       email: user.email,
       username: user.username,
       role: user.role,
       status: user.status,
-    });
+    }, remember);
 
-    await this.storeSession(tokens.refreshToken, user.id, ip, userAgent);
-    this.setRefreshCookie(res, tokens.refreshToken);
+    await this.storeSession(tokens.refreshToken, user.id, ip, userAgent, remember);
+    this.setRefreshCookie(res, tokens.refreshToken, remember);
 
     if (ip) {
       void this.antiAbuse.recordIp(user.id, ip, 'login').catch(() => null);
@@ -333,6 +334,7 @@ export class AuthService {
     res: Response,
     ip?: string,
     userAgent?: string,
+    remember = false,
   ): Promise<AuthResult> {
     const userId = await this.twoFactor.validateTwoFactorToken(twoFactorToken);
 
@@ -357,10 +359,10 @@ export class AuthService {
       username: user.username,
       role: user.role,
       status: user.status,
-    });
+    }, remember);
 
-    await this.storeSession(tokens.refreshToken, user.id, ip, userAgent);
-    this.setRefreshCookie(res, tokens.refreshToken);
+    await this.storeSession(tokens.refreshToken, user.id, ip, userAgent, remember);
+    this.setRefreshCookie(res, tokens.refreshToken, remember);
 
     if (ip) {
       void this.antiAbuse.recordIp(user.id, ip, 'login_2fa').catch(() => null);
@@ -385,9 +387,9 @@ export class AuthService {
     const refreshToken = this.getRefreshTokenFromCookie(req);
     if (!refreshToken) throw new UnauthorizedException('Refresh token missing');
 
-    let payload: JwtPayload;
+    let payload: JwtPayload & { rem?: boolean };
     try {
-      payload = this.jwtService.verify<JwtPayload>(refreshToken, {
+      payload = this.jwtService.verify<JwtPayload & { rem?: boolean }>(refreshToken, {
         secret: this.configService.get<string>('jwt.refreshSecret'),
       });
     } catch {
@@ -413,19 +415,20 @@ export class AuthService {
     });
     if (!user) throw new UnauthorizedException('User not found');
 
-    await this.revokeSession(refreshToken);
+    await this.graceRevokeSession(refreshToken);
 
+    const remember = payload.rem === true;
     const tokens = await this.generateTokens({
       sub: user.id,
       email: user.email,
       username: user.username,
       role: user.role,
       status: user.status,
-    });
+    }, remember);
 
     const ip = req.ip ?? req.socket?.remoteAddress ?? '';
-    await this.storeSession(tokens.refreshToken, user.id, ip, req.headers['user-agent'] ?? '');
-    this.setRefreshCookie(res, tokens.refreshToken);
+    await this.storeSession(tokens.refreshToken, user.id, ip, req.headers['user-agent'] ?? '', remember);
+    this.setRefreshCookie(res, tokens.refreshToken, remember);
 
     if (ip) {
       void this.antiAbuse.recordIp(user.id, ip, 'refresh').catch(() => null);
@@ -621,16 +624,25 @@ export class AuthService {
 
   // ─── Private helpers ───────────────────────────────────────
 
-  private async generateTokens(payload: JwtPayload): Promise<TokenPair> {
+  private refreshTtl(remember: boolean): string {
+    return remember
+      ? this.configService.get<string>('jwt.rememberExpiresIn', '30d')
+      : this.configService.get<string>('jwt.refreshExpiresIn', '7d');
+  }
+
+  private async generateTokens(payload: JwtPayload, remember = false): Promise<TokenPair> {
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync({ ...payload, purpose: 'access', jti: nanoid() }, {
         secret: this.configService.get<string>('jwt.accessSecret'),
         expiresIn: this.configService.get<string>('jwt.accessExpiresIn', '15m'),
       }),
-      this.jwtService.signAsync({ ...payload, purpose: 'refresh', jti: nanoid() }, {
-        secret: this.configService.get<string>('jwt.refreshSecret'),
-        expiresIn: this.configService.get<string>('jwt.refreshExpiresIn', '7d'),
-      }),
+      this.jwtService.signAsync(
+        { ...payload, purpose: 'refresh', jti: nanoid(), ...(remember ? { rem: true } : {}) },
+        {
+          secret: this.configService.get<string>('jwt.refreshSecret'),
+          expiresIn: this.refreshTtl(remember),
+        },
+      ),
     ]);
     return { accessToken, refreshToken };
   }
@@ -640,9 +652,9 @@ export class AuthService {
     userId: string,
     ipAddress?: string,
     userAgent?: string,
+    remember = false,
   ): Promise<void> {
-    const refreshExpiresIn = this.configService.get<string>('jwt.refreshExpiresIn', '7d');
-    const expiresAt = new Date(Date.now() + this.parseDuration(refreshExpiresIn));
+    const expiresAt = new Date(Date.now() + this.parseDuration(this.refreshTtl(remember)));
     await this.prisma.userSession.create({
       data: {
         userId,
@@ -661,18 +673,26 @@ export class AuthService {
       .catch(() => undefined);
   }
 
-  private setRefreshCookie(res: Response, token: string): void {
-    const maxAge = this.parseDuration(
-      this.configService.get<string>('jwt.refreshExpiresIn', '7d'),
-    );
+  private setRefreshCookie(res: Response, token: string, remember = false): void {
     const isProd = this.configService.get<string>('app.nodeEnv') === 'production';
     res.cookie(REFRESH_COOKIE, token, {
       httpOnly: true,
       secure: isProd,
       sameSite: isProd ? 'strict' : 'lax',
-      maxAge,
+      // remembered logins get a persistent cookie; the rest die with the browser session
+      ...(remember ? { maxAge: this.parseDuration(this.refreshTtl(true)) } : {}),
       path: '/',
     });
+  }
+
+  private async graceRevokeSession(refreshToken: string): Promise<void> {
+    // Rotation race tolerance: a second tab refreshing with the same cookie inside
+    // the grace window mints its own session instead of tearing this one down and
+    // logging the user out everywhere. Past the window the token is dead - the same
+    // theft-detection an instant revoke gives.
+    await this.prisma.userSession
+      .update({ where: { refreshToken }, data: { expiresAt: new Date(Date.now() + 30_000) } })
+      .catch(() => undefined);
   }
 
   private clearRefreshCookie(res: Response): void {
