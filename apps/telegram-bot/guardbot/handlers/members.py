@@ -153,7 +153,11 @@ async def handle_join(ctx, chat, user, inviter=None, link_name=None, at: int = 0
     mark = d.kv_get(f"jrqok:{chat.id}:{user.id}", 0)
     if mark and now() - int(mark) < 600:  # Verify First already checked and welcomed them at approval
         d.kv_set(f"jrqok:{chat.id}:{user.id}", 0)
-        await apply_join_block(ctx, chat, user, s)
+        if not d.one("SELECT 1 FROM captcha_pending WHERE chat_id=? AND user_id=? AND join_request=1",
+                     (chat.id, user.id)):
+            # accepted-early check still running: the solve applies the join block,
+            # and a looser join-block mute must not lift the verify mute early
+            await apply_join_block(ctx, chat, user, s)
         return
     cap = s["captcha"]
     try:  # Helper accounts are staff: no human check, no greeting, no mute
@@ -436,20 +440,22 @@ _cap_locks: dict = {}   # (chat_id, user_id) -> asyncio.Lock: a second join/upda
                         # pending row, otherwise both read "no note yet" and stack two
 
 
-async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
+async def start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False,
+                        approved: bool = False):
     lock = _cap_locks.setdefault((chat_id, user.id), asyncio.Lock())
     async with lock:
-        return await _start_captcha(ctx, chat_id, user, dm_chat, join_request)
+        return await _start_captcha(ctx, chat_id, user, dm_chat, join_request, approved)
 
 
-async def _start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False):
+async def _start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, join_request: bool = False,
+                         approved: bool = False):
     d = database.get()
     s = d.settings(chat_id)
     cap = s["captcha"]
     kind = cap["kind"]
     if cap["mute_until_solved"] and kind != "presentation" and not join_request:
         await mute(ctx, chat_id, user.id, 0)
-    old_pend = d.one("SELECT join_request FROM captcha_pending WHERE chat_id=? AND user_id=? AND expires>?",
+    old_pend = d.one("SELECT join_request, extra FROM captcha_pending WHERE chat_id=? AND user_id=? AND expires>?",
                      (chat_id, user.id, now()))
     if old_pend and old_pend["join_request"] and not join_request:
         # a join-request check is still running for them (an admin added them by hand
@@ -477,6 +483,10 @@ async def _start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, jo
         group_mode = kind not in ("presentation",) and cap.get("where", "dm") == "group"
         note = None
         extra = {"tries": 0}
+        if approved or (old_pend and json.loads(old_pend["extra"] or "{}").get("approved")):
+            # already inside and muted: solve un-mutes, fail kicks out - the flag also
+            # survives a redelivered request replacing this pending
+            extra["approved"] = 1
         kind, answer, mid = cap["kind"], "", 0
         if group_mode:
             # one shared check on both surfaces: the group post for requesters who can read the
@@ -629,20 +639,30 @@ async def solve_captcha(ctx, chat_id: int, user, pend, ok_via: str = "button"):
     await log_event(ctx, chat_id, f"✅ Captcha solved: {mention(user.id, fullname(user))}", "captcha")
     chat = types_ns(chat_id)
     if pend["join_request"]:
-        try:
-            await ctx.bot.approve_chat_join_request(chat_id, user.id)
-        except TelegramError as e:
-            log.info("approve failed: %s", e)
-        d.kv_set(f"jrqok:{chat_id}:{user.id}", now())  # the member-join update must not re-check or re-welcome them
-        if d.one('SELECT 1 FROM members WHERE chat_id=? AND user_id=? AND "left"=0', (chat_id, user.id)):
-            # an admin added them by hand before they solved: the join already ran, so the
-            # mute and the join block it skipped still have to be applied now
-            if s["captcha"]["mute_until_solved"]:
+        if extra.get("approved"):
+            # accepted and muted at request time: solving only lifts the mute -
+            # the member-join update already applied the join block (jrqok)
+            if pend["kind"] != "presentation":
                 try:
                     await unmute(ctx, chat_id, user.id)
                 except TelegramError:
                     pass
             await apply_join_block(ctx, chat, user, s)
+        else:
+            try:
+                await ctx.bot.approve_chat_join_request(chat_id, user.id)
+            except TelegramError as e:
+                log.info("approve failed: %s", e)
+            d.kv_set(f"jrqok:{chat_id}:{user.id}", now())  # the member-join update must not re-check or re-welcome them
+            if d.one('SELECT 1 FROM members WHERE chat_id=? AND user_id=? AND "left"=0', (chat_id, user.id)):
+                # an admin added them by hand before they solved: the join already ran, so the
+                # mute and the join block it skipped still have to be applied now
+                if s["captcha"]["mute_until_solved"]:
+                    try:
+                        await unmute(ctx, chat_id, user.id)
+                    except TelegramError:
+                        pass
+                await apply_join_block(ctx, chat, user, s)
         where = s["welcome"].get("where", "group")
         if s["welcome"]["on"] and where != "none":
             await send_welcome(ctx, chat_id, user, force_where=where)
@@ -707,13 +727,18 @@ async def fail_captcha(ctx, pend):
     name = (u["first_name"] if u else None) or str(uid)
     await log_event(ctx, cid, f"❌ Captcha failed: {mention(uid, name)}", "captcha")
     if pend["join_request"]:
-        try:
-            await ctx.bot.decline_chat_join_request(cid, uid)
-        except TelegramError:
-            pass
-        return
+        if not extra.get("approved"):
+            try:
+                await ctx.bot.decline_chat_join_request(cid, uid)
+            except TelegramError:
+                pass
+            return
+        # accepted early (muted inside): they are a member now, so the
+        # check-fail penalty below is what actually removes them
     pun = dict(s["captcha"]["p"])
-    if pun["a"] == "off":
+    if pun["a"] == "off" or (pend["join_request"] and pun["a"] not in ("ban", "kick")):
+        # an accepted-early requester must be put OUT on fail: mute/warn/del
+        # penalties would just leave them sitting inside muted forever
         pun["a"] = "kick"
     await apply_pun(ctx, types_ns(cid), uid, name, pun, tr(cid, "R_CAPTCHA"))
 
@@ -807,7 +832,19 @@ async def on_join_request(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if s["welcome"]["on"] and where != "none":
             await send_welcome(ctx, chat.id, user, force_where=where)
         return
-    await start_captcha(ctx, chat.id, user, dm_chat=req.user_chat_id, join_request=True)
+    # Verify First: accept them now, muted, then run the check - a requester
+    # already inside sees the note right away instead of the check stalling in
+    # a join-request chat they may never open
+    approved = False
+    try:
+        approved = bool(await ctx.bot.approve_chat_join_request(chat.id, user.id))
+    except TelegramError:
+        approved = False
+    if approved:
+        d.kv_set(f"jrqok:{chat.id}:{user.id}", now())  # the member-join update must not re-check or re-welcome them
+        if s["captcha"]["kind"] != "presentation":
+            await mute(ctx, chat.id, user.id, 0)  # read-only until they pass
+    await start_captcha(ctx, chat.id, user, dm_chat=req.user_chat_id, join_request=True, approved=approved)
 
 
 # ------------------------------------------------------------------ bot added / removed

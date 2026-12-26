@@ -512,10 +512,15 @@ async def main():
     d.set_path(CHAT, "captcha.kind", "button"); d.set_path(CHAT, "captcha.on", False)
     reset(); await feed(join_req(8001))
     dm = [m for m in sent("sendMessage") if m["chat_id"] == 8001]
-    check("join request → captcha in DM", dm and "reply_markup" in dm[0], sent("sendMessage"))
+    check("join request → accepted, muted, captcha in DM",
+          sent("approveChatJoinRequest") and sent("restrictChatMember") and dm and "reply_markup" in dm[0],
+          sent("sendMessage"))
     pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8001")
+    check("join request pending is marked as accepted-early",
+          pend and pend["join_request"] and json.loads(pend["extra"] or "{}").get("approved"))
     reset(); await feed(cb_update(8001, f"cp|{CHAT}|8001|{pend['answer']}", chat=8001))
-    check("captcha solved → join request approved", sent("approveChatJoinRequest"))
+    check("captcha solved → mute lifted, request not re-approved",
+          sent("restrictChatMember") and not sent("approveChatJoinRequest"))
     d.set_path(CHAT, "approval.auto", True)
     reset(); await feed(join_req(8002))
     check("auto-approve", sent("approveChatJoinRequest"))
@@ -537,8 +542,9 @@ async def main():
     # QA F13: Verify First alone (Approval mode off) must really ask for the check and not let people in
     d.set_path(CHAT, "approval.pre_on", True); d.set_path(CHAT, "approval.captcha", True); d.set_path(CHAT, "approval.on", False)
     reset(); await feed(join_req(8007))
-    check("Join Check: Verify First alone sends the check and does not accept yet",
-          sent("sendPhoto") and any(m.get("chat_id") == 8007 for m in sent("sendMessage")) and not sent("approveChatJoinRequest"), calls[-4:])
+    check("Join Check: Verify First alone accepts, mutes and sends the check",
+          sent("sendPhoto") and sent("approveChatJoinRequest") and sent("restrictChatMember")
+          and any(m.get("chat_id") == 8007 for m in sent("sendMessage")), calls[-4:])
     d.set_path(CHAT, "approval.captcha", False); d.set_path(CHAT, "approval.pre_on", False)
     # the requester never opened the bot: the private chat refuses the check, so the group
     # gets the note + button whose deep link carries them into the bot's private chat
@@ -546,8 +552,8 @@ async def main():
     FAIL_SEND.add(8008)
     reset(); await feed(join_req(8008))
     note = [m for m in sent("sendMessage") if m["chat_id"] == CHAT and "reply_markup" in m]
-    check("Verify First: unreachable private chat → group note with the verify link",
-          note and not sent("approveChatJoinRequest"), calls[-4:])
+    check("Verify First: unreachable private chat → accepted, muted, group note with the verify link",
+          sent("approveChatJoinRequest") and sent("restrictChatMember") and note, calls[-4:])
     pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8008")
     check("Verify First: the pending check waits for the deep link", pend and pend["join_request"] and not pend["msg_id"])
     FAIL_SEND.discard(8008)  # they tapped the button and the bot can write to them now
@@ -556,7 +562,8 @@ async def main():
           any(m.get("chat_id") == 8008 and "reply_markup" in m for m in sent("sendMessage")), calls[-4:])
     pend = d.one("SELECT * FROM captcha_pending WHERE user_id=8008")
     reset(); await feed(cb_update(8008, f"cp|{CHAT}|8008|{pend['answer']}", chat=8008))
-    check("Verify First: solved through the deep link approves the request", sent("approveChatJoinRequest"))
+    check("Verify First: solved through the deep link lifts the mute",
+          sent("restrictChatMember") and not sent("approveChatJoinRequest"))
     # a check delivered in private chat must keep its INLINE answer buttons and survive the tidy sweep:
     # before, the reply-keyboard conversion ate the buttons and /start vfy deleted the check itself
     d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
@@ -590,8 +597,12 @@ async def main():
     d.set_path(CHAT, "captcha.timeout", 180)
     d.set_path(CHAT, "captcha.kind", "presentation")
     reset(); await feed(join_req(8011))
+    check("Introduction: accepted at request but never muted (they must post the intro)",
+          sent("approveChatJoinRequest") and not sent("restrictChatMember"))
     reset(); await feed(msg_update(8011, "hi I am a real person from the forum", chat=8011, chat_type="private"))
-    check("Introduction: writing the intro in private chat approves the request", sent("approveChatJoinRequest"), calls[-4:])
+    check("Introduction: writing the intro in private chat finishes the check",
+          not sent("approveChatJoinRequest") and not sent("declineChatJoinRequest")
+          and d.one("SELECT 1 FROM captcha_pending WHERE user_id=8011") is None, calls[-4:])
     d.set_path(CHAT, "captcha.kind", "button")
     # the mode picker offers every supported kind
     from guardbot.handlers.menu import build as _mbuild
@@ -605,6 +616,8 @@ async def main():
     d.set_path(CHAT, "captcha.kind", "math"); d.set_path(CHAT, "captcha.where", "group")
     d.set_path(CHAT, "approval", {"on": True, "captcha": True, "auto": False, "pre_on": False})
     reset(); await feed(join_req(8012))
+    check("Verify First In Group: accepted and muted at request",
+          sent("approveChatJoinRequest") and sent("restrictChatMember"))
     gchk = [m for m in sent("sendMessage") if m.get("chat_id") == CHAT and "reply_markup" in m
             and not any(b.url for r in m["reply_markup"].inline_keyboard for b in r)]
     dchk = [m for m in sent("sendMessage") if m.get("chat_id") == 8012 and "reply_markup" in m]
@@ -617,9 +630,17 @@ async def main():
                        for m in gchk + dchk), calls[-3:])
     dmmsg = json.loads(pend["extra"] or "{}").get("dmmsg")
     reset(); await feed(cb_update(8012, f"cp|{CHAT}|8012|{pend['answer']}", chat=CHAT))
-    check("Verify First In Group: solving in the group approves the request", sent("approveChatJoinRequest"))
+    check("Verify First In Group: solving in the group lifts the mute",
+          sent("restrictChatMember") and not sent("approveChatJoinRequest"))
     gone = [m.get("message_id") for m in sent("deleteMessage") if m.get("chat_id") == 8012]
     check("Verify First In Group: the spare DM copy is removed on solve", dmmsg in gone, calls[-4:])
+    # an accepted-early requester who fails the check is kicked out, not declined
+    d.set_path(CHAT, "captcha.where", "dm"); d.set_path(CHAT, "captcha.kind", "button")
+    reset(); await feed(join_req(8013))
+    for _i in range(3):
+        await feed(cb_update(8013, f"cp|{CHAT}|8013|wrong", chat=8013))
+    check("Verify First fail: accepted-early requester is kicked out, not declined",
+          sent("banChatMember") and not sent("declineChatJoinRequest"), calls[-4:])
     # re-applying replaces the earlier note + check instead of stacking a second pair
     d.set_path(CHAT, "captcha.where", "dm"); d.set_path(CHAT, "captcha.kind", "button")
     reset(); await feed(join_req(8014))
