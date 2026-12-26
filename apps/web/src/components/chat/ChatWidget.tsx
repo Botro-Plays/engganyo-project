@@ -439,9 +439,14 @@ export function ChatWidget() {
     sendMessageWithMessage(action);
   };
 
+  const sendBusyRef = useRef(false);
   const sendMessageWithMessage = async (message?: string) => {
     const userMessage = (message || input).trim();
-    if (!userMessage || isLoading) return;
+    // Ref guard, not state: setIsLoading has not flushed when a rapid
+    // second Enter/click lands, so two sends slip through and the
+    // conversation doubles server-side.
+    if (!userMessage || sendBusyRef.current) return;
+    sendBusyRef.current = true;
 
     setInput('');
     setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
@@ -466,6 +471,7 @@ export function ChatWidget() {
         { role: 'assistant', content: 'Sorry, something went wrong. Please try again.' },
       ]);
     } finally {
+      sendBusyRef.current = false;
       setIsLoading(false);
     }
   };

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageSquare, Send, User, Clock, ChevronLeft, ChevronRight, Loader2, AlertTriangle, Trash2, X, RotateCcw, Search } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
@@ -50,6 +50,9 @@ export default function AdminAiSupportPage() {
   const queryClient = useQueryClient();
   const [selectedChat, setSelectedChat] = useState<ChatConversation | null>(null);
   const [messageInput, setMessageInput] = useState('');
+  const [mobileShowList, setMobileShowList] = useState(true);
+  const sendGuardRef = useRef(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -146,11 +149,15 @@ export default function AdminAiSupportPage() {
   };
 
   const handleSendMessage = () => {
-    if (!messageInput.trim() || !selectedChat) return;
-    sendMessageMutation.mutate({
-      chatId: selectedChat.id,
-      message: messageInput.trim(),
-    });
+    if (!messageInput.trim() || !selectedChat || sendGuardRef.current) return;
+    sendGuardRef.current = true;
+    sendMessageMutation.mutate(
+      {
+        chatId: selectedChat.id,
+        message: messageInput.trim(),
+      },
+      { onSettled: () => { sendGuardRef.current = false; } },
+    );
   };
 
   const handleClose = (chatId: string) => {
@@ -178,6 +185,10 @@ export default function AdminAiSupportPage() {
   };
 
   const currentChat = selectedChatData || selectedChat;
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [currentChat?.messages?.length, currentChat?.id]);
 
   const filteredChats = useMemo(() => {
     let list = chatsData ?? [];
@@ -226,7 +237,7 @@ export default function AdminAiSupportPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Chat List */}
-        <div className="lg:col-span-1 bg-surface border border-surface-border rounded-xl overflow-hidden">
+        <div className={`${mobileShowList ? 'block' : 'hidden'} lg:block lg:col-span-1 bg-surface border border-surface-border rounded-xl overflow-hidden`}>
           <div className="p-4 border-b border-surface-border space-y-2">
             <h2 className="font-semibold text-sc-text">Conversations</h2>
             <div className="relative">
@@ -273,7 +284,7 @@ export default function AdminAiSupportPage() {
               {filteredChats.map((chat) => (
                 <button
                   key={chat.id}
-                  onClick={() => setSelectedChat(chat)}
+                  onClick={() => { setSelectedChat(chat); setMobileShowList(false); }}
                   className={`w-full p-4 text-left hover:bg-surface-hover transition-colors ${
                     selectedChat?.id === chat.id ? 'bg-surface-hover' : ''
                   }`}
@@ -312,20 +323,29 @@ export default function AdminAiSupportPage() {
         </div>
 
         {/* Chat Detail */}
-        <div className="lg:col-span-2 bg-surface border border-surface-border rounded-xl overflow-hidden flex flex-col h-[600px]">
+        <div className={`${mobileShowList ? 'hidden' : 'flex'} lg:flex lg:col-span-2 bg-surface border border-surface-border rounded-xl overflow-hidden flex-col h-[calc(100dvh-11rem)] lg:h-[600px]`}>
           {currentChat ? (
             <>
               {/* Header */}
-              <div className="p-4 border-b border-surface-border flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold text-sc-text">
-                    {currentChat.user?.username || 'Anonymous User'}
-                  </h3>
-                  <p className="text-xs text-sc-dim">
-                    {currentChat.user?.email || currentChat.ipAddress || 'Unknown'}
-                  </p>
+              <div className="p-4 border-b border-surface-border flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    onClick={() => setMobileShowList(true)}
+                    className="lg:hidden p-1.5 -ml-1.5 text-sc-muted hover:text-sc-text"
+                    aria-label="Back to conversations"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-sc-text truncate">
+                      {currentChat.user?.username || 'Anonymous User'}
+                    </h3>
+                    <p className="text-xs text-sc-dim truncate">
+                      {currentChat.user?.email || currentChat.ipAddress || 'Unknown'}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                   {currentChat.status === 'AI_HANDLING' && (
                     <button
                       onClick={() => handleTransfer(currentChat.id)}
@@ -422,6 +442,7 @@ export default function AdminAiSupportPage() {
                     </div>
                   ))
                 )}
+                <div ref={messagesEndRef} />
               </div>
 
               {/* Input */}

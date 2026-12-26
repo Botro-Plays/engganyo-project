@@ -548,13 +548,13 @@ export function UserbotsSection() {
             <tbody>
               {accounts.map((a) => {
                 const st = statusLabel(health[a.accountId]?.status ?? a.status);
-                return (
-                <tr key={a.accountId} className="border-b border-surface-border/60">
-                  <td className="py-2.5 pr-4 font-medium text-sc-text">
-                    {editingId === a.accountId ? (
-                      <span className="flex items-center gap-1">
+                if (editingId === a.accountId) {
+                  return (
+                  <tr key={a.accountId} className="border-b border-surface-border/60">
+                    <td colSpan={5} className="py-3">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <input
-                          className={inputCls + ' w-44 !min-h-8 py-1'}
+                          className={inputCls + ' flex-1 !min-h-9 py-1.5'}
                           value={editName}
                           autoFocus
                           maxLength={64}
@@ -565,29 +565,34 @@ export function UserbotsSection() {
                             if (e.key === 'Escape') setEditingId(null);
                           }}
                         />
-                        <button className={ghostBtnCls} disabled={busy} onClick={() => void saveName(a)}
-                          aria-label="Save name" title="Save name">
-                          <Check className="h-3.5 w-3.5" />
-                        </button>
-                        <button className={ghostBtnCls} disabled={busy} onClick={() => setEditingId(null)}
-                          aria-label="Cancel rename" title="Cancel">
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </span>
-                    ) : (
-                      <>
-                        {a.label || a.firstName || 'Helper'}{' '}
-                        <button
-                          className="inline p-0.5 text-sc-dim transition hover:text-sc-text"
-                          aria-label={`Rename ${a.label || 'account'}`}
-                          title={`Rename ${a.label || 'account'}`}
-                          onClick={() => { setEditingId(a.accountId); setEditName(a.label || a.firstName || ''); }}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>{' '}
-                        <span className="text-sc-muted">{a.username ? `@${a.username}` : `#${a.userId ?? a.accountId}`}</span>
-                      </>
-                    )}
+                        <div className="flex gap-2">
+                          <button className={ghostBtnCls + ' flex-1 justify-center sm:flex-none'} disabled={busy}
+                            onClick={() => void saveName(a)} aria-label="Save name" title="Save name">
+                            <Check className="h-3.5 w-3.5" /> Save
+                          </button>
+                          <button className={ghostBtnCls + ' flex-1 justify-center sm:flex-none'} disabled={busy}
+                            onClick={() => setEditingId(null)} aria-label="Cancel rename" title="Cancel">
+                            <X className="h-3.5 w-3.5" /> Cancel
+                          </button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                  );
+                }
+                return (
+                <tr key={a.accountId} className="border-b border-surface-border/60">
+                  <td className="py-2.5 pr-4 font-medium text-sc-text">
+                    {a.label || a.firstName || 'Helper'}{' '}
+                    <button
+                      className="inline p-0.5 text-sc-dim transition hover:text-sc-text"
+                      aria-label={`Rename ${a.label || 'account'}`}
+                      title={`Rename ${a.label || 'account'}`}
+                      onClick={() => { setEditingId(a.accountId); setEditName(a.label || a.firstName || ''); }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>{' '}
+                    <span className="text-sc-muted">{a.username ? `@${a.username}` : `#${a.userId ?? a.accountId}`}</span>
                   </td>
                   <td className="py-2.5 pr-4 text-sc-muted">
                     {a.phone}
@@ -710,10 +715,7 @@ export function UserbotsSection() {
                 </select>
               </label>
               <p className="mb-3 text-xs text-sc-muted">
-                Auto picks the fastest verified proxy matching the phone&apos;s country and uses it
-                for the login only, then releases it so group work never spends proxy data.
-                If nothing matches, a public-list scan runs during login. Logins never fall
-                back to a foreign exit.
+                Auto picks the fastest verified proxy matching the phone&apos;s country, used for the login only. Never falls back to a foreign exit.
               </p>
               {route === 'manual' && (
                 <div className="grid gap-2 sm:grid-cols-5">
@@ -749,9 +751,7 @@ export function UserbotsSection() {
               </button>
               {reloginAccount && <button className={ghostBtnCls + ' ml-2'} onClick={resetWizard} disabled={busy}>Cancel</button>}
               <p className="mt-2 text-xs text-sc-muted">
-                Phone in full international format (+15551234567). The login code is delivered inside
-                the Telegram app on that phone (from the official Telegram service chat), not by SMS.
-                API ID and hash come from my.telegram.org, API development tools.
+                The code arrives in the Telegram app on that phone, not by SMS. API credentials come from my.telegram.org.
               </p>
             </div>
           </div>
@@ -811,11 +811,7 @@ export function UserbotsSection() {
           </div>
         </div>
         <p className="mb-3 text-xs text-sc-muted">
-          These proxies are only used when a login or re-login requests a code - day-to-day
-          group work runs direct so your proxies last. Auto rotates among verified {countryFilter !== 'ALL' ? `${countryFilter} ` : ''}exits
-          with a Telegram response under 5 seconds; a login with no qualifying exit scans
-          fresh public lists on the spot. Public-list residential status is unverified.
-          For a stable address, add a trusted static proxy with optional credentials.
+          Proxies are only spent on logins, so they last. Auto rotates verified {countryFilter !== 'ALL' ? `${countryFilter} ` : ''}exits with a response under 5 seconds.
         </p>
         <div className="mb-3 grid gap-2 sm:grid-cols-4">
           <label className="text-xs text-sc-muted">Proxy Address
