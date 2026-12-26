@@ -8,7 +8,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import {
   Loader2, ExternalLink, X, CheckCircle2, Clock,
   ChevronLeft, ChevronRight, Send, Flag, Upload, AlertTriangle,
-  CircleDot, Loader, XCircle, Plus, Swords, Search, Megaphone,
+  CircleDot, Loader, XCircle, Plus, Swords, Search, Megaphone, RotateCcw,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -288,12 +288,14 @@ function TasksPageInner() {
   useSocketEvent('task:assigned', () => {
     void queryClient.invalidateQueries({ queryKey: ['tasks'] });
   });
-  useSocketEvent('task:completed', () => {
+  useSocketEvent<{ campaignId?: string; status?: string }>('task:completed', (p) => {
     void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    if (p?.status === 'VERIFIED' && p.campaignId === acceptedOffer?.id) pinAccepted(null);
   });
-  useSocketEvent('task:reviewed', () => {
+  useSocketEvent<{ campaignId?: string; status?: string }>('task:reviewed', (p) => {
     void queryClient.invalidateQueries({ queryKey: ['tasks'] });
     void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+    if (p?.status === 'VERIFIED' && p.campaignId === acceptedOffer?.id) pinAccepted(null);
   });
 
   // Tab is derived from the URL so sidebar nav, aria state, and the visible
@@ -416,11 +418,6 @@ function TasksPageInner() {
       refetchInterval: 300_000,
     });
 
-  const browseItems = useMemo(
-    () => browseData?.pages.flatMap((p) => p.items ?? []) ?? [],
-    [browseData],
-  );
-
   // Platforms actually offered right now: offered task types mapped to
   // platforms, intersected with the enabled-platforms config.
   const browsePlatforms = useMemo(() => {
@@ -511,6 +508,27 @@ function TasksPageInner() {
     refetchInterval: 300_000,
   });
 
+  // Complete task-status map for browse badges: myData is scoped + paginated
+  // (12 items), so VERIFIED tasks in history never reach it and a stale browse
+  // card falls back to "Accept & open" -> server ConflictException. This query
+  // fetches every scope (no scope param = all) so each completion is known.
+  const { data: myStatusTasks } = useQuery({
+    queryKey: ['tasks', 'my', 'status-map'],
+    queryFn: async () => {
+      try {
+        const res = await apiClient.get<ApiResponse<PaginatedResponse<MyTask>>>(
+          'tasks/my?limit=100',
+        );
+        const items = res.data.data?.items;
+        return Array.isArray(items) ? items : [];
+      } catch {
+        return [];
+      }
+    },
+    enabled: isAuthenticated,
+    refetchInterval: 300_000,
+  });
+
   // My-tasks status strip: same server summary the dashboard uses, shared
   // query key so it dedupes and picks up the same socket invalidations.
   const { data: mySummary } = useQuery({
@@ -563,6 +581,9 @@ function TasksPageInner() {
           queryClient.setQueryData(queryKey, data);
         }
       }
+      // Conflicts like "already have this task assigned" mean the browse card
+      // was stale - refetch so it flips to its real state instead of looping.
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
     },
     onSettled: (_data, _err, campaignId) => {
       assignInFlight.current = false;
@@ -685,14 +706,32 @@ function TasksPageInner() {
   // ─── Defensive mapping: which browse campaigns are already in my tasks ───
   const myTaskStatusMap = useMemo(() => {
     const map = new Map<string, string>();
-    if (myData?.items) {
-      for (const t of myData.items) {
-        const offer = offerOf(t);
-        if (offer) map.set(offer.id, t.status);
-      }
+    for (const t of [...(myStatusTasks ?? []), ...(myData?.items ?? [])]) {
+      const offer = offerOf(t);
+      if (offer) map.set(offer.id, t.status);
     }
     return map;
-  }, [myData]);
+  }, [myStatusTasks, myData]);
+
+  // Stale pin sweep: if the pinned task was already submitted/verified (other
+  // tab, device, or a missed socket event), drop the pinned panel on its own.
+  useEffect(() => {
+    if (!justAccepted || !acceptedOffer) return;
+    const st = myTaskStatusMap.get(acceptedOffer.id);
+    if (st === 'VERIFIED' || st === 'SUBMITTED') pinAccepted(null);
+  }, [justAccepted, acceptedOffer, myTaskStatusMap]);
+
+  // VERIFIED/SUBMITTED tasks are already excluded server-side; dropping them
+  // here too covers stale cached pages so a finished task never lingers with
+  // an "Accept & open" button that can only fail.
+  const browseItems = useMemo(
+    () => (browseData?.pages.flatMap((p) => p.items ?? []) ?? [])
+      .filter((t) => {
+        const s = myTaskStatusMap.get(t.id);
+        return s !== 'VERIFIED' && s !== 'SUBMITTED';
+      }),
+    [browseData, myTaskStatusMap],
+  );
 
   // ─── Recheck task (for YouTube subscribe) ───────────────────────
   const recheckMutation = useMutation({
@@ -982,21 +1021,27 @@ function TasksPageInner() {
                           </div>
                         ) : (() => {
                           const myStatus = myTaskStatusMap.get(task.id);
-                          if (myStatus) {
-                            const isDone = myStatus === 'VERIFIED' || myStatus === 'REJECTED';
-                            const cls = `flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-medium ${
-                              isDone
-                                ? 'bg-green-500/10 border-green-500/20 text-green-400'
-                                : 'bg-amber-500/10 border-amber-500/20 text-amber-400 hover:bg-amber-500/20'
-                            }`;
-                            return isDone ? (
-                              <div className={cls}>{'Task done'}</div>
-                            ) : (
-                              <Link href="/tasks?tab=mine" className={cls} title="Resume in My tasks">
+                          if (myStatus === 'VERIFIED' || myStatus === 'SUBMITTED') {
+                            return (
+                              <div className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-medium bg-green-500/10 border-green-500/20 text-green-400">
+                                {myStatus === 'VERIFIED' ? 'Task done' : 'Awaiting review'}
+                              </div>
+                            );
+                          }
+                          if (myStatus === 'ASSIGNED' || myStatus === 'IN_PROGRESS') {
+                            return (
+                              <Link
+                                href="/tasks?tab=mine"
+                                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-medium bg-amber-500/10 border-amber-500/20 text-amber-400 hover:bg-amber-500/20"
+                                title="Resume in My tasks"
+                              >
                                 Task accepted - resume
                               </Link>
                             );
                           }
+                          // EXPIRED/REJECTED/CANCELLED/DISPUTED or no row: the
+                          // server resets the completion on assign, so accept again.
+                          const retake = !!myStatus;
                           // Single acceptance in flight across the grid: per-call
                           // mutate callbacks share one observer, so a second
                           // accept could overwrite the first call's onSuccess
@@ -1009,6 +1054,11 @@ function TasksPageInner() {
                             >
                               {assigningIds.has(task.id) ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : retake ? (
+                                <>
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  Accept again
+                                </>
                               ) : (
                                 <>
                                   <ExternalLink className="w-3.5 h-3.5" />

@@ -879,9 +879,22 @@ export class CampaignsService {
       }
     }
 
-    // Exclude campaigns the user already has a completion for
+    // Exclude campaigns the user already has a blocking completion for.
+    // Retake-able statuses (EXPIRED/REJECTED/CANCELLED/DISPUTED) are left
+    // visible: assignTask resets those rows, so the card can be accepted again.
     const alreadyAssigned = await this.prisma.taskCompletion.findMany({
-      where: { userId: excludeUserId, campaignId: { not: null } },
+      where: {
+        userId: excludeUserId,
+        campaignId: { not: null },
+        status: {
+          in: [
+            CompletionStatus.ASSIGNED,
+            CompletionStatus.IN_PROGRESS,
+            CompletionStatus.SUBMITTED,
+            CompletionStatus.VERIFIED,
+          ],
+        },
+      },
       select: { campaignId: true },
     });
     const excludeIds = alreadyAssigned.map((c) => c.campaignId).filter((id): id is string => id !== null);
