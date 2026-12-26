@@ -82,6 +82,7 @@ export default function LoginPage() {
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
+    defaultValues: { remember: true },
   });
 
   const loginMutation = useMutation({
@@ -343,7 +344,7 @@ export default function LoginPage() {
               type="checkbox"
               className="w-4 h-4 rounded border-surface-border bg-surface-hover text-brand-500 focus:ring-brand-500 focus:ring-offset-0"
             />
-            <span className="text-sm text-sc-dim">Keep me signed in for 30 days</span>
+            <span className="text-sm text-sc-dim">Remember Me</span>
           </label>
 
           {/* reCAPTCHA v2 checkbox */}
