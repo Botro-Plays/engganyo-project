@@ -338,7 +338,7 @@ export default function AdminAiSupportPage() {
           {currentChat ? (
             <>
               {/* Header */}
-              <div className="p-4 border-b border-surface-border flex items-center justify-between gap-2">
+              <div className="shrink-0 p-4 border-b border-surface-border flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
                     onClick={() => setMobileShowList(true)}
@@ -458,7 +458,7 @@ export default function AdminAiSupportPage() {
 
               {/* Input */}
               {currentChat.status === 'HUMAN_HANDLING' && (
-                <div className="p-4 border-t border-surface-border">
+                <div className="shrink-0 p-4 border-t border-surface-border">
                   <div className="flex gap-2">
                     <input
                       type="text"
