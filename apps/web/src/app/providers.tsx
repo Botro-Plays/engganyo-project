@@ -90,6 +90,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 // launcher still renders for everyone a moment later.
 function DeferredChatWidget() {
   const [show, setShow] = useState(false);
+  const pathname = usePathname();
   useEffect(() => {
     if ('requestIdleCallback' in window) {
       const id = window.requestIdleCallback(() => setShow(true), { timeout: 2000 });
@@ -98,6 +99,8 @@ function DeferredChatWidget() {
     const t = setTimeout(() => setShow(true), 1200);
     return () => clearTimeout(t);
   }, []);
+  // The support launcher is for customers - inside /admin it only covers UI.
+  if (pathname?.startsWith('/admin')) return null;
   return show ? <ChatWidget /> : null;
 }
 
@@ -105,16 +108,18 @@ function AdminPinRouteGuard() {
   const pathname = usePathname();
   const { setAdminPin } = useAuthStore();
   const prevPathname = useRef<string | null>(null);
+  const isAdmin = pathname?.startsWith('/admin') ?? false;
 
   useEffect(() => {
     const prev = prevPathname.current;
-    const wasAdmin = prev?.startsWith('/admin') ?? false;
-    const isAdmin = pathname?.startsWith('/admin') ?? false;
-    if (wasAdmin && !isAdmin) {
+    if ((prev?.startsWith('/admin') ?? false) && !isAdmin) {
       setAdminPin(null);
     }
     prevPathname.current = pathname;
-  }, [pathname, setAdminPin]);
+    // reCAPTCHA only runs on auth flows; inside /admin the badge just covers UI.
+    document.body.classList.toggle('admin-route', isAdmin);
+    return () => document.body.classList.remove('admin-route');
+  }, [pathname, isAdmin, setAdminPin]);
 
   return null;
 }

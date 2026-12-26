@@ -146,9 +146,8 @@ function ButtonRowsEditor({
         <Plus className="h-4 w-4" /> Add button row
       </button>
       <p className="text-xs text-sc-dim">
-        Use <code>Label - target</code>, where target can be a URL, @username, copy:text,
-        share:text, or a bot command. Put several buttons on one row with <code>&amp;&amp;</code>.
-        Rows can be edited, moved, or deleted before saving.
+        Format: <code>Label - target</code> (URL, @username, copy:text, share:text, or a bot
+        command). Use <code>&amp;&amp;</code> for several buttons on one row.
       </p>
     </div>
   );
@@ -533,17 +532,11 @@ function AudienceSummary() {
   ].filter(Boolean);
   return (
     <div className="rounded-lg border border-surface-border p-3 text-sm" aria-live="polite">
-      <p className="text-xs font-medium text-sc-dim">
-        Audience (chosen in the Audience directory above)
-      </p>
+      <p className="text-xs font-medium text-sc-dim">Audience</p>
       <p className="mt-1 text-sc-text">
         {parts.length
           ? parts.join(' · ')
           : 'Nobody selected yet. Pick people, bots, or groups above.'}
-      </p>
-      <p className="mt-1 text-xs text-sc-dim">
-        People receive it in private chat from their own bot. Groups only show it after an admin
-        uses /mentionall. Channels are never announced to.
       </p>
     </div>
   );
@@ -642,8 +635,7 @@ function SendMeTest({ payload, mainBotId }: { payload: Record<string, unknown>; 
         Send me a test
       </button>
       <p className="text-xs text-sc-dim">
-        Sends this message to your linked Telegram ({telegramUserId}) from the main bot only. The
-        test announcement stays in the delivery inventory.
+        Sends this message to your linked Telegram from the main bot.
       </p>
       {(create.error || send.error) && (
         <p role="alert" className="text-xs text-red-300">
@@ -653,99 +645,6 @@ function SendMeTest({ payload, mainBotId }: { payload: Record<string, unknown>; 
       {send.command?.status === 'DONE' && (
         <p className="text-xs text-green-300">Test sent - check your Telegram messages.</p>
       )}
-    </div>
-  );
-}
-
-/** Social platforms a campaign can target, for the "create a campaign" nudge. */
-const CAMPAIGN_PLATFORMS: Array<{ label: string; task: string }> = [
-  { label: 'YouTube', task: 'YOUTUBE_SUBSCRIBE' },
-  { label: 'TikTok', task: 'TIKTOK_FOLLOW' },
-  { label: 'Instagram', task: 'INSTAGRAM_FOLLOW' },
-  { label: 'Twitter / X', task: 'TWITTER_FOLLOW' },
-  { label: 'Facebook', task: 'FACEBOOK_PAGE_LIKE' },
-  { label: 'Telegram', task: 'TELEGRAM_JOIN_CHANNEL' },
-  { label: 'Discord', task: 'DISCORD_JOIN_SERVER' },
-  { label: 'Twitch', task: 'TWITCH_FOLLOW' },
-  { label: 'Spotify', task: 'SPOTIFY_FOLLOW' },
-  { label: 'Website', task: 'WEBSITE_VISIT' },
-];
-
-/**
- * Interactive "create a campaign" reminder: pick a platform, paste the link the
- * users should promote, and it writes the reminder text plus a button that
- * deep-links to the site's prefilled create-campaign form.
- */
-function CampaignNudge({
-  onApply,
-}: {
-  onApply: (text: string, buttonRow: string) => void;
-}) {
-  const [platform, setPlatform] = useState(CAMPAIGN_PLATFORMS[0].label);
-  const [link, setLink] = useState('');
-  const [touched, setTouched] = useState(false);
-  const linkValid = /^https?:\/\/\S+$/i.test(link.trim());
-  const apply = () => {
-    setTouched(true);
-    if (!linkValid) return;
-    const task = CAMPAIGN_PLATFORMS.find((p) => p.label === platform)?.task ?? 'WEBSITE_VISIT';
-    const url = `https://engganyo.com/campaigns?new=1&task=${task}&url=${encodeURIComponent(link.trim())}`;
-    const text =
-      `Want more people on your <b>${platform}</b>?` +
-      `\n\nOpen Engganyo and turn this link into a campaign in seconds:` +
-      `\n<a href="${link.trim()}">${link.trim()}</a>` +
-      `\n\nTap below - the form is already filled in for you.`;
-    onApply(text, `Create your campaign - ${url}`);
-  };
-  return (
-    <div className="rounded-lg border border-brand-500/30 bg-brand-500/5 p-3 space-y-3">
-      <p className="text-xs font-medium text-brand-200">
-        Campaign nudge: reminds people they can promote their own link on Engganyo.
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div>
-          <label htmlFor="nudge-platform" className="block text-xs text-sc-dim">
-            Social platform
-          </label>
-          <select
-            id="nudge-platform"
-            value={platform}
-            onChange={(e) => setPlatform(e.target.value)}
-            className="mt-1 min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text"
-          >
-            {CAMPAIGN_PLATFORMS.map((p) => (
-              <option key={p.label} value={p.label}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="nudge-link" className="block text-xs text-sc-dim">
-            Example link to promote
-          </label>
-          <input
-            id="nudge-link"
-            value={link}
-            onChange={(e) => setLink(e.target.value.slice(0, 500))}
-            placeholder="https://youtube.com/@yourchannel"
-            aria-invalid={touched && !linkValid}
-            className="mt-1 min-h-10 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-          />
-        </div>
-      </div>
-      {touched && !linkValid && (
-        <p role="alert" className="text-xs text-amber-200">
-          Paste a full link starting with https://
-        </p>
-      )}
-      <button
-        type="button"
-        onClick={apply}
-        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-brand-500/40 bg-brand-500/10 px-4 py-2 text-sm text-brand-200 hover:bg-brand-500/20 focus:outline-none focus:ring-2 focus:ring-brand-500"
-      >
-        <Megaphone className="h-4 w-4" aria-hidden="true" /> Fill in the nudge
-      </button>
     </div>
   );
 }
@@ -882,7 +781,7 @@ export function AnnouncementComposer({
     <OperationCard
       icon={Megaphone}
       title={editingId !== null ? `Edit announcement #${editingId}` : 'New announcement'}
-      description="Write a message, choose who gets it, and send. People get it in private chat from their own bot; groups see it through /mentionall; channels are never messaged."
+      description="Write a message, pick who gets it, and send."
     >
       <div>
         <span className="block text-xs font-medium text-sc-dim">Who gets it?</span>
@@ -956,13 +855,6 @@ export function AnnouncementComposer({
           </div>
         )}
       </div>
-
-      <CampaignNudge
-        onApply={(t, row) => {
-          setText(t);
-          setButtons((prev) => (prev.trim() ? `${prev.trimEnd()}\n${row}` : row));
-        }}
-      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div>
@@ -1047,8 +939,8 @@ export function AnnouncementComposer({
         </div>
         <p className="mt-1.5 text-xs text-sc-dim">
           {mentionEnabled
-            ? 'Plays on the next /mentionall run in each picked group, then repeats on the cadence above. Max one per hour per group.'
-            : 'Off: private chats only. On: also queues for /mentionall in the picked groups.'}
+            ? 'Queued for /mentionall in the picked groups, max once per hour per group.'
+            : 'Off: private chats only.'}
         </p>
       </div>
 
@@ -1076,7 +968,7 @@ export function AnnouncementComposer({
               params={payload}
               label="Create Announcement"
               confirmLabel="Confirm Create"
-              description="Saves on the bot. The command ID stops duplicates if a send is retried."
+              description="Saves the announcement on the bot."
               onDone={(result) => {
                 if (result?.announcementId) setCreatedId(Number(result.announcementId));
               }}
@@ -1084,8 +976,8 @@ export function AnnouncementComposer({
           ) : (
             <p className="text-xs text-sc-dim">
               {mentionEnabled && !hasExplicitGroups
-                ? 'The /mentionall queue needs groups: switch "Who gets it" to "Choose specific" and tick "every group" or pick group names.'
-                : 'Write a message or attach a file, and pick who gets it. Groups need "Choose specific" picks.'}
+                ? '/mentionall needs groups: pick them under "Choose specific".'
+                : 'Write a message or attach a file, and pick who gets it.'}
             </p>
           )}
           {(text.trim().length > 0 || hasMedia) && mediaUrlValid && problems.length === 0 && (
@@ -1096,8 +988,7 @@ export function AnnouncementComposer({
       {createdId !== null && editingId === null && (
         <div className="space-y-3 rounded-lg border border-green-500/30 bg-green-500/5 p-3">
           <p className="text-sm text-green-200">
-            Announcement <code>#{createdId}</code> is saved. Send it now, or find it later in the
-            table below.
+            Announcement <code>#{createdId}</code> saved.
           </p>
           <MutationControl
             key={createdId}
@@ -1105,7 +996,7 @@ export function AnnouncementComposer({
             params={{ announcementId: createdId }}
             label="Send Now to private chats"
             confirmLabel="Confirm Send"
-            description="Delivers to the picked people and bots right away, each from its own bot (main or clone). Groups and channels are not messaged."
+            description="Delivers to the picked audience now."
             dangerous
             onDone={() => setSentId(createdId)}
           />
@@ -1258,8 +1149,8 @@ export function AnnouncementInventory({
         confirmLabel="Confirm Send"
         description={
           ann.audience?.mention
-            ? `Resends to the private audience only. Groups already get this on the /mentionall rounds (every ${ann.audience?.every ?? 1}).`
-            : `Delivers to ${audienceText(ann.audience)} again, each person from their own bot.`
+            ? 'Resends to the private audience only. Groups still get it via /mentionall.'
+            : `Delivers to ${audienceText(ann.audience)} again.`
         }
         dangerous
         onDone={() => {
@@ -1273,7 +1164,7 @@ export function AnnouncementInventory({
         params={{ announcementId: ann.id }}
         label={`Delete announcement #${ann.id}`}
         confirmLabel="Confirm Delete"
-        description="Deactivates this announcement on the bot. It stays here marked inactive."
+        description="Deactivates this announcement on the bot."
         dangerous
         onDone={() => {
           setDeleteId(null);

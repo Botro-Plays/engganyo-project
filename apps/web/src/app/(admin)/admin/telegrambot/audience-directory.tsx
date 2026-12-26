@@ -443,10 +443,8 @@ export function AudienceDirectory() {
         <div>
           <h2 className="text-base font-semibold text-sc-text">Audience directory</h2>
           <p className="mt-1 text-sm text-sc-muted">
-            Everyone and every group or channel the main bot and each clone knows, saved in the
-            platform database and refreshed automatically. Pick who receives an announcement: people
-            get it in private chat from their own bot, groups get it when an admin uses /mentionall.
-            Channels are listed so you can see them, but they are never announced to.
+            Pick who receives the announcement: people get it in private chat, groups via
+            /mentionall. Channels are never announced to.
           </p>
         </div>
         <span

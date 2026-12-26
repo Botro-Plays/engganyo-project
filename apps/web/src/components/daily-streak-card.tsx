@@ -92,53 +92,48 @@ export function DailyStreakCard({
         </div>
       </div>
 
-      {/* Progress bar - fill + leading knob; gift icons sit on the bar at
-          milestone days so nothing floats above or overlaps the labels. */}
+      {/* Progress track - 30 equal cells, one per day. Claimed days fill
+          orange; gift-box milestones glow amber (reached) or keep an amber
+          edge (still ahead); today's cell pulses. Equal cells mean nothing
+          can collide - no percentage positioning. */}
       <div className="mt-4 px-1">
-        <div className="relative h-4 rounded-full bg-sc-soft border border-sc-border/60 shadow-inner">
-          <div
-            className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-all duration-700"
-            style={{ width: `${Math.min((currentStreak / TRACK_DAYS) * 100, 100)}%` }}
-          />
-          {currentStreak > 0 && (
-            <div
-              className="absolute top-1/2 w-4 h-4 rounded-full bg-orange-400 border-2 border-orange-200/80 shadow-[0_0_10px_rgba(251,146,60,0.7)]"
-              style={{ left: `${Math.min((currentStreak / TRACK_DAYS) * 100, 100)}%`, transform: 'translate(-50%, -50%)' }}
-              title={`Day ${currentStreak}`}
-            />
-          )}
-          {STREAK_MILESTONES.map((day) => {
-            const reached = currentStreak >= day;
+        <div className="flex gap-[3px]" role="img" aria-label={`Day ${currentStreak} of ${TRACK_DAYS}`}>
+          {Array.from({ length: TRACK_DAYS }, (_, i) => {
+            const day = i + 1;
+            const reached = day <= currentStreak;
+            const isToday = day === currentStreak;
+            const milestone = (STREAK_MILESTONES as readonly number[]).includes(day);
             return (
-              <Package
+              <div
                 key={day}
-                className={`absolute top-1/2 w-4 h-4 ${reached ? 'text-orange-200' : 'text-sc-muted'}`}
-                style={{ left: `${(day / TRACK_DAYS) * 100}%`, transform: 'translate(-50%, -50%)' }}
-                aria-label={`Day ${day} gift box${reached ? ' earned' : ''}`}
+                title={milestone ? `Day ${day} - gift box` : `Day ${day}`}
+                className={`h-4 flex-1 rounded-[3px] transition-colors ${
+                  reached
+                    ? milestone
+                      ? 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.6)]'
+                      : isToday
+                        ? 'bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.7)]'
+                        : 'bg-orange-500'
+                    : milestone
+                      ? 'bg-sc-soft border border-amber-500/50'
+                      : 'bg-sc-soft border border-sc-border/40'
+                }`}
               />
             );
           })}
         </div>
-        {/* Day numbers under the bar - far enough apart that nothing clips */}
-        <div className="relative h-4 mt-1 text-[10px] font-semibold text-sc-dim">
-          {[1, ...STREAK_MILESTONES].map((day) => {
-            const pos = (day / TRACK_DAYS) * 100;
-            return (
-              <span
-                key={day}
-                className={`absolute ${currentStreak >= day ? 'text-orange-300' : ''}`}
-                style={
-                  pos >= 95
-                    ? { right: 0 }
-                    : pos <= 5
-                      ? { left: 0 }
-                      : { left: `${pos}%`, transform: 'translateX(-50%)' }
-                }
-              >
-                {day}
-              </span>
-            );
-          })}
+        {/* Milestone legend - the days that drop a gift box */}
+        <div className="mt-2 flex items-center justify-between text-[10px] font-semibold">
+          <span className={currentStreak >= 1 ? 'text-orange-300' : 'text-sc-dim'}>Day 1</span>
+          {STREAK_MILESTONES.map((day) => (
+            <span
+              key={day}
+              className={`inline-flex items-center gap-1 ${currentStreak >= day ? 'text-amber-300' : 'text-sc-dim'}`}
+            >
+              <Package className="w-3 h-3" />
+              {day}
+            </span>
+          ))}
         </div>
       </div>
 

@@ -192,18 +192,18 @@ export default function AdminCampaignsPage() {
   });
 
   // ─── Create form ──────────────────────────────────────────
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateTaskForm>({
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<CreateTaskForm>({
     resolver: zodResolver(createTaskSchema),
     defaultValues: { requiresProof: true, autoVerify: true, totalSlots: 100, creditPerTask: 25 },
   });
 
   // ─── Edit form ────────────────────────────────────────────
-  const { register: regEdit, handleSubmit: handleEdit, reset: resetEdit, setError: setEditError, formState: { errors: editErrors } } = useForm<EditTaskForm>({
+  const { register: regEdit, handleSubmit: handleEdit, reset: resetEdit, setError: setEditError, watch: watchEdit, setValue: setEditValue, formState: { errors: editErrors } } = useForm<EditTaskForm>({
     resolver: zodResolver(editTaskSchema),
   });
 
   // ─── User campaign edit form ──────────────────────────────
-  const { register: regUserEdit, handleSubmit: handleUserEdit, reset: resetUserEdit, setError: setUserEditError, formState: { errors: userEditErrors } } = useForm<EditUserCampaignForm>({
+  const { register: regUserEdit, handleSubmit: handleUserEdit, reset: resetUserEdit, setError: setUserEditError, watch: watchUserEdit, setValue: setUserEditValue, formState: { errors: userEditErrors } } = useForm<EditUserCampaignForm>({
     resolver: zodResolver(editUserCampaignSchema),
   });
 
@@ -576,6 +576,7 @@ export default function AdminCampaignsPage() {
                         <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Reward: </dt><dd className="inline text-sc-text">{formatCredits(c.creditPerTask)} {creditLabel(c.creditPerTask)} / completion</dd></div>
                         <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Slots: </dt><dd className="inline text-sc-text">{c.completedSlots} done · {c.pendingSlots} pending · {available} free of {c.totalSlots}</dd></div>
                         <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Budget: </dt><dd className="inline text-sc-text">{formatCredits(c.totalCost)} {creditLabel(c.totalCost)}</dd></div>
+                        <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Verify: </dt><dd className={`inline font-medium ${c.autoVerify ? 'text-green-400' : 'text-amber-400'}`}>{c.autoVerify ? 'Auto verify' : 'Manual review'}</dd></div>
                         <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Created by: </dt><dd className="inline text-sc-text">@{c.user.username}</dd></div>
                         <div className="min-w-0 break-words"><dt className="inline text-sc-dim">Created: </dt><dd className="inline text-sc-text">{formatDateTime(c.createdAt)}</dd></div>
                         <div className="sm:col-span-3 min-w-0 break-words"><dt className="inline text-sc-dim">Targeting: </dt><dd className="inline text-sc-text">
@@ -807,12 +808,12 @@ export default function AdminCampaignsPage() {
                 <textarea {...register('proofInstructions')} rows={2} placeholder="e.g. Screenshot showing you are subscribed." className={inputCls} />
               </div>
               <div className="flex flex-col gap-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input {...register('requiresProof')} type="checkbox" className="rounded" />
+                <label className={`flex items-center gap-2 ${watch('autoVerify') ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                  <input {...register('requiresProof')} type="checkbox" disabled={watch('autoVerify')} className="rounded" />
                   <span className="text-sm text-sc-text">Requires screenshot proof</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input {...register('autoVerify')} type="checkbox" className="rounded" />
+                  <input {...register('autoVerify', { onChange: (e) => { if (e.target.checked) setValue('requiresProof', false); } })} type="checkbox" className="rounded" />
                   <span className="text-sm text-sc-text">Auto-verify <span className="text-sc-dim">(uncheck = admin manually reviews proof before credits are paid)</span></span>
                 </label>
               </div>
@@ -875,12 +876,12 @@ export default function AdminCampaignsPage() {
                 <textarea {...regEdit('proofInstructions')} rows={2} placeholder="e.g. Screenshot showing you are subscribed." className={inputCls} />
               </div>
               <div className="flex flex-col gap-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input {...regEdit('requiresProof')} type="checkbox" className="rounded" />
+                <label className={`flex items-center gap-2 ${watchEdit('autoVerify') ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                  <input {...regEdit('requiresProof')} type="checkbox" disabled={watchEdit('autoVerify')} className="rounded" />
                   <span className="text-sm text-sc-text">Requires screenshot proof</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input {...regEdit('autoVerify')} type="checkbox" className="rounded" />
+                  <input {...regEdit('autoVerify', { onChange: (e) => { if (e.target.checked) setEditValue('requiresProof', false); } })} type="checkbox" className="rounded" />
                   <span className="text-sm text-sc-text">Auto-verify <span className="text-sc-dim">(uncheck = admin manually reviews proof before credits are paid)</span></span>
                 </label>
               </div>
@@ -931,12 +932,12 @@ export default function AdminCampaignsPage() {
                 <textarea {...regUserEdit('proofInstructions')} rows={2} placeholder="e.g. Screenshot showing you completed the task." className={inputCls} />
               </div>
               <div className="flex flex-col gap-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input {...regUserEdit('requiresProof')} type="checkbox" className="rounded" />
+                <label className={`flex items-center gap-2 ${watchUserEdit('autoVerify') ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                  <input {...regUserEdit('requiresProof')} type="checkbox" disabled={watchUserEdit('autoVerify')} className="rounded" />
                   <span className="text-sm text-sc-text">Requires screenshot proof</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input {...regUserEdit('autoVerify')} type="checkbox" className="rounded" />
+                  <input {...regUserEdit('autoVerify', { onChange: (e) => { if (e.target.checked) setUserEditValue('requiresProof', false); } })} type="checkbox" className="rounded" />
                   <span className="text-sm text-sc-text">Auto-verify <span className="text-sc-dim">(uncheck = proof reviewed before credits are paid)</span></span>
                 </label>
               </div>

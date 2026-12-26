@@ -958,7 +958,7 @@ function TasksPageInner() {
                         </a>
                       </div>
                       {/* What proof the creator requires - visible BEFORE accepting */}
-                      {task.requiresProof ? (
+                      {task.requiresProof && task.autoVerify !== true ? (
                         <p className="text-[11px] leading-snug text-amber-300/90 flex items-start gap-1.5 mb-2">
                           <Upload className="w-3.5 h-3.5 shrink-0 mt-px" />
                           <span>

@@ -346,6 +346,7 @@ export default function CampaignsPage() {
     mutationFn: (d: CreateFormData) =>
       apiClient.post<ApiResponse<Campaign>>('campaigns', {
         ...d,
+        requiresProof: !d.autoVerify,
         description: d.description || undefined,
         proofInstructions: d.proofInstructions || undefined,
         targetCountries: selectedCountries.length > 0 ? selectedCountries : undefined,
@@ -1519,12 +1520,25 @@ function EditCampaignModal({
             </div>
           </div>
           <div className="flex items-center gap-6">
-            <label className="flex items-center gap-2 text-xs text-sc-muted cursor-pointer">
-              <input type="checkbox" {...editForm.register('requiresProof')} className="accent-brand-500" />
+            <label className={`flex items-center gap-2 text-xs ${editForm.watch('autoVerify') ? 'text-sc-dim cursor-not-allowed' : 'text-sc-muted cursor-pointer'}`}>
+              <input
+                type="checkbox"
+                {...editForm.register('requiresProof')}
+                disabled={editForm.watch('autoVerify')}
+                className="accent-brand-500 disabled:opacity-40"
+              />
               Requires proof
             </label>
             <label className="flex items-center gap-2 text-xs text-sc-muted cursor-pointer">
-              <input type="checkbox" {...editForm.register('autoVerify')} className="accent-brand-500" />
+              <input
+                type="checkbox"
+                {...editForm.register('autoVerify', {
+                  onChange: (e) => {
+                    if (e.target.checked) editForm.setValue('requiresProof', false);
+                  },
+                })}
+                className="accent-brand-500"
+              />
               Instant payout
             </label>
           </div>

@@ -19,7 +19,7 @@ function fmtDate(value: string | null | undefined): string {
 function SyncStamp({ value }: { value: string | null | undefined }) {
   return (
     <p className="text-xs text-sc-dim">
-      Read from the platform database. Last bot sync: {value ? fmtDate(value) : 'waiting for first sync'}.
+      Last bot sync: {value ? fmtDate(value) : 'waiting for first sync'}.
     </p>
   );
 }
@@ -96,7 +96,7 @@ function PeopleCard({ blockedIds, reload }: { blockedIds: Set<string>; reload: (
     <OperationCard
       icon={Users}
       title="People"
-      description="Everyone the bots know, saved in the platform database. Search a person, then Block or Unblock from their row."
+      description="Search a person, then Block or Unblock from their row."
     >
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input
@@ -274,7 +274,7 @@ export function AccessControlSection() {
       <OperationCard
         icon={Ban}
         title="Global blocklist"
-        description="People blocked from every bot. Changes sync a few seconds after they happen."
+        description="People blocked from every bot."
       >
         <SyncStamp value={blocklist.data?.syncedAt} />
         <div className="mt-3">
@@ -370,7 +370,7 @@ export function AccessControlSection() {
                 }}
                 label="Block this user"
                 confirmLabel="Confirm Block"
-                description="Blocks this person from every bot until the expiry you set."
+                description="Blocks this person from every bot."
                 dangerous
                 onDone={reload}
               />
@@ -398,7 +398,7 @@ export function AccessControlSection() {
                 params={{ userIds: importIds }}
                 label={`Import ${importIds.length} ${importIds.length === 1 ? 'person' : 'people'}`}
                 confirmLabel="Confirm Import"
-                description="Blocks every listed user ID on the bot at once."
+                description="Blocks every listed user ID."
                 dangerous
                 onDone={reload}
               />
@@ -412,7 +412,7 @@ export function AccessControlSection() {
       <OperationCard
         icon={ShieldCheck}
         title="Global whitelist"
-        description="Entries that skip the blocklist check. Kept in the bot runtime and mirrored here from the platform database."
+        description="Entries that skip the blocklist check."
       >
         <SyncStamp value={state.data?.syncedAt} />
         <div className="mt-3">
@@ -507,7 +507,7 @@ export function SystemSection() {
     <OperationCard
       icon={Settings2}
       title="System"
-      description="Bot runtime controls. Current values are mirrored in the platform database, so this panel loads instantly."
+      description="Bot runtime controls."
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SyncStamp value={state.data?.syncedAt} />

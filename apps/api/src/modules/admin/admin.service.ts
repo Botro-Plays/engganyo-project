@@ -204,7 +204,7 @@ export class AdminService {
         creditPerTask: dto.creditPerTask,
         totalCost: dto.totalSlots * dto.creditPerTask,
         status: CampaignStatus.ACTIVE,
-        requiresProof: dto.requiresProof ?? true,
+        requiresProof: (dto.autoVerify ?? true) ? false : (dto.requiresProof ?? true),
         autoVerify: dto.autoVerify ?? true,
         proofInstructions: dto.proofInstructions,
         targetCountries: [],
@@ -347,6 +347,7 @@ export class AdminService {
         ...(dto.proofInstructions !== undefined && { proofInstructions: dto.proofInstructions }),
         ...(dto.requiresProof !== undefined && { requiresProof: dto.requiresProof }),
         ...(dto.autoVerify !== undefined && { autoVerify: dto.autoVerify }),
+        ...(dto.autoVerify === true && { requiresProof: false }),
       },
     });
 
@@ -397,6 +398,7 @@ export class AdminService {
         ...(dto.proofInstructions !== undefined && { proofInstructions: dto.proofInstructions }),
         ...(dto.requiresProof !== undefined && { requiresProof: dto.requiresProof }),
         ...(dto.autoVerify !== undefined && { autoVerify: dto.autoVerify }),
+        ...(dto.autoVerify === true && { requiresProof: false }),
       },
     });
 

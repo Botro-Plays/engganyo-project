@@ -1,6 +1,8 @@
-# Engganyo — Collaborative Creator Growth Platform
+# Engganyo | Collaborative Creator Growth Platform
 
-A production-ready, scalable SaaS platform where creators grow their social presence through genuine, human-driven engagement. Users complete tasks for credits, creators fund campaigns, and the platform ensures quality through trust scores and anti-abuse systems.
+Production SaaS platform where creators grow their social presence through genuine, human-driven engagement. Users complete tasks for credits, creators fund campaigns, and a multi-bot Telegram system guards groups, plays music, and lets anyone run a branded clone bot.
+
+Live at https://engganyo.com · Bot: [@EngganyoBot](https://t.me/EngganyoBot) · Group: [t.me/Engganyo](https://t.me/Engganyo)
 
 ## Tech Stack
 
@@ -8,45 +10,46 @@ A production-ready, scalable SaaS platform where creators grow their social pres
 |-------|-----------|
 | Frontend | Next.js 14 (App Router), TypeScript, TailwindCSS, Zustand, React Query, Recharts, Framer Motion |
 | Backend | NestJS 10, Node.js, TypeScript |
+| Telegram bot | Python 3.10+, python-telegram-bot 22, Pillow, pytgcalls (music), Telethon helper accounts |
 | Database | PostgreSQL 16, Prisma ORM |
 | Cache / Queue | Redis 7, BullMQ |
-| Auth | JWT (access + refresh tokens), Argon2 password hashing, HttpOnly cookies |
+| Auth | JWT (access + refresh), Argon2, HttpOnly cookies, remember-me (30d), TOTP 2FA, admin PIN |
 | Validation | class-validator, class-transformer, Zod (frontend) |
 | Logging | Winston (coloured console in dev, rotating JSON files in prod) |
 | API Docs | Swagger / OpenAPI (`/api/docs`) |
-| Testing | Jest, ts-jest (`@nestjs/testing`) |
-| CI/CD | GitHub Actions (lint → test → build) |
-| Infrastructure | Docker, Docker Compose, Nginx reverse proxy |
+| Testing | Jest + ts-jest (API), Playwright E2E (web), pytest-free harness `tests/test_*.py` (bot) |
+| CI/CD | GitHub Actions: lint/test/build, Playwright E2E, Docker images to GHCR, deploy to VPS, Lighthouse check |
+| Infrastructure | Docker, Docker Compose, Nginx reverse proxy, HSTS + CSP + XFO headers |
 
 ## Monorepo Structure
 
 ```
 engganyo-project/
 ├── apps/
-│   ├── api/                  # NestJS backend (REST API)
-│   │   ├── src/
-│   │   │   ├── modules/      # auth · users · wallet · campaigns · tasks
-│   │   │   │                 # gamification · referrals · anti-abuse
-│   │   │   │                 # admin · analytics · health
-│   │   │   ├── common/       # Guards, decorators, interceptors, filters
-│   │   │   ├── database/     # PrismaService, RedisService
-│   │   │   └── config/       # App, DB, JWT, Redis, email, logger
+│   ├── api/                  # NestJS backend (REST API, WebSocket gateway)
+│   │   ├── src/modules/      # admin · analytics · anti-abuse · auth · blog
+│   │   │                     # campaigns · challenges · channels · chat · email
+│   │   │                     # events · forum · friends · gamification · health
+│   │   │                     # marketplace · notifications · paymongo · paypal
+│   │   │                     # referrals · rooms · search · social-auth · store
+│   │   │                     # tasks · telegram · uploads · users · wallet
 │   │   ├── prisma/           # Schema, migrations, seed
-│   │   └── jest.config.ts    # Jest unit test config
-│   └── web/                  # Next.js 14 frontend
-│       └── src/app/
-│           ├── (auth)/       # /login  /register
-│           ├── (dashboard)/  # /dashboard  /tasks  /campaigns  /wallet  …
-│           └── (admin)/      # /admin/*
-├── packages/
-│   └── shared/               # Shared constants & types
-├── infra/
-│   ├── nginx/nginx.conf      # Reverse proxy, gzip, rate-limit zones
-│   └── scripts/init.sql      # DB init
-├── .github/workflows/deploy.yml  # GitHub Actions CI → E2E → Build → Deploy pipeline
-├── .env.example              # Development env template
-├── .env.production.example   # Production env template
-├── docker-compose.yml        # Production: postgres + redis + api + web + nginx
+│   │   └── scripts/          # make-admin.mjs and utilities
+│   ├── web/                  # Next.js 14 frontend
+│   │   └── src/app/
+│   │       ├── (auth)/       # /login /register /forgotpassword /verifyemail ...
+│   │       ├── (dashboard)/  # /dashboard /tasks /campaigns /wallet ...
+│   │       └── (admin)/      # /admin/* (PIN-gated)
+│   ├── telegram-bot/         # Python guard/music bot (NOT an npm workspace)
+│   │   ├── guardbot/         # Bot package: handlers, core, cards, admin_bridge
+│   │   ├── tests/            # test_flow · test_core · test_style ·
+│   │   │                     # test_platform_recovery · test_admin_bridge
+│   │   ├── docs/             # PROJECT_CONTEXT, FEATURES, COMMANDS, SETTINGS
+│   │   └── Dockerfile        # Own image; deploys alongside web/api
+│   └── packages/shared/      # Shared constants & types
+├── infra/nginx/              # Reverse proxy, gzip, rate-limit zones
+├── .github/workflows/        # deploy.yml: CI → E2E → images → VPS deploy
+├── docker-compose.yml        # Production: postgres + redis + api + web + bot + nginx
 └── docker-compose.dev.yml    # Dev: postgres + redis + mailhog + adminer + redis-commander
 ```
 
@@ -54,123 +57,122 @@ engganyo-project/
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 20+ and npm 10+
 - Docker + Docker Compose
-- npm 10+
+- Python 3.10+ (bot only)
 
 ### Installation
 
 ```bash
-# Install all workspace dependencies
 npm install
-
-# Copy environment file and fill in your values
-cp .env.example .env
+cp .env.example .env   # fill in your values
 ```
 
 ### Development
 
 ```bash
-# 1. Start infrastructure services (PostgreSQL, Redis, MailHog, Adminer)
+# 1. Infra (PostgreSQL, Redis, MailHog, Adminer)
 docker-compose -f docker-compose.dev.yml up -d
 
-# 2. Run database migrations
+# 2. Migrate + seed
 npm run db:migrate --workspace=apps/api
-
-# 3. Seed the database (achievements, missions, platform config, default admin)
 npm run db:seed --workspace=apps/api
 
-# 4. Start all dev servers (API + Web via Turborepo)
+# 3. Dev servers (API + Web via Turborepo)
 npm run dev
+
+# 4. Telegram bot (optional, separate venv)
+cd apps/telegram-bot && ./run.sh   # or run.bat on Windows
 ```
 
 | Service | URL |
 |---------|-----|
-| **Web app** | http://localhost:3000 |
-| **API** | http://localhost:3001/api/v1 |
-| **Health check** | http://localhost:3001/api/health |
-| **Swagger docs** | http://localhost:3001/api/docs |
-| **Adminer (DB GUI)** | http://localhost:8080 |
-| **MailHog (email)** | http://localhost:8025 |
-| **Redis Commander** | http://localhost:8081 |
+| Web app | http://localhost:3000 |
+| API | http://localhost:3001/api/v1 |
+| Health check | http://localhost:3001/api/health |
+| Swagger docs | http://localhost:3001/api/docs |
+| Adminer (DB GUI) | http://localhost:8080 |
+| MailHog (email) | http://localhost:8025 |
+| Redis Commander | http://localhost:8081 |
 
 ### Running Tests
 
 ```bash
-# Unit tests (WalletService, etc.)
+# API unit tests
 npm test --workspace=apps/api
 
-# With coverage
-npm test --workspace=apps/api -- --coverage
+# Bot test suite (Windows venv)
+apps/telegram-bot/.venv/Scripts/python.exe apps/telegram-bot/tests/test_flow.py
+apps/telegram-bot/.venv/Scripts/python.exe apps/telegram-bot/tests/test_core.py
+apps/telegram-bot/.venv/Scripts/python.exe apps/telegram-bot/tests/test_style.py
+apps/telegram-bot/.venv/Scripts/python.exe apps/telegram-bot/tests/test_platform_recovery.py
+apps/telegram-bot/.venv/Scripts/python.exe apps/telegram-bot/tests/test_admin_bridge.py
 ```
 
 ## Route Structure
 
-### Frontend
+### Public pages
 
-| Path | Description | Access |
-|------|-------------|--------|
-| `/` | Landing page | Public |
-| `/login` · `/register` | Authentication | Public |
-| `/dashboard` | Personal stats, activity sparkline | Auth |
-| `/tasks` | Browse & complete tasks | Auth |
-| `/campaigns` | Manage own campaigns | Auth |
-| `/campaigns/[id]/analytics` | Per-campaign funnel & daily trend | Owner / Admin |
-| `/wallet` | Credit balance & transaction history | Auth |
-| `/leaderboard` | Platform leaderboard | Auth |
-| `/profile` | User profile & trust score | Auth |
-| `/settings` | Account settings | Auth |
-| `/discover` | Discover campaigns | Auth |
-| `/store` | Browse store items | Auth |
-| `/store/inventory` | Manage owned items & active boosts | Auth |
-| `/chat` | Real-time chat rooms | Auth |
-| `/admin` | Admin overview stats | Admin+ |
-| `/admin/users` | User management + role assignment | Admin+ |
-| `/admin/store` | Store item CRUD + analytics | Admin+ |
-| `/admin/chat-moderation` | Chat moderation dashboard | Admin+ |
-| `/admin/finances` | Deposit management + package CRUD | Admin+ |
-| `/admin/campaigns` | Campaign moderation queue | Admin+ |
-| `/admin/reports` | Report resolution queue | Admin+ |
-| `/admin/audit-log` | Full audit trail | Admin+ |
-| `/admin/analytics` | Platform-wide analytics dashboard | Admin+ |
-| `/admin/revenue` | Platform earnings (campaign fees + daily breakdown) | Admin+ |
-| `/admin/server-config` | Platform config toggles (fees, reCAPTCHA, leaderboard, crypto) | Admin+ |
-| `/admin/communications` | Announcement emails + weekly digest triggers | Admin+ |
-| `/forum` | Community forum (topics, replies, reactions) | Auth |
-| `/forum/[id]` | Topic detail with threaded replies | Auth |
-| `/forum/new` | Create new topic | Auth |
-| `/notifications` | Notification center | Auth |
-| `/achievements` | Achievement gallery | Auth |
-| `/missions` | Daily missions | Auth |
+`/` (landing) · `/about` · `/how-it-works` · `/pricing` · `/faq` · `/contact` · `/safety` · `/terms` · `/privacy` · `/blog` (+ `/blog/rss.xml`) · `/challenge/[id]` · `/payment/*` · `/bot` (redirect to Telegram)
 
-> Auth = requires login · Admin+ = requires `ADMIN`, `MODERATOR`, or `SUPER_ADMIN` role
+### Dashboard (auth required)
+
+| Path | Description |
+|------|-------------|
+| `/dashboard` | Stats, daily streak card, wheel, sparkline |
+| `/tasks` | Browse & complete tasks (proof upload when manual review) |
+| `/campaigns` | Create/manage campaigns (auto-verify vs manual review) |
+| `/campaigns/[id]/analytics` | Per-campaign funnel & daily trend |
+| `/wallet` | Balance, deposits, transaction history |
+| `/leaderboard` · `/achievements` · `/missions` | Gamification |
+| `/marketplace` · `/store` · `/store/inventory` | Credit shop & boosts |
+| `/rooms` · `/rooms/[id]` | 1v1 challenge rooms |
+| `/chat` | AI + human support chat |
+| `/forum` | Community forum |
+| `/referrals` · `/friends` · `/discover` · `/search` | Social |
+| `/notifications` · `/profile` · `/settings` · `/users` | Account |
+
+### Admin panel (`/admin/*`, role-gated + PIN)
+
+| Path | Purpose |
+|------|---------|
+| `/admin` | Overview stats |
+| `/admin/users` · `/admin/abuse` · `/admin/reports` | User mgmt, reports, trust |
+| `/admin/campaigns` | Platform tasks + user-campaign moderation + proof review |
+| `/admin/finances` · `/admin/revenue` · `/admin/queues` | Deposits, earnings, queues |
+| `/admin/telegrambot` | Announcements, access control, helper accounts, system, command log |
+| `/admin/webhooks` · `/admin/integrations` | Webhook URLs + secrets status |
+| `/admin/serverconfig` | Integrations, email, general, finances, data export |
+| `/admin/analytics` · `/admin/traffic` | Platform analytics |
+| `/admin/blog` · `/admin/communications` · `/admin/notifications` | Content & email |
+| `/admin/store` · `/admin/gamification` · `/admin/rooms` · `/admin/forum` | Feature admin |
+| `/admin/aisupport` · `/admin/chatmoderation` · `/admin/auditlog` | Support & moderation |
 
 ### API (versioned under `/api/v1`)
 
 | Prefix | Module |
 |--------|--------|
-| `/auth` | Register, login, logout, refresh, email verify, password reset |
-| `/users` | Profile, avatar, settings, leaderboard |
-| `/wallet` | Balance, transactions, debit/credit |
-| `/campaigns` | CRUD, status lifecycle |
-| `/tasks` | Browse, assign, submit |
-| `/gamification` | XP, levels, achievements, daily missions |
-| `/referrals` | Referral codes, reward tracking |
-| `/anti-abuse` | Reports, trust score |
-| `/admin` | User mgmt, campaign moderation, credits, audit log, analytics, revenue, server-config |
-| `/admin/email` | Announcement emails, weekly digest trigger/test, email templates |
-| `/admin/finances` | Deposit review + package CRUD |
-| `/analytics` | Platform overview, campaign funnel, personal stats |
-| `/wallet/deposit` | Deposit packages, initiate deposit |
-| `/paymongo` | PayMongo payment link create + webhook |
-| `/paypal` | PayPal order create + capture + webhook |
-| `/events` | WebSocket-backed real-time event gateway |
-| `/forum` | Forum topics + replies + reactions |
-| `/chat` | AI-powered chat support + human escalation |
-| `/uploads` | Avatar + proof screenshot uploads (multer, JWT-protected) |
-| `/health` | DB + Redis liveness probe (no auth) |
+| `/auth` | Register, login (+ remember-me), refresh, logout, email verify, reset, 2FA |
+| `/users` `/friends` `/search` `/social-auth` | Profiles, friends, social verification |
+| `/wallet` | Balance, transactions, deposits (`/paymongo`, `/paypal`, crypto) |
+| `/campaigns` `/tasks` `/challenges` `/rooms` `/marketplace` | Task economy |
+| `/gamification` `/referrals` `/store` `/achievements` | XP, streaks, shop, referrals |
+| `/forum` `/chat` `/notifications` `/channels` | Community |
+| `/blog` `/analytics` `/email` | Content & metrics |
+| `/admin` | All admin endpoints incl. `/admin/telegram-bot/*` bot bridge, `/admin/system/*` |
+| `/telegram` | Account linking status |
+| `/uploads` | Avatar + proof uploads (multer, JWT-protected) |
+| `/events` | Socket.IO real-time gateway (Redis adapter) |
+| `/health` | Liveness probe (no auth) |
 
 Full endpoint reference: **http://localhost:3001/api/docs**
+
+## Auth & Session Behaviour
+
+- Access token 15 min (JWT); refresh token rotates on every `/auth/refresh` with a 30-second grace window so parallel tabs do not log each other out.
+- **Remember Me** (checked by default on `/login`): 30-day refresh JWT + persistent cookie. Unchecked: session cookie. The `rem` flag rides inside the signed JWT, so it cannot be forged and survives refreshes. Configure via `JWT_REMEMBER_EXPIRES_IN`.
+- Optional TOTP 2FA on login.
+- **Admin PIN**: `/admin/*` requires an extra PIN once per browser; the PIN is sent as a header on every admin API call and persists across logouts (`ADMIN_PIN_INVALID` re-prompts).
 
 ## Role System
 
@@ -179,18 +181,21 @@ Full endpoint reference: **http://localhost:3001/api/docs**
 | `USER` | Complete tasks, manage profile |
 | `CREATOR` | Everything USER + create campaigns |
 | `MODERATOR` | Manage users, resolve reports, moderate campaigns |
-| `ADMIN` | Everything MODERATOR + grant credits, view analytics |
-| `SUPER_ADMIN` | Everything ADMIN + change user roles, act on other admin accounts |
+| `ADMIN` | Everything MODERATOR + grant credits, analytics, admin panel |
+| `SUPER_ADMIN` | Everything ADMIN + roles, server config, bot admin |
 
-> **SUPER_ADMIN cannot be assigned via the UI.** Use the seed script or `make-admin.mjs`.
+> SUPER_ADMIN cannot be assigned via the UI: `node apps/api/scripts/make-admin.mjs <email-or-username>`. The seed re-ensures the owner account stays SUPER_ADMIN.
 
-### Promoting a user to SUPER_ADMIN
+## Verification Model (campaigns)
 
-```bash
-node apps/api/scripts/make-admin.mjs <email-or-username>
-```
+| Mode | Flags | Behaviour |
+|------|-------|-----------|
+| Auto verify | `autoVerify: true`, `requiresProof: false` | Worker claims, gets paid instantly. Proof is never required; the server normalizes the flags on create and update. |
+| Manual review | `autoVerify: false`, `requiresProof: true` | Worker attaches a screenshot; creator/admin approves within the review window. |
 
-The seed script always re-ensures the owner account stays `SUPER_ADMIN` on every `npm run db:seed` run.
+## Telegram Bot (`apps/telegram-bot`)
+
+Independent Python app (own venv, own Docker image, not an npm workspace). Highlights: spam/flood/media filters, captcha + join approval, Tag Everyone, invite contests, Portal verified entrance, group **music player** (queue, seek, repeat, resume-after-restart), channel tools, Start Studio, clone bots via `/newbot` tokens, 34 languages, and the `admin_bridge` module exposing announcements, blocklist, directory and system commands to the `/admin/telegrambot` panel. See `apps/telegram-bot/README.md` and `docs/PROJECT_CONTEXT.md` inside it.
 
 ## Environment Variables
 
@@ -198,71 +203,49 @@ Copy `.env.example` → `.env` for development, `.env.production.example` → `.
 
 | Variable | Description |
 |----------|-------------|
-| `DATABASE_URL` | PostgreSQL connection string (add `?connection_limit=10` in prod) |
+| `DATABASE_URL` | PostgreSQL connection string (`?connection_limit=10` in prod) |
 | `REDIS_URL` | Redis connection string |
-| `JWT_ACCESS_SECRET` | Min 64-char random secret for access tokens |
-| `JWT_REFRESH_SECRET` | Min 64-char random secret for refresh tokens (must differ) |
-| `JWT_ACCESS_EXPIRES_IN` | Access token TTL — default `15m` |
-| `JWT_REFRESH_EXPIRES_IN` | Refresh token TTL — default `7d` |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Email provider credentials |
-| `SMTP_FROM_NAME` / `SMTP_FROM_EMAIL` | Sender name & address |
-| `COOKIE_SECRET` | Cookie signing secret |
-| `ENCRYPTION_KEY` | 32-byte hex key for field encryption |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Min 64-char secrets (must differ) |
+| `JWT_ACCESS_EXPIRES_IN` | Access token TTL (default `15m`) |
+| `JWT_REFRESH_EXPIRES_IN` | Refresh token TTL (default `7d`) |
+| `JWT_REMEMBER_EXPIRES_IN` | Remember-me refresh TTL (default `30d`) |
+| `COOKIE_SECRET` / `ENCRYPTION_KEY` | Cookie signing, 32-byte hex field encryption |
+| `SMTP_*` | Email provider credentials + sender |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Seed admin credentials |
-| `SENTRY_DSN` | *(Production)* Sentry error tracking DSN |
-| `PAYMONGO_SECRET_KEY` | PayMongo secret key (e.g. `sk_live_...`) |
-| `PAYMONGO_WEBHOOK_SECRET` | PayMongo webhook verification secret |
-| `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` | PayPal Orders API credentials |
-| `PAYPAL_WEBHOOK_ID` | PayPal webhook ID for event verification |
-| `GROQ_API_KEY` | Groq API key for AI chat support |
-| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | Google reCAPTCHA v3 site key (frontend) |
-| `RECAPTCHA_SECRET` | Google reCAPTCHA v3 secret key (backend) |
-| `ENABLE_RECAPTCHA` | Enable reCAPTCHA validation (`true`/`false`) |
-| `ENABLE_EMAIL_VERIFICATION` | Require email verification on login (`true` in prod) |
+| `SENTRY_DSN` | (Production) error tracking |
+| `PAYMONGO_*` / `PAYPAL_*` | Payment credentials + webhook secrets |
+| `GROQ_API_KEY` | AI chat support |
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` / `RECAPTCHA_SECRET` / `ENABLE_RECAPTCHA` | reCAPTCHA v3 |
+| `ENABLE_EMAIL_VERIFICATION` | Require verified email on login |
+
+Bot-side env (`apps/telegram-bot/.env.example`): `BOT_TOKEN`, `OWNER_IDS`, plus optional platform-bridge and helper-account settings.
 
 Generate secrets with: `openssl rand -hex 64`
 
 ## CI/CD
 
-GitHub Actions runs on every push to `main` / `develop` and on pull requests:
+`.github/workflows/deploy.yml` on every push to `main`:
 
-1. **Lint** — ESLint on both API and Web
-2. **Unit Tests** — Jest with live Postgres + Redis service containers
-3. **Build** — `nest build` (API) + `next build` (Web)
-
-See `.github/workflows/ci.yml`.
+1. Lint + unit tests (live Postgres/Redis services)
+2. Playwright E2E suite
+3. Docker images to GHCR
+4. Deploy to VPS (bot ~8 min, web/api ~25 min)
+5. Post-deploy Lighthouse check
 
 ## Development Phases
 
-- [x] **Phase 1** — Architecture, infrastructure, DB schema, core backend foundation
-- [x] **Phase 2** — Authentication (register, login, JWT, email verification, password reset)
-- [x] **Phase 3** — User profiles (avatar, bio, social links, stats, trust score)
-- [x] **Phase 4** — Credit economy (wallet, transactions, optimistic-lock debit/credit)
-- [x] **Phase 5** — Task & Campaign system (create, assign, submit, auto-verify)
-- [x] **Phase 6** — Gamification (XP, levels, achievements, streaks, referrals)
-- [x] **Phase 7** — Anti-abuse systems (trust scores, abuse flags, rate limiting, reports)
-- [x] **Phase 8** — Admin dashboard (user mgmt, campaign moderation, reports, audit log)
-- [x] **Phase 9** — Analytics (platform overview, per-campaign funnel, personal stats, daily snapshot cron)
-- [x] **Phase 9+** — SUPER_ADMIN role management (promote/demote users, protect admin accounts)
-- [x] **Phase 10** — Production hardening (health check ✅, unit tests ✅, CI/CD ✅, Winston ✅, per-user rate limiting ✅, VPS deploy ✅ · live at https://engganyo.com)
-- [x] **Phase 10+** — Upload system (local VPS storage, multer-based, JWT-protected, Docker volume persistence)
-- [x] **Phase 10+** — Campaign ownership enforcement (frontend + backend)
-- [x] **Phase 10+** — Daily reward refactor (moved to dashboard)
-- [x] **Phase 10+** — React Query auth-aware hydration (social accounts)
-- [x] **Phase 10+** — Strict TypeScript compliance (no any types, no eslint-disable)
-- [x] **Phase 10.5** — Forum system (ForumTopic/Reply/Reaction, threaded replies, reactions, moderation, campaign-linked topics)
-- [x] **Phase 10.5** — AI Chat support (Groq API, ChatConversation/Message, human escalation, anonymous support)
-- [x] **Phase 10.5** — Real-time events (all 3 phases: wallet/deposits, tasks/campaigns, forum/gamification) via Socket.IO + Redis adapter; `refetchInterval` extended to 60s fallback
-- [x] **Phase 11** — Social verification: YouTube, Twitch, Spotify (OAuth + API); Twitter/X, TikTok, Instagram, Facebook, Telegram, Discord, TrustPilot, Google Reviews (manual proof); all 11 platforms admin-toggleable
-- [x] **Phase 11.5** — Progressive trust gates enforced in `TasksService` + `CampaignsService` (5 trust levels: NEW/LOW/MEDIUM/HIGH/VERIFIED)
-- [x] **Phase 12d** — Deposit system (PayMongo GCash/card, PayPal, USDT BEP-20, USDT Base, manual USDT); `DepositPackage` model; 3-step deposit UI; admin finances page
-- [x] **Phase 14+** — Weekly digest email (BullMQ-queued, admin trigger + test, user opt-out via `weeklyDigestEnabled`)
-- [x] **Phase 14+** — Announcement emailer (themes: blue/amber/rose, recipients: all/digest-enabled, placeholder guard, audit logged)
-- [x] **Phase 14+** — Disposable email detection on registration
-- [x] **Phase 14+** — Forgot-password frontend page
-- [x] **Phase 15** — Platform fees (10% base, configurable, `PlatformRevenue` model, `/admin/revenue` dashboard)
-- [x] **Phase 16 partial** — BullMQ queues for trust score recalculation + analytics snapshots; partial Redis caching (campaigns 5m, leaderboard 15m, trust scores 1h)
+- [x] Phases 1-9: architecture, auth, profiles, wallet, tasks/campaigns, gamification, anti-abuse, admin dashboard, analytics
+- [x] Phase 10: production hardening (health, tests, CI/CD, Winston, rate limits, VPS, https://engganyo.com)
+- [x] Phase 10.5: forum, AI chat support (Groq), Socket.IO real-time events
+- [x] Phase 11: social verification for 11 platforms, progressive trust gates
+- [x] Phase 12d: deposits (PayMongo GCash/card, PayPal, USDT BEP-20/Base, manual)
+- [x] Phase 14+: weekly digest, announcement emailer, disposable-email detection
+- [x] Phase 15-16: platform fees + revenue dashboard, BullMQ queues, Redis caching
+- [x] Telegram bot platform: guard features, clone bots, helper accounts (Telethon), channel tools
+- [x] Bot music player: YouTube streaming, queue/seek/repeat, stall watchdog, resume-after-restart
+- [x] Admin bot bridge: announcements, access control, directory, system controls from `/admin/telegrambot`
+- [x] Auth polish: remember-me sessions, refresh-race fix, persistent admin PIN, 2FA
 
 ## License
 
-Private — All rights reserved.
+Private - All rights reserved.

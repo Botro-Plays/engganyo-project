@@ -507,11 +507,8 @@ export function UserbotsSection() {
           <h2 className="text-lg font-semibold text-sc-text">Engganyo Helper accounts</h2>
         </div>
         <p className="mb-4 text-sm text-sc-muted">
-          Regular Telegram accounts that lift Bot API limits: a real member list for Tag Everyone and
-          full history wipes including messages older than 48 hours. Add each Helper to your groups
-          (as a member; as an admin for cleanups) so the bot can use it there. A proxy is spent only
-          when a new login code is requested - group work never consumes proxy data. Sessions stay
-          logged in across restarts. Telegram may still restrict or revoke sessions.
+          Real Telegram accounts that lift Bot API limits. Add each Helper to your groups so the
+          bot can use it there.
         </p>
         {error && (
           <div role="alert" className="mb-3 flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">

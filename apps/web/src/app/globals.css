@@ -493,6 +493,12 @@
   }
 }
 
+/* reCAPTCHA executes on auth flows only; inside /admin the badge is
+   dead chrome that overlaps controls. Hidden there, kept everywhere else. */
+body.admin-route .grecaptcha-badge {
+  display: none !important;
+}
+
 /* Rotating dashboard hero: each slide fades in on swap. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes hero-fade {

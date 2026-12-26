@@ -220,7 +220,7 @@ export class CampaignsService {
           // the worker opens the link, does the action, claims, gets paid.
           // Screenshot proof is only required when the creator opts into
           // manual review (autoVerify = false).
-          requiresProof: dto.requiresProof ?? !(dto.autoVerify ?? true),
+          requiresProof: (dto.autoVerify ?? true) ? false : (dto.requiresProof ?? true),
           proofInstructions: dto.proofInstructions,
           autoVerify: dto.autoVerify ?? true,
           // Campaigns created through the user-facing flow are personal,
@@ -644,6 +644,8 @@ export class CampaignsService {
           ...(dto.status !== undefined && { status: dto.status }),
           ...(dto.requiresProof !== undefined && { requiresProof: dto.requiresProof }),
           ...(dto.autoVerify !== undefined && { autoVerify: dto.autoVerify }),
+          // autoVerify never needs proof: enabling instant payout drops the flag.
+          ...(dto.autoVerify === true && { requiresProof: false }),
           ...(dto.taskType !== undefined && { taskType: dto.taskType }),
           ...(dto.targetCountries !== undefined && { targetCountries: dto.targetCountries }),
           ...((dto.totalSlots !== undefined || dto.creditPerTask !== undefined) && {

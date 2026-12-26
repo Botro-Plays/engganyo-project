@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Loader2, Save, Eye, EyeOff, CheckCircle2, AlertCircle, KeyRound,
-  Settings2, Download, AlertTriangle, RotateCcw, Trash2, X,
+  Settings2, Download, AlertTriangle, X,
   ShieldOff, ToggleLeft, Coins, Users, BarChart2, ScrollText,
   Megaphone, Mail, MessageSquare, CreditCard, Wallet, Bitcoin, DollarSign,
 } from 'lucide-react';
@@ -164,7 +164,7 @@ const EXPORT_TABLES = [
   { key: 'audit_logs',   label: 'Audit Logs',        icon: ScrollText, description: 'Admin action audit trail (latest 50,000 rows)' },
 ];
 
-type Tab = 'integrations' | 'email' | 'general' | 'finances' | 'export' | 'danger';
+type Tab = 'integrations' | 'email' | 'general' | 'finances' | 'export';
 
 // ─── Main Component ───────────────────────────────────────────
 export default function ServerConfigPage() {
@@ -192,14 +192,6 @@ export default function ServerConfigPage() {
   // Export state
   const [exportLoading, setExportLoading] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-
-  // Danger zone state
-  const [resetConfirm, setResetConfirm] = useState('');
-  const [resetResult, setResetResult] = useState<{ reset: boolean; keptAccounts: number } | null>(null);
-  const [resetError, setResetError] = useState<string | null>(null);
-  const [clearLogsResult, setClearLogsResult] = useState<{ deleted: number } | null>(null);
-  const [clearLogsError, setClearLogsError] = useState<string | null>(null);
-  const [showResetModal, setShowResetModal] = useState(false);
 
   // ── Queries ─────────────────────────────────────────────────
   const { data: oauthConfigs, isLoading: oauthLoading } = useQuery({
@@ -248,31 +240,6 @@ export default function ServerConfigPage() {
       setTimeout(() => setConfigNotice(null), 4000);
     },
     onError: (err) => setConfigNotice({ type: 'error', msg: getApiErrorMessage(err) }),
-  });
-
-  const clearLogsMutation = useMutation({
-    mutationFn: () => apiClient.delete<ApiResponse<{ deleted: number }>>('admin/system/audit-logs'),
-    onSuccess: (res) => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'audit-log'] });
-      setClearLogsResult(res.data.data ?? { deleted: 0 });
-      setClearLogsError(null);
-    },
-    onError: (err) => setClearLogsError(getApiErrorMessage(err)),
-  });
-
-  const resetMutation = useMutation({
-    mutationFn: () => apiClient.post<ApiResponse<{ reset: boolean; keptAccounts: number }>>('admin/system/reset', { confirmToken: 'RESET' }),
-    onSuccess: (res) => {
-      setResetResult(res.data.data ?? { reset: true, keptAccounts: 1 });
-      setResetError(null);
-      setShowResetModal(false);
-      setResetConfirm('');
-      void queryClient.invalidateQueries({ queryKey: ['admin'] });
-    },
-    onError: (err) => {
-      setResetError(getApiErrorMessage(err));
-      setShowResetModal(false);
-    },
   });
 
   const financeSaveMutation = useMutation({
@@ -340,7 +307,6 @@ export default function ServerConfigPage() {
     { id: 'general',      label: 'General',       icon: Settings2 },
     { id: 'finances',     label: 'Finances',      icon: Coins },
     { id: 'export',       label: 'Data Export',   icon: Download },
-    { id: 'danger',       label: 'Danger Zone',   icon: ShieldOff },
   ];
 
   return (
@@ -364,9 +330,7 @@ export default function ServerConfigPage() {
             onClick={() => setTab(t.id)}
             className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-all border-b-2 -mb-px ${
               tab === t.id
-                ? t.id === 'danger'
-                  ? 'border-red-500 text-red-400'
-                  : 'border-amber-500 text-amber-300'
+                ? 'border-amber-500 text-amber-300'
                 : 'border-transparent text-sc-dim hover:text-sc-text'
             }`}
           >
@@ -784,141 +748,6 @@ export default function ServerConfigPage() {
         </div>
       )}
 
-      {/* ── Tab: Danger Zone ── */}
-      {tab === 'danger' && (
-        <div className="space-y-4">
-          <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 flex items-start gap-2 mb-5">
-            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-            <p className="text-xs text-red-300/80">
-              <span className="font-semibold text-red-300">Warning:</span> Actions in this section are irreversible. They permanently delete data and cannot be undone. Proceed with extreme caution.
-            </p>
-          </div>
-
-          {/* Clear Audit Logs */}
-          <div className="card-glass rounded-xl p-5 border border-surface-border">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-orange-500/10 flex items-center justify-center shrink-0">
-                  <ScrollText className="w-4 h-4 text-orange-400" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-sc-text">Clear Audit Logs</p>
-                  <p className="text-xs text-sc-dim mt-0.5">Permanently delete all audit log entries. A single record of this action will be kept.</p>
-                </div>
-              </div>
-              <button
-                onClick={() => clearLogsMutation.mutate()}
-                disabled={clearLogsMutation.isPending}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/30 text-orange-400 text-xs font-medium transition-all disabled:opacity-50"
-              >
-                {clearLogsMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                Clear Logs
-              </button>
-            </div>
-            {clearLogsResult && (
-              <div className="mt-3 px-3 py-2 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {clearLogsResult.deleted.toLocaleString()} log entries deleted.
-              </div>
-            )}
-            {clearLogsError && (
-              <div className="mt-3 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs">{clearLogsError}</div>
-            )}
-          </div>
-
-          {/* Reset Database */}
-          <div className="card-glass rounded-xl p-5 border border-red-500/20">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-red-500/10 flex items-center justify-center shrink-0">
-                  <RotateCcw className="w-4 h-4 text-red-400" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-sc-text">Reset Database</p>
-                  <p className="text-xs text-sc-dim mt-0.5">
-                    Delete <span className="text-red-400 font-medium">all data</span> - users, campaigns, tasks, transactions, reports, analytics - except SUPER_ADMIN accounts. SUPER_ADMIN wallets will be reset to the configured welcome credits.
-                  </p>
-                  <ul className="mt-2 space-y-0.5 text-xs text-sc-dim">
-                    <li>• All regular users and their data are permanently deleted</li>
-                    <li>• All campaigns, completions, and transactions are purged</li>
-                    <li>• Analytics snapshots and audit logs are cleared</li>
-                    <li>• SUPER_ADMIN accounts are kept, credits + XP reset</li>
-                    <li>• Platform config and OAuth credentials are preserved</li>
-                  </ul>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowResetModal(true)}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 text-red-400 text-xs font-medium transition-all"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reset
-              </button>
-            </div>
-            {resetResult && (
-              <div className="mt-3 px-3 py-2 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Database reset complete. {resetResult.keptAccounts} SUPER_ADMIN account{resetResult.keptAccounts !== 1 ? 's' : ''} preserved.
-              </div>
-            )}
-            {resetError && (
-              <div className="mt-3 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs">{resetError}</div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── Reset confirmation modal ── */}
-      {showResetModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div className="max-h-[90vh] overflow-y-auto w-full max-w-md card-glass rounded-2xl p-6 border border-red-500/30">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <RotateCcw className="w-5 h-5 text-red-400" />
-                <h2 className="text-base font-semibold text-sc-text">Confirm Database Reset</h2>
-              </div>
-              <button onClick={() => { setShowResetModal(false); setResetConfirm(''); }} className="text-sc-dim hover:text-sc-text">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mb-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20">
-              <p className="text-xs text-red-300 leading-relaxed">
-                This will permanently delete <strong>all platform data</strong> except your SUPER_ADMIN account(s). This action <strong>cannot be undone</strong>.
-              </p>
-            </div>
-
-            <div className="mb-4">
-              <label className="block text-xs font-medium text-sc-muted mb-1.5">
-                Type <span className="text-red-400 font-mono font-bold">RESET</span> to confirm
-              </label>
-              <input
-                value={resetConfirm}
-                onChange={(e) => setResetConfirm(e.target.value)}
-                placeholder="RESET"
-                className="w-full bg-surface-hover border border-red-500/30 rounded-lg px-3 py-2 text-sm text-sc-text placeholder-sc-dim focus:outline-none focus:ring-2 focus:ring-red-500 font-mono"
-              />
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => { setShowResetModal(false); setResetConfirm(''); }}
-                className="flex-1 px-4 py-2 rounded-lg border border-surface-border text-sc-muted hover:text-sc-text text-sm transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => resetMutation.mutate()}
-                disabled={resetConfirm !== 'RESET' || resetMutation.isPending}
-                className="flex-1 flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-sc-text text-sm font-medium px-4 py-2 rounded-lg transition-all"
-              >
-                {resetMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                Reset Database
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

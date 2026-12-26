@@ -107,8 +107,7 @@ function CommandLogSection() {
         <div>
           <h2 className="text-base font-semibold text-sc-text">Command log</h2>
           <p className="mt-1 text-sm text-sc-muted">
-            Every request this panel sends to the bot, audited in the platform database. The table
-            refreshes every 10 seconds.
+            Requests this panel sent to the bot. Refreshes every 10 seconds.
           </p>
         </div>
         <button
@@ -197,8 +196,7 @@ export default function TelegramBotAdminPage() {
           Telegram Bot Admin
         </h1>
         <p className="mt-1 max-w-3xl text-sm text-sc-muted">
-          Send announcements, manage the blocklist, and control the bot runtime. All bot info is
-          mirrored in the platform database, so this page loads fast and the bot does less work.
+          Send announcements, manage the blocklist, and control the bot runtime.
         </p>
       </div>
 
