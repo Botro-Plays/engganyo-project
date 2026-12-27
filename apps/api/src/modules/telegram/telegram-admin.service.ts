@@ -298,7 +298,8 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
         throw new BadRequestException('force must be a boolean');
       if (params.autoProxy !== undefined && typeof params.autoProxy !== 'boolean')
         throw new BadRequestException('autoProxy must be a boolean');
-      if (params.autoProxy === false && !params.proxyHost && !params.proxyKey &&
+      booleanParam(params, 'direct');
+      if (params.autoProxy === false && params.direct !== true && !params.proxyHost && !params.proxyKey &&
         !(params.accountId && params.keepProxy === true))
         throw new BadRequestException('A proxy is required. Direct Helper login is disabled.');
       if (params.country !== undefined && !/^[A-Z]{2}$/i.test(String(params.country)))

@@ -32,12 +32,40 @@ describe('telegram bot admin validation - no database required', () => {
   const service = new TelegramAdminService({} as PrismaService, cfg());
   const fakeTelegramToken = ['123456', 'abcdefghijklmnopqrstuvwxyz'].join(':');
 
-  it('rejects explicit direct Helper login before storing a command', async () => {
+  it('rejects implicit direct Helper login before storing a command', async () => {
     await expect(service.createCommand('admin', {
       type: 'USERBOT_START_LOGIN',
       params: { apiId: 123, apiHash: 'fixture', phone: '+15550000001', autoProxy: false },
       requestKey: 'no-direct',
     })).rejects.toThrow('Direct Helper login is disabled');
+  });
+
+  it('lets an explicit direct login through validation and seals it for the bot', async () => {
+    const saved: Record<string, unknown>[] = [];
+    const tx = {
+      telegramBotAdminCommand: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          saved.push(data);
+          return { ...data, id: 'fixture-command' };
+        },
+      },
+      auditLog: { create: async () => ({}) },
+    };
+    const mock = { $transaction: async (cb: (value: typeof tx) => unknown) => cb(tx) };
+    const sealed = new TelegramAdminService(mock as unknown as PrismaService,
+      new ConfigService({ app: { telegram: { botServiceKey: 'fixture-seal-key' } } }));
+    await sealed.createCommand('admin', {
+      type: 'USERBOT_START_LOGIN',
+      params: { apiId: 123, apiHash: 'fixture', phone: '+15550000001', autoProxy: false, direct: true },
+      requestKey: 'direct-ok',
+    });
+    expect(saved.length).toBe(1);
+    const blob = Buffer.from((saved[0].params as { _sealed: string })._sealed, 'base64');
+    const decipher = createDecipheriv('aes-256-gcm',
+      createHash('sha256').update('fixture-seal-key').digest(), blob.subarray(0, 12));
+    decipher.setAuthTag(blob.subarray(-16));
+    const opened = Buffer.concat([decipher.update(blob.subarray(12, -16)), decipher.final()]);
+    expect(JSON.parse(opened.toString())).toMatchObject({ direct: true, autoProxy: false });
   });
 
   it('seals 2FA and proxy credentials before persistence and supports stored-account re-login', async () => {
