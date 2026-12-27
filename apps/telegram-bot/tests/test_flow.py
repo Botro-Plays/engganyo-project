@@ -1917,10 +1917,12 @@ async def main():
         res = json.loads(res)
     res = [(r.to_dict() if hasattr(r, "to_dict") else r) for r in (res or [])]
     check("exactly one promo card is offered", len(res) == 1, res)
-    photo = res[0] if res else {}
-    check("the card carries the social banner", "engganyo.com" in (photo.get("photo_url") or ""), res)
-    check("the promo text pitches Sub4Sub and referrals", "Sub4Sub" in (photo.get("caption") or ""), photo)
-    kb = photo.get("reply_markup") or {}
+    card = res[0] if res else {}
+    imc = card.get("input_message_content") or {}
+    check("the card is text so photo-blocked groups can send it", card.get("type") == "article", card)
+    check("the site preview still shows the banner", "engganyo.com" in str(imc.get("link_preview_options") or ""), imc)
+    check("the promo text pitches Sub4Sub and referrals", "Sub4Sub" in (imc.get("message_text") or ""), imc)
+    kb = card.get("reply_markup") or {}
     if isinstance(kb, str):
         kb = json.loads(kb)
     btns = [b for r in (kb.get("inline_keyboard") or []) for b in r]
