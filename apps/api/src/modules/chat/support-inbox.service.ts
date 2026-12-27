@@ -16,11 +16,11 @@ interface ImapConfig {
   mailbox: string;
 }
 
-/** Polls the support mailbox and folds email replies back into their support
-   conversations. Replies are matched by the References anchor
-   (<chat-{id}@engganyo.com>) or the "ENG-{id}" ref token in the subject or
-   body, and only accepted when the From address is the conversation owner's
-   account email - anyone can forward a ref, only the owner can post. */
+/** Polls the support mailbox and folds email into the support queue. A mail
+   that matches a conversation (References anchor or "ENG-{id}" token) is
+   appended as a reply once the sender proves to be the ticket owner. Any
+   other mail opens a new EMAIL ticket in the human queue and gets a receipt,
+   so contact@ works like a real support desk. */
 @Injectable()
 export class SupportInboxService {
   private readonly logger = new Logger(SupportInboxService.name);
@@ -93,8 +93,22 @@ export class SupportInboxService {
       if (fetched === false || !fetched.source) return;
       const parsed = await simpleParser(fetched.source);
 
+      const fromAddress = parsed.from?.value?.[0]?.address?.toLowerCase() ?? '';
+      const fromName = parsed.from?.value?.[0]?.name || null;
+      const body = this.extractReplyText(parsed.text ?? '', parsed.html);
       const conversationId = this.extractConversationId(parsed);
+
+      // No conversation match: a fresh email opens a new ticket.
       if (!conversationId) {
+        if (fromAddress && body) {
+          const newId = await this.chatService.ingestEmailTicket(
+            fromAddress,
+            fromName,
+            parsed.subject ?? null,
+            body,
+          );
+          this.logger.log(`Email ticket ${newId} opened from ${fromAddress}`);
+        }
         await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true });
         return;
       }
@@ -103,9 +117,9 @@ export class SupportInboxService {
         where: { id: conversationId },
         include: { user: { select: { email: true } } },
       });
-      const fromAddress = parsed.from?.value?.[0]?.address?.toLowerCase() ?? '';
+      const ownerEmail = (convo?.user?.email ?? convo?.guestEmail)?.toLowerCase();
 
-      if (!convo?.user?.email || convo.user.email.toLowerCase() !== fromAddress) {
+      if (!ownerEmail || ownerEmail !== fromAddress) {
         this.logger.warn(
           `Email reply rejected for ${conversationId}: sender ${fromAddress || 'unknown'} does not own the conversation`,
         );
@@ -113,7 +127,6 @@ export class SupportInboxService {
         return;
       }
 
-      const body = this.extractReplyText(parsed.text ?? '', parsed.html);
       if (body) {
         const ok = await this.chatService.ingestEmailReply(conversationId, body);
         if (ok) {

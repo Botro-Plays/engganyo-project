@@ -113,8 +113,11 @@ export class ChatService {
       data: { updatedAt: new Date() },
     });
 
-    // If conversation is handled by human, don't call AI
-    if (conversation.status === ChatStatus.HUMAN_HANDLING) {
+    // If a human handles or will handle the conversation, don't call AI
+    if (
+      conversation.status === ChatStatus.HUMAN_HANDLING ||
+      conversation.status === ChatStatus.PENDING_HUMAN
+    ) {
       return {
         message: 'Your message has been sent to our support team. They will respond shortly.',
         conversationId: conversation.id,
@@ -431,7 +434,7 @@ Important:
     });
 
     // Email the user after a short delay; bursts of replies batch into one email.
-    if (conversation.userId) {
+    if (conversation.userId || conversation.guestEmail) {
       try {
         await this.emailService.queueSupportReplyEmail(conversation.id);
       } catch (err) {
@@ -452,6 +455,113 @@ Important:
     return { success: true };
   }
 
+  /** Public request: escalate the widget conversation to a human. Same
+     ownership rules as sendMessage. Idempotent: re-requesting while already
+     pending or handled just reports status. A receipt email goes out when
+     an address is on file. */
+  async requestHuman(
+    conversationId: string,
+    userId: string | null,
+    ipAddress: string | null,
+  ): Promise<ChatResponseDto> {
+    const conversation = await this.prisma.chatConversation.findUnique({
+      where: { id: conversationId },
+      include: { user: { select: { email: true } } },
+    });
+    if (!conversation) {
+      throw new UnauthorizedException('Conversation not found');
+    }
+    if (userId && conversation.userId !== userId) {
+      throw new UnauthorizedException('Access denied');
+    }
+    if (!userId && (!conversation.ipAddress || conversation.ipAddress !== ipAddress)) {
+      throw new UnauthorizedException('Access denied');
+    }
+    if (conversation.status === ChatStatus.CLOSED) {
+      throw new UnauthorizedException('Conversation is closed');
+    }
+
+    if (
+      conversation.status === ChatStatus.AI_HANDLING ||
+      conversation.status === ChatStatus.PENDING_HUMAN
+    ) {
+      const firstRequest = conversation.status === ChatStatus.AI_HANDLING;
+      await this.prisma.chatConversation.update({
+        where: { id: conversationId },
+        data: { status: ChatStatus.PENDING_HUMAN, updatedAt: new Date() },
+      });
+      if (firstRequest) {
+        await this.prisma.chatMessage.create({
+          data: {
+            conversationId,
+            role: ChatRole.ASSISTANT,
+            content:
+              'You are in the human support queue now. An agent will reply here soon. Keep this chat open or check your email for updates.',
+            isHuman: false,
+          },
+        });
+        if (conversation.user?.email || conversation.guestEmail) {
+          try {
+            await this.emailService.queueSupportReceiptEmail(conversationId);
+          } catch (err) {
+            this.logger.warn(`Support-receipt email queueing failed for ${conversationId}: ${err}`);
+          }
+        }
+      }
+    }
+
+    return {
+      message: 'A human agent has been requested. They will reply here soon.',
+      conversationId,
+      isHuman: true,
+      status: ChatStatus.PENDING_HUMAN,
+    };
+  }
+
+  /** Creates a support ticket from an inbound email. When the sender owns an
+     account the ticket links to it; otherwise the guest email/name carry the
+     identity. Always lands in the human queue and emails back a receipt. */
+  async ingestEmailTicket(
+    fromEmail: string,
+    fromName: string | null,
+    subject: string | null,
+    content: string,
+  ): Promise<string> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: fromEmail },
+      select: { id: true },
+    });
+
+    const conversation = await this.prisma.chatConversation.create({
+      data: {
+        userId: user?.id ?? null,
+        guestEmail: user ? null : fromEmail,
+        guestName: user ? null : fromName,
+        subject: subject?.slice(0, 200) ?? null,
+        source: 'EMAIL',
+        status: ChatStatus.PENDING_HUMAN,
+      },
+    });
+
+    await this.prisma.chatMessage.create({
+      data: {
+        conversationId: conversation.id,
+        role: ChatRole.USER,
+        content,
+        isHuman: false,
+        viaEmail: true,
+      },
+    });
+
+    try {
+      await this.emailService.queueSupportReceiptEmail(conversation.id);
+    } catch (err) {
+      this.logger.warn(`Support-receipt email queueing failed for ${conversation.id}: ${err}`);
+    }
+
+    return conversation.id;
+  }
+
   /** Appends a user's email reply to their conversation. Sender identity is
      verified by the inbox poller before this is called. A closed thread
      reopens to the human queue so the reply is not lost. */
@@ -467,6 +577,7 @@ Important:
         role: ChatRole.USER,
         content,
         isHuman: false,
+        viaEmail: true,
       },
     });
 

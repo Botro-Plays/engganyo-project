@@ -9,6 +9,7 @@ import {
   Maximize2,
   RefreshCw,
   GripVertical,
+  Clock,
 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
@@ -143,6 +144,7 @@ export function ChatWidget() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [humanRequested, setHumanRequested] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
 
   // ── Draggable dock offset (desktop only); mobile ignores pos and uses a sheet ──
@@ -431,6 +433,7 @@ export function ChatWidget() {
   const startNewConversation = () => {
     setMessages([]);
     setConversationId(null);
+    setHumanRequested(false);
     setInput('');
   };
 
@@ -461,6 +464,9 @@ export function ChatWidget() {
       const data = res.data.data;
 
       setConversationId(data.conversationId);
+      if (data.status === 'PENDING_HUMAN' || data.status === 'HUMAN_HANDLING') {
+        setHumanRequested(true);
+      }
       setMessages((prev) => [
         ...prev,
         { role: 'assistant', content: data.message, isHuman: data.isHuman },
@@ -478,6 +484,34 @@ export function ChatWidget() {
 
   const sendMessage = () => {
     sendMessageWithMessage();
+  };
+
+  // Escalate to the human queue. Needs a conversation to exist, so the
+  // button only appears after the first message. Replies keep working -
+  // they queue for the agent instead of going to the AI.
+  const requestHuman = async () => {
+    if (!conversationId || sendBusyRef.current) return;
+    sendBusyRef.current = true;
+    setIsLoading(true);
+    try {
+      const res = await apiClient.post<ApiResponse<ChatResponse>>('chat/request-human', {
+        conversationId,
+      });
+      const data = res.data.data;
+      setHumanRequested(true);
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: data.message, isHuman: true },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: 'Sorry, something went wrong. Please try again.' },
+      ]);
+    } finally {
+      sendBusyRef.current = false;
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -863,6 +897,21 @@ export function ChatWidget() {
                 <Send className="h-4 w-4" />
               </button>
             </div>
+            {conversationId && !humanRequested && (
+              <button
+                onClick={requestHuman}
+                disabled={isLoading}
+                className="mt-2 w-full text-center text-xs text-sc-dim transition-colors hover:text-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 disabled:opacity-50"
+              >
+                Talk to a human agent
+              </button>
+            )}
+            {humanRequested && (
+              <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-amber-400">
+                <Clock className="h-3 w-3" />
+                Waiting for a human agent - your messages are queued
+              </p>
+            )}
           </div>
         </>
       )}

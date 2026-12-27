@@ -1852,8 +1852,13 @@ model ChatConversation {
   userId    String? @map("user_id") // null for anonymous users
   ipAddress String? @map("ip_address") // for anonymous users
 
+  source     ChatSource @default(CHAT)
   status     ChatStatus @default(AI_HANDLING)
   assignedTo String?    @map("assigned_to") // admin userId when transferred to human
+  // Email tickets from senders without an account keep their identity here.
+  guestEmail String? @map("guest_email")
+  guestName  String? @map("guest_name")
+  subject    String? // inbound email subject; null for widget chats
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1876,6 +1881,7 @@ model ChatMessage {
   content        String
   isHuman        Boolean  @default(false) @map("is_human") // true if sent by human agent
   emailedAt      DateTime? @map("emailed_at") // set once the message has been delivered to the user's inbox
+  viaEmail       Boolean   @default(false) @map("via_email") // true when the message arrived through the support mailbox
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -1891,6 +1897,11 @@ enum ChatStatus {
   PENDING_HUMAN
   HUMAN_HANDLING
   CLOSED
+}
+
+enum ChatSource {
+  CHAT
+  EMAIL
 }
 
 enum ChatRole {

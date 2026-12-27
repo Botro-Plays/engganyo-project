@@ -8,7 +8,7 @@ import { UnsubscribeService } from './unsubscribe.service';
 import { PrismaService } from '../../database/prisma.service';
 
 import { EMAIL_QUEUE, EMAIL_JOBS } from './email.service';
-import { verificationEmailTemplate, passwordResetEmailTemplate, twoFactorEmailTemplate, weeklyDigestEmailTemplate, announcementEmailTemplate, campaignInviteEmailTemplate, supportReplyEmailTemplate } from './email.templates';
+import { verificationEmailTemplate, passwordResetEmailTemplate, twoFactorEmailTemplate, weeklyDigestEmailTemplate, announcementEmailTemplate, campaignInviteEmailTemplate, supportReplyEmailTemplate, supportReceiptEmailTemplate } from './email.templates';
 
 interface EmailJobData {
   to: string;
@@ -160,9 +160,9 @@ export class EmailProcessor {
     });
     if (claimed.count === 0) return;
 
-    const to = convo.user?.email;
+    const to = convo.user?.email ?? convo.guestEmail;
     if (!to) {
-      this.logger.debug(`Support reply skipped, no user email on conversation ${conversationId}`);
+      this.logger.debug(`Support reply skipped, no email on conversation ${conversationId}`);
       return;
     }
 
@@ -173,7 +173,7 @@ export class EmailProcessor {
     if (!messages.length) return;
 
     const agentName = convo.agent?.displayName || convo.agent?.username || 'Engganyo Support';
-    const name = convo.user?.displayName || convo.user?.username || 'there';
+    const name = convo.user?.displayName || convo.user?.username || convo.guestName || 'there';
     const supportEmail = this.config.get<string>('email.supportEmail', '');
     const imapHost = this.config.get<string>('email.imap.host', '');
     const frontendUrl = this.config.get<string>('app.frontendUrl', 'https://engganyo.com');
@@ -197,6 +197,52 @@ export class EmailProcessor {
     });
 
     this.logger.log(`Support reply emailed → ${to} (${messages.length} message(s), conv ${conversationId})`);
+  }
+
+  /** "We received your message" receipt for a new ticket (widget escalation
+     or inbound email). Anchored to the same thread id so a reply folds back
+     into the conversation. */
+  @Process(EMAIL_JOBS.SEND_SUPPORT_RECEIPT)
+  async handleSupportReceipt(job: Job<{ conversationId: string }>): Promise<void> {
+    const { conversationId } = job.data;
+    const convo = await this.prisma.chatConversation.findUnique({
+      where: { id: conversationId },
+      include: {
+        user: { select: { email: true, username: true, displayName: true } },
+        messages: { orderBy: { createdAt: 'asc' }, take: 1 },
+      },
+    });
+    if (!convo) return;
+
+    const to = convo.user?.email ?? convo.guestEmail;
+    if (!to) {
+      this.logger.debug(`Support receipt skipped, no email on conversation ${conversationId}`);
+      return;
+    }
+
+    const name = convo.user?.displayName || convo.user?.username || convo.guestName || 'there';
+    const supportEmail = this.config.get<string>('email.supportEmail', '');
+    const imapHost = this.config.get<string>('email.imap.host', '');
+    const frontendUrl = this.config.get<string>('app.frontendUrl', 'https://engganyo.com');
+    const canReplyByEmail = !!supportEmail && !!imapHost;
+    const firstUserMessage = convo.messages.find((m) => m.role === ChatRole.USER);
+
+    await this.smtp.sendMail({
+      to,
+      subject: `Engganyo Support - we received your message [ENG-${conversationId}]`,
+      html: supportReceiptEmailTemplate({
+        name,
+        summary: firstUserMessage?.content ?? '',
+        chatUrl: `${frontendUrl}/contact`,
+        refToken: `ENG-${conversationId}`,
+        canReplyByEmail,
+        viaEmail: convo.source === 'EMAIL',
+      }),
+      replyTo: supportEmail || undefined,
+      references: [`<chat-${conversationId}@engganyo.com>`],
+    });
+
+    this.logger.log(`Support receipt emailed → ${to} (conv ${conversationId})`);
   }
 
   @OnQueueFailed()

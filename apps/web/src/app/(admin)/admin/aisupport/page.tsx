@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageSquare, Send, User, Clock, ChevronLeft, ChevronRight, Loader2, AlertTriangle, Trash2, X, RotateCcw, Search } from 'lucide-react';
+import { MessageSquare, Send, User, Clock, ChevronLeft, ChevronRight, Loader2, AlertTriangle, Trash2, X, RotateCcw, Search, Mail } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
@@ -13,6 +13,8 @@ interface ChatMessage {
   role: string;
   content: string;
   isHuman: boolean;
+  viaEmail: boolean;
+  emailedAt: string | null;
   createdAt: string;
 }
 
@@ -21,7 +23,11 @@ interface ChatConversation {
   userId: string | null;
   ipAddress: string | null;
   status: string;
+  source: string;
   assignedTo: string | null;
+  guestEmail: string | null;
+  guestName: string | null;
+  subject: string | null;
   createdAt: string;
   updatedAt: string;
   user: {
@@ -66,6 +72,7 @@ export default function AdminAiSupportPage() {
       );
       return res.data.data;
     },
+    refetchInterval: 15_000, // inbox-style: new email tickets and replies show up on their own
   });
 
   const transferMutation = useMutation({
@@ -142,6 +149,7 @@ export default function AdminAiSupportPage() {
       return res.data.data;
     },
     enabled: !!selectedChat,
+    refetchInterval: 10_000,
   });
 
   const handleTransfer = (chatId: string) => {
@@ -200,6 +208,9 @@ export default function AdminAiSupportPage() {
         c.user?.username?.toLowerCase().includes(term) ||
         c.user?.email?.toLowerCase().includes(term) ||
         c.user?.displayName?.toLowerCase().includes(term) ||
+        c.guestEmail?.toLowerCase().includes(term) ||
+        c.guestName?.toLowerCase().includes(term) ||
+        c.subject?.toLowerCase().includes(term) ||
         c.messages?.some((m) => m.content.toLowerCase().includes(term)) ||
         c.id.toLowerCase().includes(term),
       );
@@ -222,8 +233,8 @@ export default function AdminAiSupportPage() {
     <div className="-m-6 -mb-[calc(9rem_+_var(--consent-bar-h,0px))] flex h-[calc(100dvh-3.5rem-var(--consent-bar-h,0px))] flex-col">
       <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 pt-4 pb-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-sc-text leading-tight">AI Support</h1>
-          <p className="text-xs text-sc-muted hidden sm:block">Manage and respond to AI chat conversations</p>
+          <h1 className="text-lg font-bold text-sc-text leading-tight">Support</h1>
+          <p className="text-xs text-sc-muted hidden sm:block">Chat and email tickets in one inbox</p>
         </div>
         <button
           onClick={handleDeleteAll}
@@ -297,9 +308,13 @@ export default function AdminAiSupportPage() {
                 >
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <div className="flex items-center gap-2 min-w-0">
-                      <User className="w-4 h-4 text-sc-dim shrink-0" />
+                      {chat.source === 'EMAIL' ? (
+                        <Mail className="w-4 h-4 text-amber-400 shrink-0" aria-label="Email ticket" />
+                      ) : (
+                        <MessageSquare className="w-4 h-4 text-sc-dim shrink-0" aria-label="Chat ticket" />
+                      )}
                       <span className="text-sm font-medium text-sc-text truncate">
-                        {chat.user?.username || 'Anonymous'}
+                        {chat.user?.username || chat.guestName || 'Anonymous'}
                       </span>
                     </div>
                     <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${STATUS_COLORS[chat.status]}`}>
@@ -308,6 +323,7 @@ export default function AdminAiSupportPage() {
                   </div>
                   {chat.messages?.length > 0 && (
                     <p className="text-xs text-sc-dim truncate mb-1">
+                      {chat.source === 'EMAIL' && chat.subject ? `${chat.subject} · ` : ''}
                       {chat.messages[chat.messages.length - 1].content}
                     </p>
                   )}
@@ -348,16 +364,28 @@ export default function AdminAiSupportPage() {
                     <ChevronLeft className="w-5 h-5" />
                   </button>
                   <div className="min-w-0">
-                    <h3 className="font-semibold text-sc-text truncate">
-                      {currentChat.user?.username || 'Anonymous User'}
-                    </h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-semibold text-sc-text truncate">
+                        {currentChat.user?.username || currentChat.guestName || 'Anonymous User'}
+                      </h3>
+                      <span className={`shrink-0 inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
+                        currentChat.source === 'EMAIL'
+                          ? 'text-amber-400 bg-amber-500/10'
+                          : 'text-blue-400 bg-blue-500/10'
+                      }`}>
+                        {currentChat.source === 'EMAIL' ? <Mail className="w-3 h-3" /> : <MessageSquare className="w-3 h-3" />}
+                        {currentChat.source === 'EMAIL' ? 'Email' : 'Chat'}
+                      </span>
+                    </div>
                     <p className="text-xs text-sc-dim truncate">
-                      {currentChat.user?.email || currentChat.ipAddress || 'Unknown'}
+                      {currentChat.user?.email || currentChat.guestEmail || currentChat.ipAddress || 'Unknown'}
+                      {' · '}ENG-{currentChat.id.slice(0, 8)}
+                      {currentChat.subject ? ` · ${currentChat.subject}` : ''}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  {currentChat.status === 'AI_HANDLING' && (
+                  {(currentChat.status === 'AI_HANDLING' || currentChat.status === 'PENDING_HUMAN') && (
                     <button
                       onClick={() => handleTransfer(currentChat.id)}
                       disabled={transferMutation.isPending}
@@ -450,14 +478,18 @@ export default function AdminAiSupportPage() {
                               : 'text-sc-dim'
                           }`}>
                             {isPerson
-                              ? (currentChat.user?.displayName || currentChat.user?.username || 'Guest')
+                              ? (currentChat.user?.displayName || currentChat.user?.username || currentChat.guestName || 'Guest')
                               : msg.isHuman
                               ? 'You'
                               : 'AI'}
+                            {msg.viaEmail && <span className="text-amber-400/80"> · via email</span>}
                           </p>
                           <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                           <p className="text-xs text-sc-dim mt-1">
                             {formatDate(msg.createdAt)}
+                            {!isPerson && msg.isHuman && msg.emailedAt && (
+                              <span className="text-sc-dim"> · emailed</span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -467,8 +499,8 @@ export default function AdminAiSupportPage() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Input */}
-              {currentChat.status === 'HUMAN_HANDLING' && (
+              {/* Input - reply is open while a human owns or is about to own the ticket */}
+              {(currentChat.status === 'HUMAN_HANDLING' || currentChat.status === 'PENDING_HUMAN') && (
                 <div className="shrink-0 p-4 border-t border-surface-border">
                   <div className="flex gap-2">
                     <input

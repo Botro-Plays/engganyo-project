@@ -27,7 +27,7 @@ const navItems = [
   { href: '/admin/finances', icon: Banknote, label: 'Finances' },
   { href: '/admin/users', icon: Users, label: 'Users' },
   { href: '/admin/campaigns', icon: Megaphone, label: 'Campaigns' },
-  { href: '/admin/aisupport', icon: MessageSquare, label: 'AI Support' },
+  { href: '/admin/aisupport', icon: MessageSquare, label: 'Support' },
   { href: '/admin/chatmoderation', icon: MessageSquare, label: 'Chat Moderation' },
   { href: '/admin/rooms', icon: Swords, label: 'P2P Rooms' },
   { href: '/admin/forum', icon: MessageSquare, label: 'Forum' },

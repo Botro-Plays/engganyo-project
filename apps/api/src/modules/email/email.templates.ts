@@ -693,6 +693,61 @@ export function supportReplyEmailTemplate(data: {
   return baseLayout(content, 'You have a new reply from Engganyo support.');
 }
 
+/* ─── Support receipt ───────────────────────────────────────────────────
+   Sent once when a ticket opens (widget escalation or inbound email). Shows
+   the ticket ref and quotes the first message so the sender can confirm we
+   got the right thing. */
+
+export function supportReceiptEmailTemplate(data: {
+  name: string;
+  summary: string;
+  chatUrl: string;
+  refToken: string;
+  canReplyByEmail: boolean;
+  viaEmail: boolean;
+}): string {
+  const summary = data.summary.trim().slice(0, 400);
+  const summaryPanel = summary
+    ? `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+        <tr>
+          <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};padding:16px 20px;">
+            <p style="margin:0 0 6px;font-size:11px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};">Your message</p>
+            <p style="margin:0;font-size:14px;color:${PX.text};line-height:1.7;font-weight:600;font-family:${PX.sans};">${escHtml(summary).replace(/\n/g, '<br/>')}</p>
+          </td>
+        </tr>
+      </table>`
+    : '';
+
+  const note = data.canReplyByEmail
+    ? `Reply directly to this email - your reply is added to the conversation automatically. ` +
+      `Keep the subject line as it is.<br/><span style="font-family:${PX.mono};">Ticket ref: ${escHtml(data.refToken)}</span>`
+    : `Ticket ref: <span style="font-family:${PX.mono};">${escHtml(data.refToken)}</span><br/>A support agent will reply to you${data.viaEmail ? ' by email' : ' in the support chat'} soon.`;
+
+  const content = `
+    ${cardHead(
+      'Support',
+      PX.brand,
+      'We received your message',
+      `Hi <strong style="color:${PX.text};">${escHtml(data.name)}</strong>, thanks for reaching out. Your support ticket is open and an agent will get back to you.`,
+    )}
+    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+      ${summaryPanel ? `<tr><td class="px-pad" style="padding:22px 36px 8px;">${summaryPanel}</td></tr>` : ''}
+      <tr>
+        <td class="px-pad" align="center" style="padding:18px 36px 20px;">
+          ${ctaButton(data.chatUrl, 'Open support chat', PX.brand)}
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" style="padding:0 36px 34px;">
+          ${noteBox(note)}
+        </td>
+      </tr>
+    </table>
+  `;
+
+  return baseLayout(content, 'We received your support message.');
+}
+
 /** Plain-text alternative derived from the HTML version, so every outgoing
    email is multipart/alternative. Filters score HTML-only mail worse, and
    clients that block HTML still get a readable message. Links keep their URL. */

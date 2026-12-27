@@ -55,6 +55,24 @@ export class ChatController {
     return this.chatService.sendMessage(userId, ipAddress, dto);
   }
 
+  @Post('request-human')
+  @Public()
+  @UserRateLimit({ limit: 10, ttl: 60, scope: 'chat' })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Escalate the conversation to a human agent' })
+  async requestHuman(
+    @Body() dto: { conversationId: string },
+    @CurrentUser() user: JwtPayload | null,
+    @Req() req: Request,
+  ): Promise<ChatResponseDto> {
+    let userId = user?.sub || null;
+    if (!userId) {
+      userId = this.extractUserIdFromToken(req);
+    }
+    const ipAddress = this.getClientIp(req);
+    return this.chatService.requestHuman(dto.conversationId, userId, ipAddress);
+  }
+
   private getClientIp(req: Request): string {
     return req.ip || req.socket.remoteAddress || req.connection.remoteAddress || 'unknown';
   }
