@@ -1,8 +1,9 @@
 """Inline promo: typing @botname in any chat offers a one-tap Engganyo card.
 
-A single text result - photos stay off on purpose because plenty of groups
-block media. The site's link preview still pulls the banner image, and the
-Website + Join Group buttons ride along.
+A single text result so every group accepts it: photo-blocked groups reject
+media and preview-blocked groups reject webpage previews (CHAT_WEBPAGE_FORBIDDEN),
+so the preview is disabled - the site stays a tappable link and the buttons
+carry Website + Join Group.
 Needs /setinline enabled once in @BotFather - inline queries stay off otherwise.
 """
 from __future__ import annotations
@@ -48,7 +49,7 @@ def _results() -> list:
             thumbnail_url=PROMO_PHOTO,
             input_message_content=InputTextMessageContent(
                 _text(),
-                link_preview_options=LinkPreviewOptions(url=SITE_URL, prefer_large_media=True),
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
             ),
             reply_markup=_markup(),
         ),
