@@ -1183,7 +1183,7 @@ async def main():
     reset(); await feed(shared(CREATOR, 2, CH))
     check("before posting, the creator can customise (media, text, buttons)", any("almost complete" in (m.get("text") or "") for m in sent("sendMessage")) and "Create Portal" in str(sent("sendMessage")), sent("sendMessage"))
     reset(); await feed(cb_update(CREATOR, "pts|create", chat=CREATOR))
-    gate = [m for m in sent("sendPhoto") if m.get("chat_id") == CH and "Verify in private" in str(m.get("reply_markup"))]
+    gate = [m for m in sent("sendPhoto") if m.get("chat_id") == CH and "Click Here to Verify" in str(m.get("reply_markup"))]
     check("Create Portal posts the picture card with a private-verify button in the channel", gate and "start=portal" in str(gate[0]["reply_markup"]) and "portal_" not in str(gate[0]["reply_markup"]) and "protected by" in (gate[0].get("caption") or ""), sent("sendPhoto"))
     check("the portal is switched on and remembers its channel", d.get_path(CHAT, "portal.on") is True and d.get_path(CHAT, "portal.host") == CH)
     check("the creator is told the portal exists", any("portal has been created" in (m.get("text") or "") for m in sent("sendMessage")), sent("sendMessage"))

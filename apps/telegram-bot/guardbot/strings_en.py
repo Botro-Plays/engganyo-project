@@ -58,7 +58,7 @@ STRINGS = {
     "CAPTCHA_PRESENT": "✍️ Introduce yourself in a short message (at least {n} characters).",
     "CAPTCHA_WRONG": "❌ <b>Not quite</b> - tries left: {left}",
     "CAPTCHA_DM_NOTE": "🧩 <b>One quick step</b>\n{user}, tap the button below to verify in our private chat.\n⏱ You have <b>{secs}</b>.",
-    "CAPTCHA_DM_BTN": "🔓 Verify in private chat",
+    "CAPTCHA_DM_BTN": "✅ Click Here to Verify",
     "CAPTCHA_NONE": "✔️ <b>Nothing to check</b>\nThere's no pending verification for you right now.",
     "CAPTCHA_BACK": "✅ <b>All set in {group}</b>\nTap below to head back to the group.",
     "CAPTCHA_BACK_BTN": "↩️ Back to the group",
