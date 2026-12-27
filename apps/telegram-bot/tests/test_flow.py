@@ -474,6 +474,22 @@ async def main():
     d.set_path(CHAT, "delete.service.leave", -1)
     reset(); await feed(raw(BOB, {"left_chat_member": u(7777)}))
     check("leave service message kept (-1)", not sent("deleteMessage"))
+    from guardbot import userbot as _ub
+    _ub._table()
+    for _huid in (991001, 991002):
+        d.x("INSERT INTO userbot_accounts(label,phone,api_id,api_hash,session,user_id,status,created,updated)"
+            " VALUES('Helper','+1',1,'h','s',?,'active',1,1)", (_huid,))
+    _ub._helper_uid_cache.update(at=0, ids=set())
+    reset(); await feed(raw(BOB, {"new_chat_members": [u(991002)]}))
+    check("second helper joining a covered chat is kicked",
+          sent("banChatMember") and sent("unbanChatMember")
+          and sent("banChatMember")[0]["user_id"] == 991002)
+    reset(); await feed(raw(BOB, {"new_chat_members": [u(991001), u(991002)]}))
+    check("a batch of helpers keeps only the lowest id",
+          sent("banChatMember") and sent("banChatMember")[0]["user_id"] == 991002
+          and all(b["user_id"] != 991001 for b in sent("banChatMember")))
+    reset(); await feed(raw(BOB, {"left_chat_member": u(991001)}))
+    check("helper leave notice is swept without a kick", not sent("banChatMember"))
     d.set_path(CHAT, "delete.selfdestruct", {"on": True, "secs": 60, "types": ["text"], "roles": []})
     n0 = d.one("SELECT COUNT(*) c FROM scheduled_deletes")["c"]
     reset(); await feed(msg_update(USER, "temp message"))

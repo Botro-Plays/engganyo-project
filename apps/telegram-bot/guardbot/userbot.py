@@ -373,6 +373,22 @@ def _operable_rows():
         OPERABLE_STATUSES)
 
 
+_work_cursor = {"n": 0}
+
+
+def _work_rows():
+    """Operable accounts rotated so consecutive ops START on a different helper -
+    roster pulls, wipes and searches spread across the whole roster instead of
+    burning account 1 first (a single account doing every heavy read is exactly
+    the traffic pattern that gets userbots restricted). When the rotated-first
+    helper cannot serve, the rest are still tried in id order."""
+    rows = _operable_rows()
+    if len(rows) < 2:
+        return rows
+    n = _work_cursor["n"] = (_work_cursor["n"] + 1) % len(rows)
+    return rows[n:] + rows[:n]
+
+
 def linked_user_ids() -> set:
     """Telegram user ids of every linked Helper account - staff, never audience."""
     _table()
@@ -381,8 +397,9 @@ def linked_user_ids() -> set:
 
 
 async def any_client():
-    """First connected account client, or None."""
-    for row in _operable_rows():
+    """First connected account client, or None - rotated so searches do not
+    always land on the same helper."""
+    for row in _work_rows():
         cli = await _connect(row["id"])
         if cli is not None:
             return cli
@@ -1600,7 +1617,7 @@ async def wipe_preflight(chat_id: int) -> dict:
     the confirm dialog, not halfway through a wipe. Never raises and never
     queues on an account lock: a locked account counts as busy, not dead."""
     out = {"blockers": [], "warnings": []}
-    rows = _operable_rows()
+    rows = _work_rows()
     if not rows:
         out["blockers"].append("no_helper")
         return out
@@ -1806,7 +1823,7 @@ async def _wipe_chat_now(chat_id: int, progress=None, keep_ids=None) -> dict:
     candidate = None  # connectable helper - the bot can invite it or promote it
     keep = set(keep_ids or ())
     keep_floor = min(keep) - 1 if keep else 0
-    for row in _operable_rows():
+    for row in _work_rows():
         lock = _account_lock(row["id"])
         try:
             await asyncio.wait_for(lock.acquire(), LOCK_WAIT)
@@ -1982,7 +1999,7 @@ async def member_roster(chat_id: int, limit: int = MAX_ROSTER) -> dict:
     limit = min(int(limit or MAX_ROSTER), MAX_ROSTER)
     reason = "no_helper"
     candidate = None  # member helper lacking admin rights - the bot can promote it
-    for row in _operable_rows():
+    for row in _work_rows():
         try:
             async with _account_lock_try(row["id"]), _ops:
                 cli = await _connect(row["id"])
@@ -2049,7 +2066,7 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
     except Exception:  # noqa: BLE001 - private groups simply have none
         pass
     reason = "no_helper"
-    for row in _operable_rows():
+    for row in _work_rows():
         try:
             try:
                 await asyncio.wait_for(_ops.acquire(), OPS_WAIT)
@@ -2097,6 +2114,10 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                         return None, None
 
                 if entity is None:
+                    if await _helper_present(bot, chat_id, except_users={row["user_id"]}):
+                        # another helper already covers this chat - inviting a
+                        # second one would just be kicked back out again
+                        continue
                     try:
                         ok = await asyncio.wait_for(_join(), CONNECT_TIMEOUT + LOCK_WAIT)
                     except Exception as e:  # noqa: BLE001
@@ -2125,7 +2146,11 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
                 if users is None and not invited:
                     # The entity resolved but the read was refused: the account may
                     # have been kicked earlier (Telethon's cache still resolves it)
-                    # or the member list is hidden. Pull it in for real and retry.
+                    # or the member list is hidden. Pull it in for real and retry -
+                    # unless another helper already covers this chat.
+                    if await _helper_present(bot, chat_id, except_users={row["user_id"]}):
+                        reason = _reason_rank(reason, "not_member")
+                        continue
                     try:
                         joined = await asyncio.wait_for(_join(), CONNECT_TIMEOUT + LOCK_WAIT)
                     except Exception:  # noqa: BLE001
@@ -2199,6 +2224,32 @@ async def tag_roster(bot, chat_id: int, limit: int = MAX_ROSTER) -> dict:
             reason = _reason_rank(reason, "error")
             continue
     return {"members": None, "reason": reason}
+
+
+def _member_present(m) -> bool:
+    """ChatMember -> still inside the chat. A muted (restricted) member who is
+    still inside counts; kicked/left do not."""
+    status = getattr(m, "status", None)
+    if status in ("member", "administrator", "creator", "owner"):
+        return True
+    return status == "restricted" and bool(getattr(m, "is_member", False))
+
+
+async def _helper_present(bot, chat_id: int, except_users: set | None = None) -> bool:
+    """True when a Helper account outside `except_users` is already inside this
+    chat. One helper per group is enough - ops must not pull a second account
+    in where one already covers the chat."""
+    skip = except_users or set()
+    for uid in _helper_user_ids():
+        if uid in skip:
+            continue
+        try:
+            m = await bot.get_chat_member(chat_id, uid)
+        except Exception:  # noqa: BLE001 - unreachable user/chat: not present
+            continue
+        if _member_present(m):
+            return True
+    return False
 
 
 async def join_chat(account_id: int, invite_link: str) -> bool:
@@ -2361,19 +2412,98 @@ def _helper_user_ids() -> set:
 async def _on_helper_service_msg(update, ctx) -> None:
     """Delete join/leave service messages involving Helper accounts - the
     invite -> promote -> kick lifecycle must not litter the chat with
-    'joined via link' or 'was removed' notices."""
+    'joined via link' or 'was removed' notices. One helper per group is
+    enough: when a second Helper account turns up in a chat another helper
+    already covers (like a second family bot stepping aside), the newcomer
+    is removed the same way the borrow cycle ends - ban+unban, no ban stays."""
     msg = update.effective_message
     if msg is None:
         return
-    seen = {u.id for u in (msg.new_chat_members or ())}
+    helpers = _helper_user_ids()
+    new_helpers = sorted(u.id for u in (msg.new_chat_members or ()) if u.id in helpers)
+    seen = set(new_helpers)
     if msg.left_chat_member:
         seen.add(msg.left_chat_member.id)
-    if not seen or not (_helper_user_ids() & seen):
+    if not seen or not (helpers & seen):
         return
     try:
         await msg.delete()
     except Exception:  # noqa: BLE001 - best effort; the wipe sweep is the backstop
         pass
+    if not new_helpers or ctx is None or getattr(ctx, "bot", None) is None:
+        return
+    if await _helper_present(ctx.bot, msg.chat_id, except_users=set(new_helpers)):
+        kick = new_helpers          # chat already covered - every newcomer goes
+    else:
+        kick = new_helpers[1:]      # a fresh batch: lowest helper id stays
+    for hid in kick:
+        try:
+            await kick_from_chat(ctx.bot, msg.chat_id, hid)
+        except Exception:  # noqa: BLE001 - a missed kick only delays the dedupe
+            log.info("helper dedupe kick failed in %s for %s", msg.chat_id, hid)
+
+
+# ------------------------------------------------------------------ stray-chat sweep
+
+HELPER_SWEEP_INTERVAL_S = 900  # helpers must not linger in chats nobody sent them to
+
+
+async def helper_sweep_job(ctx=None) -> None:
+    """Helpers live inside managed chats only. A stranger who finds a Helper
+    account can force-add it to a random group; sitting inside spam/scam
+    groups is one of the quiet ways accounts collect restrictions, so every
+    sweep drops every chat this bot family does not run. Two phases:
+    helper-side (each session leaves its stray dialogs) then bot-side (kick
+    extra helpers doubled up inside a managed chat - the service-message
+    dedupe only sees fresh joins, this catches leftovers)."""
+    try:
+        managed = {r["chat_id"] for r in database.get().q(
+            "SELECT chat_id FROM chats WHERE active=1")}
+    except Exception:  # noqa: BLE001 - without the roster nothing is safe to drop
+        return
+    for row in _operable_rows():
+        try:
+            async with _account_lock_try(row["id"]):
+                cli = await _connect(row["id"])
+                if cli is None:
+                    continue
+                try:
+                    async for dg in cli.iter_dialogs():
+                        if not (getattr(dg, "is_group", False) or getattr(dg, "is_channel", False)):
+                            continue
+                        if dg.id in managed:
+                            continue
+                        try:
+                            await cli.delete_dialog(dg.entity)
+                            log.info("helper %s left stray chat %s (%s)",
+                                     row["id"], dg.id, getattr(dg, "name", ""))
+                        except Exception as le:  # noqa: BLE001 - retry next sweep
+                            log.info("helper %s could not leave %s: %s", row["id"], dg.id, le)
+                except Exception as e:  # noqa: BLE001 - dialogs listing failed
+                    log.info("helper %s dialog sweep failed: %s", row["id"], e)
+        except _Busy:
+            continue
+        except Exception as e:  # noqa: BLE001
+            log.info("helper %s sweep failed: %s", row["id"], e)
+    bot = getattr(ctx, "bot", None) if ctx is not None else None
+    if bot is None:
+        return
+    helpers = _helper_user_ids()
+    for chat_id in managed:
+        inside = []
+        for uid in helpers:
+            try:
+                m = await bot.get_chat_member(chat_id, uid)
+            except Exception:  # noqa: BLE001 - user gone or bot not in the chat
+                continue
+            if _member_present(m):
+                inside.append(uid)
+        for extra in inside[1:]:
+            try:
+                await kick_from_chat(bot, chat_id, extra)
+                log.info("helper dedupe: kicked %s out of %s (already covered)", extra, chat_id)
+            except Exception as ke:  # noqa: BLE001
+                log.info("helper dedupe kick failed in %s: %s", chat_id, ke)
 
 
 def register(app):

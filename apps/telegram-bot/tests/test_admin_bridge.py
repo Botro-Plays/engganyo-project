@@ -1211,7 +1211,8 @@ with tempfile.TemporaryDirectory() as tmp:
             get_chat_member_count=AsyncMock(return_value=5),
             create_chat_invite_link=AsyncMock(
                 return_value=SimpleNamespace(invite_link="https://t.me/+zz9")),
-            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="creator")),
+            get_chat_member=AsyncMock(side_effect=lambda cid, uid: SimpleNamespace(
+                status="left" if uid in userbot.linked_user_ids() else "creator")),
             promote_chat_member=AsyncMock(return_value=True))
         with patch.object(userbot, "_connect", new=AsyncMock(return_value=_JoinFirstCli())), \
                 patch.object(userbot, "_save_session"):
@@ -1240,7 +1241,8 @@ with tempfile.TemporaryDirectory() as tmp:
             get_chat_member_count=AsyncMock(return_value=5),
             create_chat_invite_link=AsyncMock(
                 return_value=SimpleNamespace(invite_link="https://t.me/+st1")),
-            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="creator")),
+            get_chat_member=AsyncMock(side_effect=lambda cid, uid: SimpleNamespace(
+                status="left" if uid in userbot.linked_user_ids() else "creator")),
             promote_chat_member=AsyncMock(return_value=True))
         with patch.object(userbot, "_connect", new=AsyncMock(return_value=_StaleCli())), \
                 patch.object(userbot, "_save_session"):
@@ -1285,13 +1287,76 @@ with tempfile.TemporaryDirectory() as tmp:
             get_chat_member_count=AsyncMock(return_value=100),
             create_chat_invite_link=AsyncMock(
                 side_effect=RuntimeError("not enough rights to create link")),
-            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="creator")),
+            get_chat_member=AsyncMock(side_effect=lambda cid, uid: SimpleNamespace(
+                status="left" if uid in userbot.linked_user_ids() else "creator")),
             promote_chat_member=AsyncMock(return_value=True))
         with patch.object(userbot, "_connect", new=AsyncMock(return_value=_NoPeerCli())), \
                 patch.object(userbot, "_save_session"):
             tag_res4 = await userbot.tag_roster(tag_bot4, -100999)
         check("bot without invite rights is surfaced",
               tag_res4["members"] is None and tag_res4["reason"] == "no_invite")
+
+        op_ids = [r["id"] for r in userbot._operable_rows()]
+        starts = [userbot._work_rows()[0]["id"] for _ in range(len(op_ids))]
+        check("consecutive ops rotate the starting helper",
+              len(op_ids) >= 2 and set(starts) == set(op_ids))
+
+        helper_ids = sorted(userbot.linked_user_ids())
+        h_keep, h_dup = helper_ids[0], helper_ids[1]
+        kicked = []
+        dedupe_bot = SimpleNamespace(
+            get_chat_member=AsyncMock(side_effect=lambda cid, uid: SimpleNamespace(
+                status="member" if uid == h_keep else "left")),
+            ban_chat_member=AsyncMock(side_effect=lambda cid, uid: kicked.append(uid)),
+            unban_chat_member=AsyncMock(return_value=True))
+        dup_msg = SimpleNamespace(
+            chat_id=-1001, left_chat_member=None, delete=AsyncMock(),
+            new_chat_members=(SimpleNamespace(id=h_dup),))
+        await userbot._on_helper_service_msg(
+            SimpleNamespace(effective_message=dup_msg), SimpleNamespace(bot=dedupe_bot))
+        check("a second helper joining a covered chat is removed",
+              kicked == [h_dup] and dup_msg.delete.called)
+
+        kicked.clear()
+        lone_bot = SimpleNamespace(
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="left")),
+            ban_chat_member=AsyncMock(side_effect=lambda cid, uid: kicked.append(uid)),
+            unban_chat_member=AsyncMock(return_value=True))
+        lone_msg = SimpleNamespace(
+            chat_id=-1001, left_chat_member=None, delete=AsyncMock(),
+            new_chat_members=(SimpleNamespace(id=h_dup),))
+        await userbot._on_helper_service_msg(
+            SimpleNamespace(effective_message=lone_msg), SimpleNamespace(bot=lone_bot))
+        check("a helper joining a chat no helper covers stays",
+              not kicked and lone_msg.delete.called)
+
+        stray_left = []
+
+        class _StrayCli:
+            def iter_dialogs(self):
+                async def gen():
+                    for did, grp in ((-1001, True), (-2002, True), (-100555, True), (42, False)):
+                        yield SimpleNamespace(id=did, is_group=grp, is_channel=False,
+                                              name=str(did), entity=SimpleNamespace(id=did))
+                return gen()
+
+            async def delete_dialog(self, entity):
+                stray_left.append(entity.id)
+
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_StrayCli())):
+            await userbot.helper_sweep_job()
+        check("stray groups are left while managed chats and DMs stay",
+              stray_left and set(stray_left) == {-100555})
+
+        kicked.clear()
+        sweep_ctx = SimpleNamespace(bot=SimpleNamespace(
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="member")),
+            ban_chat_member=AsyncMock(side_effect=lambda cid, uid: kicked.append(uid)),
+            unban_chat_member=AsyncMock(return_value=True)))
+        with patch.object(userbot, "_connect", new=AsyncMock(return_value=_StrayCli())):
+            await userbot.helper_sweep_job(sweep_ctx)
+        check("the sweep kicks doubled helpers out of every managed chat",
+              len(kicked) == 2 * (len(helper_ids) - 1))
 
         deleted_batches = []
         live_ids = set(range(1, 8))
