@@ -1,8 +1,7 @@
 """Inline promo: typing @botname in any chat offers a one-tap Engganyo card.
 
-Two results so every chat is covered: a photo card with the social banner
-(groups that block photos can't send it, so the text card carries the same
-pitch plus the site's preview image). Both ship Website + Join Group buttons.
+A single photo result: the social banner, a short Sub4Sub/referral pitch and
+Website + Join Group buttons.
 Needs /setinline enabled once in @BotFather - inline queries stay off otherwise.
 """
 from __future__ import annotations
@@ -10,8 +9,7 @@ from __future__ import annotations
 import logging
 
 from telegram import (InlineKeyboardButton as B, InlineKeyboardMarkup,
-                      InlineQueryResultArticle, InlineQueryResultPhoto,
-                      InputTextMessageContent, LinkPreviewOptions, Update)
+                      InlineQueryResultPhoto, Update)
 from telegram.ext import ContextTypes, InlineQueryHandler
 
 from .. import config
@@ -48,19 +46,9 @@ def _results() -> list:
             photo_width=1200,
             photo_height=630,
             title="Share Engganyo",
-            description="Sub4Sub & referral platform promo card",
+            description="Sub4Sub & Referral Platform Promo Card",
             caption=_text(),
-            reply_markup=_markup(),
-        ),
-        InlineQueryResultArticle(
-            id="promo-text",
-            title="Share Engganyo (text)",
-            description="Same promo without the banner",
-            thumbnail_url=PROMO_PHOTO,
-            input_message_content=InputTextMessageContent(
-                _text(),
-                link_preview_options=LinkPreviewOptions(url=SITE_URL, prefer_large_media=True),
-            ),
+            show_caption_above_media=True,
             reply_markup=_markup(),
         ),
     ]
