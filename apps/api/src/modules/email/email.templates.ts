@@ -651,10 +651,18 @@ export function supportReplyEmailTemplate(data: {
   messages: string[];
   chatUrl: string;
   refToken: string;
+  canReplyByEmail: boolean;
 }): string {
   const panels = data.messages
     .map((m) => supportMessagePanel(data.agentName, m))
     .join('<p style="margin:0;font-size:10px;line-height:10px;">&nbsp;</p>');
+
+  // Only invite email replies when a real inbox is wired up - otherwise
+  // replies would land on the no-reply address and silently vanish.
+  const note = data.canReplyByEmail
+    ? `Reply directly to this email - your reply is added to the conversation automatically. ` +
+      `Keep the subject line as it is.<br/><span style="font-family:${PX.mono};">Conversation ref: ${escHtml(data.refToken)}</span>`
+    : `To continue the conversation, open the support chat on the site.`;
 
   const content = `
     ${cardHead(
@@ -676,10 +684,7 @@ export function supportReplyEmailTemplate(data: {
       </tr>
       <tr>
         <td class="px-pad" style="padding:0 36px 34px;">
-          ${noteBox(
-            `Reply directly to this email - your reply is added to the conversation automatically. ` +
-            `Keep the subject line as it is.<br/><span style="font-family:${PX.mono};">Conversation ref: ${escHtml(data.refToken)}</span>`,
-          )}
+          ${noteBox(note)}
         </td>
       </tr>
     </table>

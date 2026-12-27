@@ -175,7 +175,11 @@ export class EmailProcessor {
     const agentName = convo.agent?.displayName || convo.agent?.username || 'Engganyo Support';
     const name = convo.user?.displayName || convo.user?.username || 'there';
     const supportEmail = this.config.get<string>('email.supportEmail', '');
+    const imapHost = this.config.get<string>('email.imap.host', '');
     const frontendUrl = this.config.get<string>('app.frontendUrl', 'https://engganyo.com');
+    // Replies only fold back into the chat when both ends are wired:
+    // a Reply-To address the mail lands on, and IMAP polling that reads it.
+    const canReplyByEmail = !!supportEmail && !!imapHost;
 
     await this.smtp.sendMail({
       to,
@@ -186,6 +190,7 @@ export class EmailProcessor {
         messages: messages.map((m) => m.content),
         chatUrl: `${frontendUrl}/contact`,
         refToken: `ENG-${conversationId}`,
+        canReplyByEmail,
       }),
       replyTo: supportEmail || undefined,
       references: [`<chat-${conversationId}@engganyo.com>`],
