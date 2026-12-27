@@ -228,7 +228,8 @@ export function UserbotsSection() {
       ...proxyParams(),
       autoProxy: route === 'auto',
       keepProxy: route === 'current',
-      ...(countryFilter !== 'ALL' && route !== 'current' ? { country: countryFilter } : {}),
+      direct: route === 'direct',
+      ...(countryFilter !== 'ALL' && route !== 'current' && route !== 'direct' ? { country: countryFilter } : {}),
       ...(route.startsWith('proxy:') ? { proxyKey: route.slice(6) } : {}),
       ...(force ? { force: true } : {}),
     });
@@ -708,6 +709,7 @@ export function UserbotsSection() {
                   onChange={(e) => setRoute(e.target.value)}>
                   {reloginAccount?.proxy && <option value="current">Keep Current: {reloginAccount.proxy}</option>}
                   <option value="auto">Auto: fastest working proxy matching the phone country</option>
+                  <option value="direct">Direct: no proxy (server&apos;s own IP)</option>
                   <option value="manual">Manual Proxy</option>
                   {pool.filter((p) => p.inPool !== false && countryMatch(p)
                     && (proxyReady(p) || route === `proxy:${proxyLabel(p)}`)).map((p) =>
@@ -715,7 +717,9 @@ export function UserbotsSection() {
                 </select>
               </label>
               <p className="mb-3 text-xs text-sc-muted">
-                Auto picks the fastest verified proxy matching the phone&apos;s country, used for the login only. Never falls back to a foreign exit.
+                {route === 'direct'
+                  ? 'Direct uses this server\'s own IP for the login and every later connection. Best when the server sits in the same country as the phone - a foreign server IP can get fresh logins flagged.'
+                  : 'Auto picks the fastest verified proxy matching the phone\'s country, used for the login only. Never falls back to a foreign exit.'}
               </p>
               {route === 'manual' && (
                 <div className="grid gap-2 sm:grid-cols-5">

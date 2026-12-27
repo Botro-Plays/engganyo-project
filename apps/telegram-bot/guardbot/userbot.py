@@ -598,10 +598,6 @@ async def _pending_get(pending_id: str):
     still completes against the same flow."""
     pend = _pending.get(pending_id)
     if pend is not None:
-        if _proxy_decode(pend.get("proxy")) is None:
-            await pend["client"].disconnect()
-            _pending_drop(pending_id)
-            raise ValueError("This login used a direct connection. Start again with a working proxy.")
         return pend
     _table()
     row = database.get().one(
@@ -610,7 +606,10 @@ async def _pending_get(pending_id: str):
         if row:
             database.get().x("DELETE FROM userbot_pending WHERE id=?", (pending_id,))
         return None
-    cli = _new_client(row["api_id"], row["api_hash"], row["session"] or "", row["proxy"])
+    # A row with no proxy was logged in direct; it rebuilds direct, and a
+    # proxied row still refuses to silently fall back to direct.
+    cli = _new_client(row["api_id"], row["api_hash"], row["session"] or "", row["proxy"],
+                      allow_direct=_proxy_decode(row["proxy"]) is None)
     try:
         await asyncio.wait_for(cli.connect(), CONNECT_TIMEOUT)
     except Exception:
@@ -1177,13 +1176,9 @@ async def cmd_start_login(params: dict) -> dict:
         for prow in database.get().q("SELECT * FROM userbot_pending WHERE phone=?", (phone,)):
             if (prow["api_id"] == api_id and prow["api_hash"] == api_hash
                     and time.time() - (prow["created"] or 0) < PENDING_TTL):
-                if _proxy_decode(prow["proxy"]) is None:
-                    # Old direct logins cannot be resumed under proxy-only policy.
-                    # The cooldown and cleanup below apply before replacement.
-                    continue
                 return {"pendingId": prow["id"], "codeSent": not bool(prow["needs_password"]),
                         "needsPassword": bool(prow["needs_password"]), "reused": True,
-                        "proxy": _proxy_label(prow["proxy"])}
+                        "proxy": _proxy_label(prow["proxy"]) or "Direct"}
     if not account_row:
         account_row = database.get().one("SELECT * FROM userbot_accounts WHERE phone=?", (phone,))
     if account_row:
@@ -1257,7 +1252,11 @@ async def cmd_start_login(params: dict) -> dict:
     if keep_proxy:
         proxy = _proxy_decode(account_row["proxy"])
     country = str(params.get("country") or "").strip().upper()[:2] or None
-    auto = proxy is None and not keep_proxy and params.get("autoProxy", True)
+    # direct=true: the owner picked "no proxy". Login and every later op ride
+    # the VPS IP, which is the safest pattern when server and phone share a
+    # country - a direct login also never teleports exits mid-session.
+    direct = bool(params.get("direct")) and proxy is None and not keep_proxy
+    auto = proxy is None and not keep_proxy and not direct and params.get("autoProxy", True)
     if country is None and auto:
         # Match the proxy exit country to the phone's dial code when we can,
         # so a +63 number logs in through a Philippines exit by default.
@@ -1280,9 +1279,9 @@ async def cmd_start_login(params: dict) -> dict:
                     "No login code was requested and the VPS IP was not used.")
             raise ValueError("No pool proxy passed the 5-second connection limit. "
                              "Test the pool or add a reliable proxy. No login code was requested.")
-    if proxy is None:
+    if proxy is None and not direct:
         raise ValueError("A working proxy is required. Direct Helper connections are disabled.")
-    if country and not auto:
+    if country and not auto and not direct:
         # An explicitly filtered selection must not silently exit elsewhere.
         await _geo_lookup([proxy["host"]])
         cc = _proxy_country_of(proxy)
@@ -1290,13 +1289,13 @@ async def cmd_start_login(params: dict) -> dict:
             raise ValueError(f"The selected proxy exits in {cc}, not {country}. "
                              f"Pick a {country} proxy or clear the filter. "
                              "No login code was requested.")
-    if not auto:
+    if not auto and not direct:
         check = await _probe_proxy(proxy)
         if not _proxy_ready(check):
             raise ValueError("The selected proxy failed its fresh check or was too slow. No login code was requested.")
     attempted = set()
     for attempt in range(2 if auto else 1):
-        cli = _new_client(api_id, api_hash, proxy=proxy)
+        cli = _new_client(api_id, api_hash, proxy=proxy, allow_direct=direct)
         # Honor login FloodWait explicitly rather than sleeping past a command
         # timeout and inviting another code request.
         cli.flood_sleep_threshold = 0
@@ -1335,9 +1334,9 @@ async def cmd_start_login(params: dict) -> dict:
             "account_id": account_id or None}
     _pending[pending_id] = pend
     _pending_save(pending_id, pend)
-    database.get().kv_set("userbot:last_proxy", _proxy_label(proxy))
+    database.get().kv_set("userbot:last_proxy", _proxy_label(proxy) if proxy else "direct")
     return {"pendingId": pending_id, "codeSent": True, "codeType": type(sent.type).__name__,
-            "proxy": f"{proxy['type']}://{proxy['host']}:{proxy['port']}" if proxy else ""}
+            "proxy": f"{proxy['type']}://{proxy['host']}:{proxy['port']}" if proxy else "Direct"}
 
 
 @_serialized_login

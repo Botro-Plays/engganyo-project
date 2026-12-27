@@ -752,6 +752,25 @@ with tempfile.TemporaryDirectory() as tmp:
                 stopped = True
             check("dead pool stops before creating any direct client", stopped and not factory.called)
 
+        direct_client = SimpleNamespace(
+            session=SimpleNamespace(save=lambda: "ds"),
+            connect=AsyncMock(), disconnect=AsyncMock(),
+            send_code_request=AsyncMock(return_value=SimpleNamespace(
+                phone_code_hash="h", type=SimpleNamespace())),
+            flood_sleep_threshold=0)
+        with patch.object(userbot, "_pick_proxy", new=AsyncMock(return_value=None)), \
+                patch.object(userbot, "_new_client", return_value=direct_client) as factory:
+            out = await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture",
+                                                 "phone": "+15550000002", "direct": True})
+        check("an explicit direct login needs no proxy",
+              bool(out.get("pendingId")) and out.get("proxy") == "Direct")
+        check("the direct client is built with allow_direct",
+              factory.call_args is not None and factory.call_args.kwargs.get("allow_direct") is True)
+        out2 = await userbot.cmd_start_login({"apiId": 123, "apiHash": "fixture", "phone": "+15550000002"})
+        check("a pending direct login is reused, not restarted",
+              out2.get("reused") and out2.get("proxy") == "Direct" and out2.get("pendingId") == out["pendingId"])
+        userbot._pending_drop(out["pendingId"])
+
         client = SimpleNamespace(session=SimpleNamespace(save=lambda: "fixture-session"),
                                  connect=AsyncMock(), disconnect=AsyncMock(),
                                  is_user_authorized=AsyncMock(return_value=True),
@@ -1029,12 +1048,9 @@ with tempfile.TemporaryDirectory() as tmp:
         check("an opened tunnel with an invalid Telegram response fails the probe", not await challenge_fixture(False))
         old_direct = dict(pend, proxy=None)
         userbot._pending["legacy-direct"] = old_direct
-        try:
-            await userbot._pending_get("legacy-direct")
-            rejected_direct = False
-        except ValueError:
-            rejected_direct = True
-        check("legacy direct pending sessions cannot resume code or password submission", rejected_direct)
+        resumed_direct = await userbot._pending_get("legacy-direct")
+        check("a direct pending session resumes code or password submission",
+              resumed_direct is old_direct)
         d.x("UPDATE userbot_accounts SET proxy=NULL,status='active' WHERE id=?", (aid,))
         userbot._clients.pop(aid, None)
         userbot._connect_last.pop(aid, None)
