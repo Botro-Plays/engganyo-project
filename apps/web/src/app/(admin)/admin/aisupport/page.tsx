@@ -426,32 +426,43 @@ export default function AdminAiSupportPage() {
                     <Loader2 className="w-6 h-6 text-sc-dim animate-spin" />
                   </div>
                 ) : (
-                  currentChat.messages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`flex ${msg.role === 'USER' ? 'justify-end' : 'justify-start'}`}
-                    >
+                  currentChat.messages.map((msg) => {
+                    const isPerson = msg.role === 'USER';
+                    return (
                       <div
-                        className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
-                          msg.role === 'USER'
-                            ? 'bg-surface-hover text-sc-text'
-                            : msg.isHuman
-                            ? 'bg-brand-500/20 text-brand-300 border border-brand-500/30'
-                            : 'bg-surface-hover text-sc-text'
-                        }`}
+                        key={msg.id}
+                        className={`flex ${isPerson ? 'justify-start' : 'justify-end'}`}
                       >
-                        {msg.isHuman && (
-                          <p className="text-xs text-brand-400 mb-1 font-medium">
-                            You
+                        <div
+                          className={`max-w-[80%] px-4 py-2.5 text-sm ${
+                            isPerson
+                              ? 'rounded-2xl rounded-bl-md bg-surface-hover text-sc-text'
+                              : msg.isHuman
+                              ? 'rounded-2xl rounded-br-md bg-brand-500/20 text-brand-300 border border-brand-500/30'
+                              : 'rounded-2xl rounded-br-md bg-surface-hover text-sc-text'
+                          }`}
+                        >
+                          <p className={`text-xs mb-1 font-medium ${
+                            isPerson
+                              ? 'text-sc-dim'
+                              : msg.isHuman
+                              ? 'text-brand-400'
+                              : 'text-sc-dim'
+                          }`}>
+                            {isPerson
+                              ? (currentChat.user?.displayName || currentChat.user?.username || 'Guest')
+                              : msg.isHuman
+                              ? 'You'
+                              : 'AI'}
                           </p>
-                        )}
-                        <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                        <p className="text-xs text-sc-dim mt-1">
-                          {formatDate(msg.createdAt)}
-                        </p>
+                          <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                          <p className="text-xs text-sc-dim mt-1">
+                            {formatDate(msg.createdAt)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
                 <div ref={messagesEndRef} />
               </div>

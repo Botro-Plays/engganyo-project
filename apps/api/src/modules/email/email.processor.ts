@@ -2,11 +2,13 @@ import { Processor, Process, OnQueueFailed } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Job } from 'bullmq';
+import { ChatRole } from '@prisma/client';
 import { SmtpSettingsService } from './smtp-settings.service';
 import { UnsubscribeService } from './unsubscribe.service';
+import { PrismaService } from '../../database/prisma.service';
 
 import { EMAIL_QUEUE, EMAIL_JOBS } from './email.service';
-import { verificationEmailTemplate, passwordResetEmailTemplate, twoFactorEmailTemplate, weeklyDigestEmailTemplate, announcementEmailTemplate, campaignInviteEmailTemplate } from './email.templates';
+import { verificationEmailTemplate, passwordResetEmailTemplate, twoFactorEmailTemplate, weeklyDigestEmailTemplate, announcementEmailTemplate, campaignInviteEmailTemplate, supportReplyEmailTemplate } from './email.templates';
 
 interface EmailJobData {
   to: string;
@@ -21,6 +23,7 @@ export class EmailProcessor {
     private readonly config: ConfigService,
     private readonly smtp: SmtpSettingsService,
     private readonly unsubscribe: UnsubscribeService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Process(EMAIL_JOBS.SEND_VERIFICATION)
@@ -127,6 +130,68 @@ export class EmailProcessor {
       );
       throw err; // Let BullMQ retry
     }
+  }
+
+  /** Claims every un-emailed human-agent message in the conversation and
+     delivers them in one branded, thread-anchored email. */
+  @Process(EMAIL_JOBS.SEND_SUPPORT_REPLY)
+  async handleSupportReply(job: Job<{ conversationId: string }>): Promise<void> {
+    const { conversationId } = job.data;
+    const convo = await this.prisma.chatConversation.findUnique({
+      where: { id: conversationId },
+      include: {
+        user: { select: { email: true, username: true, displayName: true } },
+        agent: { select: { username: true, displayName: true } },
+      },
+    });
+    if (!convo) return;
+
+    // Atomic claim: concurrent jobs for the same conversation see emailedAt
+    // already set and send nothing - no duplicate emails.
+    const claimTime = new Date();
+    const claimed = await this.prisma.chatMessage.updateMany({
+      where: {
+        conversationId,
+        role: ChatRole.ASSISTANT,
+        isHuman: true,
+        emailedAt: null,
+      },
+      data: { emailedAt: claimTime },
+    });
+    if (claimed.count === 0) return;
+
+    const to = convo.user?.email;
+    if (!to) {
+      this.logger.debug(`Support reply skipped, no user email on conversation ${conversationId}`);
+      return;
+    }
+
+    const messages = await this.prisma.chatMessage.findMany({
+      where: { conversationId, emailedAt: claimTime },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!messages.length) return;
+
+    const agentName = convo.agent?.displayName || convo.agent?.username || 'Engganyo Support';
+    const name = convo.user?.displayName || convo.user?.username || 'there';
+    const supportEmail = this.config.get<string>('email.supportEmail', '');
+    const frontendUrl = this.config.get<string>('app.frontendUrl', 'https://engganyo.com');
+
+    await this.smtp.sendMail({
+      to,
+      subject: `Engganyo Support - new reply to your conversation [ENG-${conversationId}]`,
+      html: supportReplyEmailTemplate({
+        name,
+        agentName,
+        messages: messages.map((m) => m.content),
+        chatUrl: `${frontendUrl}/contact`,
+        refToken: `ENG-${conversationId}`,
+      }),
+      replyTo: supportEmail || undefined,
+      references: [`<chat-${conversationId}@engganyo.com>`],
+    });
+
+    this.logger.log(`Support reply emailed → ${to} (${messages.length} message(s), conv ${conversationId})`);
   }
 
   @OnQueueFailed()

@@ -1,6 +1,7 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
+import { EmailService } from '../email/email.service';
 import { ChatRole, ChatStatus } from '@prisma/client';
 import type { ChatMessageDto, ChatResponseDto } from './dto/chat.dto';
 
@@ -29,6 +30,7 @@ export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    private readonly emailService: EmailService,
   ) {}
 
   private async getGroqConfig(): Promise<GroqConfig> {
@@ -103,6 +105,12 @@ export class ChatService {
         content: message,
         isHuman: false,
       },
+    });
+
+    // Bump updatedAt so "recently active" ordering reflects new messages
+    await this.prisma.chatConversation.update({
+      where: { id: conversation.id },
+      data: { updatedAt: new Date() },
     });
 
     // If conversation is handled by human, don't call AI
@@ -417,6 +425,20 @@ Important:
       },
     });
 
+    await this.prisma.chatConversation.update({
+      where: { id: conversation.id },
+      data: { updatedAt: new Date() },
+    });
+
+    // Email the user after a short delay; bursts of replies batch into one email.
+    if (conversation.userId) {
+      try {
+        await this.emailService.queueSupportReplyEmail(conversation.id);
+      } catch (err) {
+        this.logger.warn(`Support-reply email queueing failed for ${conversation.id}: ${err}`);
+      }
+    }
+
     await this.prisma.auditLog.create({
       data: {
         userId: adminUserId,
@@ -428,5 +450,36 @@ Important:
     });
 
     return { success: true };
+  }
+
+  /** Appends a user's email reply to their conversation. Sender identity is
+     verified by the inbox poller before this is called. A closed thread
+     reopens to the human queue so the reply is not lost. */
+  async ingestEmailReply(conversationId: string, content: string): Promise<boolean> {
+    const conversation = await this.prisma.chatConversation.findUnique({
+      where: { id: conversationId },
+    });
+    if (!conversation) return false;
+
+    await this.prisma.chatMessage.create({
+      data: {
+        conversationId,
+        role: ChatRole.USER,
+        content,
+        isHuman: false,
+      },
+    });
+
+    await this.prisma.chatConversation.update({
+      where: { id: conversationId },
+      data: {
+        updatedAt: new Date(),
+        ...(conversation.status === ChatStatus.CLOSED
+          ? { status: ChatStatus.HUMAN_HANDLING }
+          : {}),
+      },
+    });
+
+    return true;
   }
 }

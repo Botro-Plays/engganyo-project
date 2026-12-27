@@ -7,6 +7,7 @@ import {
   announcementEmailTemplate,
   campaignInviteEmailTemplate,
   passwordResetEmailTemplate,
+  supportReplyEmailTemplate,
   twoFactorEmailTemplate,
   verificationEmailTemplate,
   weeklyDigestEmailTemplate,
@@ -33,6 +34,7 @@ export const EMAIL_JOBS = {
   SEND_WEEKLY_DIGEST: 'send-weekly-digest',
   SEND_ANNOUNCEMENT: 'send-announcement',
   SEND_CAMPAIGN_INVITE: 'send-campaign-invite',
+  SEND_SUPPORT_REPLY: 'send-support-reply',
 } as const;
 
 const JOB_OPTIONS = {
@@ -195,6 +197,17 @@ export class EmailService {
       this.logger.error(`Template sample "${template}" FAILED → ${to} | error: ${msg}`);
       throw new Error(`Email send failed: ${msg}`);
     }
+  }
+
+  /** Support-reply notification. Delayed so a burst of agent messages lands
+     in a single email; the fixed jobId dedupes repeats while it waits. */
+  async queueSupportReplyEmail(conversationId: string): Promise<void> {
+    await this.queue.add(
+      EMAIL_JOBS.SEND_SUPPORT_REPLY,
+      { conversationId },
+      { ...JOB_OPTIONS, delay: 60_000, jobId: `support-reply-${conversationId}`, removeOnComplete: true },
+    );
+    this.logger.debug(`Queued support-reply email for conversation ${conversationId}`);
   }
 
   /** Promotional invite, queued with a stagger so a large audience never hits the SMTP provider all at once. */

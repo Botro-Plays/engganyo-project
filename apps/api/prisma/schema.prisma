@@ -1875,6 +1875,7 @@ model ChatMessage {
   role           ChatRole
   content        String
   isHuman        Boolean  @default(false) @map("is_human") // true if sent by human agent
+  emailedAt      DateTime? @map("emailed_at") // set once the message has been delivered to the user's inbox
 
   createdAt DateTime @default(now()) @map("created_at")
 

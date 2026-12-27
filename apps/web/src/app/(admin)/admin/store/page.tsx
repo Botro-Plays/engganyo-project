@@ -306,18 +306,18 @@ export default function AdminStorePage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-sc-text flex items-center gap-2">
-            <ShoppingBag className="w-6 h-6 text-brand-400" />
+            <ShoppingBag className="w-6 h-6 text-brand-400 shrink-0" />
             Store Management
           </h1>
           <p className="text-sm text-sc-muted mt-1">Create, edit and manage store items. Grant items to users.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setActiveTab('items')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors border ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors border whitespace-nowrap ${
               activeTab === 'items'
                 ? 'bg-brand-500/10 border-brand-500/30 text-brand-400'
                 : 'bg-surface-hover border-surface-border text-sc-muted hover:text-sc-text'
@@ -328,7 +328,7 @@ export default function AdminStorePage() {
           </button>
           <button
             onClick={() => setActiveTab('analytics')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors border ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors border whitespace-nowrap ${
               activeTab === 'analytics'
                 ? 'bg-brand-500/10 border-brand-500/30 text-brand-400'
                 : 'bg-surface-hover border-surface-border text-sc-muted hover:text-sc-text'
@@ -341,7 +341,7 @@ export default function AdminStorePage() {
             <>
               <button
                 onClick={() => setIncludeInactive(!includeInactive)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors border ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors border whitespace-nowrap ${
                   includeInactive
                     ? 'bg-brand-500/10 border-brand-500/30 text-brand-400'
                     : 'bg-surface-hover border-surface-border text-sc-muted'
@@ -352,14 +352,14 @@ export default function AdminStorePage() {
               </button>
               <button
                 onClick={() => { setShowGrant(true); setError(''); }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
               >
                 <Gift className="w-4 h-4" />
                 Grant Item
               </button>
               <button
                 onClick={() => { setShowCreate(true); setForm({ ...emptyForm }); setError(''); }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-brand-500 hover:bg-brand-400 text-sc-text transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-brand-500 hover:bg-brand-400 text-sc-text transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 New Item

@@ -623,6 +623,71 @@ export function announcementEmailTemplate(data: {
   return baseLayout(content, title);
 }
 
+/* ─── Support reply ─────────────────────────────────────────────────────
+   Transactional, conversational. The agent's message is quoted in a bordered
+   panel, and the hidden ref token lets the inbound poller match replies even
+   when the client strips References headers. Replies thread via the
+   References anchor <chat-{conversationId}@engganyo.com>. */
+
+function escHtml(v: string): string {
+  return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function supportMessagePanel(agentName: string, message: string): string {
+  const body = escHtml(message).replace(/\n/g, '<br/>');
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+      <td bgcolor="${PX.panel2}" style="background-color:${PX.panel2};border:1px solid ${PX.border};border-left:3px solid ${PX.brand};padding:16px 20px;">
+        <p style="margin:0 0 6px;font-size:11px;font-weight:700;color:${PX.dim};font-family:${PX.pixel};">${escHtml(agentName)} - Engganyo Support</p>
+        <p style="margin:0;font-size:14px;color:${PX.text};line-height:1.7;font-weight:600;font-family:${PX.sans};">${body}</p>
+      </td>
+    </tr>
+  </table>`;
+}
+
+export function supportReplyEmailTemplate(data: {
+  name: string;
+  agentName: string;
+  messages: string[];
+  chatUrl: string;
+  refToken: string;
+}): string {
+  const panels = data.messages
+    .map((m) => supportMessagePanel(data.agentName, m))
+    .join('<p style="margin:0;font-size:10px;line-height:10px;">&nbsp;</p>');
+
+  const content = `
+    ${cardHead(
+      'Support',
+      PX.brand,
+      'New reply to your conversation',
+      `Hi <strong style="color:${PX.text};">${escHtml(data.name)}</strong>, our support team replied to you:`,
+    )}
+    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+      <tr>
+        <td class="px-pad" style="padding:22px 36px 8px;">
+          ${panels}
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" align="center" style="padding:18px 36px 20px;">
+          ${ctaButton(data.chatUrl, 'Open support chat', PX.brand)}
+        </td>
+      </tr>
+      <tr>
+        <td class="px-pad" style="padding:0 36px 34px;">
+          ${noteBox(
+            `Reply directly to this email - your reply is added to the conversation automatically. ` +
+            `Keep the subject line as it is.<br/><span style="font-family:${PX.mono};">Conversation ref: ${escHtml(data.refToken)}</span>`,
+          )}
+        </td>
+      </tr>
+    </table>
+  `;
+
+  return baseLayout(content, 'You have a new reply from Engganyo support.');
+}
+
 /** Plain-text alternative derived from the HTML version, so every outgoing
    email is multipart/alternative. Filters score HTML-only mail worse, and
    clients that block HTML still get a readable message. Links keep their URL. */

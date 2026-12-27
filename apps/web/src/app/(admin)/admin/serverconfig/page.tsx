@@ -328,7 +328,7 @@ export default function ServerConfigPage() {
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-all border-b-2 -mb-px ${
+            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-all border-b-2 -mb-px whitespace-nowrap shrink-0 ${
               tab === t.id
                 ? 'border-amber-500 text-amber-300'
                 : 'border-transparent text-sc-dim hover:text-sc-text'
