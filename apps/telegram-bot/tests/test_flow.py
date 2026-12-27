@@ -1906,6 +1906,27 @@ async def main():
     JOINED.discard(USER + 3)
     config.PROMO_CHAT = ""
 
+    # ─── Inline promo card ───
+    _uid[0] += 1
+    reset(); await feed(Update.de_json({"update_id": _uid[0], "inline_query": {
+        "id": "iq1", "from": u(USER), "query": "", "offset": "", "chat_type": "group"}}, app.bot))
+    ans = sent("answerInlineQuery")
+    check("typing @bot inline offers the promo card", len(ans) == 1, calls[-3:])
+    res = ans[0].get("results") if ans else None
+    if isinstance(res, str):
+        res = json.loads(res)
+    res = [(r.to_dict() if hasattr(r, "to_dict") else r) for r in (res or [])]
+    photo = next((r for r in res if r.get("type") == "photo"), {})
+    check("the photo card carries the social banner", "engganyo.com" in (photo.get("photo_url") or ""), res)
+    check("the promo text pitches Sub4Sub and referrals", "Sub4Sub" in (photo.get("caption") or ""), photo)
+    kb = photo.get("reply_markup") or {}
+    if isinstance(kb, str):
+        kb = json.loads(kb)
+    btns = [b for r in (kb.get("inline_keyboard") or []) for b in r]
+    check("buttons link the website and the group",
+          any("engganyo.com" in (b.get("url") or "") for b in btns) and any("t.me/" in (b.get("url") or "") for b in btns), btns)
+    check("a text fallback exists for media-blocked chats", any(r.get("type") == "article" for r in res), res)
+
     await app.shutdown()
     bad = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(bad)}/{len(results)} passed")

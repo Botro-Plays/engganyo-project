@@ -22,7 +22,7 @@ from ..lang import tr
 log = logging.getLogger(__name__)
 TOKEN_RE = re.compile(r"\b(\d{6,12}:[A-Za-z0-9_-]{30,})\b")
 ALLOWED_UPDATES = ["message", "edited_message", "callback_query", "chat_member", "my_chat_member", "chat_join_request",
-                   "message_reaction", "channel_post"]
+                   "message_reaction", "channel_post", "inline_query"]
 
 
 class CloneManager:
