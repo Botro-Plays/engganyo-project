@@ -166,6 +166,10 @@ def _public_account(row) -> dict:
             proxy_label = _proxy_label(proxy)
         except Exception:  # noqa: BLE001
             proxy_label = "Invalid saved proxy"
+    elif row["status"] == "proxy_required":
+        proxy_label = "Proxy Required"
+    else:
+        proxy_label = "Direct"
     return {
         "accountId": row["id"], "label": row["label"] or "", "phone": row["phone"] or "",
         "userId": row["user_id"], "username": row["username"] or "", "firstName": row["first_name"] or "",

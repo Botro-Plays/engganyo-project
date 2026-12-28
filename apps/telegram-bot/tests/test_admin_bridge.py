@@ -798,6 +798,12 @@ with tempfile.TemporaryDirectory() as tmp:
         check("the next helper takes the next number",
               userbot._row(second["accountId"])["slot"] == 2
               and userbot._row(second["accountId"])["label"] == "Engganyo Helper 2")
+        bare = {"proxy": None, "id": 9, "label": "", "phone": "", "user_id": 1,
+                "username": "", "first_name": "", "created": 0, "updated": 0}
+        check("proxy-less account reports Direct as its login route",
+              userbot._public_account({**bare, "status": "ready"})["proxy"] == "Direct")
+        check("failed account still reports Proxy Required",
+              userbot._public_account({**bare, "status": "proxy_required"})["proxy"] == "Proxy Required")
         await userbot.cmd_remove({"accountId": second["accountId"]})
         third = await userbot._persist_login(
             dict(pend, account_id=None, phone="+15550000991",

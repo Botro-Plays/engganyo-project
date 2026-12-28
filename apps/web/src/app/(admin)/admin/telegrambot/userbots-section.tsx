@@ -104,6 +104,16 @@ const btnCls =
 const ghostBtnCls =
   'inline-flex items-center gap-1.5 rounded-lg border border-surface-border px-2.5 py-1.5 text-xs text-sc-muted transition hover:bg-surface-hover hover:text-sc-text disabled:opacity-50';
 
+function fmtAgo(updatedSec: number, clockMs: number): string {
+  const seconds = Math.max(0, Math.round(clockMs / 1000 - updatedSec));
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
 export function UserbotsSection() {
   const [accounts, setAccounts] = useState<UserbotAccount[]>([]);
   const [showUnavailable, setShowUnavailable] = useState(false);
@@ -630,18 +640,18 @@ export function UserbotsSection() {
                     )}
                     {!!a.updated && a.updated > 0 && (
                       <span className="mt-1 block text-[10px] text-sc-dim">
-                        last check {Math.max(1, Math.round((clock / 1000 - a.updated) / 60))}m ago
+                        last check {fmtAgo(a.updated, clock)}
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 pr-4">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <button className={ghostBtnCls} disabled={busy || !!pendingId}
+                  <td className="min-w-[210px] py-3 pr-4">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button className={ghostBtnCls + ' justify-center'} disabled={busy || !!pendingId}
                         onClick={() => prepareRelogin(a)}>
                         <KeyRound className="h-3.5 w-3.5" /> Re-login
                       </button>
                       <button
-                        className={ghostBtnCls}
+                        className={ghostBtnCls + ' justify-center'}
                         disabled={busy}
                         onClick={() => void checkHealth(a.accountId)}
                         title="Check if this account is alive, banned or restricted"
@@ -649,7 +659,7 @@ export function UserbotsSection() {
                         <Activity className="h-3.5 w-3.5" /> Check
                       </button>
                       <button
-                        className={ghostBtnCls}
+                        className={ghostBtnCls + ' justify-center'}
                         disabled={busy}
                         onClick={() => void syncProfile(a.accountId)}
                         title="Apply name, bio and logo now"
@@ -657,7 +667,7 @@ export function UserbotsSection() {
                         <UserCog className="h-3.5 w-3.5" /> Sync profile
                       </button>
                       <button
-                        className={ghostBtnCls}
+                        className={ghostBtnCls + ' justify-center'}
                         disabled={busy}
                         onClick={() => void removeAccount(a.accountId)}
                         title="Remove account - its Helper number is freed for the next one"
