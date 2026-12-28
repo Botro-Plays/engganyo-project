@@ -2413,6 +2413,17 @@ def _helper_user_ids() -> set:
     return c["ids"]
 
 
+def _voice_owner(chat_id: int) -> int | None:
+    """Telegram uid of the Helper owning this chat's live/pending voice call.
+    While it plays, that exact account must stay inside the chat - kicking it
+    kills the music, and kicking the newcomer it needs would do the same."""
+    try:
+        from . import voice
+        return voice.call_owner_uid(chat_id)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 async def _on_helper_service_msg(update, ctx) -> None:
     """Delete join/leave service messages involving Helper accounts - the
     invite -> promote -> kick lifecycle must not litter the chat with
@@ -2436,11 +2447,19 @@ async def _on_helper_service_msg(update, ctx) -> None:
         pass
     if not new_helpers or ctx is None or getattr(ctx, "bot", None) is None:
         return
-    if await _helper_present(ctx.bot, msg.chat_id, except_users=set(new_helpers)):
-        kick = new_helpers          # chat already covered - every newcomer goes
-    else:
-        kick = new_helpers[1:]      # a fresh batch: lowest helper id stays
-    for hid in kick:
+    inside = set(new_helpers)
+    for uid in helpers - inside:
+        try:
+            m = await ctx.bot.get_chat_member(msg.chat_id, uid)
+        except Exception:  # noqa: BLE001 - unreachable user/chat: not present
+            continue
+        if _member_present(m):
+            inside.add(uid)
+    owner = _voice_owner(msg.chat_id)
+    keep = owner if owner in inside else min(inside)
+    for hid in inside:
+        if hid == keep:
+            continue
         try:
             await kick_from_chat(ctx.bot, msg.chat_id, hid)
         except Exception:  # noqa: BLE001 - a missed kick only delays the dedupe
@@ -2502,7 +2521,12 @@ async def helper_sweep_job(ctx=None) -> None:
                 continue
             if _member_present(m):
                 inside.append(uid)
-        for extra in inside[1:]:
+        inside = sorted(inside)
+        owner = _voice_owner(chat_id)
+        keep = owner if owner in inside else (inside[0] if inside else None)
+        for extra in inside:
+            if extra == keep:
+                continue
             try:
                 await kick_from_chat(bot, chat_id, extra)
                 log.info("helper dedupe: kicked %s out of %s (already covered)", extra, chat_id)

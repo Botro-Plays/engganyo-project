@@ -1336,6 +1336,17 @@ with tempfile.TemporaryDirectory() as tmp:
         check("a helper joining a chat no helper covers stays",
               not kicked and lone_msg.delete.called)
 
+        kicked.clear()
+        from guardbot import voice as _voice
+        _voice._call_owner[-1001] = (0, h_dup)
+        try:
+            await userbot._on_helper_service_msg(
+                SimpleNamespace(effective_message=dup_msg), SimpleNamespace(bot=dedupe_bot))
+        finally:
+            _voice._call_owner.pop(-1001, None)
+        check("the voice call owner stays - the covering helper leaves instead",
+              kicked == [h_keep])
+
         stray_left = []
 
         class _StrayCli:
@@ -1363,6 +1374,21 @@ with tempfile.TemporaryDirectory() as tmp:
             await userbot.helper_sweep_job(sweep_ctx)
         check("the sweep kicks doubled helpers out of every managed chat",
               len(kicked) == 2 * (len(helper_ids) - 1))
+
+        kicked_pairs = []
+        _voice._call_owner[-1001] = (0, h_dup)
+        sweep_ctx2 = SimpleNamespace(bot=SimpleNamespace(
+            get_chat_member=AsyncMock(return_value=SimpleNamespace(status="member")),
+            ban_chat_member=AsyncMock(side_effect=lambda cid, uid: kicked_pairs.append((cid, uid))),
+            unban_chat_member=AsyncMock(return_value=True)))
+        try:
+            with patch.object(userbot, "_connect", new=AsyncMock(return_value=_StrayCli())):
+                await userbot.helper_sweep_job(sweep_ctx2)
+        finally:
+            _voice._call_owner.pop(-1001, None)
+        check("the sweep keeps the call owner and kicks everyone else",
+              (-1001, h_keep) in kicked_pairs and (-1001, h_dup) not in kicked_pairs
+              and (-2002, h_dup) in kicked_pairs)
 
         deleted_batches = []
         live_ids = set(range(1, 8))

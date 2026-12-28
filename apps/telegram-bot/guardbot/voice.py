@@ -29,6 +29,33 @@ _on_track_end = None               # async cb(chat_id) -> advance + panel refres
 _on_silent = None                  # async cb(chat_id, track) -> re-play a silent stream from a download
 _start_locks: dict[int, asyncio.Lock] = {}
 _ready: dict[int, float] = {}      # chat_id -> ts: helper already joined + promoted here
+_call_owner: dict[int, tuple] = {}  # chat_id -> (id(client), helper uid): one call, one Helper
+
+
+async def _claim(chat_id: int, cli) -> None:
+    """Bind this chat's call to one Helper client for the call's whole life.
+    any_client() rotates helpers to spread load, which is right for reads but
+    fatal for voice: the engine is per-client, so leave/pause/probe fired at a
+    different Helper leaves the playing account stranded inside the call."""
+    if _call_owner.get(chat_id, (0,))[0] == id(cli):
+        return
+    uid = None
+    try:
+        uid = getattr(await cli.get_me(), "id", None)
+    except Exception:  # noqa: BLE001
+        pass
+    _call_owner[chat_id] = (id(cli), uid)
+
+
+def _release(chat_id: int) -> None:
+    _call_owner.pop(chat_id, None)
+
+
+def call_owner_uid(chat_id: int) -> int | None:
+    """Telegram uid of the Helper owning this chat's call, or None. The helper
+    dedupe keeps exactly this account inside and removes every other one."""
+    owner = _call_owner.get(chat_id)
+    return owner[1] if owner else None
 
 
 def _start_lock(chat_id: int) -> asyncio.Lock:
@@ -106,9 +133,20 @@ def cleanup(track) -> None:
         pass
 
 
-async def _app():
-    """(PyTgCalls, telethon client) bound to the first connected Helper."""
+async def _app(chat_id: int | None = None):
+    """(PyTgCalls, telethon client) for this chat's voice work. A chat with a
+    live or pending call is pinned to its owning Helper - only a chat nobody
+    owns takes the rotated pick."""
     from . import userbot
+    if chat_id is not None:
+        owner = _call_owner.get(chat_id)
+        if owner is not None:
+            task = _apps.get(owner[0])
+            if task is not None:
+                try:
+                    return await task
+                except BaseException:
+                    _release(chat_id)
     cli = await userbot.any_client()
     if cli is None:
         return None
@@ -269,7 +307,7 @@ async def helper_status(chat_id: int | None = None, bot=None) -> str:
     ready for this chat's voice chat?"""
     if bot is not None and chat_id is not None:
         _bots[chat_id] = bot
-    pair = await _app()
+    pair = await _app(chat_id)
     if pair is None:
         return "❌ No Helper account is connected - /music sends files only."
     cli = pair[1]
@@ -324,14 +362,16 @@ async def seat(chat_id: int, bot=None) -> None:
     if _ready.get(chat_id, 0) > time.time():
         return
     try:
-        pair = await _app()
+        pair = await _app(chat_id)
         if pair is not None:
+            await _claim(chat_id, pair[1])
             await _seat(pair[1], chat_id)
     except Exception as e:  # noqa: BLE001 - warming must never break the caller
         log.info("voice seat warm failed in %s: %s", chat_id, e)
 
 
 async def _start_track(app, cli, chat_id: int, p: "Player") -> None:
+    await _claim(chat_id, cli)
     track = p.queue.popleft()
     from pytgcalls.types import AudioQuality, MediaStream
     # a downloaded file plays local; a stream track hands ffmpeg the source
@@ -429,7 +469,7 @@ async def enqueue(chat_id: int, track: dict, bot=None) -> str:
     if bot is not None:
         _bots[chat_id] = bot
     try:
-        pair = await _app()
+        pair = await _app(chat_id)
     except Exception as e:  # noqa: BLE001 - engine start must never break the file path
         log.info("voice engine start failed: %s", e)
         _last_errors[chat_id] = f"engine: {type(e).__name__}: {e}"
@@ -455,6 +495,7 @@ async def enqueue(chat_id: int, track: dict, bot=None) -> str:
             _last_errors[chat_id] = f"{type(e).__name__}: {e}"
             if own_track:
                 cleanup(track)
+                _release(chat_id)
                 return "novoice"
             # an earlier queued track was the failure - keep trying the rest
             # so one bad download does not drop everyone else's requests
@@ -468,8 +509,10 @@ async def enqueue(chat_id: int, track: dict, bot=None) -> str:
                     log.info("voice fallback play failed in %s: %s", chat_id, e2)
                     if failed is track:
                         cleanup(track)
+                        _release(chat_id)
                         return "novoice"
                     cleanup(failed)
+            _release(chat_id)
             return "queued"  # our track was already consumed+failed above... unreachable
     _last_errors.pop(chat_id, None)
     return "playing" if p.now is track else "queued"
@@ -480,7 +523,7 @@ async def played_seconds(chat_id: int) -> float | None:
     call or the engine cannot say. A stalled stream keeps reporting the same
     number, which is how a silent freeze is noticed."""
     try:
-        pair = await _app()
+        pair = await _app(chat_id)
         if pair is None or chat_id not in (await pair[0].calls):
             return None
         return float(await pair[0].time(chat_id))
@@ -494,7 +537,7 @@ async def call_alive(chat_id: int) -> bool:
     progress watchdog uses this to notice the silence. An unknown state counts
     as alive: only a confident miss ends the track."""
     try:
-        pair = await _app()
+        pair = await _app(chat_id)
         if pair is None:
             return True
         return chat_id in (await pair[0].calls)
@@ -511,7 +554,7 @@ async def _advance(chat_id: int) -> bool:
     async with _start_lock(chat_id):
         cleanup(p.now)
         p.now = None
-        pair = await _app()
+        pair = await _app(chat_id)
         if pair is None:
             return False
         app, cli = pair
@@ -530,6 +573,7 @@ async def _advance(chat_id: int) -> bool:
             await app.leave_call(chat_id)
         except Exception:  # noqa: BLE001
             pass
+        _release(chat_id)
     return False
 
 
@@ -581,7 +625,7 @@ async def seek(chat_id: int, seconds: float) -> bool:
 async def pause_toggle(chat_id: int) -> bool | None:
     """Returns the new paused state, or None when nothing is playing."""
     p = get(chat_id)
-    pair = await _app()
+    pair = await _app(chat_id)
     if p is None or p.now is None or pair is None:
         return None
     app = pair[0]
@@ -617,12 +661,13 @@ async def stop(chat_id: int) -> None:
         p.paused = False
         while p.queue:
             cleanup(p.queue.popleft())
-        pair = await _app()
+        pair = await _app(chat_id)
         if pair is not None:
             try:
                 await pair[0].leave_call(chat_id)
             except Exception:  # noqa: BLE001
                 pass
+        _release(chat_id)
 
 
 def queue_lines(p: "Player", limit: int = 10) -> list[str]:
