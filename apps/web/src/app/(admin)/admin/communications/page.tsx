@@ -266,9 +266,6 @@ export default function CommunicationsPage() {
       {/* Template test sends */}
       <TemplateTestSends onStatus={(s) => setStatus(s)} />
 
-      {/* Campaign invite broadcast */}
-      <CampaignInviteBroadcast onStatus={(s) => setStatus(s)} />
-
       {/* Live email queue */}
       <QueueStatusCard onStatus={(s) => setStatus(s)} />
 
@@ -450,6 +447,8 @@ function QueueStatusCard({
   );
 }
 
+const CAMPAIGN_INVITE_TEMPLATE = '__campaign_invite__';
+
 interface InvitePreview {
   segment: string;
   audience: number;
@@ -457,7 +456,7 @@ interface InvitePreview {
   wouldSend: number;
 }
 
-function CampaignInviteBroadcast({
+function CampaignInviteControls({
   onStatus,
 }: {
   onStatus: (s: { type: 'success' | 'error'; message: string }) => void;
@@ -504,19 +503,11 @@ function CampaignInviteBroadcast({
   const sendCount = preview ? Math.min(runLimit, preview.wouldSend) : 0;
 
   return (
-    <div className="card-glass rounded-xl p-6 mb-6">
-      <div className="flex items-start gap-4 mb-4">
-        <div className="w-10 h-10 rounded-xl bg-brand-500/10 flex items-center justify-center shrink-0">
-          <Megaphone className="w-5 h-5 text-brand-400" />
-        </div>
-        <div>
-          <h2 className="font-semibold text-sc-text text-base">Campaign invite broadcast</h2>
-          <p className="text-xs text-sc-dim mt-0.5 leading-relaxed max-w-md">
-            Sends the campaign invite email to real users. Every email carries an unsubscribe link, people who opted
-            out are skipped, and nobody receives it twice. Use the Campaign invite test send above to check it first.
-          </p>
-        </div>
-      </div>
+    <div className="rounded-lg border border-surface-border bg-surface-hover/40 p-4 mb-4">
+      <p className="text-xs text-sc-dim leading-relaxed max-w-md mb-4">
+        Sends the campaign invite email to real users. Every email carries an unsubscribe link, people who opted out
+        are skipped, and nobody receives it twice. Use the Campaign invite test send below to check it first.
+      </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
         <div>
@@ -626,6 +617,7 @@ function AnnouncementComposer({
     },
   });
 
+  const isInviteBroadcast = selectedTemplate === CAMPAIGN_INVITE_TEMPLATE;
   const currentTemplate = templatesQuery.data?.find((t) => t.id === selectedTemplate);
 
   const finalValues = useMemo(() => {
@@ -682,6 +674,12 @@ function AnnouncementComposer({
   });
 
   const applyTemplate = (id: string) => {
+    if (id === CAMPAIGN_INVITE_TEMPLATE) {
+      setSelectedTemplate(id);
+      setTemplateValues({});
+      setShowPreview(false);
+      return;
+    }
     const tmpl = templatesQuery.data?.find((t) => t.id === id);
     if (!tmpl) {
       // Clear all fields when switching to Custom
@@ -812,8 +810,14 @@ function AnnouncementComposer({
           {templatesQuery.data?.map((t) => (
             <option key={t.id} value={t.id}>{t.name}</option>
           ))}
+          <option value={CAMPAIGN_INVITE_TEMPLATE}>Campaign Invite (broadcast)</option>
         </select>
       </div>
+
+      {isInviteBroadcast ? (
+        <CampaignInviteControls onStatus={onStatus} />
+      ) : (
+      <>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
         <div>
@@ -1057,6 +1061,8 @@ function AnnouncementComposer({
         onConfirm={() => sendMutation.mutate()}
         onCancel={() => setConfirmSend(false)}
       />
+      </>
+      )}
     </div>
   );
 }
