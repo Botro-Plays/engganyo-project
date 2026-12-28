@@ -1,0 +1,97 @@
+name: VPS env update
+
+# Writes the SUPPORT_* env block into /opt/engganyo-project/.env through the
+# same SSH secret the deploy pipeline uses - no direct SSH access needed.
+#
+# One-time setup (repo owner): add repository secret SUPPORT_IMAP_PASS with the
+# mailbox app password, then run manually:
+#   Actions -> VPS env update -> Run workflow
+#
+# The job backs up .env first, upserts only the SUPPORT_* keys (nothing else is
+# touched), recreates only the api container, and tails its logs for the poller.
+
+on:
+  workflow_dispatch:
+    inputs:
+      support_email:
+        description: 'Public reply-to address shown on support emails'
+        default: 'contact@engganyo.com'
+        required: true
+      imap_user:
+        description: 'Mailbox login for IMAP (the real inbox, not the forward address)'
+        default: 'engganyo@yahoo.com'
+        required: true
+      imap_host:
+        description: 'IMAP host'
+        default: 'imap.mail.yahoo.com'
+        required: true
+      imap_port:
+        description: 'IMAP port'
+        default: '993'
+        required: true
+      imap_mailbox:
+        description: 'IMAP folder the poller reads (Yahoo folder name, case sensitive)'
+        default: 'Support'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  apply-env:
+    name: Apply SUPPORT_* env on VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST_FINGERPRINT: ${{ secrets.VPS_HOST_FINGERPRINT }}
+          SUPPORT_IMAP_PASS: ${{ secrets.SUPPORT_IMAP_PASS }}
+        run: |
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_HOST_FINGERPRINT SUPPORT_IMAP_PASS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Write SUPPORT_* env block via SSH
+        uses: appleboy/ssh-action@v0.1.10
+        env:
+          SUPPORT_EMAIL: ${{ inputs.support_email }}
+          SUPPORT_IMAP_HOST: ${{ inputs.imap_host }}
+          SUPPORT_IMAP_PORT: ${{ inputs.imap_port }}
+          SUPPORT_IMAP_MAILBOX: ${{ inputs.imap_mailbox }}
+          SUPPORT_IMAP_USER: ${{ inputs.imap_user }}
+          SUPPORT_IMAP_PASS: ${{ secrets.SUPPORT_IMAP_PASS }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
+          port: ${{ secrets.VPS_SSH_PORT || '22' }}
+          timeout: 30s
+          command_timeout: 3m
+          envs: SUPPORT_EMAIL,SUPPORT_IMAP_HOST,SUPPORT_IMAP_PORT,SUPPORT_IMAP_MAILBOX,SUPPORT_IMAP_USER,SUPPORT_IMAP_PASS
+          script: |
+            set -eu
+            cd /opt/engganyo-project
+            cp .env ".env.bak-support-$(date +%s)"
+            upsert() {
+              sed -i "/^$1=/d" .env
+              printf '%s=%s\n' "$1" "$2" >> .env
+            }
+            upsert SUPPORT_EMAIL "$SUPPORT_EMAIL"
+            upsert SUPPORT_IMAP_HOST "$SUPPORT_IMAP_HOST"
+            upsert SUPPORT_IMAP_PORT "$SUPPORT_IMAP_PORT"
+            upsert SUPPORT_IMAP_SECURE "true"
+            upsert SUPPORT_IMAP_USER "$SUPPORT_IMAP_USER"
+            upsert SUPPORT_IMAP_PASS "$SUPPORT_IMAP_PASS"
+            upsert SUPPORT_IMAP_MAILBOX "$SUPPORT_IMAP_MAILBOX"
+            docker compose up -d --no-deps --force-recreate api
+            sleep 15
+            docker compose logs api --tail 120 | grep -i -E 'imap|support' | tail -10 || true
