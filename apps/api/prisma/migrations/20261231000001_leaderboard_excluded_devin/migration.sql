@@ -18,7 +18,7 @@ ON CONFLICT (key) DO UPDATE SET
       SELECT unnest(regexp_split_to_array(platform_configs.value #>> '{}', '[\s,]+')) AS v
         WHERE jsonb_typeof(platform_configs.value) = 'string'
       UNION
-      SELECT v FROM jsonb_array_elements_text(EXCLUDED.value)
+      SELECT excl.v FROM jsonb_array_elements_text(EXCLUDED.value) AS excl(v)
     ) merged WHERE merged.v <> ''
   ),
   updated_at = now();
