@@ -6,7 +6,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   Prisma, RoomStatus, RoomRole, RoomOfferStatus, RoomSubmissionStatus,
   TransactionType, NotificationType, ReportStatus, ReportReason,
-  ChannelType, ChannelMemberRole, ChallengeVisibility,
+  ChannelType, ChannelMemberRole, ChallengeVisibility, UserRole,
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 
@@ -18,6 +18,7 @@ import { EventsService } from '../events/events.service';
 import { AntiAbuseService } from '../anti-abuse/anti-abuse.service';
 import { SocialAuthService } from '../social-auth/social-auth.service';
 import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
+import { parseExcludedIds } from '../../common/utils/leaderboard.util';
 import {
   CreateRoomDto, UpsertOfferDto, ApproveRoomDto, SubmitProofDto,
   ReviewSubmissionDto, DisputeRoomDto, NudgeRoomDto, RateRoomDto,
@@ -1444,9 +1445,28 @@ export class RoomsService {
 
   async getP2pLeaderboard(type: 'alltime' | 'weekly', page = 1, limit = 50) {
     const since = type === 'weekly' ? new Date(Date.now() - 7 * 24 * 3600_000) : null;
+    // Same invisibility rules the XP leaderboard honors - suspended, excluded
+    // and role-filtered accounts (test/system users) never rank on the board.
+    const cfgRows = await this.prisma.platformConfig.findMany({
+      where: { key: { in: ['leaderboard_include_admins', 'leaderboard_exclude_user_ids'] } },
+      select: { key: true, value: true },
+    });
+    const cfgMap = new Map(cfgRows.map((r) => [r.key, r.value]));
+    const includeAdmins = (cfgMap.get('leaderboard_include_admins') as boolean | undefined) ?? true;
+    const excludedIds = parseExcludedIds(cfgMap.get('leaderboard_exclude_user_ids'));
     const grouped = await this.prisma.p2pPointEvent.groupBy({
       by: ['userId'],
-      where: { reversedAt: null, ...(since ? { createdAt: { gte: since } } : {}) },
+      where: {
+        reversedAt: null,
+        user: {
+          is: {
+            status: 'ACTIVE',
+            ...(includeAdmins ? {} : { role: { notIn: [UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPER_ADMIN] } }),
+            ...(excludedIds.length ? { id: { notIn: excludedIds } } : {}),
+          },
+        },
+        ...(since ? { createdAt: { gte: since } } : {}),
+      },
       _sum: { points: true },
       _count: { _all: true },
       orderBy: { _sum: { points: 'desc' } },
