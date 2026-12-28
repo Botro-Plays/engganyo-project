@@ -5,6 +5,7 @@ import { Prisma, AchievementCategory, MissionType, TransactionType, UserRole, No
 import { PrismaService } from '../../database/prisma.service';
 import { withTransactionRetry } from '../../database/tx-retry';
 import { RedisService } from '../../database/redis.service';
+import { parseExcludedIds } from '../../common/utils/leaderboard.util';
 import { WalletService } from '../wallet/wallet.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
@@ -1094,7 +1095,7 @@ export class GamificationService implements OnModuleInit, OnModuleDestroy {
     return {
       roleNotIn: includeAdmins ? undefined : [UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPER_ADMIN],
       // test/system accounts hidden by immutable ID - never classified by name
-      excludedIds: Array.isArray(excluded) ? (excluded as string[]) : [],
+      excludedIds: parseExcludedIds(excluded),
     };
   }
 

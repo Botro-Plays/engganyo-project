@@ -122,6 +122,7 @@ const CONFIG_META: Record<string, { label: string; type: 'boolean' | 'number' | 
   trust_score_report_threshold:{ label: 'Report Threshold',        type: 'number',   section: 'General' },
   trust_score_task_bonus:      { label: 'Trust Score Task Bonus',  type: 'number',   section: 'General' },
   leaderboard_include_admins:  { label: 'Include Admins in Leaderboards', type: 'boolean',  section: 'General' },
+  leaderboard_exclude_user_ids: { label: 'Hidden Leaderboard User IDs (comma-separated)', type: 'text', section: 'General' },
 };
 
 const FINANCE_CONFIG_META: Record<string, { label: string; type: 'boolean' | 'number' | 'text' | 'password' | 'select'; section: string; hint?: string; options?: string[] }> = {

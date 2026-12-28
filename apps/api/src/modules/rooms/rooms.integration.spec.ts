@@ -11,7 +11,7 @@
  * review, exactly-once P2P points, expiry refunds + revenue reversal,
  * and participant authorization.
  */
-import { PrismaClient, RoomStatus, RoomSubmissionStatus, TaskType, TransactionType, TrustLevel } from '@prisma/client';
+import { Prisma, PrismaClient, RoomStatus, RoomSubmissionStatus, TaskType, TransactionType, TrustLevel } from '@prisma/client';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { RoomsService } from './rooms.service';
 
@@ -1229,6 +1229,48 @@ run('mutual P2P rooms - real PostgreSQL', () => {
     });
     expect(sub.status).toBe(RoomSubmissionStatus.SUBMITTED);
     expect(offerB.deadline.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('P2P leaderboard hides excluded and suspended accounts', async () => {
+    const visA = await mkTempUser('lbvis', 100);
+    const hidB = await mkTempUser('lbhid', 100);
+    const susC = await mkTempUser('lbsus', 100);
+    const room = await prisma.challengeRoom.create({
+      data: {
+        creatorId: visA, contributionCredits: 10, roomCharge: 0,
+        title: 'lb spec', status: 'COMPLETED', claimExpiresAt: new Date(),
+      },
+    });
+    // Ranked order without the filter would be sus > hid > vis - proving the
+    // scope, not the ordering, is what drops them.
+    await prisma.p2pPointEvent.createMany({
+      data: [
+        { userId: susC, roomId: room.id, role: 'CLAIMER', points: 3 },
+        { userId: hidB, roomId: room.id, role: 'CLAIMER', points: 2 },
+        { userId: visA, roomId: room.id, role: 'CLAIMER', points: 1 },
+      ],
+    });
+    await prisma.user.update({ where: { id: susC }, data: { status: 'SUSPENDED' } });
+    const cfgKey = 'leaderboard_exclude_user_ids';
+    const prev = await prisma.platformConfig.findUnique({ where: { key: cfgKey } });
+    await prisma.platformConfig.upsert({
+      where: { key: cfgKey },
+      create: { key: cfgKey, value: [hidB], description: 'spec' },
+      update: { value: [hidB] },
+    });
+    try {
+      const board = await service.getP2pLeaderboard('alltime');
+      const ids = board.entries.map((e) => e.userId);
+      expect(ids).toContain(visA);
+      expect(ids).not.toContain(hidB);
+      expect(ids).not.toContain(susC);
+    } finally {
+      if (prev) {
+        await prisma.platformConfig.update({ where: { key: cfgKey }, data: { value: prev.value as Prisma.InputJsonValue } });
+      } else {
+        await prisma.platformConfig.delete({ where: { key: cfgKey } }).catch(() => {});
+      }
+    }
   });
 
   // ─── helpers ──────────────────────────────────────────────
