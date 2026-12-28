@@ -183,16 +183,17 @@ export function DailyStreakCard({
           <button
             onClick={onClaim}
             disabled={!claimable}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 py-2.5 px-5 sm:px-8 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-300 hover:bg-orange-500/25 text-sm font-semibold whitespace-nowrap transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 py-2.5 px-6 sm:px-8 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-300 hover:bg-orange-500/25 text-sm font-semibold whitespace-nowrap transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isPending ? (
               <><Loader2 className="w-4 h-4 animate-spin" /> Claiming…</>
-            ) : streakEnded ? (
-              <><Gift className="w-4 h-4" /> Restart streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
-            ) : currentStreak === 0 ? (
-              <><Gift className="w-4 h-4" /> Start streak · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
             ) : (
-              <><Gift className="w-4 h-4" /> Claim Day {nextDay} · +{formatCredits(todayReward)} {creditLabel(todayReward)}</>
+              <>
+                <Gift className="w-4 h-4 shrink-0" />
+                <span>{streakEnded ? 'Restart streak' : currentStreak === 0 ? 'Start streak' : `Claim Day ${nextDay}`}</span>
+                <span className="opacity-50" aria-hidden="true">·</span>
+                <span>+{formatCredits(todayReward)} {creditLabel(todayReward)}</span>
+              </>
             )}
           </button>
           {rewardError && (
