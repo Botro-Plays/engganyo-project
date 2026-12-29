@@ -19,7 +19,7 @@ export interface OAuthProviderDef {
   tokenUrl: string;
   /** POST form token exchange (default) or GET query exchange. */
   tokenViaQuery?: boolean;
-  listIdentities: (accessToken: string, type: string) => Promise<OAuthIdentity[]>;
+  listIdentities: (accessToken: string, type: string, clientId?: string) => Promise<OAuthIdentity[]>;
 }
 
 async function jget(url: string, token?: string): Promise<any> {
@@ -95,7 +95,7 @@ export const OAUTH_PROVIDERS: Partial<Record<SocialPlatform, OAuthProviderDef>> 
   [SocialPlatform.TWITTER]: {
     types: [{ id: 'profile', label: 'Profile' }],
     scope: 'tweet.read tweet.write users.read offline.access',
-    authExtra: () => ({ response_type: 'code', code_challenge_method: 'plain' }),
+    authExtra: () => ({ response_type: 'code', code_challenge_method: 'S256' }),
     authBase: 'https://twitter.com/i/oauth2/authorize',
     tokenUrl: 'https://api.twitter.com/2/oauth2/token',
     listIdentities: async (token) => {
@@ -148,10 +148,12 @@ export const OAUTH_PROVIDERS: Partial<Record<SocialPlatform, OAuthProviderDef>> 
     scope: 'user:read:email channel:manage:broadcast',
     authBase: 'https://id.twitch.tv/oauth2/authorize',
     tokenUrl: 'https://id.twitch.tv/oauth2/token',
-    listIdentities: async (token, _type) => {
-      const clientId = process.env['SOCIAL_TWITCH_CLIENT_ID'] ?? '';
+    listIdentities: async (token, _type, clientId) => {
       const res = await fetch('https://api.twitch.tv/helix/users', {
-        headers: { Authorization: `Bearer ${token}`, 'Client-Id': clientId },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Client-Id': clientId ?? process.env['SOCIAL_TWITCH_CLIENT_ID'] ?? '',
+        },
       });
       const json = (await res.json()) as any;
       const u = json.data?.[0] ?? {};

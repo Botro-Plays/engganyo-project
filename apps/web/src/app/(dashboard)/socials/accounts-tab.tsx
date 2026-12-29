@@ -35,7 +35,7 @@ const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string; s
     url: 'https://developer.x.com/en/portal/dashboard',
     steps: [
       'Create a project and app, then open User authentication settings.',
-      'Enable OAuth 2.0, Type: Web App, callback URL: {uri}',
+      'Set App permissions to Read and write, Type: Web App, callback URL: {uri}',
       'Copy the Client ID and Client Secret into the boxes below.',
     ],
   },
@@ -52,8 +52,8 @@ const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string; s
     portal: 'Meta for Developers',
     url: 'https://developers.facebook.com/apps',
     steps: [
-      'Create an app (Business type) and add the Instagram product.',
-      'Set the app redirect URI to {uri}',
+      'Create an app (Business type) and add the Facebook Login product.',
+      'In Facebook Login > Settings, add {uri} to Valid OAuth Redirect URIs.',
       'Copy the App ID and App Secret from Settings > Basic.',
     ],
   },
@@ -61,7 +61,7 @@ const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string; s
     portal: 'Google Cloud Console',
     url: 'https://console.cloud.google.com/apis/credentials',
     steps: [
-      'Create a project and enable the YouTube Data API v3.',
+      'Create a project, enable the YouTube Data API v3, and set up the OAuth consent screen (External).',
       'Create an OAuth client (Web), authorized redirect URI: {uri}',
       'Copy the Client ID and Client Secret.',
     ],
@@ -70,7 +70,7 @@ const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string; s
     portal: 'Google Cloud Console',
     url: 'https://console.cloud.google.com/apis/credentials',
     steps: [
-      'Create a project and enable the Business Profile APIs.',
+      'Create a project, enable the Business Profile APIs, and set up the OAuth consent screen (External).',
       'Create an OAuth client (Web), authorized redirect URI: {uri}',
       'Copy the Client ID and Client Secret.',
     ],

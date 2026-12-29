@@ -16,7 +16,7 @@ import {
   SocialWorkspaceRole,
 } from '@prisma/client';
 
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { PrismaService } from '../../database/prisma.service';
 import { MANUAL_CONNECT, OAUTH_PROVIDERS } from './social-oauth.providers';
@@ -451,10 +451,15 @@ export class SocialStudioService {
     const callbackBase = (process.env['SOCIAL_OAUTH_CALLBACK_BASE'] ?? '').replace(/\/$/, '')
       || (process.env['API_PUBLIC_URL'] ?? 'https://engganyo.com/api');
     const redirectUri = `${callbackBase}/social/oauth/callback`;
+    // X requires PKCE S256: a random verifier rides inside the signed state so
+    // the callback can recover it statelessly; only its sha256 hash goes out.
+    const verifier = platform === SocialPlatform.TWITTER
+      ? randomBytes(32).toString('base64url') : undefined;
     const state = this.signState({
       u: userId, w: workspaceId, p: platform, t: accountType,
       e: Date.now() + 10 * 60 * 1000,
       n: randomBytes(8).toString('hex'),
+      ...(verifier ? { v: verifier } : {}),
     });
     const params = new URLSearchParams({
       client_id: clientId,
@@ -464,7 +469,15 @@ export class SocialStudioService {
       state,
       ...(provider.authExtra?.(accountType) ?? {}),
     });
-    if (platform === SocialPlatform.TWITTER) params.set('code_challenge', state);
+    if (verifier) {
+      params.set('code_challenge', createHash('sha256').update(verifier).digest('base64url'));
+      params.set('code_challenge_method', 'S256');
+    }
+    if (platform === SocialPlatform.TIKTOK) {
+      // TikTok names the client credential client_key, not client_id.
+      params.delete('client_id');
+      params.set('client_key', clientId);
+    }
     return { configured: true, authUrl: `${provider.authBase}?${params.toString()}` };
   }
 
@@ -501,8 +514,12 @@ export class SocialStudioService {
         client_id: clientId, client_secret: clientSecret,
         redirect_uri: redirectUri, code: query.code, grant_type: 'authorization_code',
       };
-      if (platform === SocialPlatform.TWITTER) form['code_verifier'] = query.state;
-      if (platform === SocialPlatform.TIKTOK) delete form['grant_type'], form['grant_type'] = 'authorization_code';
+      if (platform === SocialPlatform.TWITTER) form['code_verifier'] = String(payload['v'] ?? '');
+      if (platform === SocialPlatform.TIKTOK) {
+        // TikTok token exchange uses client_key, not client_id.
+        delete form['client_id'];
+        form['client_key'] = clientId;
+      }
       const basic = platform === SocialPlatform.TWITTER
         ? Buffer.from(`${clientId}:${clientSecret}`).toString('base64') : undefined;
       const res = await fetch(provider.tokenUrl, {
@@ -519,7 +536,7 @@ export class SocialStudioService {
     const accessToken = tokenJson.access_token as string | undefined;
     if (!accessToken) throw new BadRequestException('Provider returned no access token');
 
-    const identities = await provider.listIdentities(accessToken, accountType);
+    const identities = await provider.listIdentities(accessToken, accountType, clientId);
     if (!identities.length) {
       throw new BadRequestException('No eligible accounts found for this login');
     }
