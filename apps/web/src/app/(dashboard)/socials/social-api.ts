@@ -162,6 +162,7 @@ export interface OAuthPlatformCapability {
 
 export interface OAuthCapabilities {
   platforms: OAuthPlatformCapability[];
+  redirectUri?: string;
 }
 
 export const socialApi = {

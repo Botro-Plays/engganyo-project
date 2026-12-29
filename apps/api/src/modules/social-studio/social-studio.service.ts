@@ -407,7 +407,9 @@ export class SocialStudioService {
       oauthConfigured: Boolean(process.env[`SOCIAL_${platform}_CLIENT_ID`]) || customSet.has(platform),
       customApp: customSet.has(platform),
     }));
-    return { platforms };
+    const callbackBase = (process.env['SOCIAL_OAUTH_CALLBACK_BASE'] ?? '').replace(/\/$/, '')
+      || (process.env['API_PUBLIC_URL'] ?? 'https://engganyo.com/api');
+    return { platforms, redirectUri: `${callbackBase}/social/oauth/callback` };
   }
 
   private oauthSecret() {

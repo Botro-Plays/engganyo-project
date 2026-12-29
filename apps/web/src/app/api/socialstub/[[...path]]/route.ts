@@ -165,7 +165,7 @@ function socialRoute(s: Store, method: string, path: string, body: any, url: URL
       oauthConfigured: !['TELEGRAM', 'DISCORD', 'TRUSTPILOT', 'SPOTIFY'].includes(platform),
       customApp: false,
     }));
-    return ok({ platforms });
+    return ok({ platforms, redirectUri: 'https://engganyo.com/api/social/oauth/callback' });
   }
   r = m(/^workspaces\/([^/]+)\/apps\/([A-Z]+)$/);
   if (r && (method === 'PUT' || method === 'DELETE')) return ok({ ok: true });
