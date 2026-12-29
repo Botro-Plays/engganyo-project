@@ -26,27 +26,95 @@ const STATUS_TEXT: Record<SocialAccount['status'], { label: string; cls: string 
   ERROR: { label: 'Locked', cls: 'text-red-400' },
 };
 
-// Where each platform hands out free developer app keys.
-const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string }>> = {
-  TWITTER: { portal: 'X Developer Portal', url: 'https://developer.x.com/en/portal/dashboard' },
-  FACEBOOK: { portal: 'Meta for Developers', url: 'https://developers.facebook.com/apps' },
-  INSTAGRAM: { portal: 'Meta for Developers', url: 'https://developers.facebook.com/apps' },
-  YOUTUBE: { portal: 'Google Cloud Console', url: 'https://console.cloud.google.com/apis/credentials' },
-  GOOGLE: { portal: 'Google Cloud Console', url: 'https://console.cloud.google.com/apis/credentials' },
-  TIKTOK: { portal: 'TikTok for Developers', url: 'https://developers.tiktok.com/' },
-  TWITCH: { portal: 'Twitch Developer Console', url: 'https://dev.twitch.tv/console/apps' },
-  SPOTIFY: { portal: 'Spotify Developer Dashboard', url: 'https://developer.spotify.com/dashboard' },
+// Where each platform hands out free developer app keys, plus the steps to
+// get from a blank app to a Client id + secret. {uri} is replaced by the
+// real OAuth callback URL inline.
+const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string; steps: string[] }>> = {
+  TWITTER: {
+    portal: 'X Developer Portal',
+    url: 'https://developer.x.com/en/portal/dashboard',
+    steps: [
+      'Create a project and app, then open User authentication settings.',
+      'Enable OAuth 2.0, Type: Web App, callback URL: {uri}',
+      'Copy the Client ID and Client Secret into the boxes below.',
+    ],
+  },
+  FACEBOOK: {
+    portal: 'Meta for Developers',
+    url: 'https://developers.facebook.com/apps',
+    steps: [
+      'Create an app (Business type) and add the Facebook Login product.',
+      'In Facebook Login > Settings, add {uri} to Valid OAuth Redirect URIs.',
+      'Copy the App ID and App Secret from Settings > Basic.',
+    ],
+  },
+  INSTAGRAM: {
+    portal: 'Meta for Developers',
+    url: 'https://developers.facebook.com/apps',
+    steps: [
+      'Create an app (Business type) and add the Instagram product.',
+      'Set the app redirect URI to {uri}',
+      'Copy the App ID and App Secret from Settings > Basic.',
+    ],
+  },
+  YOUTUBE: {
+    portal: 'Google Cloud Console',
+    url: 'https://console.cloud.google.com/apis/credentials',
+    steps: [
+      'Create a project and enable the YouTube Data API v3.',
+      'Create an OAuth client (Web), authorized redirect URI: {uri}',
+      'Copy the Client ID and Client Secret.',
+    ],
+  },
+  GOOGLE: {
+    portal: 'Google Cloud Console',
+    url: 'https://console.cloud.google.com/apis/credentials',
+    steps: [
+      'Create a project and enable the Business Profile APIs.',
+      'Create an OAuth client (Web), authorized redirect URI: {uri}',
+      'Copy the Client ID and Client Secret.',
+    ],
+  },
+  TIKTOK: {
+    portal: 'TikTok for Developers',
+    url: 'https://developers.tiktok.com/',
+    steps: [
+      'Create an app and add the Content Posting API and Login Kit products.',
+      'Add {uri} as a redirect URI.',
+      'Copy the Client key and Client secret.',
+    ],
+  },
+  TWITCH: {
+    portal: 'Twitch Developer Console',
+    url: 'https://dev.twitch.tv/console/apps',
+    steps: [
+      'Register Your Application with any name and category.',
+      'Add {uri} to OAuth Redirect URLs.',
+      'Copy the Client ID and generate a Client Secret.',
+    ],
+  },
+  SPOTIFY: {
+    portal: 'Spotify Developer Dashboard',
+    url: 'https://developer.spotify.com/dashboard',
+    steps: [
+      'Create an app with any name and description.',
+      'Add {uri} to Redirect URIs in the app settings.',
+      'Copy the Client ID and Client secret.',
+    ],
+  },
 };
 
 function ConnectDialog({
   workspace,
   platform,
   capability,
+  redirectUri,
   onClose,
 }: {
   workspace: SocialWorkspace;
   platform: SocialPlatform;
   capability?: OAuthPlatformCapability;
+  redirectUri?: string;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -169,14 +237,32 @@ function ConnectDialog({
         the keys here. Your app, your quota.
       </p>
       {BYO_GUIDE[platform] && (
-        <a
-          href={BYO_GUIDE[platform]!.url}
-          target="_blank"
-          rel="noreferrer"
-          className="block text-xs font-medium text-brand-400 hover:underline"
-        >
-          Get your keys at the {BYO_GUIDE[platform]!.portal} →
-        </a>
+        <ol className="space-y-1 text-[11px] leading-snug text-sc-dim">
+          <li>
+            <span className="font-medium text-sc-text">1.</span>{' '}
+            <a
+              href={BYO_GUIDE[platform]!.url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-brand-400 hover:underline"
+            >
+              Open the {BYO_GUIDE[platform]!.portal} →
+            </a>
+          </li>
+          {BYO_GUIDE[platform]!.steps.map((s, i) => (
+            <li key={i}>
+              <span className="font-medium text-sc-text">{i + 2}.</span>{' '}
+              {s.split('{uri}').map((part, j, arr) => (
+                <span key={j}>
+                  {part}
+                  {j < arr.length - 1 && (
+                    <code className="break-all text-sc-muted">{redirectUri ?? 'https://engganyo.com/api/social/oauth/callback'}</code>
+                  )}
+                </span>
+              ))}
+            </li>
+          ))}
+        </ol>
       )}
       <input
         value={clientId}
@@ -744,6 +830,7 @@ export function AccountsTab({ workspace }: { workspace: SocialWorkspace }) {
           workspace={workspace}
           platform={connecting}
           capability={capByPlatform.get(connecting)}
+          redirectUri={capabilities.data?.redirectUri}
           onClose={() => setConnecting(null)}
         />
       )}
