@@ -744,7 +744,8 @@ export class SocialStudioService {
     }
     if (DIRECT_PUBLISH_PLATFORMS.has(account.platform)) {
       try {
-        const receipt = await publishDirect(account, post);
+        const appCreds = await this.appCreds(account.workspaceId, account.platform);
+        const receipt = await publishDirect(account, post, appCreds ?? undefined);
         if (receipt.updatedCredentials) {
           await this.prisma.socialStudioAccount.update({
             where: { id: account.id },

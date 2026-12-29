@@ -105,7 +105,9 @@ export const OAUTH_PROVIDERS: Partial<Record<SocialPlatform, OAuthProviderDef>> 
         externalId: u.id,
         displayName: u.name ?? u.username,
         username: u.username ? `@${u.username}` : undefined,
-        avatarUrl: u.profile_image_url,
+        // X hands back a 48px _normal image; request the 400px variant.
+        avatarUrl: typeof u.profile_image_url === 'string'
+          ? u.profile_image_url.replace('_normal.', '_400x400.') : u.profile_image_url,
       }];
     },
   },

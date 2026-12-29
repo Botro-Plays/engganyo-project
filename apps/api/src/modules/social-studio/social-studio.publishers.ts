@@ -59,11 +59,21 @@ function envPair(platform: SocialPlatform): { id?: string; secret?: string } {
   };
 }
 
+export interface AppCreds {
+  clientId?: string;
+  clientSecret?: string;
+}
+
 /**
  * Returns a usable access token, refreshing it when expired.
  * `changed` tells the caller to persist `creds` back onto the account.
+ * `appCreds` carries the workspace BYO app keys; env vars are the fallback.
  */
-async function freshToken(platform: SocialPlatform, account: SocialStudioAccount): Promise<FreshToken> {
+async function freshToken(
+  platform: SocialPlatform,
+  account: SocialStudioAccount,
+  appCreds?: AppCreds,
+): Promise<FreshToken> {
   const c = creds(account);
   const accessToken = String(c.accessToken ?? '');
   if (!accessToken) throw new PublishNotConfiguredError(platform);
@@ -74,24 +84,35 @@ async function freshToken(platform: SocialPlatform, account: SocialStudioAccount
     return { accessToken, changed: false, creds: c };
   }
 
-  const { id, secret } = envPair(platform);
+  const env = envPair(platform);
+  const id = appCreds?.clientId || env.id;
+  const secret = appCreds?.clientSecret || env.secret;
   if (!id) throw new PublishNotConfiguredError(platform);
 
   let tokenUrl: string;
   let form: Record<string, string>;
+  let basic: string | undefined;
   if (platform === SocialPlatform.YOUTUBE || platform === SocialPlatform.GOOGLE) {
     tokenUrl = 'https://oauth2.googleapis.com/token';
     form = { client_id: id, client_secret: secret ?? '', refresh_token: refreshToken, grant_type: 'refresh_token' };
   } else if (platform === SocialPlatform.TIKTOK) {
     tokenUrl = 'https://open.tiktokapis.com/v2/oauth/token/';
     form = { client_key: id, client_secret: secret ?? '', refresh_token: refreshToken, grant_type: 'refresh_token' };
+  } else if (platform === SocialPlatform.TWITTER) {
+    // X refreshes over Basic auth with the app credentials.
+    tokenUrl = 'https://api.twitter.com/2/oauth2/token';
+    form = { grant_type: 'refresh_token', refresh_token: refreshToken };
+    basic = Buffer.from(`${id}:${secret ?? ''}`).toString('base64');
   } else {
     return { accessToken, changed: false, creds: c };
   }
 
   const res = await fetch(tokenUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      ...(basic ? { Authorization: `Basic ${basic}` } : {}),
+    },
     body: new URLSearchParams(form).toString(),
   });
   const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
@@ -137,10 +158,11 @@ async function publishDiscord(
 async function publishYouTube(
   account: SocialStudioAccount,
   post: SocialPost,
+  appCreds?: AppCreds,
 ): Promise<PublishReceipt> {
   const videoUrl = mediaUrls(post)[0];
   if (!videoUrl) throw new Error('Add a video URL to the post before publishing to YouTube');
-  const { accessToken, changed, creds: next } = await freshToken(SocialPlatform.YOUTUBE, account);
+  const { accessToken, changed, creds: next } = await freshToken(SocialPlatform.YOUTUBE, account, appCreds);
 
   const video = await fetch(videoUrl);
   if (!video.ok) throw new Error(`Could not fetch the video file (${video.status})`);
@@ -190,10 +212,11 @@ async function publishYouTube(
 async function publishTikTok(
   account: SocialStudioAccount,
   post: SocialPost,
+  appCreds?: AppCreds,
 ): Promise<PublishReceipt> {
   const videoUrl = mediaUrls(post)[0];
   if (!videoUrl) throw new Error('Add a video URL to the post before publishing to TikTok');
-  const { accessToken, changed, creds: next } = await freshToken(SocialPlatform.TIKTOK, account);
+  const { accessToken, changed, creds: next } = await freshToken(SocialPlatform.TIKTOK, account, appCreds);
 
   const res = await fetch('https://open.tiktokapis.com/v2/post/publish/video/init/', {
     method: 'POST',
@@ -220,6 +243,34 @@ async function publishTikTok(
   };
 }
 
+// ─── X (OAuth 2.0 tweet create) ───────────────────────────────
+
+async function publishTwitter(
+  account: SocialStudioAccount,
+  post: SocialPost,
+  appCreds?: AppCreds,
+): Promise<PublishReceipt> {
+  const { accessToken, changed, creds: next } = await freshToken(SocialPlatform.TWITTER, account, appCreds);
+  // Media posts land as links for now; native media upload needs the v1.1
+  // upload endpoints with chunked INIT/APPEND which is a separate piece.
+  const text = [post.text, ...mediaUrls(post)].filter(Boolean).join('\n').slice(0, 280);
+  if (!text) throw new Error('The post text is empty');
+  const res = await fetch('https://api.twitter.com/2/tweets', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+  const json = (await res.json().catch(() => null)) as { data?: { id?: string } } | null;
+  if (!res.ok) {
+    throw new Error(`X post failed (${res.status}): ${JSON.stringify(json).slice(0, 200)}`);
+  }
+  return {
+    platformPostId: json?.data?.id,
+    detail: 'x-tweet',
+    updatedCredentials: changed ? JSON.stringify(next) : undefined,
+  };
+}
+
 /**
  * Platforms that can publish directly from the API process right now.
  * Telegram publishes asynchronously through the bot admin command queue
@@ -229,19 +280,23 @@ export const DIRECT_PUBLISH_PLATFORMS = new Set<SocialPlatform>([
   SocialPlatform.DISCORD,
   SocialPlatform.YOUTUBE,
   SocialPlatform.TIKTOK,
+  SocialPlatform.TWITTER,
 ]);
 
 export async function publishDirect(
   account: SocialStudioAccount,
   post: SocialPost,
+  appCreds?: AppCreds,
 ): Promise<PublishReceipt> {
   switch (account.platform) {
     case SocialPlatform.DISCORD:
       return publishDiscord(account, post);
     case SocialPlatform.YOUTUBE:
-      return publishYouTube(account, post);
+      return publishYouTube(account, post, appCreds);
     case SocialPlatform.TIKTOK:
-      return publishTikTok(account, post);
+      return publishTikTok(account, post, appCreds);
+    case SocialPlatform.TWITTER:
+      return publishTwitter(account, post, appCreds);
     default:
       throw new PublishNotConfiguredError(account.platform);
   }
