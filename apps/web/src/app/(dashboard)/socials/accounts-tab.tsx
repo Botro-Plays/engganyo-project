@@ -58,7 +58,6 @@ function ConnectDialog({
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [cred, setCred] = useState('');
-  const [byoOpen, setByoOpen] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
 
@@ -164,65 +163,50 @@ function ConnectDialog({
   });
 
   const byoBlock = (
-    <>
+    <div className="mt-3 space-y-3 rounded-lg border border-surface-border bg-surface-hover/30 p-3">
+      <p className="text-[11px] leading-snug text-sc-dim">
+        Register a free developer app with {PLATFORM_LABEL[platform]} and paste
+        the keys here. Your app, your quota.
+      </p>
+      {BYO_GUIDE[platform] && (
+        <a
+          href={BYO_GUIDE[platform]!.url}
+          target="_blank"
+          rel="noreferrer"
+          className="block text-xs font-medium text-brand-400 hover:underline"
+        >
+          Get your keys at the {BYO_GUIDE[platform]!.portal} →
+        </a>
+      )}
+      <input
+        value={clientId}
+        onChange={(e) => setClientId(e.target.value)}
+        placeholder="Client id"
+        className="w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+      />
+      <input
+        value={clientSecret}
+        onChange={(e) => setClientSecret(e.target.value)}
+        placeholder="Client secret"
+        type="password"
+        className="w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+      />
       <button
         type="button"
-        onClick={() => setByoOpen((v) => !v)}
-        className="mt-3 text-xs font-medium text-brand-400 hover:underline"
+        disabled={!clientId.trim() || !clientSecret.trim() || saveApp.isPending}
+        onClick={() => saveApp.mutate()}
+        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
       >
-        {byoOpen ? 'Hide' : 'Use your own developer app'} (advanced)
+        {saveApp.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+        Save App and Continue
       </button>
-      {byoOpen && (
-        <div className="mt-2 space-y-3 rounded-lg border border-surface-border bg-surface-hover/30 p-3">
-          <p className="text-[11px] leading-snug text-sc-dim">
-            Register a free developer app with {PLATFORM_LABEL[platform]} and paste
-            the keys here. Your app, your quota.
-          </p>
-          {BYO_GUIDE[platform] && (
-            <a
-              href={BYO_GUIDE[platform]!.url}
-              target="_blank"
-              rel="noreferrer"
-              className="block text-xs font-medium text-brand-400 hover:underline"
-            >
-              Get your keys at the {BYO_GUIDE[platform]!.portal} →
-            </a>
-          )}
-          <input
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            placeholder="Client id"
-            className="w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-          />
-          <input
-            value={clientSecret}
-            onChange={(e) => setClientSecret(e.target.value)}
-            placeholder="Client secret"
-            type="password"
-            className="w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-          />
-          <button
-            type="button"
-            disabled={!clientId.trim() || !clientSecret.trim() || saveApp.isPending}
-            onClick={() => saveApp.mutate()}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
-          >
-            {saveApp.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Save App and Continue
-          </button>
-          {saveApp.error && (
-            <p role="alert" className="text-xs text-red-300">
-              {getApiErrorMessage(saveApp.error)}
-            </p>
-          )}
-        </div>
+      {saveApp.error && (
+        <p role="alert" className="text-xs text-red-300">
+          {getApiErrorMessage(saveApp.error)}
+        </p>
       )}
-    </>
+    </div>
   );
-
-  useEffect(() => {
-    if (capability && !capability.oauthConfigured && capability.types?.length) setByoOpen(true);
-  }, [capability]);
 
   const credLabel = manual?.credLabel ?? hint.credLabel;
   const credPlaceholder = manual?.credPlaceholder ?? hint.credPlaceholder;
