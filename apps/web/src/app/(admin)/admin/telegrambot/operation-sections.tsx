@@ -575,6 +575,54 @@ function SocialPostSendCard() {
   );
 }
 
+function SocialAdminChatsCard() {
+  const cmd = useCommand();
+  const [userId, setUserId] = useState('');
+  const ready = /^\d+$/.test(userId.trim());
+  const done = cmd.command?.status === 'DONE';
+  const result = cmd.command?.result as
+    | { chats?: Array<{ chatId: string; title: string; type: string; memberCount: number }> }
+    | undefined;
+
+  return (
+    <OperationCard
+      icon={Send}
+      title="Admin Chat Lookup"
+      description="List the groups and channels where a Telegram user id is an admin and the bot is active. The same command Social Studio uses after a user logs in with Telegram."
+    >
+      <div>
+        <label htmlFor="social-tg-user-id" className="block text-xs font-medium text-sc-dim">
+          Telegram user id
+        </label>
+        <input
+          id="social-tg-user-id"
+          value={userId}
+          onChange={(e) => setUserId(e.target.value)}
+          placeholder="1003886243881"
+          className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+        />
+      </div>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          disabled={!ready || cmd.pending}
+          onClick={() => cmd.run('SOCIAL_TG_CHATS', { telegramUserId: Number(userId.trim()) })}
+          className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-400 disabled:opacity-50"
+        >
+          {cmd.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          List Admin Chats
+        </button>
+        {done && (
+          <p className="text-xs text-green-300">
+            {result?.chats?.length ?? 0} chat{(result?.chats?.length ?? 0) === 1 ? '' : 's'} found.
+          </p>
+        )}
+        {cmd.error && <p role="alert" className="text-xs text-red-300">{cmd.error}</p>}
+      </div>
+    </OperationCard>
+  );
+}
+
 export function SystemSection() {
   const state = useQuery({
     queryKey: ['admin', 'telegram-bot', 'state'],
@@ -639,6 +687,7 @@ export function SystemSection() {
       </div>
     </OperationCard>
     <SocialPostSendCard />
+    <SocialAdminChatsCard />
     </>
   );
 }

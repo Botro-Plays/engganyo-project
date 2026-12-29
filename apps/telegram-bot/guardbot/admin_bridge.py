@@ -7,11 +7,13 @@ clone tokens, raw media file ids, cookies, passwords, or the database path.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import inspect
 from typing import Any
 
+from telegram.error import BadRequest, Forbidden, TelegramError
 from telegram.ext import ContextTypes
 
 from . import config, database, platform_api, userbot
@@ -115,8 +117,47 @@ def announcement_get(params: dict) -> dict:
     return {"announcement": _announcement_public(row, include_message=True)}
 
 
+async def social_tg_admin_chats(params: dict, ctx=None) -> dict:
+    """Chats where the given Telegram user is an admin/creator and this bot is
+    active. Live get_chat_member checks keep it correct right after the bot is
+    added; chats are the ones this bot already tracks."""
+    if ctx is None:
+        return {"chats": []}
+    try:
+        uid = int(params.get("telegramUserId") or 0)
+    except (TypeError, ValueError):
+        return {"chats": []}
+    if uid <= 0:
+        return {"chats": []}
+    rows = database.get().q(
+        "SELECT b.chat_id, c.title, c.type, c.member_count FROM bot_chats b "
+        "JOIN chats c ON c.chat_id=b.chat_id "
+        "WHERE b.bot_id=? AND b.active=1 AND c.active=1 AND c.banned=0 "
+        "AND c.type IN ('group','supergroup','channel') ORDER BY b.ts DESC LIMIT 400",
+        (ctx.bot.id,))
+    chats: list[dict] = []
+
+    async def check(r) -> None:
+        try:
+            m = await ctx.bot.get_chat_member(r["chat_id"], uid)
+        except (BadRequest, Forbidden):
+            return
+        except TelegramError:
+            return
+        if m.status in ("administrator", "creator"):
+            chats.append({
+                "chatId": r["chat_id"], "title": r["title"] or "",
+                "type": r["type"] or "", "memberCount": r["member_count"] or 0,
+            })
+
+    for i in range(0, len(rows), 6):
+        await asyncio.gather(*(check(r) for r in rows[i:i + 6]))
+    return {"chats": chats}
+
+
 HANDLERS = {
     "ANNOUNCEMENT_GET": announcement_get,
+    "SOCIAL_TG_CHATS": social_tg_admin_chats,
     **READ_HANDLERS,
     **MUTATION_HANDLERS,
     **ANNOUNCEMENT_READS,

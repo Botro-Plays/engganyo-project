@@ -180,8 +180,14 @@ export const socialApi = {
     apiClient
       .get(`${base}/workspaces/${ws}/oauth/${platform}/${accountType}`)
       .then((r) => r.data.data as { configured: boolean; authUrl: string | null }),
+  telegramSession: (ws: string) =>
+    apiClient.get(`${base}/workspaces/${ws}/telegram/session`).then((r) => r.data.data as { linked: boolean; telegramUsername: string | null; telegramUserId: string | null; bot?: string }),
+  telegramSessionStart: (ws: string) =>
+    apiClient.post(`${base}/workspaces/${ws}/telegram/session`).then((r) => r.data.data as { linked: boolean; telegramUsername?: string | null; code?: string; deepLink?: string }),
   telegramChats: (ws: string) =>
-    apiClient.get(`${base}/workspaces/${ws}/telegram/chats`).then((r) => r.data.data as { bot: string; chats: Array<{ chatId: string; title: string; type: string; memberCount: number }> }),
+    apiClient.get(`${base}/workspaces/${ws}/telegram/chats`).then((r) => r.data.data as { linked: boolean; commandId?: string; status?: string }),
+  telegramChatsResult: (ws: string, commandId: string) =>
+    apiClient.get(`${base}/workspaces/${ws}/telegram/chats/${commandId}`).then((r) => r.data.data as { status: string; chats: Array<{ chatId: string; title: string; type: string; memberCount: number }> }),
   connectAccount: (ws: string, body: { platform: SocialPlatform; accountType?: string; externalId: string; displayName: string; username?: string; avatarUrl?: string; credentials?: Record<string, unknown> }) =>
     apiClient.post(`${base}/workspaces/${ws}/accounts`, body).then((r) => r.data.data as SocialAccount),
   removeAccount: (id: string) => apiClient.delete(`${base}/accounts/${id}`).then((r) => r.data),

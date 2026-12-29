@@ -16,7 +16,7 @@ import {
   SocialWorkspaceRole,
 } from '@prisma/client';
 
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { PrismaService } from '../../database/prisma.service';
 import { MANUAL_CONNECT, OAUTH_PROVIDERS } from './social-oauth.providers';
@@ -192,21 +192,99 @@ export class SocialStudioService {
     return accounts.map((a) => this.publicAccount(a));
   }
 
-  /** Groups and channels the main bot is in, from the synced bot directory.
-      The connect dialog deep-links users to add the bot, then lists these. */
-  async telegramChats(userId: string, isAdmin: boolean, workspaceId: string) {
+  /** Social Studio Telegram login: whether the caller has a verified
+      Telegram identity bound via the bot's /start ss<CODE> deep link. */
+  async telegramSession(userId: string, isAdmin: boolean, workspaceId: string) {
     await this.requireMembership(workspaceId, userId, isAdmin);
-    const chats = await this.prisma.telegramDirectoryChat.findMany({
-      where: { isMain: true, active: true, banned: false },
-      orderBy: [{ type: 'asc' }, { title: 'asc' }],
+    const link = await this.prisma.telegramLink.findFirst({
+      where: { userId, unlinkedAt: null },
     });
     return {
+      linked: Boolean(link),
+      telegramUsername: link?.telegramUsername ?? null,
+      telegramUserId: link ? link.telegramUserId.toString() : null,
       bot: this.config.get<string>('app.botUsername') ?? 'EngganyoBot',
-      chats: chats.map((c) => ({
-        chatId: c.chatId,
-        title: c.title || c.chatId,
+    };
+  }
+
+  /** Mints (or reuses) a pending login code. The user opens the deep link,
+      taps Start in Telegram, and the bot binds their verified identity. */
+  async telegramSessionStart(userId: string, isAdmin: boolean, workspaceId: string) {
+    await this.requireMembership(workspaceId, userId, isAdmin);
+    const existing = await this.prisma.telegramLink.findFirst({
+      where: { userId, unlinkedAt: null },
+    });
+    if (existing) {
+      return {
+        linked: true,
+        telegramUsername: existing.telegramUsername,
+        bot: this.config.get<string>('app.botUsername') ?? 'EngganyoBot',
+      };
+    }
+    let challenge = await this.prisma.telegramLinkChallenge.findFirst({
+      where: { userId, status: 'PENDING', expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!challenge) {
+      challenge = await this.prisma.telegramLinkChallenge.create({
+        data: {
+          userId,
+          code: randomBytes(6).toString('hex'),
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        },
+      });
+    }
+    const bot = this.config.get<string>('app.botUsername') ?? 'EngganyoBot';
+    return {
+      linked: false,
+      code: challenge.code,
+      deepLink: `https://t.me/${bot}?start=ss${challenge.code}`,
+      bot,
+    };
+  }
+
+  /** Groups and channels where the caller is an admin AND the main bot is
+      active. The bot checks live via a bridge command; the result endpoint
+      polls until it finishes. */
+  async telegramChats(userId: string, isAdmin: boolean, workspaceId: string) {
+    await this.requireMembership(workspaceId, userId, isAdmin);
+    const link = await this.prisma.telegramLink.findFirst({
+      where: { userId, unlinkedAt: null },
+    });
+    if (!link) {
+      return { linked: false };
+    }
+    const { command } = await this.telegramAdmin.createCommand(userId, {
+      type: 'SOCIAL_TG_CHATS',
+      requestKey: `tg-chats:${workspaceId}:${randomUUID()}`,
+      params: { telegramUserId: Number(link.telegramUserId) },
+    });
+    return {
+      linked: true,
+      commandId: command.id,
+      status: command.status,
+    };
+  }
+
+  /** Poll a chat-listing command started by telegramChats. */
+  async telegramChatsResult(userId: string, isAdmin: boolean, workspaceId: string, commandId: string) {
+    await this.requireMembership(workspaceId, userId, isAdmin);
+    const command = await this.prisma.telegramBotAdminCommand.findUnique({
+      where: { id: commandId },
+    });
+    if (!command || command.adminUserId !== userId || command.type !== 'SOCIAL_TG_CHATS') {
+      throw new NotFoundException('Chat listing not found');
+    }
+    const result = (command.result ?? {}) as {
+      chats?: Array<{ chatId?: number | string; title?: string; type?: string; memberCount?: number }>;
+    };
+    return {
+      status: command.status,
+      chats: (result.chats ?? []).map((c) => ({
+        chatId: String(c.chatId ?? ''),
+        title: c.title || String(c.chatId ?? ''),
         type: c.type === 'channel' ? 'channel' : 'group',
-        memberCount: c.memberCount,
+        memberCount: c.memberCount ?? 0,
       })),
     };
   }

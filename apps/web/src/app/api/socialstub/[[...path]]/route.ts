@@ -200,10 +200,23 @@ function socialRoute(s: Store, method: string, path: string, body: any, url: URL
     return NextResponse.redirect(new URL(`/socials?connected=${platform}&count=1`, url.origin));
   }
 
+  r = m(/^workspaces\/([^/]+)\/telegram\/session$/);
+  if (r && method === 'GET') {
+    return ok({ linked: true, telegramUsername: 'demo_user', telegramUserId: '1001', bot: 'EngganyoBot' });
+  }
+  if (r && method === 'POST') {
+    return ok({ linked: true, telegramUsername: 'demo_user', bot: 'EngganyoBot' });
+  }
+
   r = m(/^workspaces\/([^/]+)\/telegram\/chats$/);
   if (r && method === 'GET') {
+    return ok({ linked: true, commandId: 'stub-tg-chats', status: 'PENDING' });
+  }
+
+  r = m(/^workspaces\/([^/]+)\/telegram\/chats\/([^/]+)$/);
+  if (r && method === 'GET') {
     return ok({
-      bot: 'EngganyoBot',
+      status: 'DONE',
       chats: [
         { chatId: '-1001234567890', title: 'Engganyo Community', type: 'group', memberCount: 4182 },
         { chatId: '-1001234567891', title: 'Engganyo Announcements', type: 'channel', memberCount: 1240 },

@@ -91,6 +91,17 @@ async def ingest(update_id: int, command: str, args: str, user, chat_id: int | N
     })
 
 
+async def social_login(code: str, user) -> dict | None:
+    """Bind a Social Studio login code to the Telegram identity that opened
+    the /start ss<CODE> deep link."""
+    return await _post("/telegram/bot/social-login", {
+        "code": code,
+        "telegramUserId": user.id if user else None,
+        "telegramUsername": getattr(user, "username", None),
+        "telegramFirstName": getattr(user, "first_name", None),
+    })
+
+
 async def apply(update_id: int, claim_token: str) -> dict | None:
     """Apply the claimed update's stored input. Carries only the fencing
     token - there are no request params to substitute."""

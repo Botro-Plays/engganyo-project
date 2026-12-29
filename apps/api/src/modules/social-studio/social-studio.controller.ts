@@ -159,10 +159,28 @@ export class SocialStudioController {
 
   // ─── Accounts ────────────────────────────────────────────
 
+  @Get('workspaces/:id/telegram/session')
+  @ApiOperation({ summary: 'Whether the caller has a Telegram identity linked via the bot' })
+  telegramSession(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.service.telegramSession(user.sub, isAdmin(user), id);
+  }
+
+  @Post('workspaces/:id/telegram/session')
+  @ApiOperation({ summary: 'Mint a Telegram login deep link (bot binds the verified identity)' })
+  telegramSessionStart(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.service.telegramSessionStart(user.sub, isAdmin(user), id);
+  }
+
   @Get('workspaces/:id/telegram/chats')
-  @ApiOperation({ summary: 'List groups and channels the main bot is in' })
+  @ApiOperation({ summary: 'Start listing groups/channels the caller admins and the bot is in' })
   telegramChats(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.service.telegramChats(user.sub, isAdmin(user), id);
+  }
+
+  @Get('workspaces/:id/telegram/chats/:commandId')
+  @ApiOperation({ summary: 'Poll a chat-listing command result' })
+  telegramChatsResult(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Param('commandId') commandId: string) {
+    return this.service.telegramChatsResult(user.sub, isAdmin(user), id, commandId);
   }
 
   @Get('workspaces/:id/accounts')

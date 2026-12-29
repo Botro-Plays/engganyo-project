@@ -10,7 +10,7 @@ import { TelegramDirectoryService } from './telegram-directory.service';
 import { TelegramAttachmentService } from './telegram-attachment.service';
 import { DirectoryFinishDto, DirectorySyncDto } from './telegram-directory.dto';
 import {
-  BotIngestDto, BotApplyDto, BotAckDto, BotFailDto, BotRecoverDto,
+  BotIngestDto, BotApplyDto, BotAckDto, BotFailDto, BotRecoverDto, BotSocialLoginDto,
 } from './telegram.dto';
 import {
   TelegramAdminClaimDto, TelegramAdminCompleteDto, TelegramAdminFailDto,
@@ -71,6 +71,13 @@ export class TelegramBotController {
   @ApiOperation({ summary: 'Inbox status counts and recent DEAD rows' })
   inboxHealth() {
     return this.botService.inboxHealth();
+  }
+
+  @Post('social-login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Bind a Social Studio login code to the Telegram identity that opened it' })
+  socialLogin(@Body() body: BotSocialLoginDto) {
+    return this.botService.socialLogin(body);
   }
 
   @Post('admin-commands/claim')

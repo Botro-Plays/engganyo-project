@@ -67,7 +67,10 @@ async def cmd_start(update, ctx, args):
         if await deliver_dm_captcha(ctx, -int(v_.group(1)), user):
             return
         return await verified_back_or_none(ctx, -int(v_.group(1)), user, chat.id)
-    from .engganyo import link_code_of
+    from .engganyo import link_code_of, social_code_of
+    if social_code_of(args):  # /start ss<CODE> - Social Studio Telegram login
+        from .engganyo import social_login_with_code
+        return await social_login_with_code(update, ctx, social_code_of(args))
     if link_code_of(args):  # clean link<code> (no underscore) and the older link_<code>
         from .engganyo import connect_with_code
         return await connect_with_code(update, ctx, link_code_of(args))

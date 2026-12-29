@@ -233,6 +233,9 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
           throw new BadRequestException('every must be one of 1, 2, 3, 5, 10, 20');
       }
       break;
+    case 'SOCIAL_TG_CHATS':
+      positiveInt(params, 'telegramUserId');
+      break;
     case 'BLOCKLIST_ADD':
     case 'BLOCKLIST_REMOVE':
       positiveInt(params, 'userId');

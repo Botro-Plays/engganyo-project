@@ -58,6 +58,30 @@ export class BotIngestDto {
   telegramFirstName?: string;
 }
 
+// Social Studio Telegram login: the bot reports which Telegram identity
+// opened a /start ss<CODE> deep link so the website session can bind it.
+export class BotSocialLoginDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  code!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(MAX_SAFE_ID)
+  telegramUserId!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  telegramUsername?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  telegramFirstName?: string;
+}
+
 // Effects and acknowledgements carry only the update id and the fencing
 // claim token - command input is bound to the immutable row persisted at
 // ingest, so no replacement parameters exist to validate here.

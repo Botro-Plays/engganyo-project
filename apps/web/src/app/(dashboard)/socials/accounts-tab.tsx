@@ -73,11 +73,49 @@ function ConnectDialog({
   });
 
   const [pendingChat, setPendingChat] = useState<{ chatId: string; title: string; type: string; memberCount: number } | null>(null);
-  const telegram = useQuery({
-    queryKey: ['social', 'telegram-chats', workspace.id],
-    queryFn: () => socialApi.telegramChats(workspace.id),
+  const [tgLink, setTgLink] = useState<{ code: string; deepLink: string } | null>(null);
+  const [tgCommandId, setTgCommandId] = useState<string | null>(null);
+  const tgSession = useQuery({
+    queryKey: ['social', 'telegram-session', workspace.id],
+    queryFn: () => socialApi.telegramSession(workspace.id),
     enabled: platform === 'TELEGRAM',
+    refetchInterval: (q) => (tgLink && !q.state.data?.linked ? 3000 : false),
   });
+  const botName = tgSession.data?.bot ?? 'EngganyoBot';
+  const tgSessionStart = useMutation({
+    mutationFn: () => socialApi.telegramSessionStart(workspace.id),
+    onSuccess: (res) => {
+      if (res.linked) {
+        void tgSession.refetch();
+        return;
+      }
+      if (res.code && res.deepLink) {
+        setTgLink({ code: res.code, deepLink: res.deepLink });
+        window.open(res.deepLink, '_blank');
+      }
+    },
+  });
+  const tgChatsStart = useMutation({
+    mutationFn: () => socialApi.telegramChats(workspace.id),
+    onSuccess: (res) => {
+      if (res.linked && res.commandId) setTgCommandId(res.commandId);
+    },
+  });
+  const tgChats = useQuery({
+    queryKey: ['social', 'telegram-chats', workspace.id, tgCommandId],
+    queryFn: () => socialApi.telegramChatsResult(workspace.id, tgCommandId!),
+    enabled: Boolean(tgCommandId),
+    refetchInterval: (q) =>
+      q.state.data?.status === 'DONE' || q.state.data?.status === 'DEAD' || q.state.data?.status === 'FAILED'
+        ? false
+        : 2000,
+  });
+  useEffect(() => {
+    if (platform === 'TELEGRAM' && tgSession.data?.linked && !tgCommandId && !tgChatsStart.isPending) {
+      tgChatsStart.mutate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [platform, tgSession.data?.linked, tgCommandId]);
   const connectTelegram = useMutation({
     mutationFn: (chat: { chatId: string; title: string }) =>
       socialApi.connectAccount(workspace.id, {
@@ -227,7 +265,7 @@ function ConnectDialog({
                     </p>
                   </div>
                   <p className="text-xs text-sc-muted">
-                    Posts will be published here through @{telegram.data?.bot ?? 'EngganyoBot'}. Keep
+                    Posts will be published here through @{botName}. Keep
                     the bot as an admin with Post Messages permission or publishing will fail.
                   </p>
                   <div className="flex justify-end gap-2">
@@ -257,67 +295,143 @@ function ConnectDialog({
               ) : (
               <div className="mt-5 space-y-4">
                 {note && <p className="text-xs text-sc-muted">{note}</p>}
-                <div className="grid grid-cols-2 gap-2">
-                  <a
-                    href={`https://t.me/${telegram.data?.bot ?? 'EngganyoBot'}?startchannel=botadmin&admin=post_messages+edit_messages+delete_messages+invite_users+change_info+post_stories+edit_stories+delete_stories+manage_video_chats+promote_members`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-500"
-                  >
-                    Add Bot to Channel
-                  </a>
-                  <a
-                    href={`https://t.me/${telegram.data?.bot ?? 'EngganyoBot'}?startgroup=botadmin&admin=post_messages+edit_messages+delete_messages+invite_users+change_info+pin_messages+manage_topics+ban_users+post_stories+edit_stories+delete_stories+manage_video_chats+promote_members`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-500"
-                  >
-                    Add Bot to Group
-                  </a>
-                </div>
-                <div>
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-medium text-sc-dim">Bot chats (auto-detected)</p>
-                    <button
-                      type="button"
-                      onClick={() => void telegram.refetch()}
-                      className="text-xs font-medium text-brand-400 hover:underline"
-                    >
-                      Refresh
-                    </button>
+                {tgSession.isLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-sc-dim">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Checking your Telegram login...
                   </div>
-                  <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto">
-                    {telegram.isLoading ? (
-                      <p className="text-xs text-sc-dim">Loading chats...</p>
-                    ) : (telegram.data?.chats.length ?? 0) === 0 ? (
-                      <p className="rounded-lg border border-surface-border bg-surface-hover/40 p-3 text-xs text-sc-dim">
-                        No chats found yet. Use a button above to add the bot, make it an admin, then hit Refresh.
-                      </p>
-                    ) : (
-                      telegram.data?.chats.map((c) => (
-                        <div
-                          key={c.chatId}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-surface-border bg-surface-hover/40 px-3 py-2"
+                ) : !tgSession.data?.linked ? (
+                  <div className="space-y-3 rounded-lg border border-surface-border bg-surface-hover/40 p-4">
+                    <p className="text-sm font-medium text-sc-text">Login with Telegram</p>
+                    <p className="text-xs leading-snug text-sc-dim">
+                      We only list groups and channels where <b>you</b> are an admin. Tap below, press
+                      Start in Telegram, then come back here.
+                    </p>
+                    {tgLink ? (
+                      <>
+                        <a
+                          href={tgLink.deepLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-500"
                         >
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-sc-text">{c.title}</p>
-                            <p className="text-xs text-sc-dim">
-                              {c.type === 'channel' ? 'Channel' : 'Group'}
-                              {c.memberCount ? ` · ${c.memberCount} members` : ''}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setPendingChat(c)}
-                            className="shrink-0 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-500"
-                          >
-                            Connect
-                          </button>
-                        </div>
-                      ))
+                          Open Telegram
+                        </a>
+                        <p className="flex items-center gap-2 text-xs text-sc-dim">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Waiting for @{botName}... press Start in Telegram.
+                        </p>
+                        <p className="text-[11px] text-sc-dim">
+                          Code: <code className="rounded bg-surface-hover px-1 py-0.5">{tgLink.code}</code>
+                        </p>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={tgSessionStart.isPending}
+                        onClick={() => tgSessionStart.mutate()}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+                      >
+                        {tgSessionStart.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                        Login with Telegram
+                      </button>
+                    )}
+                    {tgSessionStart.error && (
+                      <p role="alert" className="text-xs text-red-300">
+                        {getApiErrorMessage(tgSessionStart.error)}
+                      </p>
                     )}
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs text-sc-dim">
+                        Linked as{' '}
+                        <b className="text-sc-text">
+                          {tgSession.data.telegramUsername
+                            ? `@${tgSession.data.telegramUsername}`
+                            : tgSession.data.telegramUserId}
+                        </b>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => tgSessionStart.mutate()}
+                        className="text-xs font-medium text-brand-400 hover:underline"
+                      >
+                        Not you? Relink
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <a
+                        href={`https://t.me/${botName}?startchannel=botadmin&admin=post_messages+edit_messages+delete_messages+invite_users+change_info+post_stories+edit_stories+delete_stories+manage_video_chats+promote_members`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-500"
+                      >
+                        Add Bot to Channel
+                      </a>
+                      <a
+                        href={`https://t.me/${botName}?startgroup=botadmin&admin=post_messages+edit_messages+delete_messages+invite_users+change_info+pin_messages+manage_topics+ban_users+post_stories+edit_stories+delete_stories+manage_video_chats+promote_members`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-500"
+                      >
+                        Add Bot to Group
+                      </a>
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-medium text-sc-dim">Chats you admin</p>
+                        <button
+                          type="button"
+                          disabled={tgChatsStart.isPending}
+                          onClick={() => tgChatsStart.mutate()}
+                          className="text-xs font-medium text-brand-400 hover:underline disabled:opacity-50"
+                        >
+                          Refresh
+                        </button>
+                      </div>
+                      <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto">
+                        {tgChatsStart.isPending || tgChats.isLoading ||
+                        (tgChats.data && tgChats.data.status !== 'DONE') ? (
+                          <p className="flex items-center gap-2 text-xs text-sc-dim">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking your chats...
+                          </p>
+                        ) : tgChats.data?.status === 'DEAD' || tgChats.data?.status === 'FAILED' ? (
+                          <p className="rounded-lg border border-surface-border bg-surface-hover/40 p-3 text-xs text-sc-dim">
+                            The bot could not list your chats right now. Hit Refresh to try again.
+                          </p>
+                        ) : (tgChats.data?.chats.length ?? 0) === 0 ? (
+                          <p className="rounded-lg border border-surface-border bg-surface-hover/40 p-3 text-xs text-sc-dim">
+                            No chats found where you are an admin. Add the bot with a button above,
+                            make it an admin, then hit Refresh.
+                          </p>
+                        ) : (
+                          tgChats.data?.chats.map((c) => (
+                            <div
+                              key={c.chatId}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-surface-border bg-surface-hover/40 px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-medium text-sc-text">{c.title}</p>
+                                <p className="text-xs text-sc-dim">
+                                  {c.type === 'channel' ? 'Channel' : 'Group'}
+                                  {c.memberCount ? ` · ${c.memberCount} members` : ''}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setPendingChat(c)}
+                                className="shrink-0 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-500"
+                              >
+                                Connect
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
                 {connectTelegram.error && (
                   <p role="alert" className="text-xs text-red-300">
                     {getApiErrorMessage(connectTelegram.error)}
