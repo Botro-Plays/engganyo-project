@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 
@@ -65,6 +65,28 @@ function ConnectDialog({
         credentials: Object.keys(credentials).length ? credentials : undefined,
       });
     },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['social', 'accounts', workspace.id] });
+      void qc.invalidateQueries({ queryKey: ['social', 'workspaces'] });
+      onClose();
+    },
+  });
+
+  const [pendingChat, setPendingChat] = useState<{ chatId: string; title: string; type: string; memberCount: number } | null>(null);
+  const telegram = useQuery({
+    queryKey: ['social', 'telegram-chats', workspace.id],
+    queryFn: () => socialApi.telegramChats(workspace.id),
+    enabled: platform === 'TELEGRAM',
+  });
+  const connectTelegram = useMutation({
+    mutationFn: (chat: { chatId: string; title: string }) =>
+      socialApi.connectAccount(workspace.id, {
+        platform: 'TELEGRAM',
+        accountType: type ?? 'profile',
+        externalId: chat.chatId,
+        displayName: chat.title,
+        credentials: { chatId: chat.chatId },
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['social', 'accounts', workspace.id] });
       void qc.invalidateQueries({ queryKey: ['social', 'workspaces'] });
@@ -139,6 +161,10 @@ function ConnectDialog({
     </>
   );
 
+  useEffect(() => {
+    if (capability && !capability.oauthConfigured && capability.types?.length) setByoOpen(true);
+  }, [capability]);
+
   const credLabel = manual?.credLabel ?? hint.credLabel;
   const credPlaceholder = manual?.credPlaceholder ?? hint.credPlaceholder;
   const note = manual?.note ?? hint.note;
@@ -187,114 +213,235 @@ function ConnectDialog({
           </ul>
         )}
 
-        {/* Step 2: OAuth when the app is configured, guided manual entry otherwise */}
+        {/* Step 2: Telegram chat picker, Discord webhook, or OAuth/BYO */}
         {type !== null && (
           <>
-            {capability?.oauthConfigured ? (
+            {platform === 'TELEGRAM' ? (
+              pendingChat ? (
+                <div className="mt-5 space-y-4">
+                  <div className="rounded-lg border border-surface-border bg-surface-hover/40 p-4">
+                    <p className="text-sm font-medium text-sc-text">{pendingChat.title}</p>
+                    <p className="mt-0.5 text-xs text-sc-dim">
+                      {pendingChat.type === 'channel' ? 'Channel' : 'Group'}
+                      {pendingChat.memberCount ? ` · ${pendingChat.memberCount} members` : ''}
+                    </p>
+                  </div>
+                  <p className="text-xs text-sc-muted">
+                    Posts will be published here through @{telegram.data?.bot ?? 'EngganyoBot'}. Keep
+                    the bot as an admin with Post Messages permission or publishing will fail.
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPendingChat(null)}
+                      className="rounded-lg border border-surface-border px-4 py-2 text-sm text-sc-muted hover:bg-surface-hover"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      disabled={connectTelegram.isPending}
+                      onClick={() => connectTelegram.mutate(pendingChat)}
+                      className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+                    >
+                      {connectTelegram.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                      Connect this {pendingChat.type === 'channel' ? 'channel' : 'group'}
+                    </button>
+                  </div>
+                  {connectTelegram.error && (
+                    <p role="alert" className="text-xs text-red-300">
+                      {getApiErrorMessage(connectTelegram.error)}
+                    </p>
+                  )}
+                </div>
+              ) : (
               <div className="mt-5 space-y-4">
-                {capability?.customApp && (
-                  <p className="text-[11px] font-medium text-accent-300">Using your developer app</p>
-                )}
-                <p className="text-sm text-sc-muted">
-                  You will be redirected to {PLATFORM_LABEL[platform]} to authorize the{' '}
-                  {types.find((t) => t.id === type)?.label ?? 'account'} connection.
-                </p>
-                <button
-                  type="button"
-                  disabled={oauthStart.isPending}
-                  onClick={() => oauthStart.mutate()}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
-                >
-                  {oauthStart.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Continue with {PLATFORM_LABEL[platform]}
-                </button>
-                {oauthStart.error && (
+                {note && <p className="text-xs text-sc-muted">{note}</p>}
+                <div className="grid grid-cols-2 gap-2">
+                  <a
+                    href={`https://t.me/${telegram.data?.bot ?? 'EngganyoBot'}?startchannel=botadmin&admin=post_messages+edit_messages+delete_messages+invite_users+change_info+post_stories+edit_stories+delete_stories+manage_video_chats+promote_members`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-500"
+                  >
+                    Add Bot to Channel
+                  </a>
+                  <a
+                    href={`https://t.me/${telegram.data?.bot ?? 'EngganyoBot'}?startgroup=botadmin&admin=post_messages+edit_messages+delete_messages+invite_users+change_info+pin_messages+manage_topics+ban_users+post_stories+edit_stories+delete_stories+manage_video_chats+promote_members`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-500"
+                  >
+                    Add Bot to Group
+                  </a>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-medium text-sc-dim">Bot chats (auto-detected)</p>
+                    <button
+                      type="button"
+                      onClick={() => void telegram.refetch()}
+                      className="text-xs font-medium text-brand-400 hover:underline"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                  <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto">
+                    {telegram.isLoading ? (
+                      <p className="text-xs text-sc-dim">Loading chats...</p>
+                    ) : (telegram.data?.chats.length ?? 0) === 0 ? (
+                      <p className="rounded-lg border border-surface-border bg-surface-hover/40 p-3 text-xs text-sc-dim">
+                        No chats found yet. Use a button above to add the bot, make it an admin, then hit Refresh.
+                      </p>
+                    ) : (
+                      telegram.data?.chats.map((c) => (
+                        <div
+                          key={c.chatId}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-surface-border bg-surface-hover/40 px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-sc-text">{c.title}</p>
+                            <p className="text-xs text-sc-dim">
+                              {c.type === 'channel' ? 'Channel' : 'Group'}
+                              {c.memberCount ? ` · ${c.memberCount} members` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPendingChat(c)}
+                            className="shrink-0 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-500"
+                          >
+                            Connect
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+                {connectTelegram.error && (
                   <p role="alert" className="text-xs text-red-300">
-                    {getApiErrorMessage(oauthStart.error)}
+                    {getApiErrorMessage(connectTelegram.error)}
                   </p>
                 )}
-                {note && <p className="text-xs text-sc-dim">{note}</p>}
-                <p className="text-center text-xs text-sc-dim">
-                  or{' '}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full rounded-lg border border-surface-border px-4 py-2 text-sm text-sc-muted hover:bg-surface-hover"
+                >
+                  Close
+                </button>
+              </div>
+              )
+            ) : platform === 'DISCORD' ? (
+              <>
+                {note && <p className="mt-4 text-xs text-sc-muted">{note}</p>}
+                <div className="mt-4 space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-sc-dim">{hint.idLabel}</label>
+                    <input
+                      autoFocus
+                      value={externalId}
+                      onChange={(e) => setExternalId(e.target.value)}
+                      placeholder={hint.idPlaceholder}
+                      className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-sc-dim">Display name</label>
+                    <input
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="My Channel"
+                      className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-sc-dim">Username (optional)</label>
+                    <input
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Bot name on messages"
+                      className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+                  {credLabel && (
+                    <div>
+                      <label className="block text-xs font-medium text-sc-dim">{credLabel}</label>
+                      <input
+                        value={cred}
+                        onChange={(e) => setCred(e.target.value)}
+                        placeholder={credPlaceholder}
+                        className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      />
+                    </div>
+                  )}
+                </div>
+                {connect.error && (
+                  <p role="alert" className="mt-3 text-xs text-red-300">
+                    {getApiErrorMessage(connect.error)}
+                  </p>
+                )}
+                <div className="mt-5 flex justify-end gap-2">
                   <button
                     type="button"
-                    className="text-brand-400 hover:underline"
-                    onClick={() => oauthStart.reset()}
+                    onClick={onClose}
+                    className="rounded-lg border border-surface-border px-4 py-2 text-sm text-sc-muted hover:bg-surface-hover"
                   >
-                    add it manually below
+                    Cancel
                   </button>
-                </p>
-              </div>
-            ) : (
-              note && <p className="mt-4 text-xs text-sc-muted">{note}</p>
-            )}
-
-            {(capability?.types?.length ?? 0) > 0 && byoBlock}
-
-            <div className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-sc-dim">{hint.idLabel}</label>
-                <input
-                  autoFocus
-                  value={externalId}
-                  onChange={(e) => setExternalId(e.target.value)}
-                  placeholder={hint.idPlaceholder}
-                  className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-sc-dim">Display name</label>
-                <input
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="My Channel"
-                  className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-sc-dim">Username (optional)</label>
-                <input
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="@handle"
-                  className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
-              </div>
-              {credLabel && (
-                <div>
-                  <label className="block text-xs font-medium text-sc-dim">{credLabel}</label>
-                  <input
-                    value={cred}
-                    onChange={(e) => setCred(e.target.value)}
-                    placeholder={credPlaceholder}
-                    className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
+                  <button
+                    type="button"
+                    disabled={!externalId.trim() || !cred.trim() || connect.isPending}
+                    onClick={() => connect.mutate()}
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+                  >
+                    {connect.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Connect
+                  </button>
                 </div>
-              )}
-            </div>
-            {connect.error && (
-              <p role="alert" className="mt-3 text-xs text-red-300">
-                {getApiErrorMessage(connect.error)}
-              </p>
+              </>
+            ) : (
+              <div className="mt-5 space-y-4">
+                {capability?.oauthConfigured ? (
+                  <>
+                    {capability?.customApp && (
+                      <p className="text-[11px] font-medium text-accent-300">Using your developer app</p>
+                    )}
+                    <p className="text-sm text-sc-muted">
+                      You will be redirected to {PLATFORM_LABEL[platform]} to authorize the{' '}
+                      {types.find((t) => t.id === type)?.label ?? 'account'} connection.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={oauthStart.isPending}
+                      onClick={() => oauthStart.mutate()}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+                    >
+                      {oauthStart.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                      Continue with {PLATFORM_LABEL[platform]}
+                    </button>
+                    {oauthStart.error && (
+                      <p role="alert" className="text-xs text-red-300">
+                        {getApiErrorMessage(oauthStart.error)}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                    No shared app is configured for {PLATFORM_LABEL[platform]} yet. Add your own free
+                    developer app keys below to connect.
+                  </p>
+                )}
+                {(capability?.types?.length ?? 0) > 0 && byoBlock}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full rounded-lg border border-surface-border px-4 py-2 text-sm text-sc-muted hover:bg-surface-hover"
+                >
+                  Cancel
+                </button>
+              </div>
             )}
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-lg border border-surface-border px-4 py-2 text-sm text-sc-muted hover:bg-surface-hover"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!externalId.trim() || connect.isPending}
-                onClick={() => connect.mutate()}
-                className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
-              >
-                {connect.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Connect
-              </button>
-            </div>
           </>
         )}
       </div>
@@ -447,23 +594,23 @@ export function AccountsTab({ workspace }: { workspace: SocialWorkspace }) {
         <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-sc-dim">
           Connect an account
         </h3>
-        <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           {PLATFORMS.map((platform) => (
             <div
               key={platform}
-              className="card-glass group flex items-center justify-between rounded-xl border border-surface-border p-3 transition hover:border-brand-500/40 hover:shadow-[0_0_20px_-6px_var(--brand-glow,rgba(99,102,241,0.5))]"
+              className="card-glass group flex items-center justify-between gap-2 rounded-xl border border-surface-border p-3 transition hover:border-brand-500/40 hover:shadow-[0_0_20px_-6px_var(--brand-glow,rgba(99,102,241,0.5))]"
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <PlatformIcon
                   platform={platform}
-                  className="h-8 w-8 transition-transform duration-200 group-hover:scale-110"
+                  className="h-8 w-8 shrink-0 transition-transform duration-200 group-hover:scale-110"
                 />
-                <p className="text-sm font-semibold text-sc-text">{PLATFORM_LABEL[platform]}</p>
+                <p className="min-w-0 truncate text-sm font-semibold text-sc-text">{PLATFORM_LABEL[platform]}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setConnecting(platform)}
-                className="inline-flex items-center gap-1 rounded-lg border border-surface-border px-2.5 py-1.5 text-xs font-medium text-sc-muted hover:bg-surface-hover hover:text-sc-text"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-surface-border px-2.5 py-1.5 text-xs font-medium text-sc-muted hover:bg-surface-hover hover:text-sc-text"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Connect

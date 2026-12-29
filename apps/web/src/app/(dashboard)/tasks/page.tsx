@@ -677,6 +677,31 @@ function TasksPageInner() {
 
   const [recheckResult, setRecheckResult] = useState<{ status: string; message?: string } | null>(null);
 
+  // ─── Recheck task (for YouTube subscribe) ───────────────────────
+  const recheckMutation = useMutation({
+    mutationFn: (campaignId: string) => apiClient.post(`tasks/${campaignId}/recheck`),
+    onMutate: () => {
+      setRecheckResult(null);
+    },
+    onSuccess: (response) => {
+      const payload = response?.data?.data ?? response?.data;
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+      // Refresh user to update nav credit balance
+      apiClient.get<ApiResponse<import('@/store/auth.store').AuthUser>>('auth/me')
+        .then((res) => { if (res.data.data) useAuthStore.getState().setUser(res.data.data); })
+        .catch(() => {/* silent */});
+      setSubmitError(null);
+      setRecheckResult({
+        status: payload?.status,
+        message: payload?.message,
+      });
+    },
+    onError: (err) => {
+      setRecheckResult({ status: 'FAILED', message: getApiErrorMessage(err) });
+    },
+  });
+
   // Return-from-task: accepting opens the target link in a new tab, and most
   // users never find My tasks on their own - so the first time they come back
   // to this tab after leaving, open the submit-proof dialog for them. Once
@@ -697,11 +722,14 @@ function TasksPageInner() {
       setSubmitError(null);
       setRecheckResult(null);
       setSubmitting(justAccepted);
+      // Auto-verify tasks: they just came back from doing the action, so claim
+      // right away instead of making them press another button.
+      if (acceptedOffer?.autoVerify) recheckMutation.mutate(acceptedOffer.id);
       document.removeEventListener('visibilitychange', onVisibility);
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [justAccepted, acceptedOffer, proofForm]);
+  }, [justAccepted, acceptedOffer, proofForm, recheckMutation]);
 
   // ─── Defensive mapping: which browse campaigns are already in my tasks ───
   const myTaskStatusMap = useMemo(() => {
@@ -732,31 +760,6 @@ function TasksPageInner() {
       }),
     [browseData, myTaskStatusMap],
   );
-
-  // ─── Recheck task (for YouTube subscribe) ───────────────────────
-  const recheckMutation = useMutation({
-    mutationFn: (campaignId: string) => apiClient.post(`tasks/${campaignId}/recheck`),
-    onMutate: () => {
-      setRecheckResult(null);
-    },
-    onSuccess: (response) => {
-      const payload = response?.data?.data ?? response?.data;
-      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      void queryClient.invalidateQueries({ queryKey: ['wallet'] });
-      // Refresh user to update nav credit balance
-      apiClient.get<ApiResponse<import('@/store/auth.store').AuthUser>>('auth/me')
-        .then((res) => { if (res.data.data) useAuthStore.getState().setUser(res.data.data); })
-        .catch(() => {/* silent */});
-      setSubmitError(null);
-      setRecheckResult({
-        status: payload?.status,
-        message: payload?.message,
-      });
-    },
-    onError: (err) => {
-      setRecheckResult({ status: 'FAILED', message: getApiErrorMessage(err) });
-    },
-  });
 
   const getPlatform = (taskType: string) => taskType.split('_')[0];
 

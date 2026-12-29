@@ -158,7 +158,7 @@ function socialRoute(s: Store, method: string, path: string, body: any, url: URL
         'GOOGLE': [{ id: 'location', label: 'Business Location' }],
       } as Record<string, Array<{id: string; label: string; hint?: string}>>)[platform] ?? [],
       manual: platform === 'TELEGRAM'
-        ? { note: 'Add @EngganyoBot as an admin of your channel or group, then paste its chat id or @handle.', credKey: 'chatId', credLabel: 'Channel or chat id', credPlaceholder: '-1001234567890 or @yourchannel' }
+        ? { note: 'Add @EngganyoBot as an admin of your channel or group using the buttons below, then pick it from the list. Posts go out through the bot.', credKey: 'chatId', credLabel: 'Channel or chat id', credPlaceholder: '-1001234567890 or @yourchannel' }
         : platform === 'DISCORD'
           ? { note: 'In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Paste it here.', credKey: 'webhookUrl', credLabel: 'Webhook URL', credPlaceholder: 'https://discord.com/api/webhooks/...' }
           : null,
@@ -198,6 +198,17 @@ function socialRoute(s: Store, method: string, path: string, body: any, url: URL
     s.accounts.get(ws)?.push(acc);
     counts(s, ws);
     return NextResponse.redirect(new URL(`/socials?connected=${platform}&count=1`, url.origin));
+  }
+
+  r = m(/^workspaces\/([^/]+)\/telegram\/chats$/);
+  if (r && method === 'GET') {
+    return ok({
+      bot: 'EngganyoBot',
+      chats: [
+        { chatId: '-1001234567890', title: 'Engganyo Community', type: 'group', memberCount: 4182 },
+        { chatId: '-1001234567891', title: 'Engganyo Announcements', type: 'channel', memberCount: 1240 },
+      ],
+    });
   }
 
   r = m(/^workspaces\/([^/]+)\/accounts$/);

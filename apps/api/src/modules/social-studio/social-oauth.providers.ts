@@ -195,7 +195,7 @@ export const MANUAL_CONNECT: Partial<Record<SocialPlatform, {
   validate?: (cred: string) => string | null;
 }>> = {
   [SocialPlatform.TELEGRAM]: {
-    note: 'Add @EngganyoBot as an admin of your channel or group, then paste its chat id or @handle. Posts go out through the bot.',
+    note: 'Add @EngganyoBot as an admin of your channel or group using the buttons below, then pick it from the list. Posts go out through the bot.',
     credKey: 'chatId',
     credLabel: 'Channel or chat id',
     credPlaceholder: '-1001234567890 or @yourchannel',

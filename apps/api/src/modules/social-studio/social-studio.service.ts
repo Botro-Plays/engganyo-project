@@ -192,6 +192,25 @@ export class SocialStudioService {
     return accounts.map((a) => this.publicAccount(a));
   }
 
+  /** Groups and channels the main bot is in, from the synced bot directory.
+      The connect dialog deep-links users to add the bot, then lists these. */
+  async telegramChats(userId: string, isAdmin: boolean, workspaceId: string) {
+    await this.requireMembership(workspaceId, userId, isAdmin);
+    const chats = await this.prisma.telegramDirectoryChat.findMany({
+      where: { isMain: true, active: true, banned: false },
+      orderBy: [{ type: 'asc' }, { title: 'asc' }],
+    });
+    return {
+      bot: this.config.get<string>('app.botUsername') ?? 'EngganyoBot',
+      chats: chats.map((c) => ({
+        chatId: c.chatId,
+        title: c.title || c.chatId,
+        type: c.type === 'channel' ? 'channel' : 'group',
+        memberCount: c.memberCount,
+      })),
+    };
+  }
+
   private publicAccount(a: SocialStudioAccount & { _count?: { targets: number } }) {
     const { credentials, ...rest } = a;
     const c = credsOf(a);

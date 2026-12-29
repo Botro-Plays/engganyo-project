@@ -159,6 +159,12 @@ export class SocialStudioController {
 
   // ─── Accounts ────────────────────────────────────────────
 
+  @Get('workspaces/:id/telegram/chats')
+  @ApiOperation({ summary: 'List groups and channels the main bot is in' })
+  telegramChats(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.service.telegramChats(user.sub, isAdmin(user), id);
+  }
+
   @Get('workspaces/:id/accounts')
   @ApiOperation({ summary: 'List connected accounts' })
   listAccounts(@CurrentUser() user: JwtPayload, @Param('id') id: string) {

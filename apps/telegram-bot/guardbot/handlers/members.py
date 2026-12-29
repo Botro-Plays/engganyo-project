@@ -480,6 +480,23 @@ async def _start_captcha(ctx, chat_id: int, user, dm_chat: int | None = None, jo
         # short window even when they never opened the bot) AND leaves the usual note + button
         # in the group: the deep link on it is the guaranteed way in whenever the direct
         # message could not be delivered
+        if not approved:
+            # The approve call failed (request already resolved, race with an
+            # admin, or a TG hiccup). Only run the check when they are actually
+            # inside the chat now - otherwise the group would get a "verify"
+            # note for someone who never joined.
+            inside = False
+            try:
+                m = await ctx.bot.get_chat_member(chat_id, user.id)
+                inside = m.status in ("member", "administrator", "creator") or \
+                    (m.status == "restricted" and getattr(m, "is_member", False))
+            except TelegramError:
+                inside = False
+            if not inside:
+                return
+            approved = True
+            if kind != "presentation":
+                await mute(ctx, chat_id, user.id, 0)  # inside but unchecked: read-only until they pass
         group_mode = kind not in ("presentation",) and cap.get("where", "dm") == "group"
         note = None
         extra = {"tries": 0}

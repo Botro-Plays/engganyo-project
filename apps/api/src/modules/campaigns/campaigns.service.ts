@@ -659,6 +659,8 @@ export class CampaignsService {
     });
 
     this.eventsService.emitToUser(userId, 'campaign:updated', { campaignId, status: dto.status });
+    // Refilled slots or status changes reshape every browse list.
+    void this.redisService.delByPattern('campaigns:browse:*').catch(() => null);
 
     return updated;
   }
@@ -948,7 +950,13 @@ export class CampaignsService {
     // page rows and restore the shuffled order. Seed = viewer + day, so the
     // same viewer sees one stable order all day; different viewers see
     // different orders; tomorrow it rotates for everyone.
-    const idRows = await this.prisma.campaign.findMany({ where, select: { id: true, isPlatformTask: true } });
+    // Campaigns with no free slots (all claimed or filled) are dropped here:
+    // pending holds release on expiry, so they resurface when the owner
+    // refills or a claim lapses.
+    const idRows = (await this.prisma.campaign.findMany({
+      where,
+      select: { id: true, isPlatformTask: true, totalSlots: true, completedSlots: true, pendingSlots: true },
+    })).filter((r) => r.totalSlots - r.completedSlots - r.pendingSlots > 0);
     const total = idRows.length;
 
     let h = 2166136261;

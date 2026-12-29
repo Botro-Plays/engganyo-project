@@ -368,8 +368,9 @@ export class TasksService {
       });
     });
 
-    // Invalidate browse cache so the task disappears from the user's browse list immediately
-    await this.redisService.delByPattern(`campaigns:browse:${userId}:*`).catch(() => null);
+    // Invalidate browse caches: the card leaves the claimer's list and, when
+    // this took the last free slot, everyone else's too.
+    await this.redisService.delByPattern('campaigns:browse:*').catch(() => null);
 
     void this.notificationsService.createNotification(
       userId,

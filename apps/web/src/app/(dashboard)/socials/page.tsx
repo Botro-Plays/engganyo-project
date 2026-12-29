@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 
+import { BrandLogo } from '@/components/brand-logo';
 import { socialApi, type SocialWorkspace } from './social-api';
 import { AccountsTab } from './accounts-tab';
 import { CalendarTab } from './calendar-tab';
@@ -97,8 +98,7 @@ export default function SocialStudioPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-sc-text">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/engganyo-loop-96.gif" alt="" className="h-8 w-8 rounded-lg" />
+            <BrandLogo wordmark={false} className="h-8 w-8" size={32} eager />
             Social Studio
           </h1>
           <p className="mt-1 text-sm text-sc-muted">

@@ -44,7 +44,7 @@ LOGO_PATH = os.path.join(ASSETS, "userbot_logo.png")
 
 DEFAULTS = {
     "name": "Engganyo Helper",
-    "about": "🌟 Engganyo.com | @{bot} | @Engganyo | Small Taps Big Crowds. 💎",
+    "about": "🌟 Engganyo.com | @Engganyo | Small Taps Big Crowds. 💎 @{bot}",
     "description": "All-in-one helper for Groups, Channels & Social Media Exchange by Engganyo.com",
     "username": "",          # optional public @username; left empty until the owner picks a free one
     "last_name": "",
@@ -1515,6 +1515,10 @@ async def _health_one(row) -> dict:
     account_id = row["id"]
     res = {"accountId": account_id, "alive": False, "status": "offline",
            "restricted": False, "deleted": False}
+    # The probe attempt itself is the "last check" time: bump it for every
+    # outcome so the panel stops showing a stale age after failed connects.
+    database.get().x("UPDATE userbot_accounts SET updated=? WHERE id=?",
+                     (int(time.time()), account_id))
     async with _account_lock(account_id):
         cli = await _connect(account_id)
         if cli is None:
