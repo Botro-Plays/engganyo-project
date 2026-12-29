@@ -267,24 +267,21 @@ function ConnectDialog({
             </ol>
           )}
           {redirectUri && (
-            <div>
-              <p className="mb-1 text-[11px] font-medium text-sc-dim">Callback / redirect URL to paste</p>
-              <div className="flex items-center gap-1.5">
-                <code className="min-w-0 flex-1 truncate rounded-md border border-surface-border bg-surface-hover px-2 py-1.5 text-[11px] text-sc-text">
-                  {redirectUri}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(redirectUri);
-                    setUriCopied(true);
-                    setTimeout(() => setUriCopied(false), 2000);
-                  }}
-                  className="shrink-0 rounded-md border border-surface-border px-2 py-1.5 text-[11px] font-medium text-sc-muted hover:bg-surface-hover"
-                >
-                  {uriCopied ? 'Copied' : 'Copy'}
-                </button>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <code className="min-w-0 flex-1 truncate rounded-md bg-surface-hover/60 px-2 py-1 text-[10px] text-sc-dim">
+                {redirectUri}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(redirectUri);
+                  setUriCopied(true);
+                  setTimeout(() => setUriCopied(false), 2000);
+                }}
+                className="shrink-0 text-[10px] font-medium text-brand-400 hover:underline"
+              >
+                {uriCopied ? 'Copied' : 'Copy'}
+              </button>
             </div>
           )}
           <input
