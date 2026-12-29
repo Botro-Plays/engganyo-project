@@ -46,15 +46,6 @@ def _off() -> bool:
 
 
 _LINK_ARG = re.compile(r"link_?([A-Za-z0-9]{4,32})")
-_SS_ARG = re.compile(r"ss([A-Za-z0-9]{4,32})")
-
-
-def social_code_of(args: str) -> str:
-    """Code from a /start argument `ss<CODE>` used by Social Studio login; "" if it is not one."""
-    m = _SS_ARG.fullmatch((args or "").strip())
-    return m.group(1) if m else ""
-
-
 def link_code_of(args: str) -> str:
     """Code from a /start argument: `link<code>` (clean, no underscore) or the older `link_<code>`; "" if it is neither."""
     m = _LINK_ARG.fullmatch((args or "").strip())
@@ -161,26 +152,6 @@ async def connect_with_code(update, ctx, code: str):
     if _off():
         return
     await _ingest_and_run(update, ctx, "connect", code)
-
-
-async def social_login_with_code(update, ctx, code: str):
-    """Target of /start ss<CODE> deep links from Social Studio: binds the
-    Telegram identity to the login session on the website."""
-    chat, user = update.effective_chat, update.effective_user
-    if _off() or chat.type != "private" or user is None:
-        return
-    res = await platform_api.social_login(code, user)
-    outcome = (res or {}).get("outcome")
-    if outcome == "linked":
-        text = (f"✅ <b>Telegram connected</b>\nGo back to {SITE} and pick the group or "
-                "channel you admin - only chats where you are an admin are listed.")
-    elif outcome == "code_expired":
-        text = f"⏰ That login link expired. Open Social Studio at {SITE} and tap Login with Telegram again."
-    elif outcome == "code_invalid":
-        text = f"⚠️ That login link is not valid. Open Social Studio at {SITE} and tap Login with Telegram again."
-    else:
-        text = "⚠️ Could not reach Engganyo right now - try again in a moment."
-    await say(ctx, chat.id, text)
 
 
 @command("disconnect", private=True, role="👥", desc="Unlink your Engganyo account")

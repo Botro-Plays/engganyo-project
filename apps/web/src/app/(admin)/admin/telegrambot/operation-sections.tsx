@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Ban, Loader2, Send, Settings2, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { Ban, Loader2, Settings2, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/lib/api';
 import { MutationControl, OperationCard, TextNumberInput, positiveInt, useCommand } from './operations';
 import { DataTable, RowAction, type DataRow } from './data-table';
@@ -493,136 +493,6 @@ export function AccessControlSection() {
 }
 
 
-function SocialPostSendCard() {
-  const cmd = useCommand();
-  const [chatId, setChatId] = useState('');
-  const [text, setText] = useState('');
-  const [mediaUrl, setMediaUrl] = useState('');
-  const ready = chatId.trim().length > 0 && text.trim().length > 0;
-  const done = cmd.command?.status === 'DONE';
-  const result = cmd.command?.result as { messageId?: number } | undefined;
-
-  return (
-    <OperationCard
-      icon={Send}
-      title="Channel Post Test"
-      description="Send a Social Studio style post to a channel or group the bot administers. The same command the scheduler uses."
-    >
-      <div className="grid gap-3 md:grid-cols-2">
-        <div>
-          <label htmlFor="social-chat-id" className="block text-xs font-medium text-sc-dim">
-            Chat or channel id
-          </label>
-          <input
-            id="social-chat-id"
-            value={chatId}
-            onChange={(e) => setChatId(e.target.value)}
-            placeholder="-1001234567890 or @handle"
-            className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-          />
-        </div>
-        <div>
-          <label htmlFor="social-media-url" className="block text-xs font-medium text-sc-dim">
-            Image URL (optional)
-          </label>
-          <input
-            id="social-media-url"
-            value={mediaUrl}
-            onChange={(e) => setMediaUrl(e.target.value)}
-            placeholder="https://..."
-            className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-          />
-        </div>
-      </div>
-      <div>
-        <label htmlFor="social-post-text" className="block text-xs font-medium text-sc-dim">
-          Post text
-        </label>
-        <textarea
-          id="social-post-text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={3}
-          maxLength={4096}
-          placeholder="What should the bot post?"
-          className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-        />
-      </div>
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          disabled={!ready || cmd.pending}
-          onClick={() =>
-            cmd.run('SOCIAL_POST_SEND', {
-              chatId: chatId.trim(),
-              text: text.trim(),
-              mediaUrls: mediaUrl.trim().startsWith('https://') ? [mediaUrl.trim()] : [],
-            })
-          }
-          className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-400 disabled:opacity-50"
-        >
-          {cmd.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          Send Test Post
-        </button>
-        {done && (
-          <p className="text-xs text-green-300">
-            Delivered{result?.messageId != null ? ` (message ${result.messageId})` : ''}.
-          </p>
-        )}
-        {cmd.error && <p role="alert" className="text-xs text-red-300">{cmd.error}</p>}
-      </div>
-    </OperationCard>
-  );
-}
-
-function SocialAdminChatsCard() {
-  const cmd = useCommand();
-  const [userId, setUserId] = useState('');
-  const ready = /^\d+$/.test(userId.trim());
-  const done = cmd.command?.status === 'DONE';
-  const result = cmd.command?.result as
-    | { chats?: Array<{ chatId: string; title: string; type: string; memberCount: number }> }
-    | undefined;
-
-  return (
-    <OperationCard
-      icon={Send}
-      title="Admin Chat Lookup"
-      description="List the groups and channels where a Telegram user id is an admin and the bot is active. The same command Social Studio uses after a user logs in with Telegram."
-    >
-      <div>
-        <label htmlFor="social-tg-user-id" className="block text-xs font-medium text-sc-dim">
-          Telegram user id
-        </label>
-        <input
-          id="social-tg-user-id"
-          value={userId}
-          onChange={(e) => setUserId(e.target.value)}
-          placeholder="1003886243881"
-          className="mt-1 w-full rounded-lg border border-surface-border bg-surface-hover px-3 py-2 text-sm text-sc-text focus:outline-none focus:ring-2 focus:ring-brand-500"
-        />
-      </div>
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          disabled={!ready || cmd.pending}
-          onClick={() => cmd.run('SOCIAL_TG_CHATS', { telegramUserId: Number(userId.trim()) })}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-400 disabled:opacity-50"
-        >
-          {cmd.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          List Admin Chats
-        </button>
-        {done && (
-          <p className="text-xs text-green-300">
-            {result?.chats?.length ?? 0} chat{(result?.chats?.length ?? 0) === 1 ? '' : 's'} found.
-          </p>
-        )}
-        {cmd.error && <p role="alert" className="text-xs text-red-300">{cmd.error}</p>}
-      </div>
-    </OperationCard>
-  );
-}
-
 export function SystemSection() {
   const state = useQuery({
     queryKey: ['admin', 'telegram-bot', 'state'],
@@ -686,8 +556,6 @@ export function SystemSection() {
         />
       </div>
     </OperationCard>
-    <SocialPostSendCard />
-    <SocialAdminChatsCard />
     </>
   );
 }

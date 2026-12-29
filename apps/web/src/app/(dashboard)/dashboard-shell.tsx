@@ -27,7 +27,6 @@ import {
   Plus,
   X,
   Swords,
-  Share2,
 } from 'lucide-react';
 import { Suspense, useState, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -61,7 +60,6 @@ const navGroups = [
       { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
       { href: '/tasks', icon: Search, label: 'Find tasks' },
       { href: '/campaigns', icon: Megaphone, label: 'My campaigns' },
-      { href: '/socials', icon: Share2, label: 'Social Studio' },
       { href: '/tasks?tab=mine', icon: ListTodo, label: 'My tasks' },
       { href: '/wallet', icon: Wallet, label: 'Wallet' },
       { href: '/store/inventory', icon: Package, label: 'Inventory' },
@@ -104,7 +102,6 @@ const mobileNavPrimary = [
 // All remaining items for the More drawer
 const mobileNavSecondary = [
   { href: '/store/inventory', icon: Package, label: 'Inventory' },
-  { href: '/socials', icon: Share2, label: 'Social Studio' },
   { href: '/forum', icon: MessageSquare, label: 'Forum' },
   { href: '/chat', icon: MessageCircle, label: 'Chat' },
   { href: '/rooms', icon: Swords, label: 'P2P Rooms' },

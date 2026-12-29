@@ -6,7 +6,7 @@ import { Prisma, TelegramUpdateInboxStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
 import { PrismaService } from '../../database/prisma.service';
-import type { BotIngestDto, BotApplyDto, BotAckDto, BotFailDto, BotRecoverDto, BotSocialLoginDto } from './telegram.dto';
+import type { BotIngestDto, BotApplyDto, BotAckDto, BotFailDto, BotRecoverDto } from './telegram.dto';
 
 type Tx = Prisma.TransactionClient;
 
@@ -280,57 +280,6 @@ export class TelegramBotService {
     return { outcome: 'info' };
   }
 
-  // Social Studio Telegram login: a /start ss<CODE> deep link arrives here
-  // with the verified Telegram identity, binds it to the pending web
-  // challenge, and records the durable TelegramLink so chat listing can be
-  // scoped to chats that user actually admins.
-  async socialLogin(body: BotSocialLoginDto) {
-    const challenge = await this.prisma.telegramLinkChallenge.findUnique({
-      where: { code: body.code },
-    });
-    if (!challenge || challenge.status !== 'PENDING') {
-      return { outcome: 'code_invalid' as const };
-    }
-    if (challenge.expiresAt < new Date()) {
-      await this.prisma.telegramLinkChallenge.update({
-        where: { id: challenge.id },
-        data: { status: 'EXPIRED' },
-      });
-      return { outcome: 'code_expired' as const };
-    }
-    const tgUserId = BigInt(body.telegramUserId);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.telegramLinkChallenge.update({
-        where: { id: challenge.id },
-        data: {
-          status: 'CLAIMED',
-          telegramUserId: tgUserId,
-          telegramUsername: body.telegramUsername ?? null,
-          telegramFirstName: body.telegramFirstName ?? null,
-          claimedAt: new Date(),
-        },
-      });
-      // A relink supersedes any previous binding for this account or this
-      // Telegram identity; old rows stay as history (soft-unlinked).
-      await tx.telegramLink.updateMany({
-        where: { userId: challenge.userId, unlinkedAt: null },
-        data: { unlinkedAt: new Date() },
-      });
-      await tx.telegramLink.updateMany({
-        where: { telegramUserId: tgUserId, unlinkedAt: null },
-        data: { unlinkedAt: new Date() },
-      });
-      await tx.telegramLink.create({
-        data: {
-          userId: challenge.userId,
-          telegramUserId: tgUserId,
-          telegramUsername: body.telegramUsername ?? null,
-          telegramFirstName: body.telegramFirstName ?? null,
-        },
-      });
-    });
-    return { outcome: 'linked' as const };
-  }
 
   // ─── Acknowledgement ────────────────────────────────────────────────────────
   // Both ack paths fence on the per-attempt claim token, not the worker

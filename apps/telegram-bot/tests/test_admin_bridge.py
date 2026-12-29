@@ -161,24 +161,6 @@ with tempfile.TemporaryDirectory() as tmp:
         config.OWNER_IDS = old_owners
         config.DB_PATH = old_db_path
 
-    social_ctx = FakeCtx()
-    social_text = execute("SOCIAL_POST_SEND", {"chatId": "-100200", "text": "hello channel"}, ctx=social_ctx)
-    check("social post sends text through the main bot",
-          social_text["messageId"] == 1 and social_ctx.bot.sent[0][0] == -100200 and social_ctx.bot.sent[0][1] == "hello channel")
-    social_ctx2 = FakeCtx()
-    social_media = execute("SOCIAL_POST_SEND", {"chatId": "@mychan", "text": "with media",
-                                                "mediaUrls": ["https://x.test/a.png", "https://x.test/b.png", "http://bad/x.png"]},
-                           ctx=social_ctx2)
-    check("social post sends https media and drops bad urls",
-          social_media["messageIds"] == [101, 102] and len(social_ctx2.bot.sent) == 2)
-    try:
-        execute("SOCIAL_POST_SEND", {"chatId": "-100200"}, ctx=FakeCtx())
-        check("social post requires text", False)
-    except ValueError:
-        check("social post requires text", True)
-    replay = execute("SOCIAL_POST_SEND", {"chatId": "-100200", "text": "hello channel"}, command_id="social-fixed", ctx=FakeCtx())
-    replay2 = execute("SOCIAL_POST_SEND", {"chatId": "-100200", "text": "hello channel"}, command_id="social-fixed", ctx=FakeCtx())
-    check("social post send is idempotent per command id", replay2.get("reused") is True and replay2["messageId"] == replay["messageId"])
 
 
     before_count = d.one("SELECT COUNT(*) c FROM announcements")["c"]

@@ -43,8 +43,6 @@ export const TELEGRAM_ADMIN_COMMAND_TYPES = [
   'USERBOT_PROXY_TEST',
   'USERBOT_PROXIES_GET',
   'USERBOT_PROXIES_SET',
-  'SOCIAL_POST_SEND',
-  'SOCIAL_TG_CHATS',
 ] as const;
 export type TelegramAdminCommandType = (typeof TELEGRAM_ADMIN_COMMAND_TYPES)[number];
 
