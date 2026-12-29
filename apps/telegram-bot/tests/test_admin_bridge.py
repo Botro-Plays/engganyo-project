@@ -5,6 +5,7 @@ returns the expected panel data while withholding clone tokens, bot tokens,
 raw media file ids, database paths, and other secret-shaped material.
 """
 import asyncio
+import types
 import json
 import re
 import sys
@@ -54,8 +55,13 @@ class FakeBot:
         self.left_chats = []
         self.invite_links = []
 
-    async def send_message(self, user_id, text, parse_mode=None, reply_markup=None):
-        self.sent.append((user_id, text, parse_mode))
+    async def send_message(self, user_id=None, text=None, parse_mode=None, reply_markup=None, chat_id=None, **kw):
+        self.sent.append((user_id if user_id is not None else chat_id, text, parse_mode))
+        return types.SimpleNamespace(message_id=len(self.sent), chat_id=user_id if user_id is not None else chat_id)
+
+    async def send_photo(self, chat_id, photo, caption=None, **kw):
+        self.sent.append((chat_id, photo, caption))
+        return types.SimpleNamespace(message_id=len(self.sent) + 100, chat_id=chat_id)
 
     async def send_document(self, user_id, document, caption=None):
         self.documents.append((user_id, getattr(document, "name", None), caption))
@@ -154,6 +160,25 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         config.OWNER_IDS = old_owners
         config.DB_PATH = old_db_path
+
+    social_ctx = FakeCtx()
+    social_text = execute("SOCIAL_POST_SEND", {"chatId": "-100200", "text": "hello channel"}, ctx=social_ctx)
+    check("social post sends text through the main bot",
+          social_text["messageId"] == 1 and social_ctx.bot.sent[0][0] == -100200 and social_ctx.bot.sent[0][1] == "hello channel")
+    social_ctx2 = FakeCtx()
+    social_media = execute("SOCIAL_POST_SEND", {"chatId": "@mychan", "text": "with media",
+                                                "mediaUrls": ["https://x.test/a.png", "https://x.test/b.png", "http://bad/x.png"]},
+                           ctx=social_ctx2)
+    check("social post sends https media and drops bad urls",
+          social_media["messageIds"] == [101, 102] and len(social_ctx2.bot.sent) == 2)
+    try:
+        execute("SOCIAL_POST_SEND", {"chatId": "-100200"}, ctx=FakeCtx())
+        check("social post requires text", False)
+    except ValueError:
+        check("social post requires text", True)
+    replay = execute("SOCIAL_POST_SEND", {"chatId": "-100200", "text": "hello channel"}, command_id="social-fixed", ctx=FakeCtx())
+    replay2 = execute("SOCIAL_POST_SEND", {"chatId": "-100200", "text": "hello channel"}, command_id="social-fixed", ctx=FakeCtx())
+    check("social post send is idempotent per command id", replay2.get("reused") is True and replay2["messageId"] == replay["messageId"])
 
 
     before_count = d.one("SELECT COUNT(*) c FROM announcements")["c"]

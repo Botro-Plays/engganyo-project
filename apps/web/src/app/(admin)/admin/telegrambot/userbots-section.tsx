@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   Activity,
   Check,
   CheckCircle2,
+  ChevronDown,
   KeyRound,
   Loader2,
   Pencil,
@@ -103,6 +105,9 @@ const btnCls =
   'inline-flex items-center gap-2 rounded-lg bg-brand-500 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-400 disabled:opacity-50';
 const ghostBtnCls =
   'inline-flex items-center gap-1.5 rounded-lg border border-surface-border px-2.5 py-1.5 text-xs text-sc-muted transition hover:bg-surface-hover hover:text-sc-text disabled:opacity-50';
+
+const menuItemCls =
+  'flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-xs text-sc-text outline-none data-[highlighted]:bg-surface-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50';
 
 function fmtAgo(updatedSec: number, clockMs: number): string {
   const seconds = Math.max(0, Math.round(clockMs / 1000 - updatedSec));
@@ -518,7 +523,7 @@ export function UserbotsSection() {
           <h2 className="text-lg font-semibold text-sc-text">Engganyo Helper accounts</h2>
         </div>
         <p className="mb-4 text-sm text-sc-muted">
-          Real Telegram accounts that lift Bot API limits. Add each Helper to your groups so the
+          Real Telegram accounts that lift Bot API limits. Add each Helper to your groups or channels so the
           bot can use it there.
         </p>
         {error && (
@@ -644,37 +649,53 @@ export function UserbotsSection() {
                       </span>
                     )}
                   </td>
-                  <td className="min-w-[210px] py-3 pr-4">
-                    <div className="grid grid-cols-2 gap-2">
-                      <button className={ghostBtnCls + ' justify-center'} disabled={busy || !!pendingId}
-                        onClick={() => prepareRelogin(a)}>
-                        <KeyRound className="h-3.5 w-3.5" /> Re-login
-                      </button>
-                      <button
-                        className={ghostBtnCls + ' justify-center'}
-                        disabled={busy}
-                        onClick={() => void checkHealth(a.accountId)}
-                        title="Check if this account is alive, banned or restricted"
-                      >
-                        <Activity className="h-3.5 w-3.5" /> Check
-                      </button>
-                      <button
-                        className={ghostBtnCls + ' justify-center'}
-                        disabled={busy}
-                        onClick={() => void syncProfile(a.accountId)}
-                        title="Apply name, bio and logo now"
-                      >
-                        <UserCog className="h-3.5 w-3.5" /> Sync profile
-                      </button>
-                      <button
-                        className={ghostBtnCls + ' justify-center'}
-                        disabled={busy}
-                        onClick={() => void removeAccount(a.accountId)}
-                        title="Remove account - its Helper number is freed for the next one"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Remove
-                      </button>
-                    </div>
+                  <td className="py-3 pr-4 text-right">
+                    <DropdownMenu.Root>
+                      <DropdownMenu.Trigger asChild>
+                        <button
+                          disabled={busy}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-surface-border bg-surface-hover px-2.5 py-1 text-xs text-sc-muted transition-colors hover:border-sc-line hover:text-sc-text disabled:opacity-50"
+                        >
+                          Actions <ChevronDown className="h-3 w-3" />
+                        </button>
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.Content
+                          align="end"
+                          sideOffset={4}
+                          className="z-50 min-w-[170px] rounded-lg border border-surface-border bg-surface p-1 shadow-xl"
+                        >
+                          <DropdownMenu.Item
+                            disabled={busy || !!pendingId}
+                            className={menuItemCls}
+                            onSelect={() => prepareRelogin(a)}
+                          >
+                            <KeyRound className="h-3.5 w-3.5" /> Re-login
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item
+                            disabled={busy}
+                            className={menuItemCls}
+                            onSelect={() => void checkHealth(a.accountId)}
+                          >
+                            <Activity className="h-3.5 w-3.5" /> Check
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item
+                            disabled={busy}
+                            className={menuItemCls}
+                            onSelect={() => void syncProfile(a.accountId)}
+                          >
+                            <UserCog className="h-3.5 w-3.5" /> Sync profile
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item
+                            disabled={busy}
+                            className={`${menuItemCls} text-red-400`}
+                            onSelect={() => void removeAccount(a.accountId)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Remove
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu.Root>
                   </td>
                 </tr>
               );
@@ -895,18 +916,46 @@ export function UserbotsSection() {
                     <td className="p-2 text-xs text-sc-muted">
                       {p.countryName || p.countryCode || 'Unknown'} / {p.hasAuth ? 'Credentials Saved' : 'No Auth'}
                     </td>
-                    <td className="p-2">
-                      <div className="flex gap-2">
-                      <button className={ghostBtnCls} disabled={busy}
-                        onClick={() => void testPoolProxy(p)}>Test</button>
-                      <button className={ghostBtnCls} disabled={busy || !!pendingId || p.inPool === false || !proxyReady(p)}
-                        aria-pressed={selected} onClick={() => setRoute(`proxy:${label}`)}>Use First</button>
-                      <button className={ghostBtnCls} disabled={busy || p.inPool === false}
-                        aria-label={`Remove ${label} from pool`}
-                        onClick={() => void removeProxy(p)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                      </div>
+                    <td className="p-2 text-right">
+                      <DropdownMenu.Root>
+                        <DropdownMenu.Trigger asChild>
+                          <button
+                            disabled={busy}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-surface-border bg-surface-hover px-2.5 py-1 text-xs text-sc-muted transition-colors hover:border-sc-line hover:text-sc-text disabled:opacity-50"
+                          >
+                            Actions <ChevronDown className="h-3 w-3" />
+                          </button>
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Portal>
+                          <DropdownMenu.Content
+                            align="end"
+                            sideOffset={4}
+                            className="z-50 min-w-[150px] rounded-lg border border-surface-border bg-surface p-1 shadow-xl"
+                          >
+                            <DropdownMenu.Item
+                              disabled={busy}
+                              className={menuItemCls}
+                              onSelect={() => void testPoolProxy(p)}
+                            >
+                              <Activity className="h-3.5 w-3.5" /> Test
+                            </DropdownMenu.Item>
+                            <DropdownMenu.Item
+                              disabled={busy || !!pendingId || p.inPool === false || !proxyReady(p)}
+                              className={menuItemCls}
+                              onSelect={() => setRoute(`proxy:${label}`)}
+                            >
+                              <Check className="h-3.5 w-3.5" /> Use First
+                            </DropdownMenu.Item>
+                            <DropdownMenu.Item
+                              disabled={busy || p.inPool === false}
+                              className={`${menuItemCls} text-red-400`}
+                              onSelect={() => void removeProxy(p)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Remove
+                            </DropdownMenu.Item>
+                          </DropdownMenu.Content>
+                        </DropdownMenu.Portal>
+                      </DropdownMenu.Root>
                     </td>
                   </tr>
                 );

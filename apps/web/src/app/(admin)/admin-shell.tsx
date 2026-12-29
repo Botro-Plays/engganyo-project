@@ -37,6 +37,7 @@ const navItems = [
   { href: '/admin/notifications', icon: Bell, label: 'Notifications' },
   { href: '/admin/auditlog', icon: ScrollText, label: 'Audit Log' },
   { href: '/admin/communications', icon: Mail, label: 'Communications' },
+
   { href: '/admin/store', icon: ShoppingBag, label: 'Store' },
   { href: '/admin/blog', icon: FileText, label: 'Blog' },
   { href: '/admin/queues', icon: ListOrdered, label: 'Queues' },

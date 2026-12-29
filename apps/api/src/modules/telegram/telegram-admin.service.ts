@@ -369,6 +369,21 @@ function validateCommandParams(type: string, params: Record<string, unknown>) {
       if (params.description !== undefined) boundedString(params, 'description', 512);
       if (params.username !== undefined) boundedString(params, 'username', 64);
       break;
+    case 'SOCIAL_POST_SEND': {
+      const chatId = params.chatId;
+      const idOk =
+        (typeof chatId === 'string' && /^(@[A-Za-z0-9_]{5,64}|-?\d{1,20})$/.test(chatId)) ||
+        (typeof chatId === 'number' && Number.isSafeInteger(chatId));
+      if (!idOk) throw new BadRequestException('chatId must be a chat id or @channel handle');
+      boundedString(params, 'text', 4096, true);
+      if (params.mediaUrls !== undefined) {
+        for (const u of idList(params, 'mediaUrls', 10)) {
+          if (typeof u !== 'string' || u.length > 1500 || !u.startsWith('https://'))
+            throw new BadRequestException('mediaUrls entries must be https urls up to 1500 characters');
+        }
+      }
+      break;
+    }
     default:
       break;
   }

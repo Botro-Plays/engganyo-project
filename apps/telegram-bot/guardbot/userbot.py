@@ -970,10 +970,13 @@ async def cmd_proxies_get(params: dict) -> dict:
     bindings = {}
     for row in database.get().q("SELECT * FROM userbot_accounts"):
         label = _public_account(row)["proxy"]
-        if label:
-            bindings.setdefault(label, []).append(row["id"])
-            if label not in {_proxy_label(p) for p in pool} and label != "Invalid saved proxy":
-                pool = [*pool, _proxy_decode(row["proxy"])]
+        if not label or label in ("Direct", "Proxy Required", "Invalid saved proxy"):
+            continue
+        bindings.setdefault(label, []).append(row["id"])
+        if label not in {_proxy_label(p) for p in pool}:
+            decoded = _proxy_decode(row["proxy"])
+            if decoded:
+                pool = [*pool, decoded]
     pool_keys = {_proxy_label(p) for p in proxy_pool()}
     await _geo_lookup([p["host"] for p in pool])
     out = []

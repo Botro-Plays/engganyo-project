@@ -27,6 +27,7 @@ import {
   Plus,
   X,
   Swords,
+  Share2,
 } from 'lucide-react';
 import { Suspense, useState, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -60,6 +61,7 @@ const navGroups = [
       { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
       { href: '/tasks', icon: Search, label: 'Find tasks' },
       { href: '/campaigns', icon: Megaphone, label: 'My campaigns' },
+      { href: '/socials', icon: Share2, label: 'Social Studio' },
       { href: '/tasks?tab=mine', icon: ListTodo, label: 'My tasks' },
       { href: '/wallet', icon: Wallet, label: 'Wallet' },
       { href: '/store/inventory', icon: Package, label: 'Inventory' },
@@ -102,6 +104,7 @@ const mobileNavPrimary = [
 // All remaining items for the More drawer
 const mobileNavSecondary = [
   { href: '/store/inventory', icon: Package, label: 'Inventory' },
+  { href: '/socials', icon: Share2, label: 'Social Studio' },
   { href: '/forum', icon: MessageSquare, label: 'Forum' },
   { href: '/chat', icon: MessageCircle, label: 'Chat' },
   { href: '/rooms', icon: Swords, label: 'P2P Rooms' },
@@ -262,7 +265,7 @@ function MoreDrawerWithQuery({ onClose, adminHref }: { onClose: () => void; admi
     : mobileNavSecondary;
   return (
     <>
-    <div className="grid grid-cols-4 gap-1 p-3">
+    <div className="flex flex-wrap justify-center gap-1 p-3">
       {all.map((item) => {
         const active = isNavItemActive(pathname, searchParams, allNavItems, item);
         return (
@@ -271,7 +274,7 @@ function MoreDrawerWithQuery({ onClose, adminHref }: { onClose: () => void; admi
             href={item.href}
             onClick={onClose}
             aria-current={active ? 'page' : undefined}
-            className={`flex flex-col items-center gap-1 py-3 px-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+            className={`flex w-[calc(25%-4px)] flex-col items-center gap-1 py-3 px-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
               active ? 'bg-brand-500/15 text-brand-200 border border-brand-500/40' : 'text-sc-muted hover:text-sc-text hover:bg-sc-panel-2'
             }`}
           >

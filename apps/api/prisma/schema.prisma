@@ -370,7 +370,7 @@ model User {
   twoFactorEmailEnabled Boolean @default(false) @map("two_factor_email_enabled")
 
   // Email preferences
-  weeklyDigestEnabled Boolean @default(true) @map("weekly_digest_enabled")
+  weeklyDigestEnabled    Boolean @default(true) @map("weekly_digest_enabled")
   // Product/promotional emails (e.g. campaign invites). One-click unsubscribe sets this false.
   marketingEmailsEnabled Boolean @default(true) @map("marketing_emails_enabled")
 
@@ -420,6 +420,8 @@ model User {
   twoFactorBackupCodes       TwoFactorBackupCode[]
   deposits                   Deposit[]
   channelMemberships         ChannelMember[]
+  socialWorkspacesOwned      SocialWorkspace[]           @relation("SocialWorkspaceOwner")
+  socialWorkspaceMemberships SocialWorkspaceMember[]     @relation("SocialWorkspaceMembership")
   channelMessages            ChannelMessage[]
   channelMessageMentions     ChannelMessageMention[]
   createdChannels            Channel[]                   @relation("ChannelCreator")
@@ -742,33 +744,33 @@ model TelegramLink {
 // a row claimed MAX_ATTEMPTS times without completing goes DEAD for
 // operator inspection instead of retrying forever.
 model TelegramUpdateInbox {
-  id          String                    @id @default(cuid())
-  botUsername String                    @map("bot_username")
-  updateId    BigInt                    @map("update_id")
-  status      TelegramUpdateInboxStatus @default(PENDING)
-  attempts    Int                       @default(0)
-  workerId    String?                   @map("worker_id")
+  id                String                    @id @default(cuid())
+  botUsername       String                    @map("bot_username")
+  updateId          BigInt                    @map("update_id")
+  status            TelegramUpdateInboxStatus @default(PENDING)
+  attempts          Int                       @default(0)
+  workerId          String?                   @map("worker_id")
   // Unique token issued at every lease acquisition. Effects, completion,
   // and failure all require it - a stale attempt is fenced even when the
   // worker id is reused across reclaims.
-  claimToken  String?                   @map("claim_token")
-  leaseUntil  DateTime?                 @map("lease_until")
-  lastError   String?                   @map("last_error")
+  claimToken        String?                   @map("claim_token")
+  leaseUntil        DateTime?                 @map("lease_until")
+  lastError         String?                   @map("last_error")
   // Immutable command input captured once at ingest. Command execution is
   // bound to these stored fields - later calls may not substitute params.
   // Bounded fields only (never a raw update dump).
-  chatId            BigInt? @map("chat_id")
+  chatId            BigInt?                   @map("chat_id")
   command           String?
-  commandArgs       String? @map("command_args")
-  telegramUserId    BigInt? @map("telegram_user_id")
-  telegramUsername  String? @map("telegram_username")
-  telegramFirstName String? @map("telegram_first_name")
-  payload     Json?
+  commandArgs       String?                   @map("command_args")
+  telegramUserId    BigInt?                   @map("telegram_user_id")
+  telegramUsername  String?                   @map("telegram_username")
+  telegramFirstName String?                   @map("telegram_first_name")
+  payload           Json?
   // Idempotent side-effect result - replayed verbatim on redelivery.
-  result      Json?
-  receivedAt  DateTime                  @map("received_at")
-  processedAt DateTime?                 @map("processed_at")
-  createdAt   DateTime                  @default(now()) @map("created_at")
+  result            Json?
+  receivedAt        DateTime                  @map("received_at")
+  processedAt       DateTime?                 @map("processed_at")
+  createdAt         DateTime                  @default(now()) @map("created_at")
 
   @@unique([botUsername, updateId])
   @@index([status, leaseUntil])
@@ -783,22 +785,22 @@ model TelegramUpdateInbox {
 // update inbox. Results must never include bot tokens, clone tokens, raw
 // database contents, or Telegram media file ids.
 model TelegramBotAdminCommand {
-  id          String   @id @default(cuid())
-  requestKey  String   @unique @map("request_key")
+  id          String    @id @default(cuid())
+  requestKey  String    @unique @map("request_key")
   type        String
-  status      String   @default("PENDING")
+  status      String    @default("PENDING")
   params      Json?
   result      Json?
   error       String?
-  adminUserId String?  @map("admin_user_id")
-  adminUser   User?    @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
-  botUsername String   @map("bot_username")
-  attempts    Int      @default(0)
-  workerId    String?  @map("worker_id")
-  claimToken  String?  @map("claim_token")
+  adminUserId String?   @map("admin_user_id")
+  adminUser   User?     @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+  botUsername String    @map("bot_username")
+  attempts    Int       @default(0)
+  workerId    String?   @map("worker_id")
+  claimToken  String?   @map("claim_token")
   leaseUntil  DateTime? @map("lease_until")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
   claimedAt   DateTime? @map("claimed_at")
   completedAt DateTime? @map("completed_at")
 
@@ -900,28 +902,28 @@ model TelegramDirectoryBlocklist {
 // Small singleton mirror of non-sensitive bot runtime state (reduced mode,
 // global whitelist) pushed with each directory sweep.
 model TelegramBotState {
-  id          String   @id @default("main")
-  reduced     Boolean  @default(false)
-  whitelist   Json     @default("[]")
-  syncedAt    DateTime @default(now()) @map("synced_at")
+  id        String   @id @default("main")
+  reduced   Boolean  @default(false)
+  whitelist Json     @default("[]")
+  syncedAt  DateTime @default(now()) @map("synced_at")
 
   @@map("telegram_bot_state")
 }
 
 // Live mirror of the bot announcement inventory (public fields only).
 model TelegramDirectoryAnnouncement {
-  id        Int      @id
-  snippet   String   @default("")
-  hasMedia  Boolean  @default(false) @map("has_media")
-  hasButtons Boolean @default(false) @map("has_buttons")
-  audience  Json     @default("{}")
-  sent      Int      @default(0)
-  failed    Int      @default(0)
-  active    Boolean  @default(true)
-  createdAt DateTime @map("created_at")
-  lastAt    DateTime? @map("last_at")
-  sweep     String   @default("")
-  syncedAt  DateTime @default(now()) @map("synced_at")
+  id         Int       @id
+  snippet    String    @default("")
+  hasMedia   Boolean   @default(false) @map("has_media")
+  hasButtons Boolean   @default(false) @map("has_buttons")
+  audience   Json      @default("{}")
+  sent       Int       @default(0)
+  failed     Int       @default(0)
+  active     Boolean   @default(true)
+  createdAt  DateTime  @map("created_at")
+  lastAt     DateTime? @map("last_at")
+  sweep      String    @default("")
+  syncedAt   DateTime  @default(now()) @map("synced_at")
 
   @@index([sweep])
   @@index([createdAt])
@@ -1856,8 +1858,8 @@ model ChatConversation {
   status     ChatStatus @default(AI_HANDLING)
   assignedTo String?    @map("assigned_to") // admin userId when transferred to human
   // Email tickets from senders without an account keep their identity here.
-  guestEmail String? @map("guest_email")
-  guestName  String? @map("guest_name")
+  guestEmail String?    @map("guest_email")
+  guestName  String?    @map("guest_name")
   subject    String? // inbound email subject; null for widget chats
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -1875,11 +1877,11 @@ model ChatConversation {
 }
 
 model ChatMessage {
-  id             String   @id @default(cuid())
-  conversationId String   @map("conversation_id")
+  id             String    @id @default(cuid())
+  conversationId String    @map("conversation_id")
   role           ChatRole
   content        String
-  isHuman        Boolean  @default(false) @map("is_human") // true if sent by human agent
+  isHuman        Boolean   @default(false) @map("is_human") // true if sent by human agent
   emailedAt      DateTime? @map("emailed_at") // set once the message has been delivered to the user's inbox
   viaEmail       Boolean   @default(false) @map("via_email") // true when the message arrived through the support mailbox
 
@@ -2730,4 +2732,173 @@ model BlogSeedMarker {
   importedAt DateTime @default(now()) @map("imported_at")
 
   @@map("blog_seed_markers")
+}
+
+// ============================================================= Social Studio
+// Publer-style social media manager: workspaces hold connected accounts,
+// scheduled posts and analytics. Admins create workspaces and add staff.
+
+enum SocialWorkspaceRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum SocialStudioAccountStatus {
+  ACTIVE
+  NEEDS_SETUP
+  NEEDS_REAUTH
+  ERROR
+}
+
+enum SocialPostStatus {
+  IDEA
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  FAILED
+}
+
+enum SocialTargetStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+  SKIPPED
+}
+
+model SocialWorkspace {
+  id        String   @id @default(cuid())
+  name      String
+  color     String   @default("#4f7cff")
+  ownerId   String   @map("owner_id")
+  owner     User     @relation("SocialWorkspaceOwner", fields: [ownerId], references: [id])
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  members  SocialWorkspaceMember[]
+  accounts SocialStudioAccount[]
+  posts    SocialPost[]
+  appKeys  SocialStudioAppKey[]
+
+  @@map("social_workspaces")
+}
+
+model SocialStudioAppKey {
+  id           String          @id @default(cuid())
+  workspaceId  String          @map("workspace_id")
+  workspace    SocialWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  platform     SocialPlatform
+  clientId     String          @map("client_id")
+  clientSecret String          @map("client_secret")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, platform])
+  @@map("social_studio_app_keys")
+}
+
+model SocialWorkspaceMember {
+  id          String              @id @default(cuid())
+  workspaceId String              @map("workspace_id")
+  workspace   SocialWorkspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String              @map("user_id")
+  user        User                @relation("SocialWorkspaceMembership", fields: [userId], references: [id])
+  role        SocialWorkspaceRole @default(EDITOR)
+  addedById   String?             @map("added_by_id")
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  @@unique([workspaceId, userId])
+  @@map("social_workspace_members")
+}
+
+model SocialStudioAccount {
+  id           String                    @id @default(cuid())
+  workspaceId  String                    @map("workspace_id")
+  workspace    SocialWorkspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  platform     SocialPlatform
+  accountType  String                    @default("profile") @map("account_type")
+  externalId   String                    @map("external_id") // channel id, webhook id, page id
+  displayName  String                    @map("display_name")
+  username     String?
+  avatarUrl    String?                   @map("avatar_url")
+  status       SocialStudioAccountStatus @default(ACTIVE)
+  statusDetail String?                   @map("status_detail")
+  credentials  String? // sealed JSON: tokens, webhook urls
+  addedById    String?                   @map("added_by_id")
+  lastSyncAt   DateTime?                 @map("last_sync_at")
+  createdAt    DateTime                  @default(now()) @map("created_at")
+  updatedAt    DateTime                  @updatedAt @map("updated_at")
+
+  targets SocialPostTarget[]
+  metrics SocialStudioAccountMetric[]
+
+  @@index([workspaceId, platform])
+  @@map("social_studio_accounts")
+}
+
+model SocialPost {
+  id          String           @id @default(cuid())
+  workspaceId String           @map("workspace_id")
+  workspace   SocialWorkspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdById String?          @map("created_by_id")
+  text        String
+  mediaUrls   Json             @default("[]") @map("media_urls")
+  labels      Json             @default("[]")
+  status      SocialPostStatus @default(DRAFT)
+  scheduledAt DateTime?        @map("scheduled_at")
+  publishedAt DateTime?        @map("published_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  targets SocialPostTarget[]
+
+  @@index([workspaceId, status])
+  @@index([status, scheduledAt])
+  @@map("social_posts")
+}
+
+model SocialPostTarget {
+  id             String              @id @default(cuid())
+  postId         String              @map("post_id")
+  post           SocialPost          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  accountId      String              @map("account_id")
+  account        SocialStudioAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  status         SocialTargetStatus  @default(PENDING)
+  publishRef     String?             @map("publish_ref")
+  platformPostId String?             @map("platform_post_id")
+  error          String?
+  publishedAt    DateTime?           @map("published_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
+
+  metrics SocialPostMetric[]
+
+  @@index([accountId, status])
+  @@map("social_post_targets")
+}
+
+model SocialPostMetric {
+  id         String           @id @default(cuid())
+  targetId   String           @map("target_id")
+  target     SocialPostTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  views      Int              @default(0)
+  reactions  Int              @default(0)
+  comments   Int              @default(0)
+  shares     Int              @default(0)
+  capturedAt DateTime         @default(now()) @map("captured_at")
+
+  @@index([targetId, capturedAt])
+  @@map("social_post_metrics")
+}
+
+model SocialStudioAccountMetric {
+  id         String              @id @default(cuid())
+  accountId  String              @map("account_id")
+  account    SocialStudioAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  followers  Int                 @default(0)
+  following  Int                 @default(0)
+  posts      Int                 @default(0)
+  capturedAt DateTime            @default(now()) @map("captured_at")
+
+  @@index([accountId, capturedAt])
+  @@map("social_studio_account_metrics")
 }

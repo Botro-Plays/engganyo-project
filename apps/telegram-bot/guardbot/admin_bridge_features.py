@@ -141,6 +141,37 @@ async def system_db_backup_to_owners(params: dict, ctx) -> dict:
     return {"delivered": delivered, "ownerCount": len(config.OWNER_IDS), "errors": errors}
 
 
+
+async def social_post_send(params: dict, ctx) -> dict:
+    """Post one Social Studio message to a channel or group the main bot administers.
+
+    Only the bot account sends; helper accounts keep their never-sends posture.
+    """
+    if ctx is None or getattr(ctx, "bot", None) is None:
+        raise ValueError("Telegram runtime is unavailable")
+    chat_id = params.get("chatId")
+    if isinstance(chat_id, str):
+        chat_id = chat_id.strip()
+        if chat_id.lstrip("-").isdigit():
+            chat_id = int(chat_id)
+    if not chat_id:
+        raise ValueError("chatId is required")
+    text = str(params.get("text") or "").strip()
+    if not text:
+        raise ValueError("text is required")
+    media = [u for u in (params.get("mediaUrls") or []) if isinstance(u, str) and u.startswith("https://")][:10]
+    message_ids = []
+    if media:
+        first = await ctx.bot.send_photo(chat_id=chat_id, photo=media[0], caption=text[:1024])
+        message_ids.append(first.message_id)
+        for url in media[1:]:
+            extra = await ctx.bot.send_photo(chat_id=chat_id, photo=url)
+            message_ids.append(extra.message_id)
+    else:
+        msg = await ctx.bot.send_message(chat_id=chat_id, text=text[:4096])
+        message_ids.append(msg.message_id)
+    return {"chatId": str(chat_id), "messageId": message_ids[0], "messageIds": message_ids}
+
 READ_HANDLERS = {}
 
 MUTATION_HANDLERS = {
@@ -152,4 +183,5 @@ MUTATION_HANDLERS = {
     "SYSTEM_SET_REDUCED": system_set_reduced,
     "SYSTEM_CLEAR_CACHES": system_clear_caches,
     "SYSTEM_DB_BACKUP_TO_OWNERS": system_db_backup_to_owners,
+    "SOCIAL_POST_SEND": social_post_send,
 }
