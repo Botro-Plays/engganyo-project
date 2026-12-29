@@ -26,94 +26,27 @@ const STATUS_TEXT: Record<SocialAccount['status'], { label: string; cls: string 
   ERROR: { label: 'Locked', cls: 'text-red-400' },
 };
 
-// Where each platform hands out free developer app keys, with the exact
-// steps to get from a blank app to a Client id + secret.
-const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string; steps: string[] }>> = {
-  TWITTER: {
-    portal: 'X Developer Portal',
-    url: 'https://developer.x.com/en/portal/dashboard',
-    steps: [
-      'Create a project and app, then open User authentication settings.',
-      'Enable OAuth 2.0, set Type to Web App, and paste the callback URL below.',
-      'Copy the Client ID and Client Secret below. Free tier: about 500 posts/month.',
-    ],
-  },
-  FACEBOOK: {
-    portal: 'Meta for Developers',
-    url: 'https://developers.facebook.com/apps',
-    steps: [
-      'Create an app (Business type), then add the Facebook Login product.',
-      'In Facebook Login > Settings, paste the callback URL into Valid OAuth Redirect URIs.',
-      'Copy the App ID (client id) and App Secret from Settings > Basic.',
-    ],
-  },
-  INSTAGRAM: {
-    portal: 'Meta for Developers',
-    url: 'https://developers.facebook.com/apps',
-    steps: [
-      'Create an app (Business type) and add the Instagram product.',
-      'Set up Instagram API access and paste the callback URL as a redirect URI.',
-      'Copy the App ID (client id) and App Secret from Settings > Basic.',
-    ],
-  },
-  YOUTUBE: {
-    portal: 'Google Cloud Console',
-    url: 'https://console.cloud.google.com/apis/credentials',
-    steps: [
-      'Create a project, enable the YouTube Data API v3, and configure the OAuth consent screen.',
-      'Create an OAuth client (Web application) and paste the callback URL as an authorized redirect URI.',
-      'Copy the Client ID and Client Secret.',
-    ],
-  },
-  GOOGLE: {
-    portal: 'Google Cloud Console',
-    url: 'https://console.cloud.google.com/apis/credentials',
-    steps: [
-      'Create a project, enable the Business Profile APIs, and configure the OAuth consent screen.',
-      'Create an OAuth client (Web application) and paste the callback URL as an authorized redirect URI.',
-      'Copy the Client ID and Client Secret.',
-    ],
-  },
-  TIKTOK: {
-    portal: 'TikTok for Developers',
-    url: 'https://developers.tiktok.com/',
-    steps: [
-      'Create an app and add the Content Posting API and Login Kit products.',
-      'Paste the callback URL into the redirect URI field of your app.',
-      'Copy the Client key (client id) and Client secret.',
-    ],
-  },
-  TWITCH: {
-    portal: 'Twitch Developer Console',
-    url: 'https://dev.twitch.tv/console/apps',
-    steps: [
-      'Register Your Application with any name and the Chatbot or Other category.',
-      'Paste the callback URL into OAuth Redirect URLs.',
-      'Copy the Client ID and generate a Client Secret.',
-    ],
-  },
-  SPOTIFY: {
-    portal: 'Spotify Developer Dashboard',
-    url: 'https://developer.spotify.com/dashboard',
-    steps: [
-      'Create an app with any name and description.',
-      'Paste the callback URL into Redirect URIs in the app settings.',
-      'Copy the Client ID and Client secret.',
-    ],
-  },
+// Where each platform hands out free developer app keys.
+const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string }>> = {
+  TWITTER: { portal: 'X Developer Portal', url: 'https://developer.x.com/en/portal/dashboard' },
+  FACEBOOK: { portal: 'Meta for Developers', url: 'https://developers.facebook.com/apps' },
+  INSTAGRAM: { portal: 'Meta for Developers', url: 'https://developers.facebook.com/apps' },
+  YOUTUBE: { portal: 'Google Cloud Console', url: 'https://console.cloud.google.com/apis/credentials' },
+  GOOGLE: { portal: 'Google Cloud Console', url: 'https://console.cloud.google.com/apis/credentials' },
+  TIKTOK: { portal: 'TikTok for Developers', url: 'https://developers.tiktok.com/' },
+  TWITCH: { portal: 'Twitch Developer Console', url: 'https://dev.twitch.tv/console/apps' },
+  SPOTIFY: { portal: 'Spotify Developer Dashboard', url: 'https://developer.spotify.com/dashboard' },
 };
 
 function ConnectDialog({
   workspace,
   platform,
   capability,
-  redirectUri,
   onClose,
 }: {
   workspace: SocialWorkspace;
   platform: SocialPlatform;
   capability?: OAuthPlatformCapability;
-  redirectUri?: string;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -128,7 +61,6 @@ function ConnectDialog({
   const [byoOpen, setByoOpen] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
-  const [uriCopied, setUriCopied] = useState(false);
 
   const connect = useMutation({
     mutationFn: () => {
@@ -243,46 +175,18 @@ function ConnectDialog({
       {byoOpen && (
         <div className="mt-2 space-y-3 rounded-lg border border-surface-border bg-surface-hover/30 p-3">
           <p className="text-[11px] leading-snug text-sc-dim">
-            Register a free developer app with {PLATFORM_LABEL[platform]}, set the
-            callback URL below, and paste the keys here. Your app, your quota.
+            Register a free developer app with {PLATFORM_LABEL[platform]} and paste
+            the keys here. Your app, your quota.
           </p>
           {BYO_GUIDE[platform] && (
-            <ol className="space-y-1.5 text-[11px] leading-snug text-sc-dim">
-              <li>
-                <span className="font-medium text-sc-text">1.</span>{' '}
-                <a
-                  href={BYO_GUIDE[platform]!.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium text-brand-400 hover:underline"
-                >
-                  Open the {BYO_GUIDE[platform]!.portal} →
-                </a>
-              </li>
-              {BYO_GUIDE[platform]!.steps.map((s, i) => (
-                <li key={i}>
-                  <span className="font-medium text-sc-text">{i + 2}.</span> {s}
-                </li>
-              ))}
-            </ol>
-          )}
-          {redirectUri && (
-            <div className="flex items-center gap-1.5">
-              <code className="min-w-0 flex-1 truncate rounded-md bg-surface-hover/60 px-2 py-1 text-[10px] text-sc-dim">
-                {redirectUri}
-              </code>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(redirectUri);
-                  setUriCopied(true);
-                  setTimeout(() => setUriCopied(false), 2000);
-                }}
-                className="shrink-0 text-[10px] font-medium text-brand-400 hover:underline"
-              >
-                {uriCopied ? 'Copied' : 'Copy'}
-              </button>
-            </div>
+            <a
+              href={BYO_GUIDE[platform]!.url}
+              target="_blank"
+              rel="noreferrer"
+              className="block text-xs font-medium text-brand-400 hover:underline"
+            >
+              Get your keys at the {BYO_GUIDE[platform]!.portal} →
+            </a>
           )}
           <input
             value={clientId}
@@ -856,7 +760,6 @@ export function AccountsTab({ workspace }: { workspace: SocialWorkspace }) {
           workspace={workspace}
           platform={connecting}
           capability={capByPlatform.get(connecting)}
-          redirectUri={capabilities.data?.redirectUri}
           onClose={() => setConnecting(null)}
         />
       )}
