@@ -6,7 +6,7 @@ export type SocialPlatform =
 
 export const PLATFORMS: SocialPlatform[] = [
   'FACEBOOK', 'INSTAGRAM', 'TWITTER', 'TIKTOK', 'YOUTUBE',
-  'TELEGRAM', 'DISCORD', 'TWITCH', 'SPOTIFY', 'GOOGLE', 'TRUSTPILOT',
+  'TELEGRAM', 'DISCORD', 'TWITCH', 'SPOTIFY', 'GOOGLE',
 ];
 
 export const PLATFORM_LABEL: Record<SocialPlatform, string> = {

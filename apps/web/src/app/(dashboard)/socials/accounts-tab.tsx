@@ -618,13 +618,20 @@ function ConnectDialog({
                     </p>
                     <button
                       type="button"
-                      disabled={oauthStart.isPending}
-                      onClick={() => oauthStart.mutate()}
+                      disabled={oauthStart.isPending || saveApp.isPending}
+                      onClick={() =>
+                        clientId.trim() && clientSecret.trim() ? saveApp.mutate() : oauthStart.mutate()
+                      }
                       className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
                     >
-                      {oauthStart.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                      {(oauthStart.isPending || saveApp.isPending) && <Loader2 className="h-4 w-4 animate-spin" />}
                       Continue with {PLATFORM_LABEL[platform]}
                     </button>
+                    {saveApp.error && (
+                      <p role="alert" className="text-xs text-red-300">
+                        {getApiErrorMessage(saveApp.error)}
+                      </p>
+                    )}
                     {oauthStart.error && (
                       <p role="alert" className="text-xs text-red-300">
                         {getApiErrorMessage(oauthStart.error)}
