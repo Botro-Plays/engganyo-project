@@ -34,8 +34,8 @@ const BYO_GUIDE: Partial<Record<SocialPlatform, { portal: string; url: string; s
     portal: 'X Developer Portal',
     url: 'https://developer.x.com/en/portal/dashboard',
     steps: [
-      'Create a project and app, then open User authentication settings.',
-      'Set App permissions to Read and write, Type: Web App, callback URL: {uri}',
+      'Create a project first, then create the app inside it (a standalone app gets API errors).',
+      'In User authentication settings set Read and write, Type: Web App, callback URL: {uri}',
       'Copy the Client ID and Client Secret into the boxes below.',
     ],
   },
