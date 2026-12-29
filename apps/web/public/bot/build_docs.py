@@ -297,15 +297,24 @@ def page_schema(active, title, desc):
     if active == "index":
         return {
             "@context": "https://schema.org",
-            "@type": "CollectionPage",
-            "name": "Engganyo Bot Docs",
-            "description": desc,
-            "url": canon,
-            "isPartOf": {"@type": "WebSite", "url": "https://engganyo.com", "name": "Engganyo"},
-            "mainEntity": {"@type": "ItemList", "itemListElement": [
-                {"@type": "ListItem", "position": i, "name": t,
-                 "url": "https://engganyo.com/bot" if s == "index" else "https://engganyo.com/bot/" + s}
-                for i, (s, t, _) in enumerate((it for _, its in NAV for it in its), 1)]},
+            "@graph": [
+                {"@type": "CollectionPage",
+                 "@id": "https://engganyo.com/bot#collection",
+                 "name": "Engganyo Bot Docs",
+                 "description": desc,
+                 "url": canon,
+                 "isPartOf": {"@id": "https://engganyo.com/#website"},
+                 "mainEntity": {"@type": "ItemList", "itemListElement": [
+                     {"@type": "ListItem", "position": i, "name": t,
+                      "url": "https://engganyo.com/bot" if s == "index" else "https://engganyo.com/bot/" + s}
+                     for i, (s, t, _) in enumerate((it for _, its in NAV for it in its), 1)]}},
+                {"@type": "BreadcrumbList",
+                 "itemListElement": [
+                     {"@type": "ListItem", "position": 1, "name": "Home",
+                      "item": "https://engganyo.com/"},
+                     {"@type": "ListItem", "position": 2, "name": "Bot Docs",
+                      "item": "https://engganyo.com/bot"}]},
+            ],
         }
     return {
         "@context": "https://schema.org",

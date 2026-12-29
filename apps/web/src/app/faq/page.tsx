@@ -55,6 +55,27 @@ const faqs = [
     ],
   },
   {
+    category: 'Trust and legitimacy',
+    questions: [
+      {
+        q: 'Is Engganyo legit?',
+        a: 'Yes. Engganyo is a real platform run by real people, and you can check that yourself before spending anything: accounts are free, you get 200 credits on signup, and the community is reachable on Telegram at t.me/Engganyo. We never ask for your social media passwords, and credits cannot be withdrawn as money, so there is no promise of earnings to be skeptical of.',
+      },
+      {
+        q: 'Are the followers and likes from real people?',
+        a: 'Tasks on Engganyo are completed by real members with their own accounts, not bots or scripts. Every task is either auto-verified or reviewed by a human with proof. That said, engagement exchanged for credits is not the same as an audience that found you on its own, so treat it as a boost for reach, not a replacement for real content.',
+      },
+      {
+        q: 'Do I have to give you my social media password?',
+        a: 'Never. Tasks are done on your public profile or public links. You do not connect any social account, and no one at Engganyo will ever ask for your password. If anyone claiming to be us asks for one, it is not us.',
+      },
+      {
+        q: 'Can engagement exchange get my account in trouble?',
+        a: 'Honestly, it is a real risk and you should know it before you start. Every social platform has its own rules about incentivized engagement, and breaking them can get a post or an account flagged. We built rules to lower that risk (no password asks, no fake accounts, human review) and our safety page explains them, but the final risk sits with the platform you grow on. Start small and see how it goes.',
+      },
+    ],
+  },
+  {
     category: 'Earning and spending credits',
     questions: [
       {

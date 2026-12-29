@@ -90,7 +90,7 @@ const jsonLd = {
 };
 
 const HOME_DESCRIPTION =
-  'Engganyo is a creator engagement exchange where members complete small social tasks for each other, earn credits, and spend them on campaigns for their own accounts.';
+  'Engganyo is a creator engagement exchange: members complete small social tasks for each other, earn credits, and spend them on their own campaigns.';
 const HOME_TITLE = 'Engganyo | Small Taps. Big Crowds.';
 
 export const metadata: Metadata = {
@@ -234,6 +234,11 @@ export default async function LandingPage() {
                   Join us on Telegram
                 </a>
               </div>
+
+              <p className="text-sm text-sc-dim mb-5 sm:mb-8">
+                200 free credits when you join. No card needed. We never ask for your social
+                passwords, tasks are done on your public profile by real members.
+              </p>
 
               {/* Social proof */}
               {stats && (

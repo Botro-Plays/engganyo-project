@@ -35,8 +35,9 @@ export const metadata: Metadata = {
   },
 };
 
-// WebPage only. No Product or Offer markup: package contents and rates
-// can change, so the wallet is always the source of truth.
+// WebPage + AggregateOffer range (packages $1-$100 as publicly stated).
+// Package contents and rates can change; the wallet is the source of
+// truth, so the offer stays a range, not a per-package list.
 const jsonLd = innerPageJsonLd({
   type: 'WebPage',
   path: '/pricing',
@@ -44,6 +45,14 @@ const jsonLd = innerPageJsonLd({
   description:
     'Engganyo pricing: free to start with 200 credits, optional credit packages in USD, and where credits can be spent.',
   breadcrumb: 'Pricing',
+  mainEntity: {
+    '@type': 'AggregateOffer',
+    priceCurrency: 'USD',
+    lowPrice: 1,
+    highPrice: 100,
+    offerCount: 6,
+    offeredBy: { '@id': 'https://engganyo.com/#organization' },
+  },
 });
 
 // Example packages seen in the wallet on 2026-11-21. The table is
@@ -75,6 +84,10 @@ export default function PricingPage() {
               Joining Engganyo is free and no card is needed. Every member starts with 200 free
               credits. You can earn more credits by completing tasks for other creators and through
               daily rewards inside the app.
+            </p>
+            <p className="text-zinc-300 leading-relaxed mt-3">
+              If you want to move faster, paid packages start at $1 for 5,000 credits, and you set
+              the credit reward per task in your campaign.
             </p>
           </section>
 
@@ -157,6 +170,20 @@ export default function PricingPage() {
               works</Link> page, and you can find answers to common questions in the{' '}
               <Link href="/faq" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">FAQ</Link>.
             </p>
+          </section>
+
+          <section className="card-glass rounded-xl p-6 text-center">
+            <h2 className="text-xl font-semibold text-white mb-3">Try it free first</h2>
+            <p className="text-zinc-300 leading-relaxed mb-5">
+              You do not have to buy anything to see how Engganyo works. Make a free account, get 200
+              credits, and run your first task with those.
+            </p>
+            <Link
+              href="/register"
+              className="inline-block rounded-lg bg-brand-500 px-6 py-3 font-medium text-white hover:bg-brand-400 transition-colors"
+            >
+              Create a free account
+            </Link>
           </section>
         </div>
       </div>

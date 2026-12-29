@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PublicFooter, PublicHeader } from '@/components/public-chrome';
-import { getPublishedPost } from '@/lib/blog';
+import { getPublishedPost, listAllPublishedPosts } from '@/lib/blog';
 import { jsonLdScript } from '@/lib/jsonld';
 
 export const revalidate = 60;
@@ -100,8 +100,16 @@ export default async function BlogPostPage({
   params: { slug: string };
 }) {
   const { slug } = params;
-  const post = await getPublishedPost(slug);
+  const [post, allPosts] = await Promise.all([getPublishedPost(slug), listAllPublishedPosts()]);
   if (!post) notFound();
+
+  // Internal related posts: the closest neighbors in publish order, so
+  // every post points at siblings on engganyo.com and no post is orphaned.
+  const idx = allPosts.findIndex((p) => p.slug === post.slug);
+  const related = [
+    ...allPosts.slice(idx + 1),
+    ...allPosts.slice(0, Math.max(0, idx)),
+  ].slice(0, 3);
 
   const canonical = `https://engganyo.com/blog/${post.slug}`;
   const ogImage = post.ogImageUrl ?? post.coverImageUrl ?? DEFAULT_OG;
@@ -113,9 +121,17 @@ export default async function BlogPostPage({
       headline: post.title,
       description: post.seoDescription ?? post.excerpt,
       datePublished: post.publishedAt,
-      dateModified: post.contentModifiedAt ?? post.publishedAt,
+      dateModified:
+        post.contentModifiedAt && post.publishedAt && post.contentModifiedAt > post.publishedAt
+          ? post.contentModifiedAt
+          : post.publishedAt,
       author: { '@type': 'Organization', name: post.authorName, url: 'https://engganyo.com' },
-      publisher: { '@type': 'Organization', name: 'Engganyo', url: 'https://engganyo.com' },
+      publisher: {
+        '@type': 'Organization',
+        name: 'Engganyo',
+        url: 'https://engganyo.com',
+        logo: { '@type': 'ImageObject', url: 'https://engganyo.com/brand/web-logo-circle.png' },
+      },
       image: absoluteOg,
       mainEntityOfPage: canonical,
       isPartOf: { '@id': 'https://engganyo.com/#website' },
@@ -166,8 +182,36 @@ export default async function BlogPostPage({
           dangerouslySetInnerHTML={{ __html: post.bodyHtml }}
         />
 
+        <section className="mt-10 card-glass rounded-xl p-6 text-center">
+          <p className="text-zinc-300 leading-relaxed mb-4">
+            Engganyo is a free engagement exchange. Members do small tasks for each other and
+            earn credits for their own campaigns.
+          </p>
+          <Link
+            href="/register"
+            className="inline-block rounded-lg bg-brand-500 px-6 py-3 font-medium text-white hover:bg-brand-400 transition-colors"
+          >
+            Try it free with 200 credits
+          </Link>
+        </section>
+
         <nav className="mt-10 card-glass rounded-xl p-6" aria-label="Related pages">
-          <p className="text-sm text-zinc-300">
+          {related.length ? (
+            <ul className="text-sm text-zinc-300 list-disc list-inside space-y-1.5">
+              {related.map((r) => (
+                <li key={r.slug}>
+                  More on this blog:{' '}
+                  <Link
+                    href={`/blog/${r.slug}`}
+                    className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
+                  >
+                    {r.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="text-sm text-zinc-300 mt-3">
             Keep reading: the{' '}
             <Link href="/faq" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">FAQ</Link>, the{' '}
             <Link href="/safety" className="text-brand-400 underline underline-offset-2 hover:text-brand-300">safety rules</Link>,

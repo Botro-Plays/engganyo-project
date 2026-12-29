@@ -27,7 +27,7 @@ export function BlogPostCard({ post }: { post: BlogPostSummary }) {
         <Link
           href={`/blog/${post.slug}`}
           aria-label={`Read more: ${post.title}`}
-          className="mt-auto inline-flex items-center gap-1.5 text-sm font-medium text-brand-400 hover:text-brand-300 transition-colors rounded w-fit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 px-1 py-1 -ml-1"
+          className="mt-auto inline-flex items-center gap-1.5 min-h-11 text-sm font-medium text-brand-400 hover:text-brand-300 transition-colors rounded w-fit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 px-1 -ml-1"
         >
           Read more...
           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

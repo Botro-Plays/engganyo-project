@@ -57,6 +57,27 @@ export default function SafetyPage() {
 
         <div className="space-y-6">
           <section className="card-glass rounded-xl p-6">
+            <h2 className="text-xl font-semibold text-white mb-3">Is Engganyo legit?</h2>
+            <p className="text-zinc-300 leading-relaxed">
+              Fair question, and you should ask it about every platform like this. Here is what you
+              can check yourself before trusting us: joining is free and asks for no card, you get
+              200 credits to test the whole loop, the community talks in the open on{' '}
+              <a
+                href="https://t.me/Engganyo"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
+              >
+                Telegram
+              </a>
+              , and we publish our rules instead of hiding them. We never ask for your social
+              passwords, credits cannot be withdrawn as money, and the risks on this page are written
+              plainly rather than buried in terms of service. If a site like this will not tell you
+              the downsides, that is the real red flag.
+            </p>
+          </section>
+
+          <section className="card-glass rounded-xl p-6">
             <h2 className="text-xl font-semibold text-white mb-3">Your passwords stay yours</h2>
             <p className="text-zinc-300 leading-relaxed">
               Never share a social media password with anyone. Engganyo never asks for one and never

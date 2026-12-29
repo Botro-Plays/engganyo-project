@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { innerPageJsonLd, jsonLdScript } from '@/lib/jsonld';
 import { PublicFooter, PublicHeader } from '@/components/public-chrome';
 import { EmailOff } from '@/components/email-off';
@@ -52,13 +53,35 @@ export async function generateMetadata({
   };
 }
 
-const jsonLd = innerPageJsonLd({
+const BASE_LD = innerPageJsonLd({
   type: 'WebPage',
   path: '/blog',
   name: 'Engganyo Blog',
   description: DESCRIPTION,
   breadcrumb: 'Blog',
 });
+
+function blogIndexJsonLd(items: BlogListItem[]) {
+  const graph = BASE_LD['@graph'] as Record<string, unknown>[];
+  return {
+    ...BASE_LD,
+    '@graph': [
+      ...graph,
+      {
+        '@type': 'Blog',
+        '@id': 'https://engganyo.com/blog#blog',
+        url: 'https://engganyo.com/blog',
+        name: 'Engganyo Blog',
+        blogPost: items.map((p) => ({
+          '@type': 'BlogPosting',
+          headline: p.title,
+          url: `https://engganyo.com/blog/${p.slug}`,
+          ...(p.publishedAt ? { datePublished: p.publishedAt } : {}),
+        })),
+      },
+    ],
+  };
+}
 
 export default async function BlogIndex({
   searchParams,
@@ -81,12 +104,13 @@ export default async function BlogIndex({
     loadFailed = true;
   }
   const totalPages = Math.max(1, Math.ceil(total / limit));
+  if (!loadFailed && page > totalPages) notFound();
 
   return (
     <div className="min-h-screen bg-sc text-sc-text">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdScript(blogIndexJsonLd(items)) }}
       />
       <PublicHeader />
       <main id="main-content">

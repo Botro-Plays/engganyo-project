@@ -208,10 +208,17 @@ export function ChatWidget() {
     // bottom edge the same way the mobile nav does.
     const footer = document.querySelector('footer');
     const footerTop = footer ? footer.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
+    // The cookie consent bar (which publishes --consent-bar-h while
+    // visible) bounds the bottom edge the same way the footer does.
+    const consentH =
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--consent-bar-h')) || 0;
     // When the footer fills nearly the whole viewport there is no free
     // spot below it; floor the bound at the minimum position so the
     // widget can never be clamped off-screen.
-    const bottomBound = Math.max(Math.min(vh, footerTop) - EDGE_MARGIN, EDGE_MARGIN + r.height);
+    const bottomBound = Math.max(
+      Math.min(vh - consentH, footerTop) - EDGE_MARGIN,
+      EDGE_MARGIN + r.height
+    );
     return {
       x: clamp(candidate.x, EDGE_MARGIN - left, vw - EDGE_MARGIN - r.width - left),
       y: clamp(candidate.y, EDGE_MARGIN - top, bottomBound - r.height - top),
@@ -236,8 +243,10 @@ export function ChatWidget() {
     // footer links are never covered - including mid-drag.
     const footer = document.querySelector('footer');
     const footerTop = footer ? footer.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
+    const consentH =
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--consent-bar-h')) || 0;
     const bottomEdge = Math.max(
-      Math.min(navTop - SHEET_GAP, footerTop - SHEET_GAP, vvBottom - safe - EDGE_MARGIN),
+      Math.min(navTop - SHEET_GAP, footerTop - SHEET_GAP, vvBottom - safe - EDGE_MARGIN - consentH),
       // Degenerate case (footer or nav fills the viewport): keep the
       // launcher inside the viewport rather than clamping off-screen.
       vvTop + EDGE_MARGIN + r.height,
@@ -723,7 +732,7 @@ export function ChatWidget() {
           // scrolling the gesture away. The transition list excludes
           // left/top so a mobile drag follows the pointer instantly;
           // the desktop transform-drag disables transitions while active.
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-4 z-40 touch-none rounded-full bg-brand-500 p-4 text-sc-text shadow-lg shadow-brand-500/30 transition-[transform,background-color,box-shadow] hover:scale-105 hover:bg-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-sc-bg motion-reduce:transition-none sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:left-auto sm:right-6 sm:touch-auto"
+          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom)+var(--consent-bar-h,0px))] left-4 z-40 touch-none rounded-full bg-brand-500 p-4 text-sc-text shadow-lg shadow-brand-500/30 transition-[transform,background-color,box-shadow] hover:scale-105 hover:bg-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-sc-bg motion-reduce:transition-none sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom)+var(--consent-bar-h,0px))] sm:left-auto sm:right-6 sm:touch-auto"
           aria-label="Open support chat"
         >
           <MessageSquare className="h-6 w-6" />
@@ -764,7 +773,7 @@ export function ChatWidget() {
       }}
       className={`fixed inset-x-3 flex max-h-[85dvh] flex-col rounded-2xl border border-surface-border bg-surface shadow-2xl sm:inset-x-auto sm:right-6 sm:w-96 sm:max-h-[min(80vh,640px)] sm:z-40 ${
         sheetGeom && !sheetGeom.aboveNav && !isDesktop ? 'z-[60]' : 'z-40'
-      } bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]`}
+      } bottom-[calc(0.75rem+env(safe-area-inset-bottom)+var(--consent-bar-h,0px))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom)+var(--consent-bar-h,0px))]`}
     >
       {/* Header - drag handle on desktop */}
       <div

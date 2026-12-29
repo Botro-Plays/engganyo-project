@@ -70,8 +70,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
   const postEntries: MetadataRoute.Sitemap = items.map((post) => ({
     url: `${BASE_URL}/blog/${post.slug}`,
-    // Real content modification time, not the immutable publish date.
-    lastModified: new Date(post.contentModifiedAt ?? post.publishedAt),
+    // Real content modification time, never earlier than the publish
+    // date (a seeded contentModifiedAt can precede it).
+    lastModified: new Date(
+      post.contentModifiedAt && post.contentModifiedAt > post.publishedAt
+        ? post.contentModifiedAt
+        : post.publishedAt
+    ),
   }));
 
   return [...staticEntries, ...postEntries];
