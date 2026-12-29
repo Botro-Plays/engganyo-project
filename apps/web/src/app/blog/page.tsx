@@ -12,34 +12,45 @@ export const revalidate = 60;
 const DESCRIPTION =
   'Plain guides and updates for creators who want to grow their pages. We say what we checked and what we could not confirm.';
 
-export const metadata: Metadata = {
-  title: 'Blog',
-  description: DESCRIPTION,
-  alternates: {
-    canonical: 'https://engganyo.com/blog',
-    types: { 'application/rss+xml': 'https://engganyo.com/blog/rss.xml' },
+const OG_IMAGES = [
+  {
+    url: '/brand/social-1200x630.png',
+    width: 1200,
+    height: 630,
+    alt: 'Engganyo: Small Taps. Big Crowds.',
   },
-  robots: { index: true, follow: true },
-  openGraph: {
-    title: 'Blog | Engganyo',
+];
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}): Promise<Metadata> {
+  const page = Math.max(1, parseInt(searchParams.page ?? '1', 10) || 1);
+  const canonical = page > 1 ? `https://engganyo.com/blog?page=${page}` : 'https://engganyo.com/blog';
+  const title = page > 1 ? `Blog, page ${page}` : 'Blog';
+  return {
+    title,
     description: DESCRIPTION,
-    url: 'https://engganyo.com/blog',
-    images: [
-      {
-        url: '/brand/social-1200x630.png',
-        width: 1200,
-        height: 630,
-        alt: 'Engganyo: Small Taps. Big Crowds.',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    images: ['/brand/social-1200x630.png'],
-    title: 'Blog | Engganyo',
-    description: DESCRIPTION,
-  },
-};
+    alternates: {
+      canonical,
+      types: { 'application/rss+xml': 'https://engganyo.com/blog/rss.xml' },
+    },
+    robots: { index: true, follow: true },
+    openGraph: {
+      title: `${title} | Engganyo`,
+      description: DESCRIPTION,
+      url: canonical,
+      images: OG_IMAGES,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      images: ['/brand/social-1200x630.png'],
+      title: `${title} | Engganyo`,
+      description: DESCRIPTION,
+    },
+  };
+}
 
 const jsonLd = innerPageJsonLd({
   type: 'WebPage',
