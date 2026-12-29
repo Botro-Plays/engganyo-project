@@ -90,7 +90,7 @@ jobs:
 
   # ─── CI: Lint + Test + Build ───────────────────────────────────────────────
   ci-api:
-    name: CI — API lint, test, build
+    name: CI - API lint, test, build
     runs-on: ubuntu-latest
 
     services:
@@ -157,7 +157,7 @@ jobs:
         run: npm run build --workspace=apps/api
 
   ci-web:
-    name: CI — Web lint, build
+    name: CI - Web lint, build
     runs-on: ubuntu-latest
 
     env:
@@ -190,10 +190,10 @@ jobs:
 
   # ─── E2E: Playwright Tests ───────────────────────────────────────────────────
   e2e:
-    name: E2E — Playwright tests
+    name: E2E - Playwright tests
     runs-on: ubuntu-latest
     # Single-worker suite keeps growing (onboarding walks, resilience,
-    # recovery specs) — 30min was being hit and cancelling healthy runs.
+    # recovery specs) - 30min was being hit and cancelling healthy runs.
     timeout-minutes: 45
     needs: [ci-api, ci-web, changes]
     # a bot-only or docs-only push has nothing for the browser suite to test;
@@ -206,7 +206,7 @@ jobs:
     # version in package-lock.json (1.60.0). Browsers + OS deps are
     # preinstalled, so the job no longer runs `playwright install
     # --with-deps` (apt against the Ubuntu mirror). Service containers
-    # are reached by label hostname on the shared network — see the
+    # are reached by label hostname on the shared network - see the
     # postgres/redis env URLs below (NOT localhost).
     container: mcr.microsoft.com/playwright:v1.60.0-noble
 
@@ -272,7 +272,7 @@ jobs:
 
       - name: Verify Playwright image matches installed version
         # The job container's browser builds must match the
-        # @playwright/test version resolved from package-lock.json —
+        # @playwright/test version resolved from package-lock.json -
         # a dependency bump without an image-tag update would silently
         # run mismatched browsers. Fails fast before npm ci.
         run: |
@@ -283,7 +283,7 @@ jobs:
           echo "container image: $TAG (semver $IMG)"
           echo "@playwright/test: $PKG | playwright-core: $CORE"
           if [ "$IMG" != "$PKG" ] || [ "$PKG" != "$CORE" ]; then
-            echo "::error::Playwright container image v$IMG does not match installed @playwright/test $PKG / playwright-core $CORE — update the container tag in deploy.yml"
+            echo "::error::Playwright container image v$IMG does not match installed @playwright/test $PKG / playwright-core $CORE - update the container tag in deploy.yml"
             exit 1
           fi
 
@@ -292,7 +292,7 @@ jobs:
 
       - name: Install Playwright browsers
         # Container image already ships chromium + OS deps matching the
-        # pinned @playwright/test version — verify presence only, no apt.
+        # pinned @playwright/test version - verify presence only, no apt.
         run: npx playwright install chromium
         working-directory: apps/web
 
@@ -415,7 +415,7 @@ jobs:
   # route is sampled 3x and medians are reported - a single run is not
   # treated as definitive.
   perf:
-    name: Perf — Lighthouse lab measurement
+    name: Perf - Lighthouse lab measurement
     runs-on: ubuntu-latest
     needs: [ci-web]
     env:
@@ -484,7 +484,7 @@ jobs:
   # reported. Reports the deployed SHA, Lighthouse/Chrome versions,
   # throttling, cache conditions, and failed resources.
   perf-prod:
-    name: Perf — deployed Lighthouse measurement
+    name: Perf - deployed Lighthouse measurement
     runs-on: ubuntu-latest
     needs: [build, deploy]
     if: github.ref == 'refs/heads/main'

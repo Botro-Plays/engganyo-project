@@ -70,7 +70,7 @@ recover() {
     if check_nginx && check_api; then
         log "RECOVERY: Full stack restart succeeded."
     else
-        log "RECOVERY: CRITICAL — Full stack restart FAILED. Manual intervention required."
+        log "RECOVERY: CRITICAL - Full stack restart FAILED. Manual intervention required."
     fi
 }
 
@@ -93,7 +93,7 @@ if check_nginx; then
 fi
 
 if [ "$API_OK" = true ] && [ "$NGINX_OK" = true ]; then
-    # All good — log only once per hour to avoid noise
+    # All good - log only once per hour to avoid noise
     if [ "$(date +%M)" = "00" ]; then
         log "OK: API and nginx healthy."
     fi

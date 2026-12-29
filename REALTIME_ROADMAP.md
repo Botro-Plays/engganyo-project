@@ -54,7 +54,7 @@ After any state change that affects a specific user, emit an event to their room
 this.eventsService.emitToUser(userId, 'event:name', { /* minimal payload */ });
 ```
 
-Rooms are auto-managed by `EventsGateway` — users join `user:${userId}` on socket connection.
+Rooms are auto-managed by `EventsGateway` - users join `user:${userId}` on socket connection.
 
 ### Frontend (page/component)
 
@@ -70,13 +70,13 @@ This keeps the frontend data layer intact (React Query handles caching, deduping
 
 ## Implementation Phases
 
-### Phase 1 — Wallet + Deposits (Highest Impact, Safest to Test)
+### Phase 1 - Wallet + Deposits (Highest Impact, Safest to Test)
 
 **Backend events to add:**
 
-1. `wallet:updated` — already exists for admin credit/debit, but not for deposit completion/cancel
-2. `deposit:updated` — emitted when deposit status changes (completed, cancelled, failed)
-3. `deposit:completed` — emitted when credits are awarded (so balance updates instantly)
+1. `wallet:updated` - already exists for admin credit/debit, but not for deposit completion/cancel
+2. `deposit:updated` - emitted when deposit status changes (completed, cancelled, failed)
+3. `deposit:completed` - emitted when credits are awarded (so balance updates instantly)
 
 **Files to modify:**
 - `apps/api/src/modules/wallet/wallet.service.ts`
@@ -96,15 +96,15 @@ This keeps the frontend data layer intact (React Query handles caching, deduping
 
 ---
 
-### Phase 2 — Tasks + Campaigns (Core Platform Loop)
+### Phase 2 - Tasks + Campaigns (Core Platform Loop)
 
 **Backend events to add:**
 
-1. `task:assigned` — user picks up a task
-2. `task:completed` — user submits proof
-3. `task:reviewed` — admin approves/rejects (emits to both campaign owner and task completer)
-4. `campaign:updated` — status change, pause, credit deduction
-5. `submission:new` — new submission arrives for campaign owner to review
+1. `task:assigned` - user picks up a task
+2. `task:completed` - user submits proof
+3. `task:reviewed` - admin approves/rejects (emits to both campaign owner and task completer)
+4. `campaign:updated` - status change, pause, credit deduction
+5. `submission:new` - new submission arrives for campaign owner to review
 
 **Files to modify:**
 - `apps/api/src/modules/campaigns/campaigns.service.ts`
@@ -112,8 +112,8 @@ This keeps the frontend data layer intact (React Query handles caching, deduping
 - `apps/api/src/modules/admin/admin.service.ts`
 
 **Frontend pages:**
-- `/tasks` (browse + mine) — listen to `task:assigned`, `task:reviewed`
-- `/campaigns` (my campaigns) — listen to `campaign:updated`, `submission:new`
+- `/tasks` (browse + mine) - listen to `task:assigned`, `task:reviewed`
+- `/campaigns` (my campaigns) - listen to `campaign:updated`, `submission:new`
 
 **Acceptance criteria:**
 - [x] User submits proof → task status changes to "Under review" without refresh
@@ -123,29 +123,29 @@ This keeps the frontend data layer intact (React Query handles caching, deduping
 
 ---
 
-### Phase 3 — Forum + Leaderboard + Gamification (Social Features)
+### Phase 3 - Forum + Leaderboard + Gamification (Social Features)
 
 **Backend events to add:**
 
-1. `topic:new` — new forum topic created
-2. `reply:new` — reply posted to topic (emit to topic watchers)
-3. `topic:updated` — pin, lock, delete
-4. `achievement:unlocked` — user earns achievement
-5. `level:up` — user levels up
-6. `streak:updated` — daily streak changes
-7. `leaderboard:updated` — leaderboard recalculated (broadcast to all)
+1. `topic:new` - new forum topic created
+2. `reply:new` - reply posted to topic (emit to topic watchers)
+3. `topic:updated` - pin, lock, delete
+4. `achievement:unlocked` - user earns achievement
+5. `level:up` - user levels up
+6. `streak:updated` - daily streak changes
+7. `leaderboard:updated` - leaderboard recalculated (broadcast to all)
 
 **Files to modify:**
 - `apps/api/src/modules/forum/forum.service.ts`
 - `apps/api/src/modules/gamification/gamification.service.ts`
 
 **Frontend pages:**
-- `/forum` — listen to `topic:new`, `topic:updated`, `topic:deleted`
-- `/forum/[id]` — listen to `reply:new`, `topic:updated`, `topic:deleted`
-- `/leaderboard` — listen to `level:up`, `achievement:unlocked`
-- `/achievements` — listen to `achievement:unlocked`, `level:up`
-- `/missions` — listen to `mission:completed`, `streak:updated`, `level:up`
-- `/dashboard` — listen to `level:up`, `achievement:unlocked`, `streak:updated`, `mission:completed`
+- `/forum` - listen to `topic:new`, `topic:updated`, `topic:deleted`
+- `/forum/[id]` - listen to `reply:new`, `topic:updated`, `topic:deleted`
+- `/leaderboard` - listen to `level:up`, `achievement:unlocked`
+- `/achievements` - listen to `achievement:unlocked`, `level:up`
+- `/missions` - listen to `mission:completed`, `streak:updated`, `level:up`
+- `/dashboard` - listen to `level:up`, `achievement:unlocked`, `streak:updated`, `mission:completed`
 
 **Acceptance criteria:**
 - [x] New forum topic → appears in list without refresh
@@ -160,23 +160,23 @@ This keeps the frontend data layer intact (React Query handles caching, deduping
 
 All phases are now implemented and in production. Cleanup status:
 
-1. [x] **Remove aggressive polling intervals** — `refetchInterval` increased to `60_000` (1 min) for all socket-backed queries (wallet, tasks, campaigns, dashboard, forum, leaderboard, achievements, missions)
-2. [ ] **Add fallback reconnection UI** — show "Reconnecting..." when socket is disconnected for >5s
-3. [x] **Event payload size** — emit only IDs + minimal metadata, let React Query fetch fresh data via invalidation (follows the `notification:*` pattern)
+1. [x] **Remove aggressive polling intervals** - `refetchInterval` increased to `60_000` (1 min) for all socket-backed queries (wallet, tasks, campaigns, dashboard, forum, leaderboard, achievements, missions)
+2. [ ] **Add fallback reconnection UI** - show "Reconnecting..." when socket is disconnected for >5s
+3. [x] **Event payload size** - emit only IDs + minimal metadata, let React Query fetch fresh data via invalidation (follows the `notification:*` pattern)
 
 ## Progress Log
 
-- **2026-05-31** — Phase 1 complete: wallet deposits, `deposit:updated` + `wallet:updated` wired, `refetchInterval` 10s → 60s
-- **2026-06-02** — Phase 2 complete: tasks (`task:assigned`, `task:reviewed`) + campaigns (`campaign:updated`, `submission:new`) wired, polling reduced
-- **2026-06-04** — Phase 3 complete: forum (`topic:new`, `reply:new`, `topic:updated`, `topic:deleted`) + gamification (`level:up`, `achievement:unlocked`, `streak:updated`, `mission:completed`) wired, all pages event-driven, polling at 60s fallback
+- **2026-05-31** - Phase 1 complete: wallet deposits, `deposit:updated` + `wallet:updated` wired, `refetchInterval` 10s → 60s
+- **2026-06-02** - Phase 2 complete: tasks (`task:assigned`, `task:reviewed`) + campaigns (`campaign:updated`, `submission:new`) wired, polling reduced
+- **2026-06-04** - Phase 3 complete: forum (`topic:new`, `reply:new`, `topic:updated`, `topic:deleted`) + gamification (`level:up`, `achievement:unlocked`, `streak:updated`, `mission:completed`) wired, all pages event-driven, polling at 60s fallback
 
 ---
 
 ## Risk Mitigation
 
-- **Never remove polling completely** on first deploy — keep 60s fallback until socket reliability is proven in production
-- **Emit events after DB commits** — always emit after `await` completes, never before, to prevent race conditions where frontend refreshes before data is committed
-- **Graceful degradation** — if socket is offline, polling still works; pages should not break
+- **Never remove polling completely** on first deploy - keep 60s fallback until socket reliability is proven in production
+- **Emit events after DB commits** - always emit after `await` completes, never before, to prevent race conditions where frontend refreshes before data is committed
+- **Graceful degradation** - if socket is offline, polling still works; pages should not break
 
 ---
 

@@ -17,9 +17,9 @@ const config: Config = {
           50: '#f0f5ff',
           100: '#dce7ff',
           200: '#b9ceff',
-          300: '#8fb0ff',   // light accent — icons/links on navy
+          300: '#8fb0ff',   // light accent - icons/links on navy
           400: '#6e96ff',
-          500: '#1f62f0',   // primary — brand blue actions
+          500: '#1f62f0',   // primary - brand blue actions
           600: '#1a54d6',
           700: '#1744ae',
           800: '#123a8c',
@@ -50,7 +50,7 @@ const config: Config = {
           'warm-border': '#2e4a8c',
           'warm-ink': '#f2f5ff',
           'warm-muted': '#a9b6d8',
-          // Signed-in surfaces — navy panels
+          // Signed-in surfaces - navy panels
           50: '#f2f5ff',
           100: '#dde6fb',
           200: '#2e4a8c',
@@ -90,7 +90,7 @@ const config: Config = {
       // the per-breakpoint html font-size rules in globals.css.
 
       borderRadius: {
-        // Square pixel panels — SeeCareer uses radius 0 with 2px borders
+        // Square pixel panels - SeeCareer uses radius 0 with 2px borders
         none: '0px',
         sm: '0px',
         DEFAULT: '0px',

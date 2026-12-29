@@ -1,4 +1,4 @@
-# Store System — Gap Analysis & Improvement Roadmap
+# Store System - Gap Analysis & Improvement Roadmap
 
 > **Date:** 2026-06-17  
 > **Context:** Sprint 2 (In-App Store) shipped. This document captures the delta between "shipped" and "production-ready", prioritized by severity.  
@@ -37,14 +37,14 @@
 ### F3. Inventory ghost rows after use + active-effect duplication
 
 - **Date:** 2026-06-16
-- **Problem:** `useItem` decremented quantity and set `consumedAt` when reaching zero, but did NOT delete the row. This left ghost rows (`quantity = 0`, `consumedAt = Date`) that were still returned by `getUserInventory`, cluttering the UI. Additionally, there was no guard against using multiple XP Boosts or Task Limit Boosts simultaneously — a user could stack the same effect by using multiple identical items, breaking balance.
+- **Problem:** `useItem` decremented quantity and set `consumedAt` when reaching zero, but did NOT delete the row. This left ghost rows (`quantity = 0`, `consumedAt = Date`) that were still returned by `getUserInventory`, cluttering the UI. Additionally, there was no guard against using multiple XP Boosts or Task Limit Boosts simultaneously - a user could stack the same effect by using multiple identical items, breaking balance.
 - **Fix:** `useItem` now `DELETE`s the inventory row when quantity reaches 0 (no ghost rows). Added active-effect guards: if an `xp_boost` or `task_limit_boost` is already active in Redis, reject the `useItem` call with a clear message. `getUserInventory` now filters with `quantity > 0` to exclude any pre-existing ghost rows.
 - **Files:** `apps/api/src/modules/store/store.service.ts`
 
 ### F4. Cosmetic dedup guard was too narrow
 
 - **Date:** 2026-06-16
-- **Problem:** The cosmetic dedup guard in `purchaseItem` checked `{ userId, itemId, consumedAt: null }`. After the `is_consumable` fix (F2), cosmetics are no longer consumed, so this guard would always find a match and correctly block. But it was fundamentally wrong — cosmetics should be checked by `itemId` alone, not by `consumedAt`.
+- **Problem:** The cosmetic dedup guard in `purchaseItem` checked `{ userId, itemId, consumedAt: null }`. After the `is_consumable` fix (F2), cosmetics are no longer consumed, so this guard would always find a match and correctly block. But it was fundamentally wrong - cosmetics should be checked by `itemId` alone, not by `consumedAt`.
 - **Fix:** Changed cosmetic dedup guard to `findFirst({ where: { userId, itemId } })` with no `consumedAt` filter. Cosmetics are permanent and never consumed; ownership is binary (owned or not).
 - **Files:** `apps/api/src/modules/store/store.service.ts`
 
@@ -59,14 +59,14 @@
 - **Frontend:** Inventory page shows "Equipped" badge and Equip/Unequip button for cosmetics (replacing the incorrect "Use" button). Store page shows "Owned" badge for any cosmetic the user already has.
 - **Profile display:** Both `/profile` (own) and `/users/:username` (public) now show equipped cosmetic badges with color-coded styling (violet for themes, amber for frames).
 - **Files:**
-  - `apps/api/prisma/schema.prisma` — `equipped` field on `UserInventory`
-  - `apps/api/src/modules/store/store.service.ts` — `equipCosmetic`, auto-equip in `purchaseItem`
-  - `apps/api/src/modules/store/store.controller.ts` — `PATCH /store/inventory/:id/equip`
-  - `apps/api/src/modules/users/users.service.ts` — `equippedCosmetics` in `getMe` and `getPublicProfile`
-  - `apps/web/src/app/(dashboard)/store/inventory/page.tsx` — equip/unequip UI
-  - `apps/web/src/app/(dashboard)/store/page.tsx` — owned badge logic fix
-  - `apps/web/src/app/(dashboard)/profile/page.tsx` — render equipped cosmetics
-  - `apps/web/src/app/(dashboard)/users/[username]/page.tsx` — render equipped cosmetics
+  - `apps/api/prisma/schema.prisma` - `equipped` field on `UserInventory`
+  - `apps/api/src/modules/store/store.service.ts` - `equipCosmetic`, auto-equip in `purchaseItem`
+  - `apps/api/src/modules/store/store.controller.ts` - `PATCH /store/inventory/:id/equip`
+  - `apps/api/src/modules/users/users.service.ts` - `equippedCosmetics` in `getMe` and `getPublicProfile`
+  - `apps/web/src/app/(dashboard)/store/inventory/page.tsx` - equip/unequip UI
+  - `apps/web/src/app/(dashboard)/store/page.tsx` - owned badge logic fix
+  - `apps/web/src/app/(dashboard)/profile/page.tsx` - render equipped cosmetics
+  - `apps/web/src/app/(dashboard)/users/[username]/page.tsx` - render equipped cosmetics
 
 ---
 
@@ -75,17 +75,17 @@
 ### C1. No rate limit on `POST /store/purchase` ✅ DONE
 
 - **Problem:** Users can spam-purchase in a tight loop. Even with optimistic locking, timing exploits can drain credits or trigger unnecessary DB contention.
-- **Fix:** Add `@Throttle` to `StoreController.purchaseItem` — 10 req/min is reasonable.
+- **Fix:** Add `@Throttle` to `StoreController.purchaseItem` - 10 req/min is reasonable.
 - **File:** `apps/api/src/modules/store/store.controller.ts`
 - **Est:** 15 min
-- **Status:** ✅ Complete — `@Throttle({ default: { limit: 10, ttl: 60 } })` already on `purchaseItem`.
+- **Status:** ✅ Complete - `@Throttle({ default: { limit: 10, ttl: 60 } })` already on `purchaseItem`.
 
 ### C2. Limited-quantity race condition ✅ DONE
 
 - **Problem:** Current flow: `count(purchases)` → `check remaining` → `create(purchase)`. Under concurrent load, two users can both see 1 remaining and both buy it, overselling the limit.
-- **Fix:** Added `SELECT ... FOR UPDATE` on the `StoreItem` row inside the Prisma `$transaction` before counting purchases. This serializes concurrent purchase attempts for the same limited item — the second transaction blocks until the first commits, then sees the updated count.
+- **Fix:** Added `SELECT ... FOR UPDATE` on the `StoreItem` row inside the Prisma `$transaction` before counting purchases. This serializes concurrent purchase attempts for the same limited item - the second transaction blocks until the first commits, then sees the updated count.
 - **File:** `apps/api/src/modules/store/store.service.ts` (`purchaseItem`)
-- **Status:** ✅ DONE 2026-06-17 — `tx.$executeRaw` `SELECT id FROM store_items WHERE id = ${itemId} FOR UPDATE` added before `tx.storePurchase.count()`.
+- **Status:** ✅ DONE 2026-06-17 - `tx.$executeRaw` `SELECT id FROM store_items WHERE id = ${itemId} FOR UPDATE` added before `tx.storePurchase.count()`.
 
 ### C3. Purchased items have zero functional effect ✅ DONE
 
@@ -101,7 +101,7 @@
   - `apps/api/src/modules/store/store.controller.ts`
   - `apps/api/src/modules/gamification/gamification.service.ts`
   - `apps/api/src/modules/tasks/tasks.service.ts`
-- **Status:** ✅ DONE — all effects wired and verified in code.
+- **Status:** ✅ DONE - all effects wired and verified in code.
 
 ---
 
@@ -113,7 +113,7 @@
 - **Fix:** In `purchaseItem`, if `item.category === 'COSMETIC'` and `UserInventory` already has an unconsumed row for this item, throw `BadRequestException('You already own this cosmetic')`.
 - **File:** `apps/api/src/modules/store/store.service.ts`
 - **Est:** 20 min
-- **Status:** ✅ Complete — cosmetic dedup guard already implemented in `purchaseItem`.
+- **Status:** ✅ Complete - cosmetic dedup guard already implemented in `purchaseItem`.
 
 ### H2. No "Owned" state in frontend `/store` ✅ DONE
 
@@ -121,7 +121,7 @@
 - **Fix:** Frontend `/store` page calls `GET /store/inventory` in parallel with `GET /store/items`. The `ownedItemIds` set now correctly detects any inventory entry for an item (not just unconsumed). Non-consumable items (cosmetics) show "Owned" badge and a disabled "Owned" button.
 - **File:** `apps/web/src/app/(dashboard)/store/page.tsx`
 - **Est:** 30 min
-- **Status:** ✅ Complete — `InventoryEntry` type updated with nested `item` field, `ownedItemIds` built from all inventory entries.
+- **Status:** ✅ Complete - `InventoryEntry` type updated with nested `item` field, `ownedItemIds` built from all inventory entries.
 
 ### H3. Mystery Gift Box loot reveal ✅ DONE
 
@@ -131,7 +131,7 @@
   - `apps/api/src/modules/store/store.service.ts`
   - `apps/api/src/modules/store/store.controller.ts`
   - `apps/web/src/app/(dashboard)/store/inventory/page.tsx`
-- **Status:** ✅ DONE — loot box open logic implemented and wired to `useItem`.
+- **Status:** ✅ DONE - loot box open logic implemented and wired to `useItem`.
 
 ### H4. No purchase success notification / socket event ✅ DONE
 
@@ -143,14 +143,14 @@
   - `apps/api/src/modules/store/store.service.ts`
   - `apps/web/src/app/(dashboard)/store/page.tsx`
 - **Est:** 30 min
-- **Status:** ✅ Complete — notification and socket event already emitted after successful purchase.
+- **Status:** ✅ Complete - notification and socket event already emitted after successful purchase.
 
 ### H5. `getItems` leaks internal metadata to clients ✅ DONE
 
 - **Problem:** `GET /store/items` returns `metadata` as-is. For the Mystery Box, this includes `possibleRewards` pool, revealing the odds. For boosts, it reveals internal multiplier values that could be exploited if frontend validation is ever added.
-- **Fix:** `getItems` now returns an empty `{}` for `metadata` on all items. The store frontend does not consume any metadata fields — it only uses top-level item fields (`name`, `description`, `category`, `creditCost`, etc.).
+- **Fix:** `getItems` now returns an empty `{}` for `metadata` on all items. The store frontend does not consume any metadata fields - it only uses top-level item fields (`name`, `description`, `category`, `creditCost`, etc.).
 - **File:** `apps/api/src/modules/store/store.service.ts`
-- **Status:** ✅ DONE 2026-06-17 — `metadata: {}` returned for all public store items.
+- **Status:** ✅ DONE 2026-06-17 - `metadata: {}` returned for all public store items.
 
 ---
 
@@ -160,12 +160,12 @@
 
 - **Problem:** To add, edit, or deactivate a store item, someone must write raw SQL or Prisma seed scripts. No admin UI or API exists.
 - **Fix:** Add admin endpoints under `AdminController`:
-  - `POST /admin/store/items` — create item
-  - `PATCH /admin/store/items/:id` — update price, qty, dates, active flag
-  - `GET /admin/store/items` — list all items (including inactive)
+  - `POST /admin/store/items` - create item
+  - `PATCH /admin/store/items/:id` - update price, qty, dates, active flag
+  - `GET /admin/store/items` - list all items (including inactive)
 - **File:** `apps/api/src/modules/admin/admin.controller.ts`, `admin.service.ts`
 - **Est:** 1 hour
-- **Status:** ✅ Complete — full CRUD UI at `/admin/store` with create, edit, toggle active, effect type templates, metadata JSON editor, and purchase count stats.
+- **Status:** ✅ Complete - full CRUD UI at `/admin/store` with create, edit, toggle active, effect type templates, metadata JSON editor, and purchase count stats.
 
 ### A2. No "grant item to user" support endpoint ✅ DONE
 
@@ -173,7 +173,7 @@
 - **Fix:** Admin endpoint `POST /admin/store/grant` that creates `UserInventory` and optionally a zero-credit `StorePurchase` record for audit.
 - **File:** `apps/api/src/modules/admin/admin.controller.ts`
 - **Est:** 30 min
-- **Status:** ✅ Complete — `POST /admin/store/grant` with user search typeahead, quantity selector, and audit log + notification. UI in `/admin/store` "Grant Item" modal.
+- **Status:** ✅ Complete - `POST /admin/store/grant` with user search typeahead, quantity selector, and audit log + notification. UI in `/admin/store` "Grant Item" modal.
 
 ### A3. No store purchase analytics ✅ DONE
 
@@ -184,7 +184,7 @@
   - `apps/api/src/modules/analytics/`
   - `apps/web/src/app/(admin)/admin/store/page.tsx`
 - **Est:** 2 hours
-- **Status:** ✅ Complete — added `storePurchases`, `storeCreditsSpent`, `storeTopItemId/Name/Count` to `AnalyticsSnapshot`. Daily snapshot cron rolls up store data. Admin endpoint `GET /admin/store/analytics` returns totals, per-item breakdown, and 30-day trends. Frontend `/admin/store` has Analytics tab with stat cards, revenue-by-item table, and daily trends table.
+- **Status:** ✅ Complete - added `storePurchases`, `storeCreditsSpent`, `storeTopItemId/Name/Count` to `AnalyticsSnapshot`. Daily snapshot cron rolls up store data. Admin endpoint `GET /admin/store/analytics` returns totals, per-item breakdown, and 30-day trends. Frontend `/admin/store` has Analytics tab with stat cards, revenue-by-item table, and daily trends table.
 
 ---
 
@@ -205,7 +205,7 @@
   - `apps/api/prisma/schema.prisma`
   - `apps/api/src/modules/store/store.service.ts`
   - `apps/web/src/app/(dashboard)/store/page.tsx`
-- **Status:** ✅ DONE — backend enforcement live; frontend lock icon displays.
+- **Status:** ✅ DONE - backend enforcement live; frontend lock icon displays.
 
 ### P3. No item image/icon assets
 
@@ -226,9 +226,9 @@
 
 All critical, high, and admin items are complete. The store system is production-trustworthy. Remaining work is 🟢 polish only:
 
-1. **P1** — Quantity selector in frontend (30 min)
-2. **P3** — Item image/icon assets (10 min)
-3. **P4** — Discount / promo code system (future sprint)
+1. **P1** - Quantity selector in frontend (30 min)
+2. **P3** - Item image/icon assets (10 min)
+3. **P4** - Discount / promo code system (future sprint)
 
 Total estimate: ~40 min of focused work for P1 + P3.
 

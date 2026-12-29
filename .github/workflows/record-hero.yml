@@ -2,7 +2,7 @@ name: Record hero effect
 
 # One-off manual workflow: records short desktop + mobile videos of the
 # landing-page Telegram hero effect on production for design review.
-# Public page only — no auth, no mutations.
+# Public page only - no auth, no mutations.
 
 on:
   workflow_dispatch:

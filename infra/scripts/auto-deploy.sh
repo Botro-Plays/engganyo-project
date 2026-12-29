@@ -39,7 +39,7 @@ if [ -n "$GHCR_TOKEN" ] && [ -n "$GHCR_USER" ]; then
     log "Authenticating to GHCR..."
     echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 else
-    log "WARNING: GHCR_TOKEN or GHCR_USER not set in .env — image pull may fail for private packages"
+    log "WARNING: GHCR_TOKEN or GHCR_USER not set in .env - image pull may fail for private packages"
 fi
 
 # Pull pre-built images from GHCR (no building on VPS)
@@ -47,7 +47,7 @@ log "Pulling pre-built images from GHCR..."
 docker pull "$API_IMAGE"
 docker pull "$WEB_IMAGE"
 
-# Pull new images and recreate containers (rolling update — no downtime)
+# Pull new images and recreate containers (rolling update - no downtime)
 log "Starting containers with new images..."
 docker compose pull
 docker compose up -d
@@ -75,7 +75,7 @@ if [ ! -f "$SEED_SENTINEL" ]; then
         touch "$SEED_SENTINEL"
         log "Seed completed successfully"
     else
-        log "Seed failed — run manually: docker compose exec api npx prisma db seed"
+        log "Seed failed - run manually: docker compose exec api npx prisma db seed"
     fi
 else
     log "Seed already ran, skipping"

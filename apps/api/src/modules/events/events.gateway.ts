@@ -79,7 +79,7 @@ export class EventsGateway
     });
     if (!auth) return;
 
-    // Join admin room for real-time admin alerts — uses the CURRENT database
+    // Join admin room for real-time admin alerts - uses the CURRENT database
     // role, not the handshake token's claim.
     const adminRoles = ['ADMIN', 'SUPER_ADMIN', 'MODERATOR'];
     if (adminRoles.includes(auth.role)) {

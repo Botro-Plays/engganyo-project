@@ -1,8 +1,8 @@
 > **⚠️ NOTE:** This is a decision log. For the current actionable task list, see **`PROJECT_TODO.md`** (single source of truth).
 
-# ENGGANYO — Current Architectural & Product Decisions
+# ENGGANYO - Current Architectural & Product Decisions
 
-> **Authoritative decision log** — This document tracks major architectural, infrastructure, deployment, and product decisions. All future decisions should be documented here to preserve continuity.
+> **Authoritative decision log** - This document tracks major architectural, infrastructure, deployment, and product decisions. All future decisions should be documented here to preserve continuity.
 
 ---
 
@@ -293,7 +293,7 @@
 ## DEPLOYMENT DECISIONS
 
 ### DDR-001: Automated Deployment via GitHub Actions
-**Status**: Implemented (2026-05-19) — Updated 2026-05-29
+**Status**: Implemented (2026-05-19) - Updated 2026-05-29
 **Date**: 2026-05-19 (Updated 2026-05-29)
 **Context**: Deployment process
 **Decision**: Fully automated CI/CD via GitHub Actions → GHCR → VPS SSH
@@ -364,7 +364,7 @@
 ### MDR-004: Platform Fees on Campaign Creation
 **Status**: Implemented (2026-06-01)
 **Date**: 2026-06-01
-**Context**: C3 — Revenue blocker for platform sustainability
+**Context**: C3 - Revenue blocker for platform sustainability
 **Decision**: 10% base platform fee on campaign creation, deducted upfront from creator wallet alongside the campaign pool budget
 **Rationale**:
 - Aligns platform success with creator success
@@ -388,7 +388,7 @@
 - Need clear cost breakdown UI so creators understand total cost upfront
 
 ### MDR-001: Platform Fee Strategy
-**Status**: Implemented (2026-06-01) — superseded by MDR-004
+**Status**: Implemented (2026-06-01) - superseded by MDR-004
 **Date**: 2026-05-19 (Updated 2026-06-01)
 **Context**: Platform revenue model
 **Decision**: 10% base platform fee on campaign budget (configurable via `fee_base_rate`)
@@ -431,14 +431,14 @@
 - Chargeback risk
 **Current Implementation (Phase 12d)**:
 - `DepositPackage` model with usdAmount, bonusCredits, label, isPopular, isActive, sortOrder
-- `GET /wallet/deposit/packages` — active packages with creditsBase, creditsTotal, phpEquivalent
-- `POST /wallet/deposit/initiate` — initiates deposit with packageId + method
-- PayMongo (GCash/card) — payment links with webhook + auto-cancel cron
-- PayPal Orders API — create + capture + webhook
-- USDT BEP-20 (BSC) + USDT Base (Base L2) — EVM wallet auto-deposit + manual txHash
+- `GET /wallet/deposit/packages` - active packages with creditsBase, creditsTotal, phpEquivalent
+- `POST /wallet/deposit/initiate` - initiates deposit with packageId + method
+- PayMongo (GCash/card) - payment links with webhook + auto-cancel cron
+- PayPal Orders API - create + capture + webhook
+- USDT BEP-20 (BSC) + USDT Base (Base L2) - EVM wallet auto-deposit + manual txHash
 - Admin package CRUD at `/admin/finances`
 **Deferred (Stripe)**:
-- Stripe Checkout integration ⛔ DEFERRED 2026-06-10 — not yet applicable/available for this platform
+- Stripe Checkout integration ⛔ DEFERRED 2026-06-10 - not yet applicable/available for this platform
 - Will re-evaluate when Stripe account is approved. No Stripe code exists in the codebase.
 
 ### MDR-003: Prizes / Rewards Store (Credit Redemption)
@@ -458,10 +458,10 @@
 - Users may compare credit-to-prize value unfavorably vs direct cash
 - Stock management for digital codes
 **Implementation**:
-- `Prize` model — type, title, description, credit cost, stock, image URL, fulfillment method
-- `PrizeRedemption` model — userId, prizeId, status (PENDING / FULFILLED / CANCELLED), fulfilledAt, fulfillmentDetails
+- `Prize` model - type, title, description, credit cost, stock, image URL, fulfillment method
+- `PrizeRedemption` model - userId, prizeId, status (PENDING / FULFILLED / CANCELLED), fulfilledAt, fulfillmentDetails
 - Admin panel to manage prize inventory, pricing, and mark redemptions fulfilled
-- `/rewards` page — browse, filter, purchase with credits, view redemption history
+- `/rewards` page - browse, filter, purchase with credits, view redemption history
 - Deduct credits on redemption request, refund on cancellation
 - Notifications: `PRIZE_REDEMPTION_PENDING`, `PRIZE_REDEMPTION_FULFILLED`
 
@@ -543,7 +543,7 @@
 - `SocialPlatform` enum expanded to include `TRUSTPILOT` and `GOOGLE`
 - `TASK_TYPE_PLATFORM` map in `SocialAuthService` maps `TRUSTPILOT_REVIEW → TRUSTPILOT`, `GOOGLE_REVIEW → GOOGLE`
 **Tradeoffs**:
-- `oAuthConfig` name is semantically misleading for manual-proof platforms (mitigated: admin UI labels clarify "Manual link only — no OAuth credentials required")
+- `oAuthConfig` name is semantically misleading for manual-proof platforms (mitigated: admin UI labels clarify "Manual link only - no OAuth credentials required")
 - Cannot easily have per-task-type toggles (only per-platform)
 - Adding a new platform requires updating enum + backend lists + frontend sets + admin UI meta
 
@@ -636,12 +636,12 @@
 **Current Status**:
 - ✅ Token generation working in production (root cause was provider not mounted in auth layout)
 - ✅ Register and login fully protected
-- ✅ `/forgot-password` reCAPTCHA fully implemented (v2 + v3) — `AuthService.forgotPassword()` validates token server-side. Page uses `react-google-recaptcha` + `react-google-recaptcha-v3` with custom `useRecaptcha` hook.
+- ✅ `/forgot-password` reCAPTCHA fully implemented (v2 + v3) - `AuthService.forgotPassword()` validates token server-side. Page uses `react-google-recaptcha` + `react-google-recaptcha-v3` with custom `useRecaptcha` hook.
 **Known Issues (RESOLVED)**:
-- ~~executeRecaptcha hook not available~~ — fixed by mounting provider in layout
-- ~~GoogleReCaptchaProvider not loading script~~ — fixed by ensuring provider wraps auth pages
-- ~~Site key configuration issues~~ — resolved via `NEXT_PUBLIC_RECAPTCHA_SITE_KEY`
-- ~~Browser blocking~~ — confirmed working on Brave with shields up
+- ~~executeRecaptcha hook not available~~ - fixed by mounting provider in layout
+- ~~GoogleReCaptchaProvider not loading script~~ - fixed by ensuring provider wraps auth pages
+- ~~Site key configuration issues~~ - resolved via `NEXT_PUBLIC_RECAPTCHA_SITE_KEY`
+- ~~Browser blocking~~ - confirmed working on Brave with shields up
 
 ---
 
@@ -707,8 +707,8 @@
 - 8 single-use backup codes, stored hashed in `TwoFactorBackupCode`
 - `POST /auth/2fa/setup`, `POST /auth/2fa/verify`, `POST /auth/2fa/confirm`
 - `AdminTwoFactorGuard` blocks `/admin/*` for ADMIN/MODERATOR/SUPER_ADMIN without 2FA enabled
-- `DELETE /admin/users/:id/2fa` — SUPER_ADMIN support action with audit logging
-- Admin Access PIN — optional `x-admin-pin` header gate, managed at `/settings/security`
+- `DELETE /admin/users/:id/2fa` - SUPER_ADMIN support action with audit logging
+- Admin Access PIN - optional `x-admin-pin` header gate, managed at `/settings/security`
 
 ---
 
@@ -755,8 +755,8 @@
 - **Email sending**: Queued (BullMQ)
 - **Trust score recalculation**: Queued (`trust-score` queue + `TrustScoreProcessor`, 2026-06-10)
 - **Analytics snapshots**: Queued (`analytics` queue + `AnalyticsProcessor`, 2026-06-10)
-- **Abuse flag processing**: Should be queued (currently sync — pending)
-- **Social verification**: Should be queued (Phase 11 — pending)
+- **Abuse flag processing**: Should be queued (currently sync - pending)
+- **Social verification**: Should be queued (Phase 11 - pending)
 **Rationale**:
 - Improve API response times
 - Prevent blocking on long operations
@@ -998,14 +998,14 @@
   2. `forumReaction` → `forumReply` → `forumTopic` (explicit order even though cascades exist)
   3. `chatMessage` → `chatConversation` (nullable userId, no cascade)
   4. `taskCompletion`, `transaction`, `campaign`, `referral`, `abuseFlag`, `ipRecord`
-  5. `xpEvent`, `deviceFingerprint` (orphan cleanup — no user cascade)
+  5. `xpEvent`, `deviceFingerprint` (orphan cleanup - no user cascade)
   6. `auditLog`, `analyticsSnapshot`
   7. `user.deleteMany({ id: { notIn: keptIds } })` (DB cascade handles: wallets, sessions, 2FA tables, etc.)
   8. Reset kept accounts' stats (xp=0, credits=initial, streaks=0); credentials and 2FA preserved
   9. Final audit log entry
 **Preserved untouched**: `PlatformConfig`, `OAuthConfig`, `Achievement` definitions, `DailyMission` definitions
 **Tradeoffs**:
-- Does NOT use `TRUNCATE` (Prisma `deleteMany` maps to SQL `DELETE`) — disk space not immediately reclaimed
+- Does NOT use `TRUNCATE` (Prisma `deleteMany` maps to SQL `DELETE`) - disk space not immediately reclaimed
   - Mitigated: autovacuum reclaims within minutes; one-time pre-launch wipe, not ongoing maintenance
 - Does NOT reseed sample campaigns or achievements (those must be re-run via `prisma db seed` if desired)
 **Alternatives Considered**:
@@ -1066,12 +1066,12 @@
 - Move to S3/R2 when scaling (Phase 16)
 
 ### USR-003: JWT-Protected Static File Serving (Updated)
-**Status**: Implemented (2026-05-20) — Updated 2026-05-29
+**Status**: Implemented (2026-05-20) - Updated 2026-05-29
 **Date**: 2026-05-20 (Updated 2026-05-29)
 **Context**: Protect uploaded proof files from unauthorized access; avatars need public access for browser `<img>` tags
 **Decision**: JWT authentication middleware only on `/uploads/proofs/*`; `/uploads/avatars/*` is public
 **Rationale**:
-- Proof files contain sensitive campaign data — must be protected
+- Proof files contain sensitive campaign data - must be protected
 - Browser `<img>` tags cannot send `Authorization` headers
 - Avatar filenames are UUID-based (unguessable), so public access is secure
 - Aligns with platform privacy requirements for proofs only
@@ -1270,18 +1270,18 @@
 - HTML emails render correctly across major clients (Gmail, Outlook, Apple Mail)
 **Implementation**:
 - `email.templates.ts`: `baseLayout()` wrapper with standard Engganyo dark theme (`#0d1117` bg, `#161b2e` card, gradient accent bars)
-- `verificationEmailTemplate(verifyUrl)` — gradient blue/purple CTA button, 24h expiry warning, fallback text link
-- `passwordResetEmailTemplate(resetUrl)` — gradient amber/red CTA button, 1h expiry warning
-- `twoFactorEmailTemplate(code)` — large monospace code display (`42px`, `letter-spacing: 10px`), 10-min expiry notice
+- `verificationEmailTemplate(verifyUrl)` - gradient blue/purple CTA button, 24h expiry warning, fallback text link
+- `passwordResetEmailTemplate(resetUrl)` - gradient amber/red CTA button, 1h expiry warning
+- `twoFactorEmailTemplate(code)` - large monospace code display (`42px`, `letter-spacing: 10px`), 10-min expiry notice
 - `email.processor.ts` updated to import and use templates instead of raw text
 - All templates use table-based layout for email client compatibility, inline CSS, and preview text
 **Tradeoffs**:
 - HTML email size is larger than plain text (~15KB vs ~500B)
 - Requires testing across email clients
-- Logo is hotlinked from `https://engganyo.com/logo-horizontal.svg` — if logo changes, old emails show broken image
+- Logo is hotlinked from `https://engganyo.com/logo-horizontal.svg` - if logo changes, old emails show broken image
 **Alternatives Considered**:
-- Third-party email service (SendGrid, Mailgun templates) — rejected: adds dependency and cost; nodemailer is sufficient
-- MJML framework — rejected: adds build dependency; hand-coded tables are sufficient for 3 templates
+- Third-party email service (SendGrid, Mailgun templates) - rejected: adds dependency and cost; nodemailer is sufficient
+- MJML framework - rejected: adds build dependency; hand-coded tables are sufficient for 3 templates
 
 ## CODE QUALITY DECISIONS
 
@@ -1322,7 +1322,7 @@
 - Applies to all admin roles: ADMIN, MODERATOR, SUPER_ADMIN
 - Returns `403 ADMIN_2FA_REQUIRED` with redirect to `/settings/security` for setup
 **Tradeoffs**:
-- Admins can still use non-admin features without 2FA (acceptable — admin actions are the risk)
+- Admins can still use non-admin features without 2FA (acceptable - admin actions are the risk)
 - Regular users completely unaffected
 **Implementation**:
 - `AdminTwoFactorGuard` checks `twoFactorTotpSecret` OR `twoFactorEmailEnabled`
@@ -1336,17 +1336,17 @@
 **Decision**: Optional per-user admin PIN (`adminPinHash` on User model) checked by `AdminPinGuard` on `/admin/*` routes
 **Rationale**:
 - 2FA prevents remote password attacks but doesn't protect against session hijacking or device compromise
-- Admin PIN is a "sudo" concept — even if attacker has active session, they need the PIN for admin actions
-- Optional by design — not all admin accounts need it, but sensitive ones should use it
+- Admin PIN is a "sudo" concept - even if attacker has active session, they need the PIN for admin actions
+- Optional by design - not all admin accounts need it, but sensitive ones should use it
 - PIN is verified via `x-admin-pin` header on every admin request (not session-based, no token expiry issues)
 **Tradeoffs**:
 - UX friction: admins with PIN must enter it on first admin page load (stored ephemeral in zustand store)
 - If PIN forgotten, admin must contact SUPER_ADMIN to have 2FA disabled, then reset PIN
-- Not persisted to localStorage — cleared on page refresh (intentional security choice)
+- Not persisted to localStorage - cleared on page refresh (intentional security choice)
 **Implementation**:
-- `POST /auth/admin-pin` — set/change PIN (requires 2FA code)
-- `DELETE /auth/admin-pin` — remove PIN (requires 2FA code)
-- `GET /auth/admin-pin/status` — check if PIN configured
+- `POST /auth/admin-pin` - set/change PIN (requires 2FA code)
+- `DELETE /auth/admin-pin` - remove PIN (requires 2FA code)
+- `GET /auth/admin-pin/status` - check if PIN configured
 - `AdminPinGuard` checks `adminPinHash`; if set, verifies `x-admin-pin` header via argon2
 - Frontend: `AdminPinModal` listens for `admin:pin-required` event, stores PIN in zustand (not persisted)
 - Axios interceptor auto-attaches `x-admin-pin` header for `admin/*` routes when PIN is in store
@@ -1363,7 +1363,7 @@
   - `ForgotPasswordDto` gains optional `recaptchaToken` field
   - `AuthService.forgotPassword()` validates token identically to `register()` and `login()` (enabled check → presence → score ≥ 0.5)
   - Frontend: imports `useGoogleReCaptcha` + `ReCAPTCHA` + `useRecaptcha`; v3 generates token on submit, v2 renders checkbox before submit button
-- **Tradeoffs**: None — follows existing pattern exactly; no new dependencies
+- **Tradeoffs**: None - follows existing pattern exactly; no new dependencies
 - **Files touched**: `apps/api/src/modules/auth/dto/forgot-password.dto.ts`, `apps/api/src/modules/auth/auth.controller.ts`, `apps/api/src/modules/auth/auth.service.ts`, `apps/web/src/app/(auth)/forgot-password/page.tsx`
 
 ---
@@ -1400,10 +1400,10 @@
 - **Rationale**: Prevents broken code from reaching production; enforces root-cause debugging over workarounds; ensures deployment pipeline integrity
 - **Protocol**:
   1. Run CI lint and tests for web (`next lint`, `tsc --noEmit`, `next build`), API (`eslint`, `tsc --noEmit`, `jest`), and E2E (Playwright, if available)
-  2. All checks MUST pass cleanly — no errors. Warnings are acceptable only if pre-existing (not introduced by the current change). NO hacking around failures, NO guessing fixes, NO shortcuts (e.g., `@ts-ignore`, `any`, disabling rules without root-cause analysis)
+  2. All checks MUST pass cleanly - no errors. Warnings are acceptable only if pre-existing (not introduced by the current change). NO hacking around failures, NO guessing fixes, NO shortcuts (e.g., `@ts-ignore`, `any`, disabling rules without root-cause analysis)
   3. If there is ANY error, review the relevant code, identify the REAL root cause, and fix it properly. Do NOT paper over failures
   4. Once verified and all checks pass, commit with a descriptive message and push to `origin main` so GitHub Actions runs and auto-deploys
-  5. If the GitHub workflow or deployment encounters any issue, STOP and report to the user. Do NOT assume the deployment is fine — wait for user confirmation or explicit instruction to investigate
+  5. If the GitHub workflow or deployment encounters any issue, STOP and report to the user. Do NOT assume the deployment is fine - wait for user confirmation or explicit instruction to investigate
 - **Enforcement**: This protocol overrides any speed pressure. Cascade must never skip it.
 - **Consequences of skipping**: Broken builds, failed deployments, production regressions, loss of user trust
 - **Local Commands Reference**:
@@ -1446,7 +1446,7 @@ This document should be updated when:
 - Frontend architecture decisions are made
 - Code quality decisions are made
 
-**Last Updated**: 2026-06-13 (ADR-027: symmetric forwardRef for NestJS circular deps; DEP-001 updated: Phase A deposit hardening complete — global resume banner, duplicate-pending guard, PayPal cancel fix, atomic capture race guard, socket cleanup; DEP-001 Phase B/C planned; ROADMAP Phase 15 deposit hardening section added)
+**Last Updated**: 2026-06-13 (ADR-027: symmetric forwardRef for NestJS circular deps; DEP-001 updated: Phase A deposit hardening complete - global resume banner, duplicate-pending guard, PayPal cancel fix, atomic capture race guard, socket cleanup; DEP-001 Phase B/C planned; ROADMAP Phase 15 deposit hardening section added)
 **Previously**: 2026-06-01 (Full MD audit: MDR-001 corrected to 10% fee, TRD-005 updated to automated deploy, IDR-005 reflects full CD pipeline, VDR-001 includes all 11 platforms)
 **Next Review**: 2026-08-31 (quarterly)
 
@@ -1464,7 +1464,7 @@ This document should be updated when:
 ### FUI-002: Mobile Bottom Navigation for Dashboard
 - **Status**: Implemented
 - **Decision**: Add fixed bottom nav bar in dashboard layout, visible on mobile (`md:hidden`), with 5 primary items: Home, Tasks, Campaigns, Wallet, Settings
-- **Reason**: Sidebar is `hidden md:flex` — mobile users had zero navigation
+- **Reason**: Sidebar is `hidden md:flex` - mobile users had zero navigation
 - **Implementation**: Fixed `<nav>` inside `AuthenticatedProviders`, page content has `pb-20 md:pb-6` to clear the nav bar
 - **Tradeoffs**: Leaderboard and Discover not in bottom nav; accessible via sidebar on desktop and Settings page links on mobile
 
@@ -1479,17 +1479,17 @@ This document should be updated when:
 - **Status**: Implemented
 - **Decision**: Changed landing page `<main>` from `overflow-hidden` to `relative … overflow-x-hidden`
 - **Reason**: Gradient `absolute inset-0` requires a `relative` positioned ancestor; `overflow-hidden` was cutting off content
-- **Tradeoffs**: None — both issues fixed in single class change
+- **Tradeoffs**: None - both issues fixed in single class change
 
 ### FUI-005: PWA and Mobile-First Strategy
 - **Status**: Planned (Phase 12.5)
 - **Date**: 2026-06-02
 - **Decision**: Implement PWA via Next.js PWA plugin (`next-pwa` or `@ducanh2912/next-pwa`) rather than building a native mobile app
 - **Reason**:
-  - Single codebase — web + mobile from one Next.js app
+  - Single codebase - web + mobile from one Next.js app
   - No app store gatekeeping (Apple/Google review delays)
-  - Instant deployment — no separate release cycles
-  - Lower cost — no iOS/Android dev teams or Flutter/RN overhead
+  - Instant deployment - no separate release cycles
+  - Lower cost - no iOS/Android dev teams or Flutter/RN overhead
   - Users can install from browser and use offline
 - **Implementation**:
   - `manifest.json` with app metadata, icons, theme color, `display: standalone`
@@ -1497,7 +1497,7 @@ This document should be updated when:
   - Standalone mode hides browser chrome (address bar, tabs)
   - Install prompt banner for eligible browsers
   - Web Push API for push notifications (task reminders, streak alerts)
-  - Mobile-first layout audit — all screens must work on 375px width
+  - Mobile-first layout audit - all screens must work on 375px width
 - **Tradeoffs**:
   - No access to native APIs (contacts, camera without permissions prompt, Bluetooth)
   - iOS Safari PWA support is limited (no push notifications on iOS <16.4, limited background sync)
@@ -1556,12 +1556,12 @@ This document should be updated when:
 
 ### INF-007: Docker Entrypoint for Volume Permissions
 - **Status**: Implemented (2026-05-29)
-- **Decision**: Privilege-dropping entrypoint script — container starts as root, fixes `/app/uploads` ownership, then drops to `nestjs` user
+- **Decision**: Privilege-dropping entrypoint script - container starts as root, fixes `/app/uploads` ownership, then drops to `nestjs` user
 - **Reason**: API container runs as `nestjs` (uid 1001), but Docker named volume `uploads_data:/app/uploads` is root-owned. Multer's temp directory creation failed with `EACCES: permission denied, mkdir`.
 - **Implementation**:
   - `apps/api/entrypoint.sh`: `chown -R nestjs:nodejs /app/uploads`, then `su-exec nestjs:nodejs dumb-init -- node dist/main`
   - Dockerfile: install `su-exec`, create `/app/uploads` with correct ownership, copy entrypoint with `--chmod=755`
-  - Removed `USER nestjs` from Dockerfile — drop happens at runtime
+  - Removed `USER nestjs` from Dockerfile - drop happens at runtime
 - **Lesson**: Docker named volumes inherit permissions from the image at first mount, but existing volumes retain root ownership. Runtime privilege drop is the correct pattern for non-root containers with volume mounts.
 - **Also**: `fs.copyFileSync + unlinkSync` instead of `fs.renameSync` for cross-filesystem moves (Docker temp dir vs uploads volume)
 
@@ -1586,7 +1586,7 @@ This document should be updated when:
 - **Status**: Implemented
 - **Decision**: Installed fail2ban on the VPS to auto-ban IPs after repeated failed SSH login attempts
 - **Reason**: Auth logs show constant automated brute-force attempts against `root` user from botnets. fail2ban blocks these at the firewall level before they can succeed.
-- **Configuration**: Default sshd jail — 5 failures within 10 minutes triggers 1-hour ban
+- **Configuration**: Default sshd jail - 5 failures within 10 minutes triggers 1-hour ban
 - **Status on install**: Already banned 2 attacker IPs (`45.148.10.152`, `45.148.10.141`) within seconds of starting
 
 ## Security Fixes (2026-05-22)
@@ -1595,7 +1595,7 @@ This document should be updated when:
 - **Status**: Fixed
 - **Decision**: Moved JWT auth middleware for `/uploads` to register BEFORE `useStaticAssets` in `main.ts`
 - **Reason**: Express `useStaticAssets` short-circuits the middleware chain when a file matches; JWT check registered after it would never fire, making uploads publicly accessible without authentication
-- **Impact**: This was a real security bug — any user knowing a file path could access proof uploads without a valid token
+- **Impact**: This was a real security bug - any user knowing a file path could access proof uploads without a valid token
 - **Also**: Changed `Cache-Control` from `public` to `private` (correct for auth-gated content)
 
 ---
@@ -1612,8 +1612,8 @@ This document should be updated when:
 - Leaderboard should be strictly for comparing players
 - Separate pages allow richer personal views without cluttering rankings
 **Implementation**:
-- New `/dashboard/achievements/page.tsx` — gallery grid of all achievements with unlock status
-- New `/dashboard/missions/page.tsx` — daily missions with progress bars
+- New `/dashboard/achievements/page.tsx` - gallery grid of all achievements with unlock status
+- New `/dashboard/missions/page.tsx` - daily missions with progress bars
 - `/leaderboard` refactored to two-tier tabs: `Level` → `All Time` / `This Week` (by XP), plus `Achievements` and `Missions` as ranking categories
 - New API endpoints: `GET /gamification/leaderboard/achievements`, `GET /gamification/leaderboard/missions`
 - Added `leaderboard_include_admins` toggle in `/admin/server-config`
@@ -1648,13 +1648,13 @@ This document should be updated when:
 - `await tx.userMissionProgress.deleteMany({ where: { userId: { in: keptIds } } })`
 - Runs inside the same Prisma transaction before resetting user stats and wallet
 
-### DEP-001: Deposit System — Manual-Approval First Architecture
-**Status**: Implemented (Phase 12 — initial scaffold)
+### DEP-001: Deposit System - Manual-Approval First Architecture
+**Status**: Implemented (Phase 12 - initial scaffold)
 **Date**: 2026-06-03
 **Context**: Users need a way to buy credits. PayMongo account is set up; PayPal and USDT are also planned.
 **Decision**: Build a `Deposit` model + admin review workflow first, then wire live gateway SDKs incrementally per method.
 **Rationale**:
-- Reduces integration risk — scaffolded deposit records are auditable from day one
+- Reduces integration risk - scaffolded deposit records are auditable from day one
 - Admin can manually approve crypto USDT deposits which have no webhook by nature
 - Gateway-specific SDK wiring (PayMongo checkout link, PayPal Orders API) can be dropped in without schema changes
 - Prevents double-crediting: deposit record status gate (`COMPLETED` check) prevents re-processing
@@ -1666,13 +1666,13 @@ This document should be updated when:
 - Admin reviews deposits at `/admin/finances` → approve/fail/refund → wallet credited atomically
 - User sees deposit history in `/wallet` → Deposit Credits tab
 **Tradeoffs**:
-- Deposits require admin review until webhook automation is wired — adds operational overhead
+- Deposits require admin review until webhook automation is wired - adds operational overhead
 - No live checkout redirect yet (PayMongo/PayPal show a placeholder message)
 **Migration Plan**:
 - Phase 12a: Manual review workflow ✅ DONE
 - Phase 12b: Wire PayMongo payment link API (create link → redirect user → webhook marks COMPLETED) ✅ DONE
 - Phase 12c: Wire PayPal Orders API (create order → redirect → webhook) ✅ DONE
-- Phase 12d: Wire USDT deposit scaffold (manual placeholder — EVM wallet connect + send, then admin review) 🟠 DONE (not automated)
+- Phase 12d: Wire USDT deposit scaffold (manual placeholder - EVM wallet connect + send, then admin review) 🟠 DONE (not automated)
   - **Bug fix (2026-06-14):** `useEvmWallet.ts` `isAvailable` was static, preventing MetaMask popup. Fixed with reactive detection (EIP-6963 + legacy fallback + polling) + active provider tracking + event listeners.
 - Phase A (hardening): Global resume banner, duplicate-pending guard, PayPal cancel fix, atomic capture race guard, socket cleanup ✅ DONE 2026-06-13
 - Phase B (persistence): sessionStorage for deposit form state across refresh ⏳ PLANNED
@@ -1683,10 +1683,10 @@ This document should be updated when:
 **Status**: Implemented (2026-06-13)
 **Date**: 2026-06-13
 **Context**: `PayPalService` needed to call `cancelOrder()` from `WalletService.cancelDeposit()`. `PayPalService` already injected `WalletService` (for `completeDeposit()`). Adding `PayPalService` to `WalletService` created a circular dependency.
-**Decision**: Use NestJS `forwardRef()` on **both sides** — both modules AND both service injections.
+**Decision**: Use NestJS `forwardRef()` on **both sides** - both modules AND both service injections.
 **Rationale**:
 - NestJS DI container cannot resolve asymmetric circular dependencies (one side `forwardRef`, other side direct import)
-- Asymmetric circular deps cause the application to **hang at startup** with no clear error — E2E tests timeout waiting for `/api/health`
+- Asymmetric circular deps cause the application to **hang at startup** with no clear error - E2E tests timeout waiting for `/api/health`
 - `forwardRef` on both sides lets NestJS defer resolution until all modules/providers are registered
 **Implementation**:
 - `WalletModule` imports `PayPalModule` via `forwardRef(() => PayPalModule)`
@@ -1697,62 +1697,62 @@ This document should be updated when:
 - Any cross-module service dependency addition MUST be checked in both directions
 - If Service A already depends on Service B, and we add B → A, it's a circular dependency
 - Both module imports AND both constructor injections need `forwardRef`
-- Verification: run `nest start` or E2E test — unit tests alone do NOT catch this
+- Verification: run `nest start` or E2E test - unit tests alone do NOT catch this
 **Tradeoffs**:
 - `forwardRef` adds a small runtime overhead (lazy resolution)
 - Less type-safe at compile time (NestJS resolves at runtime)
 **Alternative Considered**:
-- Move cross-service call to controller instead — rejected because `cancelDeposit` is a domain operation that belongs in the service layer; controller-level orchestration is acceptable but doesn't eliminate the need for `forwardRef` in other places (e.g. `PayPalService.captureOrder()` calls `walletService.completeDeposit()`))
+- Move cross-service call to controller instead - rejected because `cancelDeposit` is a domain operation that belongs in the service layer; controller-level orchestration is acceptable but doesn't eliminate the need for `forwardRef` in other places (e.g. `PayPalService.captureOrder()` calls `walletService.completeDeposit()`))
 
 ### ADR-028: Real-time User Chat + Credits Tipping
 **Status**: Implemented (2026-06-15)
 **Date**: 2026-06-15
-**Context**: Need community engagement features — real-time chat with moderation, plus VIP-only credits tipping as a monetization/engagement mechanic.
+**Context**: Need community engagement features - real-time chat with moderation, plus VIP-only credits tipping as a monetization/engagement mechanic.
 **Decision**: Build `ChannelsModule` (separate from existing AI `ChatModule`) with room-based messaging, Socket.io `/channels` namespace, VIP perks integration, and tipping via existing `WalletService`.
 **Rationale**:
-- Existing `ChatModule` is AI support (Groq) — user-to-user chat is a separate domain
+- Existing `ChatModule` is AI support (Groq) - user-to-user chat is a separate domain
 - Reuse existing infrastructure: Socket.io gateway pattern, Redis rate limiting, `WalletService.credit/debit`, `AntiAbuseService` IP tracking, `GamificationService` VIP tiers
-- `bad-words` library is lightweight (~2KB, no API key) — sufficient for profanity filtering
+- `bad-words` library is lightweight (~2KB, no API key) - sufficient for profanity filtering
 - Separate `/channels` namespace keeps concerns isolated from `/notifications`
 **Implementation**:
 - Prisma: `Channel`, `ChannelMember`, `ChannelMessage` models + `ChannelType` enum
 - Backend: `ChannelsController` (REST), `ChannelsGateway` (Socket.io), `ChannelsService` (business logic)
-- Rate limits: 10 msg/min base, 5 tips/min, 3 joins/hour — all via existing `UserRateLimitGuard`
+- Rate limits: 10 msg/min base, 5 tips/min, 3 joins/hour - all via existing `UserRateLimitGuard`
 - VIP perks extended: `canTip`, `chatBadge`, `chatRateMultiplier`, `canCreateRooms`
 - Alt-account detection: `AntiAbuseService.areUsersRelated()` checks IP overlap in 30-day window
 - Frontend: `/chat` page with channel list, message feed, tip modal, typing indicators
 - Default channels auto-seeded: `#general` (PUBLIC), `#vip-lounge` (VIP)
 **Tradeoffs**:
-- Alt-account detection is IP-heuristic based — false positives possible on shared WiFi
+- Alt-account detection is IP-heuristic based - false positives possible on shared WiFi
 - No message edit functionality yet (only soft-delete)
 - No file uploads in chat (keeps scope focused)
 **Alternative Considered**:
-- Extend existing `ChatModule` — rejected because AI support chat and user-to-user chat have fundamentally different persistence, moderation, and permission models
+- Extend existing `ChatModule` - rejected because AI support chat and user-to-user chat have fundamentally different persistence, moderation, and permission models
 
 ### ADR-029: Chat Moderation System
 **Status**: Implemented (2026-06-15)
 **Date**: 2026-06-15
-**Context**: Real-time chat requires moderation tools — reported messages, admin delete, user mutes, and message audit trails.
+**Context**: Real-time chat requires moderation tools - reported messages, admin delete, user mutes, and message audit trails.
 **Decision**: Add moderation endpoints to `AdminController`/`AdminService`, extend `Report` model with `messageId`, create `ChannelMessageMention` model, and enforce mutes in `ChannelsService.sendMessage()`.
 **Rationale**:
 - Centralized moderation in existing `AdminModule` (leverages admin guards, audit logging, notification system)
-- `Report` model already supports campaign/topic/reply targets — adding `messageId` is a natural extension
-- `PlatformConfig` table reused for temporary mute storage (key = `chat:mute:{userId}`, value = ISO expiry) — no new table needed
+- `Report` model already supports campaign/topic/reply targets - adding `messageId` is a natural extension
+- `PlatformConfig` table reused for temporary mute storage (key = `chat:mute:{userId}`, value = ISO expiry) - no new table needed
 - Mute enforcement in `sendMessage()` prevents muted users from bypassing restrictions via socket reconnection
 **Implementation**:
-- `GET /admin/chat-moderation/stats` — aggregated dashboard stats
-- `GET /admin/chat-moderation/messages` — paginated, filterable message list with report counts
-- `DELETE /admin/chat-moderation/messages/:id` — soft-delete with reason, audit log, and user notification
-- `POST /admin/chat-moderation/users/:userId/mute` — writes `PlatformConfig` key with duration
-- `POST /admin/chat-moderation/users/:userId/unmute` — deletes `PlatformConfig` key
-- `GET /admin/chat-moderation/channels` — channel overview with member/message counts
+- `GET /admin/chat-moderation/stats` - aggregated dashboard stats
+- `GET /admin/chat-moderation/messages` - paginated, filterable message list with report counts
+- `DELETE /admin/chat-moderation/messages/:id` - soft-delete with reason, audit log, and user notification
+- `POST /admin/chat-moderation/users/:userId/mute` - writes `PlatformConfig` key with duration
+- `POST /admin/chat-moderation/users/:userId/unmute` - deletes `PlatformConfig` key
+- `GET /admin/chat-moderation/channels` - channel overview with member/message counts
 - Frontend: `/admin/chat-moderation` page with stats cards, message table, filters, mute modal, channel tab
 - `@mention` autocomplete in chat input with `ChannelMessageMention` records and `CHANNEL_MENTION` notifications
 - Chat message reporting via `AntiAbuseController` with `ReportReason` enum
 **Tradeoffs**:
-- `PlatformConfig` is a generic key-value store — mute records are not strongly typed; requires careful key naming
+- `PlatformConfig` is a generic key-value store - mute records are not strongly typed; requires careful key naming
 - No scheduled cron for mute expiry cleanup; stale records are cleaned lazily when `sendMessage()` checks mute status
-- Message reports use the same `Report` table as campaigns/topics/replies — may need dedicated chat report queue at high volume
+- Message reports use the same `Report` table as campaigns/topics/replies - may need dedicated chat report queue at high volume
 **Lesson Learned**:
 - Prisma schema changes **must always** be accompanied by a migration. The `messageId` field and `ChannelMessageMention` model were added to schema but no migration was generated, causing 500 errors in production because the database lacked the column/table. Migration `20260615174607_add_chat_message_reports_and_mentions` was created and applied to resolve.
 
@@ -1761,14 +1761,14 @@ This document should be updated when:
 **Date**: 2026-06-17
 **Context**: Every authenticated API request triggered a `prisma.user.findUnique` in `JwtStrategy.validate()`. `GET /auth/me` and `GET /users/me` also hit the DB on every call.
 **Decision**: Implement three separate Redis cache keys per user with centralized invalidation:
-1. `jwt:user:{userId}` — stores `{ id, email, username, role, status }` for JWT validation (5-minute TTL)
-2. `auth:me:{userId}` — stores `SafeUser` from `AuthService.getMe()` (1-hour TTL)
-3. `user:profile:{userId}` — stores full profile with social accounts + equipped cosmetics from `UsersService.getMe()` (1-hour TTL)
+1. `jwt:user:{userId}` - stores `{ id, email, username, role, status }` for JWT validation (5-minute TTL)
+2. `auth:me:{userId}` - stores `SafeUser` from `AuthService.getMe()` (1-hour TTL)
+3. `user:profile:{userId}` - stores full profile with social accounts + equipped cosmetics from `UsersService.getMe()` (1-hour TTL)
 **Invalidation Strategy**: `RedisService.invalidateUserCaches(userId)` clears all three keys atomically. Called from:
 - `UsersService.updateProfile()`, `upsertSocialLink()`, `removeSocialLink()`
 - `AdminService.updateUserStatus()`, `changeUserRole()`, `updateUserDetails()`
-- `TwoFactorService` (all 2FA state-change methods) — clears `auth:me` only
-- `AdminService.disableUserTwoFactor()` — clears `auth:me` only
+- `TwoFactorService` (all 2FA state-change methods) - clears `auth:me` only
+- `AdminService.disableUserTwoFactor()` - clears `auth:me` only
 **Rationale**:
 - JWT validation is the hottest path (every API call); 5-minute TTL is short enough to catch status changes quickly
 - `auth:me` and `user:profile` have longer TTLs because they're explicitly invalidated on all mutation paths
@@ -1778,7 +1778,7 @@ This document should be updated when:
 - Cache invalidation must be remembered for every new user mutation endpoint
 - `UserRole` and `UserStatus` enums deserialize as strings; requires explicit casting in `JwtStrategy`
 **Lesson Learned**:
-- Global `@DatabaseModule` with `@Global()` decorator makes `RedisService` available everywhere without explicit imports — very convenient for cross-cutting concerns like caching
+- Global `@DatabaseModule` with `@Global()` decorator makes `RedisService` available everywhere without explicit imports - very convenient for cross-cutting concerns like caching
 
 ### ADR-031: CurrencyService Redis Migration
 **Status**: Implemented (Phase F)

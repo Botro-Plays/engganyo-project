@@ -16,7 +16,7 @@
 *.prisma text eol=lf
 *.sh    text eol=lf
 
-# Binary files — no conversion
+# Binary files - no conversion
 *.png   binary
 *.jpg   binary
 *.jpeg  binary

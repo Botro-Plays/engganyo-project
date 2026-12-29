@@ -159,7 +159,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   // that instant. A legitimate fresh login afterwards gets a newer `iat`
   // and is NOT blocked. Handshakes check the tombstone before AND after
   // joining the user room to close the revoke race.
-  // TTL mirrors the configured access-token lifetime — once every pre-
+  // TTL mirrors the configured access-token lifetime - once every pre-
   // revocation token has expired, the tombstone is dead weight. The
   // lifetime is read from config, never hardcoded.
 
@@ -188,7 +188,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     const m = /^(\d+)([smhd])?$/.exec(value);
     if (!m) {
       // No guessed lifetime: an unparseable config yields a PERSISTENT
-      // tombstone. That fails closed — only pre-revocation tokens are
+      // tombstone. That fails closed - only pre-revocation tokens are
       // blocked; fresh logins always carry a newer iat and pass.
       this.logger.warn(
         `jwt.accessExpiresIn '${value}' not parseable (expect Ns/Nm/Nh/Nd); ` +

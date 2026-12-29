@@ -1,13 +1,13 @@
 > **⚠️ NOTE:** This is a historical weekly plan. For the current actionable task list, see **`PROJECT_TODO.md`** (single source of truth).
 
-# Weekly Plan — 2026-06-13 to 2026-06-20
+# Weekly Plan - 2026-06-13 to 2026-06-20
 
 > **Scope:** Fix all critical anti-abuse bugs, clean up documentation drift, and prepare for next major feature.
 > **Constraint:** No feature coding until critical bugs are resolved. Documentation must be accurate before any new development.
 
 ---
 
-## Phase 1 — Critical Bug Fixes (Days 1–2) ✅ COMPLETE
+## Phase 1 - Critical Bug Fixes (Days 1–2) ✅ COMPLETE
 
 > **These bugs render the anti-abuse system partially or completely ineffective. Fix before any new features.**
 
@@ -56,15 +56,15 @@
 
 ---
 
-## Phase 2 — Documentation Drift Cleanup (Day 2–3)
+## Phase 2 - Documentation Drift Cleanup (Day 2–3)
 
 > **All authoritative markdowns must reflect the current state of the codebase.**
 
 ### 2.1 `COMPREHENSIVE_AUDIT_2026-06-10.md`
 
 - **Item #30:** Mark "Admin Deposit Details Expansion" as ✅ **IMPLEMENTED** (commit `f04e60d`, 2026-06-11).
-- **Item #32:** Update `ARCHITECTURE.md` status — security section was already updated in commit (previous session). Mark as ✅ **FIXED**.
-- **Item #34:** Session notes mojibake — verify and mark status.
+- **Item #32:** Update `ARCHITECTURE.md` status - security section was already updated in commit (previous session). Mark as ✅ **FIXED**.
+- **Item #34:** Session notes mojibake - verify and mark status.
 
 ### 2.2 `CURRENT_DECISIONS.md`
 
@@ -72,17 +72,17 @@
 
 ### 2.3 `ROADMAP.md`
 
-- **Phase 11.5 — Anti-Abuse:** Mark the following as ✅ **IMPLEMENTED**:
+- **Phase 11.5 - Anti-Abuse:** Mark the following as ✅ **IMPLEMENTED**:
   - Task timing analysis (`<5s` flagging)
   - Social graph analysis (alt-account, bidirectional farming, creator concentration)
   - Duplicate proof detection (SHA256 hash comparison)
-- **Phase 15 — Volume Discounts:** Mark `[🟡] Volume discounts based on creator lifetime spend` as ✅ **IMPLEMENTED** (commit `9ec0255`, 2026-06-11). Tiers: VOLUME_T3 (₱5,000+ → 5%), VOLUME_T2 (₱2,000+ → 6%), VOLUME_T1 (₱500+ → 8%).
+- **Phase 15 - Volume Discounts:** Mark `[🟡] Volume discounts based on creator lifetime spend` as ✅ **IMPLEMENTED** (commit `9ec0255`, 2026-06-11). Tiers: VOLUME_T3 (₱5,000+ → 5%), VOLUME_T2 (₱2,000+ → 6%), VOLUME_T1 (₱500+ → 8%).
 - **Quick Status Summary table:** Update any stale entries.
 
 ### 2.4 `ARCHITECTURE.md`
 
 - **Security Layers (line ~198):** Already updated in previous session. Verify no further drift.
-- **Security Gaps:** Remove "social graph analysis pending" — it is implemented (though broken by bug #1.2 above). Add note about IP tracking fix needed.
+- **Security Gaps:** Remove "social graph analysis pending" - it is implemented (though broken by bug #1.2 above). Add note about IP tracking fix needed.
 
 ### 2.5 `SESSION_2026-06-04.md`
 
@@ -94,11 +94,11 @@
 
 ---
 
-## Phase 3 — High-Priority Gaps (Days 3–4) ⛔ DEFERRED
+## Phase 3 - High-Priority Gaps (Days 3–4) ⛔ DEFERRED
 
 ### 3.1 Sentry Coverage for PayMongo Webhooks
 
-- **Status:** ⛔ DEFERRED — existing logging is sufficient for current volume.
+- **Status:** ⛔ DEFERRED - existing logging is sufficient for current volume.
 - **Severity:** HIGH
 - **File:** `apps/api/src/modules/paymongo/paymongo.service.ts`
 - **Problem:** Webhook failures are not explicitly captured by Sentry with event context.
@@ -107,7 +107,7 @@
 
 ### 3.2 E2E Deposit Flow Coverage
 
-- **Status:** ⛔ DEFERRED — manual QA sufficient for current phase.
+- **Status:** ⛔ DEFERRED - manual QA sufficient for current phase.
 - **Severity:** MEDIUM-HIGH
 - **File:** `apps/web/e2e/wallet.spec.ts`
 - **Problem:** Only basic page load tested. No deposit lifecycle coverage.
@@ -116,60 +116,60 @@
 
 ---
 
-## Phase 4 — PayPal Deposit Implementation (Days 5–6) ✅ COMPLETE
+## Phase 4 - PayPal Deposit Implementation (Days 5–6) ✅ COMPLETE
 
 > **Phase 1 complete. Phase 3 deferred. Proceed with deposit method expansion.**
 > **Completed 2026-06-13.** See `PHASE4_PAYPAL_SCOPE.md` for detailed gap analysis and implementation notes.
 
 ### 4.1 PayPal Deposit Integration
 
-- **Business Impact:** HIGH — opens deposits to global users without GCash/card access
+- **Business Impact:** HIGH - opens deposits to global users without GCash/card access
 - **Effort Estimate:** 1 day | **Actual:** ~4 hours
 - **Dependencies:** PayPal Business account + REST API credentials
 - **Already Built ✅:**
-  - `POST /paypal/create-order` — creates PayPal order, stores order ID in `deposit.paymentRef`
-  - `POST /paypal/capture/:orderId` — captures order, calls `walletService.completeDeposit()`
+  - `POST /paypal/create-order` - creates PayPal order, stores order ID in `deposit.paymentRef`
+  - `POST /paypal/capture/:orderId` - captures order, calls `walletService.completeDeposit()`
   - Frontend: method selection, order creation, checkout button, redirect to PayPal
   - Schema: `DepositMethod.PAYPAL`, `TransactionType.DEPOSIT_PAYPAL` already exist
 - **Implemented 🔧:**
-  1. ✅ **Frontend return handler** — `/wallet?paypal=success&token=ORDER_ID` auto-calls capture; cleans URL params
-  2. ✅ **Webhook endpoint** — `POST /webhooks/paypal` with signature verification via PayPal API
-  3. ✅ **Idempotency guard** — `captureOrder` skips if COMPLETED; handles `ORDER_ALREADY_CAPTURED`
-  4. ✅ **Cancel UX** — `/wallet?paypal=cancel&depositId=...` calls cancel endpoint; deposit marked CANCELLED
+  1. ✅ **Frontend return handler** - `/wallet?paypal=success&token=ORDER_ID` auto-calls capture; cleans URL params
+  2. ✅ **Webhook endpoint** - `POST /webhooks/paypal` with signature verification via PayPal API
+  3. ✅ **Idempotency guard** - `captureOrder` skips if COMPLETED; handles `ORDER_ALREADY_CAPTURED`
+  4. ✅ **Cancel UX** - `/wallet?paypal=cancel&depositId=...` calls cancel endpoint; deposit marked CANCELLED
 - **Acceptance:** User can deposit via PayPal, wallet credited, transaction logged in `PlatformRevenue`. Webhook completes deposit even if user never returns to site.
 
 ---
 
-## Phase 5 — EVM Crypto Wallet Integration (Days 8–12)
+## Phase 5 - EVM Crypto Wallet Integration (Days 8–12)
 
 ### 5.1 MetaMask / EVM Wallet Deposits
 
-- **Business Impact:** HIGH — opens deposits to crypto-native users, lower fees, faster settlement
+- **Business Impact:** HIGH - opens deposits to crypto-native users, lower fees, faster settlement
 - **Effort Estimate:** 4–5 days
 - **Dependencies:** None (self-custodial wallet connection)
 - **Deliverables:**
   - Frontend wallet connection via `ethers.js` + MetaMask (or WalletConnect for broader support)
   - ✅ `POST /wallet/deposit/initiate` already supports `USDT_BEP20`/`USDT_BASE` with optional `txHash`
   - ✅ Frontend `useEvmWallet()` hook: MetaMask connection, chain switching, USDT `transfer()` via ethers.js
-  - ✅ **Bug fix (2026-06-14):** `isAvailable` detection was static (computed once at render) — failed when `window.ethereum` was injected asynchronously. Fixed with reactive `useState` + EIP-6963 provider discovery + 5-second polling fallback + `ethereum#initialized` event. Hook now also tracks active provider (ref) and listens to `accountsChanged`/`chainChanged` events.
+  - ✅ **Bug fix (2026-06-14):** `isAvailable` detection was static (computed once at render) - failed when `window.ethereum` was injected asynchronously. Fixed with reactive `useState` + EIP-6963 provider discovery + 5-second polling fallback + `ethereum#initialized` event. Hook now also tracks active provider (ref) and listens to `accountsChanged`/`chainChanged` events.
   - ✅ Manual mode: user pastes `txHash`, creates `PROCESSING` deposit
   - ✅ Auto mode: wallet connect → `sendUsdt()` → submit `txHash` → `PROCESSING` deposit
-  - ⏳ On-chain payment verification via RPC — NOT implemented. Deposit requires admin manual review to credit.
-  - ⏳ `POST /wallet/deposit/evm/verify` endpoint — NOT implemented.
-  - ⏳ Admin panel per-chain platform wallet config — partially: addresses are in `PlatformConfig` but no admin UI.
+  - ⏳ On-chain payment verification via RPC - NOT implemented. Deposit requires admin manual review to credit.
+  - ⏳ `POST /wallet/deposit/evm/verify` endpoint - NOT implemented.
+  - ⏳ Admin panel per-chain platform wallet config - partially: addresses are in `PlatformConfig` but no admin UI.
 - **Acceptance (current):** User connects MetaMask, sends USDT on BSC/Base, txHash recorded, deposit goes PROCESSING → awaits admin review. NOT auto-credited.
 
 ---
 
 ### Deferred Candidates (Post-Phase 5)
 
-- **Rewards / Prizes Store (Phase 13)** — credit sink, retention. Revisit after deposit methods are complete.
-- **OAuth Expansion (Twitter/X, TikTok, Instagram, Facebook)** — fraud reduction. Revisit after core monetization stable.
-- **Onboarding Walkthrough** — churn reduction. Revisit after deposit UX is polished.
+- **Rewards / Prizes Store (Phase 13)** - credit sink, retention. Revisit after deposit methods are complete.
+- **OAuth Expansion (Twitter/X, TikTok, Instagram, Facebook)** - fraud reduction. Revisit after core monetization stable.
+- **Onboarding Walkthrough** - churn reduction. Revisit after deposit UX is polished.
 
 ---
 
-## Verified Working — No Action Needed
+## Verified Working - No Action Needed
 
 | Feature | Evidence |
 |---------|----------|
@@ -191,7 +191,7 @@
 1. All 5 critical bugs in Phase 1 are fixed and CI passes. ✅
 2. All 6 documentation files in Phase 2 are updated and accurate. ✅
 3. PayPal deposit integration is implemented and tested. ✅
-4. EVM wallet (MetaMask) deposit MANUAL PLACEHOLDER is implemented and tested. ✅ Full automation (on-chain verification + auto-credit) is ⏳ NOT implemented — deferred to Phase D.
+4. EVM wallet (MetaMask) deposit MANUAL PLACEHOLDER is implemented and tested. ✅ Full automation (on-chain verification + auto-credit) is ⏳ NOT implemented - deferred to Phase D.
 5. No shortcuts, no guessing, no papering over failures.
 
 ---

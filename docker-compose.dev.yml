@@ -1,6 +1,6 @@
 version: '3.9'
 
-# Development override — only runs infrastructure services
+# Development override - only runs infrastructure services
 # Usage: docker-compose -f docker-compose.dev.yml up -d
 # Then run: npm run dev (from root)
 

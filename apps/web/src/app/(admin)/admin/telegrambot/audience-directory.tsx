@@ -407,7 +407,7 @@ export function AudienceDirectory() {
       label: 'Members',
       sort: 'members',
       className: 'hidden md:table-cell',
-      render: (r) => (r.kind === 'person' ? '—' : r.members ?? 0),
+      render: (r) => (r.kind === 'person' ? '-' : r.members ?? 0),
     },
     {
       key: 'id',

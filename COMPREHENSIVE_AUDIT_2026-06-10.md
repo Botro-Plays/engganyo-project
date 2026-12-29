@@ -1,6 +1,6 @@
 > **⚠️ NOTE:** A newer comprehensive audit exists: **`COMPREHENSIVE_AUDIT_2026-06-18.md`**. This file is retained for historical reference.
 
-# ENGGANYO — Comprehensive System Audit
+# ENGGANYO - Comprehensive System Audit
 **Date:** 2026-06-10  
 **Auditor:** Cascade  
 **Scope:** Full codebase (API + Web) compared against all roadmap, punch list, and architecture documents  
@@ -12,7 +12,7 @@
 
 | Category | Count |
 |----------|-------|
-| 🔴 Critical Gaps | 0 active (all 7 resolved — 5 fixed, 1 deferred, 1 implemented) |
+| 🔴 Critical Gaps | 0 active (all 7 resolved - 5 fixed, 1 deferred, 1 implemented) |
 | 🟠 High-Priority Gaps | 4 active (6 of 10 resolved since 2026-06-04/10) |
 | 🟡 Medium-Priority Gaps | 4 active (13 of 17 resolved since 2026-06-10) |
 | 🟢 Minor / Polish | 6 active (2 of 8 resolved) |
@@ -27,37 +27,37 @@
 
 ### 1. PayMongo Webhook Signature Verification Order
 **Source:** `PUNCH_LIST_2026-06-04.md` Blocker #5  
-**Status:** ✅ FIXED — commit `83478f8` (2026-06-04). Signature verification now runs before JSON parsing. `@apps/api/src/modules/paymongo/paymongo.service.ts:207-227`  
+**Status:** ✅ FIXED - commit `83478f8` (2026-06-04). Signature verification now runs before JSON parsing. `@apps/api/src/modules/paymongo/paymongo.service.ts:207-227`  
 **Problem:** `JSON.parse(rawBody)` was called *before* `verifyWebhookSignature()`. A malformed JSON payload throws before signature verification runs.  
 **Resolution:** Signature verification (with try/catch) now precedes JSON parsing. Invalid signature/JSON returns 400 without side effects.
 
 ### 2. PayMongo Webhook Idempotency
 **Source:** `PUNCH_LIST_2026-06-04.md` Blocker #6  
-**Status:** ✅ FIXED — commit `83478f8` (2026-06-04). Atomic `updateMany` claim with status guard prevents double-processing. `@apps/api/src/modules/paymongo/paymongo.service.ts:276-283`  
+**Status:** ✅ FIXED - commit `83478f8` (2026-06-04). Atomic `updateMany` claim with status guard prevents double-processing. `@apps/api/src/modules/paymongo/paymongo.service.ts:276-283`  
 **Problem:** `link.payment.paid` performed read-then-write without atomic guard. PayMongo retries could result in double-crediting.  
-**Resolution:** `prisma.deposit.updateMany({ where: { id, status: { in: [PENDING, PROCESSING] } } })` — concurrent deliveries safely deduplicated.
+**Resolution:** `prisma.deposit.updateMany({ where: { id, status: { in: [PENDING, PROCESSING] } } })` - concurrent deliveries safely deduplicated.
 
 ### 3. PayMongo `link.payment.failed` Handler Missing
 **Source:** `PUNCH_LIST_2026-06-04.md` Blocker #8  
-**Status:** ✅ FIXED — commit `83478f8` (2026-06-04). Handler added; notifies user to retry, deposit stays `PENDING` for retry. `@apps/api/src/modules/paymongo/paymongo.service.ts:371-412`  
+**Status:** ✅ FIXED - commit `83478f8` (2026-06-04). Handler added; notifies user to retry, deposit stays `PENDING` for retry. `@apps/api/src/modules/paymongo/paymongo.service.ts:371-412`  
 **Problem:** When payment fails, PayMongo sends `link.payment.failed`. Deposit stayed `PENDING` forever with no user notification.  
 **Resolution:** `link.payment.failed` case notifies user via `NotificationType.ACCOUNT_WARNING`; deposit remains `PENDING` so user can retry with the same link.
 
 ### 4. PayMongo Cron Cancels Without Payment Pre-Check
 **Source:** `PUNCH_LIST_2026-06-04.md` Blocker #9  
-**Status:** ✅ FIXED — commit `83478f8` (2026-06-04). Cron now uses atomic `updateMany` to only cancel deposits still in `PENDING`/`PROCESSING`. `@apps/api/src/modules/paymongo/paymongo.service.ts:422-461`  
+**Status:** ✅ FIXED - commit `83478f8` (2026-06-04). Cron now uses atomic `updateMany` to only cancel deposits still in `PENDING`/`PROCESSING`. `@apps/api/src/modules/paymongo/paymongo.service.ts:422-461`  
 **Problem:** Cron auto-cancelled without checking if payment already happened. Delayed webhook could arrive after cancel.  
-**Resolution:** Atomic claim via `updateMany` with status guard; if `claimed.count === 0` the deposit was already completed or cancelled — skip.
+**Resolution:** Atomic claim via `updateMany` with status guard; if `claimed.count === 0` the deposit was already completed or cancelled - skip.
 
 ### 5. Admin COMPLETED Doesn't Archive PayMongo Link
 **Source:** `PUNCH_LIST_2026-06-04.md` High #1  
-**Status:** ✅ FIXED — commit `aa881fd` (2026-06-04). Admin COMPLETED now archives the PayMongo link. `@apps/api/src/modules/admin/admin.service.ts:1847-1854`  
+**Status:** ✅ FIXED - commit `aa881fd` (2026-06-04). Admin COMPLETED now archives the PayMongo link. `@apps/api/src/modules/admin/admin.service.ts:1847-1854`  
 **Problem:** Admin manually marking a deposit COMPLETED left the PayMongo link active. User could accidentally pay it again.  
 **Resolution:** `archiveLink(deposit.paymentRef)` called for PayMongo deposits with `paymentRef?.startsWith('link_')` before marking COMPLETED.
 
 ### 6. Stripe Integration
 **Source:** `ROADMAP.md` Phase 15; `GO_LIVE_CHECKLIST.md` Week 3–4  
-**Status:** ⛔ DEFERRED — Explicitly deferred by decision 2026-06-10. Stripe is not yet applicable/available for this platform. No Stripe module, dependency, or endpoints exist in the codebase. Any Stripe code that was scaffolded has been reverted.  
+**Status:** ⛔ DEFERRED - Explicitly deferred by decision 2026-06-10. Stripe is not yet applicable/available for this platform. No Stripe module, dependency, or endpoints exist in the codebase. Any Stripe code that was scaffolded has been reverted.  
 **Impact:** Credit purchases via Stripe card payments are blocked until Stripe becomes available. Platform fee revenue (campaign creation 10%) remains active.  
 **Resolution Plan:** Re-evaluate when Stripe account is approved and available. See `GO_LIVE_CHECKLIST.md` Week 3–4 (marked DEFERRED).
 
@@ -87,15 +87,15 @@
 **Source:** `ROADMAP.md` Phase 16; `GO_LIVE_CHECKLIST.md` Week 8  
 **Status:** ✅ FIXED (2026-06-10). `AnalyticsService.takeDailySnapshot()` now enqueues `DAILY_SNAPSHOT` jobs to `analytics` BullMQ queue. `AnalyticsProcessor` handles async computation and upsert. See `CURRENT_DECISIONS.md` TMP-005.  
 **Problem:** Daily snapshot ran synchronously in cron. Large datasets could timeout.  
-**Resolution:** Fully async via BullMQ — cron enqueues, worker processes.
+**Resolution:** Fully async via BullMQ - cron enqueues, worker processes.
 
 ### 10. Trust Score Recalculation Not Queued
 **Source:** `ROADMAP.md` Phase 16; `GO_LIVE_CHECKLIST.md` Week 8  
 **Status:** ✅ FIXED (2026-06-10). `AntiAbuseService.queueRecalculate()` enqueues jobs to `trust-score` BullMQ queue. `TrustScoreProcessor` handles async recalculation. Redis caching (1h TTL) on `getTrustScore()`. See `CURRENT_DECISIONS.md` TMP-004.  
-**Problem:** Was fire-and-forget async — process crash would leave trust score stale.  
+**Problem:** Was fire-and-forget async - process crash would leave trust score stale.  
 **Resolution:** Fully queued via BullMQ with retry and 1h Redis cache.
 
-### 11. Social Verification — 4 Platforms Still Manual-Only
+### 11. Social Verification - 4 Platforms Still Manual-Only
 **Source:** `ROADMAP.md` Phase 11; `PROJECT_CONTEXT.md`  
 **Status:** PARTIALLY IMPLEMENTED  
 **Implemented:** YouTube, Twitch, Spotify (OAuth + API verification)  
@@ -105,13 +105,13 @@
 
 ### 12. `archiveLink` No Retry/Backoff
 **Source:** `PUNCH_LIST_2026-06-04.md` High #2  
-**Status:** ✅ FIXED — commit `83478f8` (2026-06-04). 3-attempt exponential backoff (1s/2s/4s) added. `@apps/api/src/modules/paymongo/paymongo.service.ts:117-160`  
+**Status:** ✅ FIXED - commit `83478f8` (2026-06-04). 3-attempt exponential backoff (1s/2s/4s) added. `@apps/api/src/modules/paymongo/paymongo.service.ts:117-160`  
 **Problem:** Single fetch attempt. Transient network failures left links active permanently.  
 **Resolution:** 3 retries with exponential backoff; persistent failures still alert via logs.
 
 ### 13. Webhook Secret Format Not Validated
 **Source:** `PUNCH_LIST_2026-06-04.md` High #4  
-**Status:** ✅ FIXED — commit `83478f8` (2026-06-04). Length/format validation added before `createHmac`. `@apps/api/src/modules/paymongo/paymongo.service.ts:134-149`  
+**Status:** ✅ FIXED - commit `83478f8` (2026-06-04). Length/format validation added before `createHmac`. `@apps/api/src/modules/paymongo/paymongo.service.ts:134-149`  
 **Problem:** Secret passed directly to `createHmac` without validating it was a valid hex string.  
 **Resolution:** Rejects non-hex/short secrets (`length < 16` or non-hex pattern) and logs error.
 
@@ -120,9 +120,9 @@
 **Status:** ✅ IMPLEMENTED. `/forgot-password` page exists with email input form, API call to `POST /auth/forgot-password`, and success state. Backend endpoint was already present.  
 **Resolution:** Users can now self-serve password reset from the frontend.
 
-### 15. Volume Discounts on Platform Fees — IMPLEMENTED with minor label bug
+### 15. Volume Discounts on Platform Fees - IMPLEMENTED with minor label bug
 **Source:** `ROADMAP.md` Phase 15  
-**Status:** ✅ IMPLEMENTED — commit `9ec0255` (2026-06-11). `getFeeConfig()` applies 3 tiers based on `wallet.lifetimeSpent`: VOLUME_T3 (₱5,000+ → 5%), VOLUME_T2 (₱2,000+ → 6%), VOLUME_T1 (₱500+ → 8%). Promo rate overrides when active.  
+**Status:** ✅ IMPLEMENTED - commit `9ec0255` (2026-06-11). `getFeeConfig()` applies 3 tiers based on `wallet.lifetimeSpent`: VOLUME_T3 (₱5,000+ → 5%), VOLUME_T2 (₱2,000+ → 6%), VOLUME_T1 (₱500+ → 8%). Promo rate overrides when active.  
 **Bug fixed:** `feeTier` was hardcoded to `'STANDARD'` in `Campaign.create()`. Now correctly stores the applied tier label (`STANDARD`, `PROMO`, `VOLUME_T1`, `VOLUME_T2`, `VOLUME_T3`). `@apps/api/src/modules/campaigns/campaigns.service.ts:103-128,199`  
 **Impact:** Fee rate calculation works correctly; `feeTier` label now accurately reflects the discount tier for audit and analytics.
 
@@ -138,7 +138,7 @@
 
 ### 17. Rewards / Prizes Store
 **Source:** `ROADMAP.md` Phase 13; `CURRENT_DECISIONS.md` MDR-003  
-**Status:** ✅ COMPLETE (Sprint 2 Store replaced this) — 2026-06-16  
+**Status:** ✅ COMPLETE (Sprint 2 Store replaced this) - 2026-06-16  
 **Evidence:** `StoreItem`, `UserInventory`, `StorePurchase` models in Prisma schema. `/store` and `/store/inventory` frontend pages. Admin CRUD at `/admin/store`. 7 default items auto-seeded (XP boosts, task limit boosts, streak freezes, cosmetics, loot boxes). Purchase uses atomic `WalletService.debit()` with optimistic locking.  
 **Impact:** Credit sink now exists. Users spend credits on consumable and cosmetic items.
 
@@ -175,27 +175,27 @@
 **Source:** `ROADMAP.md` Phase 14  
 **Status:** ✅ IMPLEMENTED. Weekly digest email fully implemented with personal stats (tasks, credits, streak) + global stats. BullMQ-queued via `queueWeeklyDigestEmail()`. Admin can trigger via `POST /admin/email/trigger-digest` or test via `POST /admin/email/test-digest`. Frontend controls on `/admin/communications`. Users can opt-out via `weeklyDigestEnabled` preference.
 
-### 24. Anti-Abuse: Task Timing Analysis — IMPLEMENTED
+### 24. Anti-Abuse: Task Timing Analysis - IMPLEMENTED
 **Source:** `ROADMAP.md` Phase 11.5  
-**Status:** ✅ IMPLEMENTED — commit `5612535` (2026-06-11). `@apps/api/src/modules/tasks/tasks.service.ts:264-278`  
+**Status:** ✅ IMPLEMENTED - commit `5612535` (2026-06-11). `@apps/api/src/modules/tasks/tasks.service.ts:264-278`  
 **Implementation:**
 - Flag `suspicious_timing` (medium severity) when a user completes a task in <5 seconds from assignment
 - Flag `bot_pattern` (high severity) when a user completes >=3 tasks within 1 hour (rapid-fire bot pattern)
 - Tracks `completionSeconds` on `TaskCompletion` for audit trail
 **Note:** Does not auto-reject; flags go into the abuse system for review + potential auto-suspension.
 
-### 25. Anti-Abuse: Social Graph Analysis — IMPLEMENTED
+### 25. Anti-Abuse: Social Graph Analysis - IMPLEMENTED
 **Source:** `ROADMAP.md` Phase 11.5  
-**Status:** ✅ IMPLEMENTED — commit `2e2a0de` (2026-06-11). `@apps/api/src/modules/tasks/tasks.service.ts:177-253`  
+**Status:** ✅ IMPLEMENTED - commit `2e2a0de` (2026-06-11). `@apps/api/src/modules/tasks/tasks.service.ts:177-253`  
 **Implementation:**
 - **Alt-account self-farming detection:** Blocks assignment if the assignee shares a recent IP (within 7 days) with the campaign creator. Flags `alt_account_self_farm` (critical severity).
 - **Bidirectional farming detection:** Blocks assignment if the campaign creator has completed tasks from the assignee's own campaigns. Flags `bidirectional_farm` (high severity).
 - **Social graph concentration:** Soft flag only (no block). If >60% of a user's verified completions come from a single creator (>=10 total completions), flags `creator_concentration` (high severity) for admin review.
 - All flags feed into the existing trust score + auto-suspension pipeline.
 
-### 26. Anti-Abuse: Image Analysis for Proof Screenshots — PARTIALLY IMPLEMENTED
+### 26. Anti-Abuse: Image Analysis for Proof Screenshots - PARTIALLY IMPLEMENTED
 **Source:** `ROADMAP.md` Phase 11.5  
-**Status:** 🟠 PARTIALLY IMPLEMENTED — commit `5612535` (2026-06-11). `@apps/api/src/modules/tasks/tasks.service.ts:342-362`, `@apps/api/src/modules/uploads/uploads.controller.ts:94-98`  
+**Status:** 🟠 PARTIALLY IMPLEMENTED - commit `5612535` (2026-06-11). `@apps/api/src/modules/tasks/tasks.service.ts:342-362`, `@apps/api/src/modules/uploads/uploads.controller.ts:94-98`  
 **Implemented:**
 - **Duplicate image detection via SHA256 hash:** Uploads controller computes a SHA256 hash of every uploaded proof file. On task submission, queries if a *different* user has already submitted the exact same file (same hash). If found, flags `duplicate_proof` (high severity).
 - `proofHash` column added to `TaskCompletion` with DB index for fast lookups.
@@ -206,22 +206,22 @@
 
 ### 27. Frontend: CopyButton Memory Leak
 **Source:** `PUNCH_LIST_2026-06-04.md` Medium #1  
-**Status:** ✅ FIXED — commit `46cf2e9` (2026-06-10). Timeout ID stored in `useRef`, cleared in `useEffect` cleanup. `@apps/web/src/app/(dashboard)/wallet/page.tsx:135-148`  
-**Resolution:** Safe cleanup on unmount — no more setState after unmount.
+**Status:** ✅ FIXED - commit `46cf2e9` (2026-06-10). Timeout ID stored in `useRef`, cleared in `useEffect` cleanup. `@apps/web/src/app/(dashboard)/wallet/page.tsx:135-148`  
+**Resolution:** Safe cleanup on unmount - no more setState after unmount.
 
 ### 28. Frontend: CountdownTimer NaN Guard Missing
 **Source:** `PUNCH_LIST_2026-06-04.md` Medium #3  
-**Status:** ✅ FIXED — commit `46cf2e9` (2026-06-10). `Number.isFinite()` guards added. Invalid dates fall back to "Expired". `@apps/web/src/app/(dashboard)/wallet/page.tsx:170-191`  
-**Resolution:** UI never shows NaN — invalid dates display "Expired".
+**Status:** ✅ FIXED - commit `46cf2e9` (2026-06-10). `Number.isFinite()` guards added. Invalid dates fall back to "Expired". `@apps/web/src/app/(dashboard)/wallet/page.tsx:170-191`  
+**Resolution:** UI never shows NaN - invalid dates display "Expired".
 
 ### 29. Frontend: `gatewayData!` Non-Null Assertions
 **Source:** `PUNCH_LIST_2026-06-04.md` Medium #6  
-**Status:** ✅ FIXED — commit `46cf2e9` (2026-06-10). Replaced `!` with optional chaining + runtime guard. `@apps/web/src/app/(dashboard)/wallet/page.tsx:563,1009`  
-**Resolution:** Safe optional access with guard — `checkoutUrl` missing no longer crashes frontend.
+**Status:** ✅ FIXED - commit `46cf2e9` (2026-06-10). Replaced `!` with optional chaining + runtime guard. `@apps/web/src/app/(dashboard)/wallet/page.tsx:563,1009`  
+**Resolution:** Safe optional access with guard - `checkoutUrl` missing no longer crashes frontend.
 
 ### 30. Admin Deposit Details Expansion
 **Source:** `PUNCH_LIST_2026-06-04.md` Medium #2  
-**Status:** ✅ IMPLEMENTED — commit `f04e60d` (2026-06-11)
+**Status:** ✅ IMPLEMENTED - commit `f04e60d` (2026-06-11)
 **File:** `apps/web/src/app/(admin)/admin/finances/page.tsx`  
 **Resolution:** `DepositItem` interface extended with `gatewayData` and `userWalletAddress`. Expandable rows display wallet address, gateway data formatted JSON, and full deposit lifecycle details. Admin can now diagnose deposit issues with the same detail users see.
 **Remaining risk:** None.
@@ -236,7 +236,7 @@
 
 ### 32. `ARCHITECTURE.md` Security Section Outdated
 **Source:** `ARCHITECTURE.md:198-216`  
-**Status:** ✅ FIXED — updated in session 2026-06-10. Security layers now accurately reflect rate limiting on task endpoints, reCAPTCHA v2/v3 on forgot-password, comprehensive anti-abuse (timing, social graph, duplicate proof), Redis caching, and BullMQ queues.
+**Status:** ✅ FIXED - updated in session 2026-06-10. Security layers now accurately reflect rate limiting on task endpoints, reCAPTCHA v2/v3 on forgot-password, comprehensive anti-abuse (timing, social graph, duplicate proof), Redis caching, and BullMQ queues.
 **Problem:** Previously listed outdated items like "Email verification disabled by default", "No 2FA for admin accounts", "reCAPTCHA not functioning in production".
 **Fix:** Security section rewritten to match current implementation.
 
@@ -246,7 +246,7 @@
 
 ### 34. Session Notes Mojibake
 **Source:** `PUNCH_LIST_2026-06-04.md` Medium #7  
-**Status:** ✅ VERIFIED CLEAN — file scanned on 2026-06-13. No `â€”` artifacts found. Em dashes render correctly as UTF-8 `—`. The punch list reference appears to be stale.
+**Status:** ✅ VERIFIED CLEAN - file scanned on 2026-06-13. No `â€”` artifacts found. Em dashes render correctly as UTF-8 `-`. The punch list reference appears to be stale.
 **File:** `SESSION_2026-06-04.md`
 **Fix:** None needed.
 
@@ -308,11 +308,11 @@
 
 **Total models:** 39  
 **Missing models for planned features:**
-- `UserPerk` — for level perks (Phase 13)
-- `CampaignReview` — for campaign ratings (Phase 12)
-- `UserReview` — for creator ratings (Phase 12)
-- `Follow` — for follow/unfollow (Phase 12)
-- `SocialVerification` — for tracking OAuth verification attempts (Phase 11)
+- `UserPerk` - for level perks (Phase 13)
+- `CampaignReview` - for campaign ratings (Phase 12)
+- `UserReview` - for creator ratings (Phase 12)
+- `Follow` - for follow/unfollow (Phase 12)
+- `SocialVerification` - for tracking OAuth verification attempts (Phase 11)
 
 **Existing models:** User, UserProfile, UserSession, EmailVerification, PasswordReset, TwoFactorCode, TwoFactorBackupCode, OAuthConfig, SocialAccount, Wallet, Transaction, Campaign, PlatformRevenue, TaskCompletion, Referral, Achievement, UserAchievement, DailyMission, UserMissionProgress, XpEvent, TrustScore, AbuseFlag, IpRecord, DeviceFingerprint, Notification, Report, AuditLog, PlatformConfig, AnalyticsSnapshot, DepositPackage, Deposit, ChatConversation, ChatMessage, ForumTopic, ForumReply, ForumReaction, StoreItem, UserInventory, StorePurchase
 
@@ -355,11 +355,11 @@
 - ✅ All markdown docs updated (this session)
 
 **Still Pending (next sprint priorities):**
-1. **Onboarding walkthrough** — new user guidance reduces churn
-2. **Social verification expansion** — Twitter/X, TikTok, Instagram, Facebook OAuth
-3. **PWA foundation + mobile-first audit** — install-from-browser, offline support, push notifications
-4. **Campaign reviews / ratings** — social proof on campaigns
-5. **Public profile follow/unfollow** — creator audience building
+1. **Onboarding walkthrough** - new user guidance reduces churn
+2. **Social verification expansion** - Twitter/X, TikTok, Instagram, Facebook OAuth
+3. **PWA foundation + mobile-first audit** - install-from-browser, offline support, push notifications
+4. **Campaign reviews / ratings** - social proof on campaigns
+5. **Public profile follow/unfollow** - creator audience building
 
 ---
 

@@ -1,6 +1,6 @@
-# ENGGANYO — Project Context
+# ENGGANYO - Project Context
 
-> **Authoritative project memory** — This document defines the product vision, business model, and strategic direction for ENGGANYO. All architectural and product decisions should align with this context.
+> **Authoritative project memory** - This document defines the product vision, business model, and strategic direction for ENGGANYO. All architectural and product decisions should align with this context.
 
 ---
 
@@ -34,27 +34,27 @@ ENGGANYO is a **collaborative creator-growth SaaS platform** where creators grow
 ## BUSINESS MODEL
 
 ### Current State (Phase 10–12d + Platform Fees Live + Deposit System Live)
-- **Revenue**: Platform fees live — 10% base fee deducted on campaign creation, tracked via `PlatformRevenue` model, admin revenue dashboard at `/admin/revenue`
-- **Credit System**: Internal-only, no fiat/crypto conversion. Deposits: users buy credit packages via PayMongo (GCash/card), PayPal, or USDT (BEP-20/Base). Stripe ⛔ DEFERRED — not yet applicable/available.
-- **Platform Fees**: Implemented (2026-06-01) — 10% base, config-driven (`fee_base_rate`, `fee_promo_enabled`, `fee_promo_rate`, `fee_promo_until`, `campaign_min_budget`). Volume discounts live: VOLUME_T1 (₱500+ lifetime spend → 8%), VOLUME_T2 (₱2,000+ → 6%), VOLUME_T3 (₱5,000+ → 5%).
-- **Credit Redemption**: Not yet implemented — credits are internal-only (no fiat/crypto conversion). Future: prizes/rewards store (gift cards, mobile load, gaming credits, platform perks) where users redeem earned credits for digital goods.
+- **Revenue**: Platform fees live - 10% base fee deducted on campaign creation, tracked via `PlatformRevenue` model, admin revenue dashboard at `/admin/revenue`
+- **Credit System**: Internal-only, no fiat/crypto conversion. Deposits: users buy credit packages via PayMongo (GCash/card), PayPal, or USDT (BEP-20/Base). Stripe ⛔ DEFERRED - not yet applicable/available.
+- **Platform Fees**: Implemented (2026-06-01) - 10% base, config-driven (`fee_base_rate`, `fee_promo_enabled`, `fee_promo_rate`, `fee_promo_until`, `campaign_min_budget`). Volume discounts live: VOLUME_T1 (₱500+ lifetime spend → 8%), VOLUME_T2 (₱2,000+ → 6%), VOLUME_T3 (₱5,000+ → 5%).
+- **Credit Redemption**: Not yet implemented - credits are internal-only (no fiat/crypto conversion). Future: prizes/rewards store (gift cards, mobile load, gaming credits, platform perks) where users redeem earned credits for digital goods.
 - **Forum System**: Implemented with topics, replies, reactions, moderation (logged-in only)
 - **Chat System**: Implemented with AI chat support (Groq integration)
-- **Social Platforms**: 11 platforms supported — all admin-toggleable via `oAuthConfig` (default enabled):
+- **Social Platforms**: 11 platforms supported - all admin-toggleable via `oAuthConfig` (default enabled):
   - **OAuth verification**: YouTube, Twitch, Spotify
   - **Manual proof**: TikTok, Instagram, Twitter/X, Facebook, Telegram, Discord, TrustPilot, Google Reviews
 - **Email Verification**: Implemented and enabled in production (`ENABLE_EMAIL_VERIFICATION=true`); login blocks unverified users; branded HTML templates; resend with cooldown
-- **Avatar Upload**: Implemented — users upload avatars from device (replaces external URL input)
+- **Avatar Upload**: Implemented - users upload avatars from device (replaces external URL input)
   - Backend: `POST /uploads/avatar` with multer, JWT, 5MB limit, PNG/JPG/WebP
   - Frontend: file picker with live preview, upload spinner, remove button
   - Storage: `/uploads/avatars/{userId}/{uuid}{ext}` on Docker volume
   - Serving: public access (no auth), UUID-based filenames for security
-- **Email Templates**: Implemented — branded dark-themed HTML templates for verification, password reset, and 2FA codes
+- **Email Templates**: Implemented - branded dark-themed HTML templates for verification, password reset, and 2FA codes
   - `email.templates.ts` with responsive table-based layout, inline CSS, preview text
   - BullMQ queue delivery via `email.processor.ts`
   - Templates match Engganyo UI aesthetic (`#0d1117` bg, gradient accent bars)
-- **Admin 2FA + PIN**: Implemented and enforced (2026-06-01) — TOTP via `otplib`, 8 backup codes, `AdminTwoFactorGuard` blocks `/admin/*` without 2FA, optional Access PIN gate
-- **Gamification Refactor**: Implemented (2026-06-01) — `/achievements` and `/missions` decoupled from `/leaderboard`; leaderboard now shows public rankings only with two-tier tabs (`Level` → `All Time`/`This Week`, `Achievements`, `Missions`); admin inclusion toggle for rankings
+- **Admin 2FA + PIN**: Implemented and enforced (2026-06-01) - TOTP via `otplib`, 8 backup codes, `AdminTwoFactorGuard` blocks `/admin/*` without 2FA, optional Access PIN gate
+- **Gamification Refactor**: Implemented (2026-06-01) - `/achievements` and `/missions` decoupled from `/leaderboard`; leaderboard now shows public rankings only with two-tier tabs (`Level` → `All Time`/`This Week`, `Achievements`, `Missions`); admin inclusion toggle for rankings
 - **Deployment**: Fully automated CI/CD via GitHub Actions → GHCR → VPS SSH
   - Zero-downtime rolling update (no `docker compose down`)
   - Post-deploy health check verification
@@ -69,8 +69,8 @@ ENGGANYO is a **collaborative creator-growth SaaS platform** where creators grow
 - **Rationale**: Aligns platform success with creator success, simple to implement
 
 **Phase 2: Credit Purchases (Implemented via Deposit System)**
-- Deposit system live — PayMongo (GCash/card), PayPal, USDT BEP-20 (BSC), USDT Base (Base L2)
-- Stripe ⛔ DEFERRED — not yet applicable/available; will re-evaluate when Stripe account is approved
+- Deposit system live - PayMongo (GCash/card), PayPal, USDT BEP-20 (BSC), USDT Base (Base L2)
+- Stripe ⛔ DEFERRED - not yet applicable/available; will re-evaluate when Stripe account is approved
 - Pricing tiers with volume bonuses (via `DepositPackage` model):
   - $5 = 500 credits (1:100 baseline)
   - $20 = 2200 credits (10% bonus)
@@ -245,7 +245,7 @@ Tasks   Campaigns  Tasks   Campaigns
 - Credits are destroyed through:
   - Campaign creation (spent, not destroyed)
   - Platform fees (destroyed)
-  - Prizes / rewards store redemption (gift cards, mobile load, gaming credits) — planned Phase 13
+  - Prizes / rewards store redemption (gift cards, mobile load, gaming credits) - planned Phase 13
 - Net credit creation is controlled by platform fees
 
 ### Revenue Strategy
@@ -258,7 +258,7 @@ Tasks   Campaigns  Tasks   Campaigns
 
 **Medium-Term (6-18 months)**
 - Expand deposit methods (Stripe when available, GCrypto when demand warrants)
-- Introduce prizes / rewards store — users redeem earned credits for digital prizes (gift cards, mobile load, gaming credits)
+- Introduce prizes / rewards store - users redeem earned credits for digital prizes (gift cards, mobile load, gaming credits)
 - Introduce premium features
 - Expand to more platforms
 
@@ -343,13 +343,13 @@ Tasks   Campaigns  Tasks   Campaigns
 - Priority task placement
 - Access to advanced analytics
 - Early access to limited prize drops
-- *(Planned: reduced platform fees based on trust level — currently only volume discounts by lifetime spend are live)*
+- *(Planned: reduced platform fees based on trust level - currently only volume discounts by lifetime spend are live)*
 
 **Verified (80-100)**
 - Full platform access
 - Premium features (exclusive prize tiers, custom profile themes, boosted visibility)
 - Early access to new features
-- *(Planned: minimum platform fees based on trust level — currently only volume discounts by lifetime spend are live)*
+- *(Planned: minimum platform fees based on trust level - currently only volume discounts by lifetime spend are live)*
 
 ---
 
@@ -358,8 +358,8 @@ Tasks   Campaigns  Tasks   Campaigns
 ### Verification Strategy
 
 **Current State (Phase 11 Partial)**
-- **OAuth API verification**: YouTube (like, subscribe), Twitch (follow), Spotify (follow) — automated via platform APIs
-- **Manual proof**: TikTok, Instagram, Twitter/X, Facebook, Telegram, Discord, TrustPilot, Google Reviews — screenshot/link submission with creator review
+- **OAuth API verification**: YouTube (like, subscribe), Twitch (follow), Spotify (follow) - automated via platform APIs
+- **Manual proof**: TikTok, Instagram, Twitter/X, Facebook, Telegram, Discord, TrustPilot, Google Reviews - screenshot/link submission with creator review
 - All 11 platforms admin-toggleable via `/admin/server-config` (default enabled)
 - Token refresh and rotation implemented for OAuth platforms
 
@@ -371,10 +371,10 @@ Tasks   Campaigns  Tasks   Campaigns
 - Proof validation (image analysis, reuse detection)
 
 **Platform Verification Roadmap**
-1. ✅ YouTube (Phase 11) - `videos.getRating()`, `subscriptions.list()` — OAuth API live
-2. ✅ Twitch (Phase 11) - Helix API follow endpoints — OAuth API live
-3. ✅ Spotify (Phase 11) - Web API follow endpoints — OAuth API live
-4. 🟠 Twitter/X (Phase 11+) - API v2 like/follow endpoints — manual proof only pending OAuth
+1. ✅ YouTube (Phase 11) - `videos.getRating()`, `subscriptions.list()` - OAuth API live
+2. ✅ Twitch (Phase 11) - Helix API follow endpoints - OAuth API live
+3. ✅ Spotify (Phase 11) - Web API follow endpoints - OAuth API live
+4. 🟠 Twitter/X (Phase 11+) - API v2 like/follow endpoints - manual proof only pending OAuth
 5. 🟠 TikTok (Phase 11+) - Limited API, manual proof only pending OAuth
 6. 🟠 Instagram (Phase 11+) - Basic Display API, manual proof only pending OAuth
 7. 🟠 Facebook (Phase 11+) - Graph API, manual proof only pending OAuth
@@ -489,7 +489,7 @@ Tasks   Campaigns  Tasks   Campaigns
 - Trust score algorithm
 - Real-time analytics
 - API-first architecture
-- PWA-ready — installable from browser, works offline, no app store gatekeeping
+- PWA-ready - installable from browser, works offline, no app store gatekeeping
 
 ---
 
@@ -693,6 +693,6 @@ This document should be updated when:
 - Risk factors change
 - Success metrics change
 
-**Last Updated**: 2026-06-10 (Stripe deferred; deposit system live — PayMongo/PayPal/USDT; trust gates implemented; BullMQ queue migration done; weekly digest + announcement emailer implemented; forgot-password reCAPTCHA wired; announcement editor enhanced with placeholder inputs + CTA route dropdown; full markdown audit)
+**Last Updated**: 2026-06-10 (Stripe deferred; deposit system live - PayMongo/PayPal/USDT; trust gates implemented; BullMQ queue migration done; weekly digest + announcement emailer implemented; forgot-password reCAPTCHA wired; announcement editor enhanced with placeholder inputs + CTA route dropdown; full markdown audit)
 **Previously**: 2026-06-01 (Full MD audit: Verification Strategy corrected to reflect OAuth + manual proof for 11 platforms, revenue corrected to 10% base fee, Platform Expansion timeline updated with all live platforms)
 **Next Review**: 2026-08-31 (quarterly)

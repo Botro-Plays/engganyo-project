@@ -20,7 +20,7 @@ export class EventsService {
   /**
    * Forcibly disconnect every socket the user holds on both namespaces.
    * Called when privileges are revoked (ban/suspend/deactivate) or the role
-   * changes — the client must re-handshake and re-verify against current
+   * changes - the client must re-handshake and re-verify against current
    * account state rather than ride a token issued before the change.
    */
   async disconnectUser(userId: string, reason = 'auth:revoked') {

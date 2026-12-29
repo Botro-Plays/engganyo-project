@@ -1,8 +1,8 @@
 # Level Perks & Progressive Feature Unlock System
 
-**Status:** Design Proposal — Pending Review  
+**Status:** Design Proposal - Pending Review  
 **Date:** 2026-06-18  
-**Next Sprint Candidate:** Phase 13 — Gamification 2.0 (adapted)  
+**Next Sprint Candidate:** Phase 13 - Gamification 2.0 (adapted)  
 **Scope:** Internal feature (no external API approvals required)
 
 ---
@@ -13,8 +13,8 @@ You already have **three** progression systems:
 
 | System | Governs | Metric | Current Enforcement |
 |--------|---------|--------|-------------------|
-| **Trust Gates** | Volume limits | Trust score (0-100) | `TasksService.assignTask()` — daily task caps; `CampaignsService.create()` — campaign budget caps |
-| **VIP Tiers** | Quality-of-life perks | VP (Vip Points) | `CampaignsService` — fee discounts; `ChannelsService` — chat rooms, tipping, VIP channels |
+| **Trust Gates** | Volume limits | Trust score (0-100) | `TasksService.assignTask()` - daily task caps; `CampaignsService.create()` - campaign budget caps |
+| **VIP Tiers** | Quality-of-life perks | VP (Vip Points) | `CampaignsService` - fee discounts; `ChannelsService` - chat rooms, tipping, VIP channels |
 | **Level** | Nothing (cosmetic only) | XP | Frontend display only; no backend enforcement |
 
 **The problem:** Users hit max level usefulness immediately. Trust gates feel like punishment. VIP is paywalled. There is no positive progression loop that says "keep playing to unlock cool stuff."
@@ -50,7 +50,7 @@ Using the existing formula: `level = floor(sqrt(xp / 100)) + 1`
 
 **\*** Assumes 50 XP/task + daily/mission bonuses. At LOW trust (20/day), progression is 4x faster.
 
-**Why this curve works:** A user who completes just **one task** and claims daily reward hits Level 2 within minutes. This creates an immediate dopamine hit. But reaching Level 5 requires sustained engagement — a natural anti-abuse mechanism.
+**Why this curve works:** A user who completes just **one task** and claims daily reward hits Level 2 within minutes. This creates an immediate dopamine hit. But reaching Level 5 requires sustained engagement - a natural anti-abuse mechanism.
 
 ---
 
@@ -69,7 +69,7 @@ Currently ALL of these are available at registration. Proposal: gate them.
 | **Store access** | Available | **2** | Must earn credits first before spending |
 | **Inventory / use items** | Available | **2** | Follows store |
 | **Twitch/Spotify social link** | Available | **2** | Also OAuth verified; early reward |
-| **Wheel spin** | Available | **3** | "You've earned a spin!" — milestone reward |
+| **Wheel spin** | Available | **3** | "You've earned a spin!" - milestone reward |
 | **Twitter/X social link** | Available | **3** | Popular platform; moderate engagement |
 | **Forum read + reply** | Available | **3** | Community participation; need some trust |
 | **Create campaigns** | Trust-gated (LOW) | **5 + Trust LOW** | Must understand platform before creating |
@@ -101,12 +101,12 @@ You requested this specifically. Here is the proposed progression:
 
 **Why this order:**
 
-1. **YouTube first** — Only platform with full OAuth verification (like/subscribe/comment). Lowest fraud risk.
-2. **Twitch/Spotify second** — Also have OAuth verification. Reward early engagement.
-3. **Twitter/X third** — Manual proof only, but widely used. Requires some platform maturity.
-4. **TikTok/Instagram fifth** — Highest-value platforms. Require trust + engagement.
-5. **Facebook eighth** — You correctly flagged this as risky for API bans. Manual proof only. Gated behind level to reduce abuse surface.
-6. **TrustPilot twelfth** — Niche. Business users only.
+1. **YouTube first** - Only platform with full OAuth verification (like/subscribe/comment). Lowest fraud risk.
+2. **Twitch/Spotify second** - Also have OAuth verification. Reward early engagement.
+3. **Twitter/X third** - Manual proof only, but widely used. Requires some platform maturity.
+4. **TikTok/Instagram fifth** - Highest-value platforms. Require trust + engagement.
+5. **Facebook eighth** - You correctly flagged this as risky for API bans. Manual proof only. Gated behind level to reduce abuse surface.
+6. **TrustPilot twelfth** - Niche. Business users only.
 
 ---
 
@@ -175,7 +175,7 @@ model LevelPerkConfig {
   updatedAt DateTime @updatedAt @map("updated_at")
 }
 
-// OR: simpler approach — compute everything from level, no new table
+// OR: simpler approach - compute everything from level, no new table
 // Just add level checks in services
 ```
 
@@ -212,7 +212,7 @@ model PlatformUnlockConfig {
 | File | Change |
 |------|--------|
 | `layout.tsx` (sidebar) | Grey out locked nav items with lock icon + level requirement tooltip |
-| `page.tsx` (social form) | Filter `PLATFORMS` dropdown — show locked platforms as disabled with "Unlock at Level X" |
+| `page.tsx` (social form) | Filter `PLATFORMS` dropdown - show locked platforms as disabled with "Unlock at Level X" |
 | `store/page.tsx` | Grey out advanced items with level requirement badge |
 | `tasks/page.tsx` | Show "Level 3 required for Twitter tasks" if user is below |
 | `campaigns/page.tsx` | Show "Unlock campaign creation at Level 5" with progress bar |
@@ -239,42 +239,42 @@ model PlatformUnlockConfig {
 ### Q1: Perk Domain Split
 Which resolution do you want for the Level/VIP conflict?
 
-- [ ] **A** — Level = earning multipliers + features. VIP = fee discounts + chat. (Recommended)
-- [ ] **B** — Stack with diminishing returns
-- [ ] **C** — Something else?
+- [ ] **A** - Level = earning multipliers + features. VIP = fee discounts + chat. (Recommended)
+- [ ] **B** - Stack with diminishing returns
+- [ ] **C** - Something else?
 
 ### Q2: Campaign Creation Gating
 Currently gated by Trust LOW (21+ score). Should campaign creation require:
 
-- [ ] **A** — Level 5 AND Trust LOW (dual gate)
-- [ ] **B** — Level 5 OR Trust LOW (either one)
-- [ ] **C** — Replace Trust LOW with Level 5 entirely
+- [ ] **A** - Level 5 AND Trust LOW (dual gate)
+- [ ] **B** - Level 5 OR Trust LOW (either one)
+- [ ] **C** - Replace Trust LOW with Level 5 entirely
 
 ### Q3: Existing Users
 Active users who are below proposed gates (e.g., Level < 5 but already created campaigns):
 
-- [ ] **A** — Grandfather — existing campaigns stay active, but can't create new ones until level up
-- [ ] **B** — Hard gate — lose access immediately if below level
-- [ ] **C** — One-time grace period (30 days to level up)
+- [ ] **A** - Grandfather - existing campaigns stay active, but can't create new ones until level up
+- [ ] **B** - Hard gate - lose access immediately if below level
+- [ ] **C** - One-time grace period (30 days to level up)
 
 ### Q4: Social Platform Order
 The proposed order is: YouTube → Twitch/Spotify → Twitter/X → TikTok/Instagram → Facebook/Telegram/Discord → TrustPilot.
 
-- [ ] **A** — Accept as proposed
-- [ ] **B** — Move Facebook to Level 10+ (higher ban-risk concern)
-- [ ] **C** — Move TikTok to Level 3 (earlier, since it's a major platform)
+- [ ] **A** - Accept as proposed
+- [ ] **B** - Move Facebook to Level 10+ (higher ban-risk concern)
+- [ ] **C** - Move TikTok to Level 3 (earlier, since it's a major platform)
 
 ### Q5: Store Gating
 Should the entire store unlock at Level 2, or should specific item categories unlock progressively?
 
-- [ ] **A** — Whole store at Level 2
-- [ ] **B** — Cosmetics at 2, Boosts at 3, Loot Boxes at 5, Advanced boosts at 10
+- [ ] **A** - Whole store at Level 2
+- [ ] **B** - Cosmetics at 2, Boosts at 3, Loot Boxes at 5, Advanced boosts at 10
 
 ### Q6: Chat Gating
 Chat is currently available to all logged-in users. VIP channels are already gated. Should public chat require Level 5?
 
-- [ ] **A** — Yes — Level 5 for all chat
-- [ ] **B** — No — keep public chat open, gate only private room creation
+- [ ] **A** - Yes - Level 5 for all chat
+- [ ] **B** - No - keep public chat open, gate only private room creation
 
 ---
 

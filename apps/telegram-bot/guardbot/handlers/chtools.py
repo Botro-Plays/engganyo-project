@@ -1104,7 +1104,7 @@ async def cs_input(ctx, msg, uid, cid, op, arg, pend) -> bool:
         else:
             secs, _ = parse_duration(raw)
             if not secs:
-                await msg.reply_text("⚠️ I didn't get that. Send e.g. <code>10m</code>, <code>24h</code>, <code>7d</code> — or <code>0</code> to turn it off.")
+                await msg.reply_text("⚠️ I didn't get that. Send e.g. <code>10m</code>, <code>24h</code>, <code>7d</code> - or <code>0</code> to turn it off.")
                 return False
             s["del_posts"] = secs
     elif arg == "va":
@@ -1193,7 +1193,7 @@ _HINTS2 = {
     "shp": "✏️ <b>Message</b>\nSend the text shown to people who must share.",
     "bansecs": "⏱ <b>Ban length</b>\nSend a duration like <code>7d</code> or <code>0</code> for forever.",
     "sig": "✍️ <b>Signature</b>\nSend the signature (up to 250 characters, HTML allowed).",
-    "delposts": "🗑 <b>Auto-delete posts</b>\nEvery post on this channel is removed after this time. Send e.g. <code>10m</code>, <code>24h</code>, <code>7d</code> — or <code>0</code> to turn it off.",
+    "delposts": "🗑 <b>Auto-delete posts</b>\nEvery post on this channel is removed after this time. Send e.g. <code>10m</code>, <code>24h</code>, <code>7d</code> - or <code>0</code> to turn it off.",
     "drl": "😀 <b>Default reactions</b>\nSend up to 10 emoji separated by spaces.",
     "va": "👥 <b>Add a virtual admin</b>\nSend their numeric ID or @username, or forward one of their messages.",
     "fbn": "⭐ <b>New button set</b>\nSend a name for it.",

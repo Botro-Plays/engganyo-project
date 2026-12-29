@@ -205,7 +205,7 @@ export default function CampaignAnalyticsPage() {
                 {completions.map((row) => (
                   <tr key={row.id} className="border-b border-sc-border/40 last:border-0">
                     <td className="py-2.5 pr-4 text-sc-text">{row.username ?? row.userId.slice(0, 8)}</td>
-                    <td className="py-2.5 pr-4 text-sc-muted uppercase">{row.country ?? '—'}</td>
+                    <td className="py-2.5 pr-4 text-sc-muted uppercase">{row.country ?? '-'}</td>
                     <td className={`py-2.5 pr-4 font-medium ${STATUS_STYLES[row.status] ?? 'text-sc-muted'}`}>
                       {row.status}
                     </td>

@@ -34,7 +34,7 @@ export default registerAs('jwt', () => {
   const rawAccess = process.env['JWT_ACCESS_SECRET'];
   const rawRefresh = process.env['JWT_REFRESH_SECRET'];
 
-  // In production all three secrets must be present, strong, and distinct —
+  // In production all three secrets must be present, strong, and distinct -
   // a missing/placeholder/reused secret fails startup rather than silently
   // minting tokens with a known dev key. Non-prod keeps the dev defaults.
   const accessSecret = isProd

@@ -280,7 +280,7 @@ function UserDetailPanel({ userId }: { userId: string }) {
                   {c.campaign?.title ?? 'Deleted campaign'}
                 </Link>
                 <span className={`font-medium ${TASK_STATUS_COLORS[c.status] ?? 'text-sc-muted'}`}>{c.status}</span>
-                <span className="text-sc-muted uppercase">{c.country ?? '—'}</span>
+                <span className="text-sc-muted uppercase">{c.country ?? '-'}</span>
                 <span className="text-sc-dim">{c.creditsEarned} cr</span>
                 <span className="text-sc-dim ml-auto">{formatDate(c.verifiedAt ?? c.submittedAt ?? c.assignedAt)}</span>
               </div>

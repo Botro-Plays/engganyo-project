@@ -1,11 +1,11 @@
 /**
  * Real socket revocation tests: a real socket.io Server, real socket.io-client
  * connections, real JWT signing/verification, and a REAL isolated PostgreSQL
- * database (TEST_DATABASE_URL — never production; skipped when unset).
+ * database (TEST_DATABASE_URL - never production; skipped when unset).
  *
  * Covers A09: reconnect with a stale token after suspend/demote/soft-delete,
  * forced disconnect at access-token expiry, the revocation tombstone closing
- * the handshake race — on BOTH the notifications and channels namespaces.
+ * the handshake race - on BOTH the notifications and channels namespaces.
  */
 import { createServer, type Server as HttpServer } from 'http';
 import { createHmac } from 'crypto';
@@ -44,7 +44,7 @@ class FakeRedis {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-run('Socket revocation — real socket.io + real PostgreSQL', () => {
+run('Socket revocation - real socket.io + real PostgreSQL', () => {
   jest.setTimeout(30000);
 
   let prisma: PrismaClient;
@@ -163,7 +163,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
       expect(await attempt(ns, user.id, token)).toBe(1);
 
       await prisma.user.update({ where: { id: user.id }, data: { status: UserStatus.SUSPENDED } });
-      // Same token, still unexpired — the DB check must reject it.
+      // Same token, still unexpired - the DB check must reject it.
       expect(await attempt(ns, user.id, token)).toBe(0);
     },
   );
@@ -179,7 +179,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
     await attempt('notifications', user.id, token); // reconnect with stale-claim token
 
     const adminSockets = await notifNs.in('admin').fetchSockets();
-    // The new socket must have joined with the DB role — no admin room entry.
+    // The new socket must have joined with the DB role - no admin room entry.
     expect(adminSockets.filter((s) => s.data.userId === user.id)).toHaveLength(0);
     // Channels namespace: the socket's effective role is the DB role.
     await attempt('channels', user.id, token);
@@ -201,7 +201,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
 
   it('access-token expiry force-disconnects an established socket', async () => {
     const user = await makeUser();
-    // exp granularity is seconds — 2s guarantees ≥1s of runway after signing
+    // exp granularity is seconds - 2s guarantees ≥1s of runway after signing
     // even when the token lands just before a second boundary.
     const socket = ioc(`http://127.0.0.1:${port}/notifications`, {
       auth: { token: sign(user, 2) },
@@ -237,7 +237,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
       await sleep(200);
       expect(await memberCount(nsObj, user.id)).toBe(0);
 
-      // Reconnect with the same unexpired token — tombstone rejects it.
+      // Reconnect with the same unexpired token - tombstone rejects it.
       expect(await attempt(ns, user.id, token)).toBe(0);
     },
   );
@@ -247,7 +247,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
     const token = sign(user);
 
     // Simulate the race: first tombstone check passes (pre-join), second
-    // (post-join) sees a revocation instant ≥ the token's iat — the socket
+    // (post-join) sees a revocation instant ≥ the token's iat - the socket
     // must be disconnected.
     let calls = 0;
     const racyRedis = new FakeRedis();
@@ -287,7 +287,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
       expect(await attempt(ns, user.id, token)).toBe(0);
 
       // Same-second conservative rejection (deterministic): a token whose
-      // iat EQUALS the revocation instant is treated as stale — erring
+      // iat EQUALS the revocation instant is treated as stale - erring
       // fresh-side would let a pre-revocation token survive.
       const revokedAt = (await redis.socketAuthRevokedAt(user.id))!;
       const sameSecToken = jwt.sign(
@@ -297,7 +297,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
       );
       expect(await attempt(ns, user.id, sameSecToken)).toBe(0);
 
-      // A token issued after the revocation second is accepted — a real
+      // A token issued after the revocation second is accepted - a real
       // fresh login recovers without waiting for an arbitrary timeout.
       await sleep(1100);
       const freshToken = sign(user);
@@ -306,7 +306,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
   );
 
   it.each(['notifications', 'channels'] as const)(
-    'missing or malformed exp is rejected on /%s — no timer, no admission',
+    'missing or malformed exp is rejected on /%s - no timer, no admission',
     async (ns) => {
       const user = await makeUser();
       const base = { sub: user.id, email: 'x@x', username: 'u', role: user.role, purpose: 'access' };
@@ -315,7 +315,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
       expect(await attempt(ns, user.id, noExp)).toBe(0);
 
       // jsonwebtoken validates exp at sign time, so craft the malformed
-      // token by hand — valid HS256 signature, non-numeric exp claim.
+      // token by hand - valid HS256 signature, non-numeric exp claim.
       const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
       const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ ...base, exp: 'never' })}`;
       const sig = createHmac('sha256', ACCESS_SECRET).update(data).digest('base64url');
@@ -330,7 +330,7 @@ run('Socket revocation — real socket.io + real PostgreSQL', () => {
       const token = sign(user, 1); // expires in 1s
 
       // Delay the first tombstone lookup past the token's exp, simulating a
-      // slow handshake — the final exp check must still reject the socket.
+      // slow handshake - the final exp check must still reject the socket.
       const spy = jest.spyOn(redis, 'socketAuthRevokedAt');
       spy.mockImplementationOnce(async () => {
         await sleep(1400);

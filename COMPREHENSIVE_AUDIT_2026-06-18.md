@@ -1,4 +1,4 @@
-# ENGGANYO — Full System Audit
+# ENGGANYO - Full System Audit
 **Date:** 2026-06-18
 **Auditor:** Cascade
 **Scope:** All markdown planning artifacts compared against actual codebase (API + Web)
@@ -10,7 +10,7 @@
 
 | Category | Count |
 |----------|-------|
-| 🔴 Critical Bugs Found | 2 — B1 (oversell), B6 (task_refresh placeholder) |
+| 🔴 Critical Bugs Found | 2 - B1 (oversell), B6 (task_refresh placeholder) |
 | 🟠 High Gaps / False Claims | 4 |
 | 🟡 Medium Gaps / Stale Docs | 6 |
 | 🟢 Minor / Polish | 3 |
@@ -18,20 +18,20 @@
 
 ---
 
-## 🔴 Critical — Fix Immediately
+## 🔴 Critical - Fix Immediately
 
-### C1. ❌ FALSE POSITIVE — My audit incorrectly flagged a migration as broken
+### C1. ❌ FALSE POSITIVE - My audit incorrectly flagged a migration as broken
 **File:** `apps/api/prisma/migrations/20260618050228_add_earn_wheel_spin_transaction_type/migration.sql`
 **What I claimed:** I claimed `EARN_LOOT_BOX` was a duplicate that would cause `prisma migrate deploy` to fail with `enum label already exists`.
 **The truth:** I was wrong. No prior migration file actually adds `EARN_LOOT_BOX` to the enum. The store migrations only add `SPEND_STORE_PURCHASE`. `EARN_LOOT_BOX` only existed in `schema.prisma` but was never added to the database via a migration. Removing it from this migration would have broken loot box transactions on fresh deployments.
 **Correct action:** Migration file restored to its original state. It correctly adds both `EARN_LOOT_BOX` and `EARN_WHEEL_SPIN`. Both are needed and distinct transaction types.
-**Status:** ✅ REVERTED — file restored to original.
+**Status:** ✅ REVERTED - file restored to original.
 
 ---
 
-## 🟠 High — Claims That Are Wrong or Overstated
+## 🟠 High - Claims That Are Wrong or Overstated
 
-### H1. `REALTIME_AUDIT.md` — 9 items marked "Pending Fixes" are actually DONE
+### H1. `REALTIME_AUDIT.md` - 9 items marked "Pending Fixes" are actually DONE
 **File:** `REALTIME_AUDIT.md`
 **Problem:** This document lists 9 pending real-time fixes, but code verification shows ALL 9 are already implemented:
 
@@ -44,12 +44,12 @@
 | 5 | Bell badge doesn't update on new notification | ✅ DONE | `notification-bell.tsx:116` listens to `notification:new`, `deleted`, `read`, `all-read` |
 | 6 | Leaderboard rank changes not real-time | ✅ DONE | `leaderboard/page.tsx:109` listens to `level:up` and `achievement:unlocked` |
 | 7 | Store limited item still shows after purchase | ✅ DONE | `store/page.tsx:97` `purchaseMutation.onSuccess` invalidates `['store'], type: 'all'` |
-| 8 | Admin proof review row stays after action | ⚠️ PARTIAL | Needs deeper verification — optimistic removal not checked |
+| 8 | Admin proof review row stays after action | ⚠️ PARTIAL | Needs deeper verification - optimistic removal not checked |
 | 9 | Forum replies don't appear without refresh | ✅ DONE | `forum/[id]/page.tsx:90` listens to `reply:new`, `topic:updated`, `topic:deleted` |
 
 **Recommendation:** Update `REALTIME_AUDIT.md` to mark all items ✅ DONE. Only item #8 (Admin Proof Review) needs manual verification.
 
-### H2. `PUNCH_LIST_2026-06-04.md` — 4 items still marked "Not Implemented" are now DONE
+### H2. `PUNCH_LIST_2026-06-04.md` - 4 items still marked "Not Implemented" are now DONE
 **File:** `PUNCH_LIST_2026-06-04.md`
 
 | Item | Status in Punch List | Actual Status | Evidence |
@@ -59,7 +59,7 @@
 | Persistent pending-deposit reminder | "Not implemented" | ✅ DONE | `wallet/page.tsx:806-891` resume banner shows on ALL tabs (not just /wallet) |
 | E2E deposit flow coverage | "Not implemented" | ✅ DONE | `e2e/wallet-deposit.spec.ts` exists with 5 Playwright tests |
 | Sentry coverage for PayMongo | "Not implemented" | ✅ DONE | `paymongo.service.ts` has `Sentry.captureException` / `captureMessage` on 8+ paths |
-| Markdown encoding cleanup | "Not implemented" | ✅ VERIFIED | `SESSION_2026-06-04.md` scanned — no mojibake found |
+| Markdown encoding cleanup | "Not implemented" | ✅ VERIFIED | `SESSION_2026-06-04.md` scanned - no mojibake found |
 
 **Recommendation:** Mark these items ✅ DONE in `PUNCH_LIST_2026-06-04.md`.
 
@@ -68,77 +68,77 @@
 **Problem:** `getActiveEffects()` calls `getActiveXpBoost()`, `getActiveTaskLimitBoost()`, `getStreakFreezeCharges()` in a `Promise.all()`. None of these wrap Redis calls in try-catch. If Redis is unreachable, the endpoint returns 500 instead of graceful degradation (returning nulls/zeroes).
 **Impact:** Active Effects Banner would disappear entirely during a Redis outage.
 **Fix:** Wrap the `Promise.all` in try-catch and return safe defaults on Redis error.
-**Status:** 🟠 OPEN — needs fix.
+**Status:** 🟠 OPEN - needs fix.
 
-### H4. `ARCHITECTURE.md` — "User profiles still uncached" is STALE
+### H4. `ARCHITECTURE.md` - "User profiles still uncached" is STALE
 **File:** `ARCHITECTURE.md:298`
-**Claim:** "Partial caching: campaign browse (5m), leaderboard (15m), trust scores (1h) — user profiles still uncached"
+**Claim:** "Partial caching: campaign browse (5m), leaderboard (15m), trust scores (1h) - user profiles still uncached"
 **Reality:** User profile caching was implemented 2026-06-17. `users.service.ts` has `jwt:user:*` (5m), `auth:me:*` (1h), `user:profile:*` (1h) with `invalidateUserCaches()` helper.
-**Status:** 🟠 FALSE CLAIM — document is stale.
+**Status:** 🟠 FALSE CLAIM - document is stale.
 
 ---
 
-## 🟡 Medium — Stale Documentation & Minor Gaps
+## 🟡 Medium - Stale Documentation & Minor Gaps
 
-### M1. `COMPREHENSIVE_AUDIT_2026-06-10.md` — Prisma model count is stale
+### M1. `COMPREHENSIVE_AUDIT_2026-06-10.md` - Prisma model count is stale
 **Claim:** "Total models: 39" with missing models listed.
 **Reality:** Schema now has 39+ models including `StoreItem`, `UserInventory`, `StorePurchase`, `Channel`, `ChannelMember`, `ChannelMessage`, `ChannelMessageMention`. Count is actually correct but the "missing models" list still includes `SocialVerification` which was never added. The `UserPerk` model is also not added.
-**Status:** 🟡 COSMETIC — update the missing models list.
+**Status:** 🟡 COSMETIC - update the missing models list.
 
-### M2. `GO_LIVE_CHECKLIST.md` — Week 8 "Redis caching: user profiles" still unchecked
+### M2. `GO_LIVE_CHECKLIST.md` - Week 8 "Redis caching: user profiles" still unchecked
 **File:** `GO_LIVE_CHECKLIST.md:106`
-**Claim:** "Redis caching: user profiles (1h) — campaign/leaderboard/trust score caching already done; user profiles pending"
+**Claim:** "Redis caching: user profiles (1h) - campaign/leaderboard/trust score caching already done; user profiles pending"
 **Reality:** User profile caching was implemented 2026-06-17.
-**Status:** 🟡 STALE — should be checked ✅.
+**Status:** 🟡 STALE - should be checked ✅.
 
-### M3. `CURRENT_DECISIONS.md` — SAR-002 "Caching Strategy" is outdated
+### M3. `CURRENT_DECISIONS.md` - SAR-002 "Caching Strategy" is outdated
 **File:** `CURRENT_DECISIONS.md:732-748`
 **Claim:** Lists planned caching strategy under "Planned (Future)"
 **Reality:** All listed caches are now implemented (user profiles 1h, campaigns 5m, leaderboard 15m, trust scores 1h).
-**Status:** 🟡 STALE — should be updated to "Implemented".
+**Status:** 🟡 STALE - should be updated to "Implemented".
 
-### M4. `PROJECT_TODO.md` — Phase F F7 "CurrencyService Redis migration" still open
+### M4. `PROJECT_TODO.md` - Phase F F7 "CurrencyService Redis migration" still open
 **File:** `PROJECT_TODO.md:163`
-**Claim:** "CurrencyService Redis migration — `currency.service.ts` — ✅ DONE 2026-06-17"
+**Claim:** "CurrencyService Redis migration - `currency.service.ts` - ✅ DONE 2026-06-17"
 **Reality:** This IS correct but the `CURRENT_DECISIONS.md` SAR-002 still shows it as planned.
 **Status:** 🟡 INCONSISTENT between docs.
 
-### M5. `STORE_GAP_ANALYSIS.md` — F1 references wrong fix
+### M5. `STORE_GAP_ANALYSIS.md` - F1 references wrong fix
 **File:** `STORE_GAP_ANALYSIS.md:22-28`
 **Claim:** "Changed `import type` to `import { PurchaseItemDto }` in `apps/api/src/modules/store/store.controller.ts`"
-**Reality:** The controller at line 4 uses `import { PurchaseItemDto }` (correct). But the story about `import type` being the root cause may be incomplete — the actual 400 "Invalid data provided" was a `PrismaClientValidationError` from `dto.itemId` being undefined, which could ALSO happen if the DTO wasn't properly validated (e.g., `itemId` missing from request body). The fix is correct but the explanation oversimplifies.
-**Status:** 🟡 MINOR — explanation is directionally correct.
+**Reality:** The controller at line 4 uses `import { PurchaseItemDto }` (correct). But the story about `import type` being the root cause may be incomplete - the actual 400 "Invalid data provided" was a `PrismaClientValidationError` from `dto.itemId` being undefined, which could ALSO happen if the DTO wasn't properly validated (e.g., `itemId` missing from request body). The fix is correct but the explanation oversimplifies.
+**Status:** 🟡 MINOR - explanation is directionally correct.
 
-### M6. `ROADMAP.md` — Phase 16 status outdated
+### M6. `ROADMAP.md` - Phase 16 status outdated
 **File:** `ROADMAP.md:64-68`
-**Claim:** "Redis caching strategy — DONE 2026-06-17"
+**Claim:** "Redis caching strategy - DONE 2026-06-17"
 **Reality:** Correct. But `CURRENT_DECISIONS.md` SAR-001 and SAR-002 still show these as "Planned (Future)". Also, `ARCHITECTURE.md:328-330` still says "user profiles uncached".
-**Status:** 🟡 INCONSISTENT — ROADMAP updated but downstream docs lagging.
+**Status:** 🟡 INCONSISTENT - ROADMAP updated but downstream docs lagging.
 
 ---
 
-## 🟢 Minor — Polish & Observations
+## 🟢 Minor - Polish & Observations
 
-### P1. `README.md` — Route list missing `/store` and `/chat`
+### P1. `README.md` - Route list missing `/store` and `/chat`
 **File:** `README.md:110-140`
 **Problem:** The route table doesn't list `/store`, `/store/inventory`, `/chat`, `/admin/store`, `/admin/chat-moderation`, `/admin/finances`.
-**Status:** 🟢 MINOR — docs out of sync with actual pages.
+**Status:** 🟢 MINOR - docs out of sync with actual pages.
 
-### P2. `REALTIME_ROADMAP.md` — Missing "Add fallback reconnection UI" still unchecked
+### P2. `REALTIME_ROADMAP.md` - Missing "Add fallback reconnection UI" still unchecked
 **File:** `REALTIME_ROADMAP.md:162-165`
-**Claim:** "Add fallback reconnection UI — show 'Reconnecting...' when socket is disconnected for >5s"
+**Claim:** "Add fallback reconnection UI - show 'Reconnecting...' when socket is disconnected for >5s"
 **Reality:** This was never implemented. The `SocketProvider` doesn't show a reconnection UI.
-**Status:** 🟢 ACCURATE — correctly marked as not done.
+**Status:** 🟢 ACCURATE - correctly marked as not done.
 
-### P3. `COMPREHENSIVE_AUDIT_2026-06-10.md` — "Mobile responsiveness pass incomplete" is stale
+### P3. `COMPREHENSIVE_AUDIT_2026-06-10.md` - "Mobile responsiveness pass incomplete" is stale
 **File:** `COMPREHENSIVE_AUDIT_2026-06-10.md:217-220` and `ARCHITECTURE.md:217-219`
 **Claim:** "Mobile responsiveness pass incomplete"
 **Reality:** Marked ✅ DONE 2026-06-17 in `PROJECT_TODO.md`.
-**Status:** 🟢 FIXED — docs need sync.
+**Status:** 🟢 FIXED - docs need sync.
 
 ---
 
-## ✅ Verified Correct — Store System
+## ✅ Verified Correct - Store System
 
 All claims from `STORE_GAP_ANALYSIS.md` were verified against actual code:
 
@@ -163,7 +163,7 @@ All claims from `STORE_GAP_ANALYSIS.md` were verified against actual code:
 
 ---
 
-## ✅ Verified Correct — Real-Time Events
+## ✅ Verified Correct - Real-Time Events
 
 All 3 phases of real-time events were verified:
 
@@ -187,7 +187,7 @@ All 3 phases of real-time events were verified:
 
 ---
 
-## ✅ Verified Correct — Deposit System
+## ✅ Verified Correct - Deposit System
 
 All Phase A-D items from `PROJECT_TODO.md` verified:
 
@@ -213,7 +213,7 @@ All Phase A-D items from `PROJECT_TODO.md` verified:
 **Impact:** If Redis is down, ALL user pages show no active boosts banner (500 → React Query hides on error).
 **Fix:** Wrap `Promise.all` in try-catch, return `{ xpBoost: null, taskLimitBoost: null, streakFreezeCharges: 0 }` on failure.
 **File:** `apps/api/src/modules/store/store.service.ts:710-721`
-**Status:** ✅ FIXED in this audit session — `getActiveEffects` now gracefully degrades with safe defaults on Redis error.
+**Status:** ✅ FIXED in this audit session - `getActiveEffects` now gracefully degrades with safe defaults on Redis error.
 
 ### N2. `storePurchase.count()` oversells limited-quantity items
 **Impact:** High. `.count()` counts records (1 per purchase), not total quantity. Buying 5 qty creates 1 record → count=1. With `limitedQty=10`, three buyers of qty=5 each would oversell by 5 units.
@@ -228,7 +228,7 @@ All Phase A-D items from `PROJECT_TODO.md` verified:
 **Status:** ✅ FIXED in this session.
 
 ### N4. Frontend `TransactionType` missing `EARN_WHEEL_SPIN`
-**Impact:** Medium. Type-level inconsistency — backend emits this type but frontend union doesn't include it. Any frontend code trying to narrow on this type would fail to compile.
+**Impact:** Medium. Type-level inconsistency - backend emits this type but frontend union doesn't include it. Any frontend code trying to narrow on this type would fail to compile.
 **Fix:** Added `'EARN_WHEEL_SPIN'` to the union in `apps/web/src/types/index.ts`.
 **Status:** ✅ FIXED in this session.
 
@@ -249,12 +249,12 @@ All Phase A-D items from `PROJECT_TODO.md` verified:
 **Status:** ✅ FIXED in this session.
 
 ### N8. `REALTIME_AUDIT.md` documents non-existent socket events
-**Impact:** Low (documentation only). Claimed `deposit:confirmed`, `deposit:cancelled`, `withdrawal:*`, `leaderboard:updated`, and `vp:tier_changed` as emitted events — none exist in the backend.
+**Impact:** Low (documentation only). Claimed `deposit:confirmed`, `deposit:cancelled`, `withdrawal:*`, `leaderboard:updated`, and `vp:tier_changed` as emitted events - none exist in the backend.
 **Fix:** Updated event table to reflect actual backend emissions.
 **File:** `REALTIME_AUDIT.md`
 **Status:** ✅ FIXED in this session.
 
-### N9. Active effects (XP boost, task limit boost, streak freeze) stored only in Redis — lost on restart
+### N9. Active effects (XP boost, task limit boost, streak freeze) stored only in Redis - lost on restart
 **Impact:** Critical. All active boosts and streak freeze charges evaporate when Redis is restarted or flushed during deployment. Users lose purchased effects permanently.
 **Root cause:** `applyEffect()` wrote exclusively to Redis. `getActiveEffects()` read exclusively from Redis. No database persistence.
 **Fix:**
@@ -277,13 +277,13 @@ All Phase A-D items from `PROJECT_TODO.md` verified:
 
 ## Recommended Actions (Priority Order)
 
-1. **🔴 C1** — ❌ FALSE POSITIVE — Audit incorrectly claimed migration was broken. File restored to original.
-2. **🟠 H3** — Add Redis error handling to `getActiveEffects()` (✅ done in previous session)
-3. **🟠 H1, H2** — Update `REALTIME_AUDIT.md` and `PUNCH_LIST_2026-06-04.md` to mark verified-done items (✅ done in previous session)
-4. **🟡 M1-M6** — Sync `ARCHITECTURE.md`, `CURRENT_DECISIONS.md`, `GO_LIVE_CHECKLIST.md` with current caching status (✅ done in previous session)
-5. **🟢 P1** — Update `README.md` route table (✅ done in previous session)
-6. **🟡 M1** — Update `FEATURE_INVENTORY.md` with Store section (✅ done in previous session)
-7. **🔴 N2-N8** — All real bugs found in this deep audit session are now fixed (✅ done in this session)
+1. **🔴 C1** - ❌ FALSE POSITIVE - Audit incorrectly claimed migration was broken. File restored to original.
+2. **🟠 H3** - Add Redis error handling to `getActiveEffects()` (✅ done in previous session)
+3. **🟠 H1, H2** - Update `REALTIME_AUDIT.md` and `PUNCH_LIST_2026-06-04.md` to mark verified-done items (✅ done in previous session)
+4. **🟡 M1-M6** - Sync `ARCHITECTURE.md`, `CURRENT_DECISIONS.md`, `GO_LIVE_CHECKLIST.md` with current caching status (✅ done in previous session)
+5. **🟢 P1** - Update `README.md` route table (✅ done in previous session)
+6. **🟡 M1** - Update `FEATURE_INVENTORY.md` with Store section (✅ done in previous session)
+7. **🔴 N2-N8** - All real bugs found in this deep audit session are now fixed (✅ done in this session)
 8. **Remaining:** Verify Admin Proof Review optimistic removal (item #8 in `REALTIME_AUDIT.md`)
 
 ---

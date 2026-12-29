@@ -1,6 +1,6 @@
 > **⚠️ NOTE:** This is an audit report. For the current actionable task list, see **`PROJECT_TODO.md`** (single source of truth).
 
-# Wallet Deposit Flow — Comprehensive Audit Report
+# Wallet Deposit Flow - Comprehensive Audit Report
 
 **Audited:** 2026-06-13  
 **Scope:** `/wallet` page deposit flow (PayMongo, PayPal, Crypto)  
@@ -22,7 +22,7 @@ The deposit flow previously had **7 confirmed bugs** and **6 design gaps** that 
 
 ---
 
-## 🔴 CRITICAL — Orphaned Pending Deposits
+## 🔴 CRITICAL - Orphaned Pending Deposits
 
 ### Bug 1: PayPal Pending Deposits Have No Resume Path ✅ FIXED
 
@@ -41,7 +41,7 @@ const pendingPaymongo = depositHistory?.items.find(
 3. User switches to another app, or accidentally closes the PayPal tab
 4. User returns to `/wallet` (or refreshes)
 5. **No banner appears.** The deposit exists in history as PENDING, but there's no way to get back to PayPal.
-6. The `approvalUrl` was stored only in React state (`fiatCheckoutUrl`) — now gone.
+6. The `approvalUrl` was stored only in React state (`fiatCheckoutUrl`) - now gone.
 7. Backend stores only `paymentRef: orderId`, not the approval URL.
 
 **Evidence:**
@@ -58,16 +58,16 @@ const pendingPaymongo = depositHistory?.items.find(
 6. Observe: No resume banner. Deposit is PENDING in history with no "Continue" link.
 
 **Fix Applied:**
-- `paypal.service.ts:110-116` — `createOrder()` now stores `gatewayData: { approvalUrl, mode, createdAt }`
-- `wallet/page.tsx:599-672` — Resume banner now matches `method === 'PAYPAL'` with `gatewayData.approvalUrl`
-- `wallet/page.tsx:1104-1115` — Deposit history items show "Continue to PayPal" link for PENDING PayPal deposits
+- `paypal.service.ts:110-116` - `createOrder()` now stores `gatewayData: { approvalUrl, mode, createdAt }`
+- `wallet/page.tsx:599-672` - Resume banner now matches `method === 'PAYPAL'` with `gatewayData.approvalUrl`
+- `wallet/page.tsx:1104-1115` - Deposit history items show "Continue to PayPal" link for PENDING PayPal deposits
 
 ---
 
 ### Bug 2: Crypto Pending Deposits Have No Resume Path ✅ FIXED
 
 **File:** `apps/web/src/app/(dashboard)/wallet/page.tsx:599-630`  
-**Root Cause:** Same as Bug 1 — the resume banner is PayMongo-only. Crypto deposits have no equivalent.
+**Root Cause:** Same as Bug 1 - the resume banner is PayMongo-only. Crypto deposits have no equivalent.
 
 **User Impact:**
 1. User selects USDT (BEP20/Base) → Manual mode
@@ -78,24 +78,24 @@ const pendingPaymongo = depositHistory?.items.find(
 6. User must remember: which network, which address, how much to send.
 7. The wallet address was shown in the UI but is now gone (it was derived from `depositOptions` state which is refetched, but the user might not know to click through steps 1-2-3 again).
 
-**Edge case — Auto mode:**
+**Edge case - Auto mode:**
 1. User selects Auto mode, connects wallet
 2. Clicks "Send USDT" but transaction fails (insufficient gas, user rejects in MetaMask)
 3. `handleEvmSend` returns no hash, so `initiateMutation` is never called
-4. But wait — in auto mode, `handleEvmSend` calls `initiateMutation` WITH txHash only if send succeeds
+4. But wait - in auto mode, `handleEvmSend` calls `initiateMutation` WITH txHash only if send succeeds
 5. So if send fails, NO deposit is created. This is actually correct behavior.
 
 **But another edge case:**
 1. User in Auto mode, sends USDT successfully
 2. `initiateMutation` creates deposit with status=PROCESSING (because txHash is provided)
 3. User navigates away
-4. Returns to `/wallet` — deposit is PROCESSING in history
+4. Returns to `/wallet` - deposit is PROCESSING in history
 5. No resume path needed (already submitted), but no indication of "awaiting admin review"
 
 **Fix Applied:**
-- `wallet.service.ts:351-370` — `initiateDeposit()` now stores crypto instructions (`walletAddress`, `network`, `amount`, `token`) in `deposit.gatewayData`
-- `wallet/page.tsx:599-672` — Resume banner shows crypto deposits with wallet address snippet and "View Details" button
-- `wallet/page.tsx:1117-1127` — Deposit history shows "View Payment Instructions" toggle for pending crypto deposits
+- `wallet.service.ts:351-370` - `initiateDeposit()` now stores crypto instructions (`walletAddress`, `network`, `amount`, `token`) in `deposit.gatewayData`
+- `wallet/page.tsx:599-672` - Resume banner shows crypto deposits with wallet address snippet and "View Details" button
+- `wallet/page.tsx:1117-1127` - Deposit history shows "View Payment Instructions" toggle for pending crypto deposits
 
 ---
 
@@ -120,11 +120,11 @@ onSuccess: (_, depositId) => {
 4. **Deposit A's form is completely wiped.** User must start over.
 
 **Fix Applied:**
-- `wallet/page.tsx:383-391` — `onSuccess` now checks `depositResult?.deposit.id === depositId` before calling `resetDeposit()`. If `depositResult` is null (page was refreshed while creating a new deposit), the new deposit form state is fully preserved.
+- `wallet/page.tsx:383-391` - `onSuccess` now checks `depositResult?.deposit.id === depositId` before calling `resetDeposit()`. If `depositResult` is null (page was refreshed while creating a new deposit), the new deposit form state is fully preserved.
 
-**Comment in code (line 385-387) — PREVIOUS (destructive):**
+**Comment in code (line 385-387) - PREVIOUS (destructive):**
 ```tsx
-// Always reset the deposit form on successful cancel — the user is done with this flow.
+// Always reset the deposit form on successful cancel - the user is done with this flow.
 // The conditional check `depositResult?.deposit.id === depositId` was unreliable
 // because depositResult could be null (after refresh) or stale.
 ```
@@ -133,12 +133,12 @@ The old comment acknowledged the problem but used a sledgehammer fix that destro
 
 ---
 
-## 🟡 HIGH — State Loss & Race Conditions
+## 🟡 HIGH - State Loss & Race Conditions
 
 ### Bug 4: `depositResult` State Lost on Refresh / Navigation
 
 **File:** `apps/web/src/app/(dashboard)/wallet/page.tsx:223`  
-**Root Cause:** `depositResult` is React `useState` — ephemeral. All child state (`fiatCheckoutUrl`, `selectedPackage`, `selectedMethod`, `depositStep`) is also ephemeral.
+**Root Cause:** `depositResult` is React `useState` - ephemeral. All child state (`fiatCheckoutUrl`, `selectedPackage`, `selectedMethod`, `depositStep`) is also ephemeral.
 
 **Scenarios:**
 
@@ -157,7 +157,7 @@ The old comment acknowledged the problem but used a sledgehammer fix that destro
 ### Bug 5: PayPal Return Handler Double-Fires on Refresh
 
 **File:** `apps/web/src/app/(dashboard)/wallet/page.tsx:420-447`  
-**Root Cause:** `paypalHandledRef` is `useRef(false)` — resets to `false` on every mount.
+**Root Cause:** `paypalHandledRef` is `useRef(false)` - resets to `false` on every mount.
 
 ```tsx
 const paypalHandledRef = useRef(false);
@@ -176,11 +176,11 @@ useEffect(() => {
 5. `paypalHandledRef` resets to `false`
 6. `searchParams.get('paypal')` is now `null` (params were cleaned) → **no double fire**
 
-Wait — this is actually OK because params are cleaned immediately. But what if:
+Wait - this is actually OK because params are cleaned immediately. But what if:
 1. User approves PayPal
 2. `captureOrder` is called, but the API is slow
 3. While waiting, user refreshes the page
-4. `paypalHandledRef` resets, but URL still has params (because cleaning hasn't happened yet — it happens AFTER the mutation)
+4. `paypalHandledRef` resets, but URL still has params (because cleaning hasn't happened yet - it happens AFTER the mutation)
 5. `captureOrder` is called again
 
 Actually, looking more carefully: the `paypalHandledRef.current = true` is set BEFORE calling `mutate()`. So:
@@ -192,17 +192,17 @@ Actually, looking more carefully: the `paypalHandledRef.current = true` is set B
 
 **Actual vulnerability:** The URL cleaning happens inside the `useEffect`, but it's done unconditionally after handling. If `paypalParam` exists but isn't 'success' or 'cancel' (e.g., `?paypal=error`), the params are still cleaned. That's fine.
 
-But wait — what if the user bookmarks or shares the URL with `?paypal=success&token=ORDER_ID`? Every time they visit that bookmark, it tries to capture. The ref only protects within a single session (component mount), not across sessions. If they close the tab and reopen from history, the ref resets.
+But wait - what if the user bookmarks or shares the URL with `?paypal=success&token=ORDER_ID`? Every time they visit that bookmark, it tries to capture. The ref only protects within a single session (component mount), not across sessions. If they close the tab and reopen from history, the ref resets.
 
 Backend idempotency handles this, but:
 - If deposit is already COMPLETED: backend returns `already captured`, frontend `paypalCaptureMutation.onError` shows error message
 - User sees: "Deposit already completed" or similar confusing message
 
 **Fix Applied:**
-- `paypal.service.ts:137-158` — `captureOrder()` now atomically claims the deposit via `updateMany({ where: { id, status: PENDING }, data: { status: PROCESSING } })`. If another request already claimed it, the update returns 0 and we skip the PayPal API call entirely — no `ORDER_ALREADY_CAPTURED` errors.
-- `paypal.service.ts:317-318` — Webhook `CHECKOUT.ORDER.APPROVED` handler now pre-checks `deposit.status === PROCESSING` and returns `already_capturing` without calling PayPal.
-- `paypal.service.ts:180-188` — In the `ORDER_ALREADY_CAPTURED` fallback (defense-in-depth), we now re-fetch the deposit and call `completeDeposit()` if it's still PENDING/PROCESSING, ensuring the user gets credited even if the first caller failed mid-way.
-- `paypal.service.ts:167` — Added `PayPal-Request-Id` header for idempotent retries on PayPal's side.
+- `paypal.service.ts:137-158` - `captureOrder()` now atomically claims the deposit via `updateMany({ where: { id, status: PENDING }, data: { status: PROCESSING } })`. If another request already claimed it, the update returns 0 and we skip the PayPal API call entirely - no `ORDER_ALREADY_CAPTURED` errors.
+- `paypal.service.ts:317-318` - Webhook `CHECKOUT.ORDER.APPROVED` handler now pre-checks `deposit.status === PROCESSING` and returns `already_capturing` without calling PayPal.
+- `paypal.service.ts:180-188` - In the `ORDER_ALREADY_CAPTURED` fallback (defense-in-depth), we now re-fetch the deposit and call `completeDeposit()` if it's still PENDING/PROCESSING, ensuring the user gets credited even if the first caller failed mid-way.
+- `paypal.service.ts:167` - Added `PayPal-Request-Id` header for idempotent retries on PayPal's side.
 
 ---
 
@@ -212,8 +212,8 @@ Backend idempotency handles this, but:
 **Root Cause:** Uses `find()` which returns the first match, not the most recent.
 
 **Fix Applied:**
-- `wallet.service.ts:305-318` — `initiateDeposit()` now blocks new deposits if the user already has ANY deposit with status `PENDING` or `PROCESSING`. This eliminates the "multiple pending deposits" scenario entirely — there can only ever be one pending deposit at a time per user.
-- `wallet/page.tsx:533-605` — Resume banner is now global (above tabs), so it's visible regardless of which tab the user is on. The `depositHistory` query is enabled unconditionally (`enabled` removed) so the banner always has data.
+- `wallet.service.ts:305-318` - `initiateDeposit()` now blocks new deposits if the user already has ANY deposit with status `PENDING` or `PROCESSING`. This eliminates the "multiple pending deposits" scenario entirely - there can only ever be one pending deposit at a time per user.
+- `wallet/page.tsx:533-605` - Resume banner is now global (above tabs), so it's visible regardless of which tab the user is on. The `depositHistory` query is enabled unconditionally (`enabled` removed) so the banner always has data.
 
 ---
 
@@ -232,11 +232,11 @@ const { data: depositHistory, ... } = useQuery({
 ```
 
 **Fix Applied:**
-- `wallet/page.tsx:301-308` — Removed `enabled: tab === 'deposit'` from the `depositHistory` query. Now fetches unconditionally with `refetchInterval: depositResult ? 10_000 : 60_000`. The resume banner at line 533 is rendered BEFORE the tab switcher, so it appears on both "Transaction History" and "Deposit Credits" tabs.
+- `wallet/page.tsx:301-308` - Removed `enabled: tab === 'deposit'` from the `depositHistory` query. Now fetches unconditionally with `refetchInterval: depositResult ? 10_000 : 60_000`. The resume banner at line 533 is rendered BEFORE the tab switcher, so it appears on both "Transaction History" and "Deposit Credits" tabs.
 
 ---
 
-## 🟢 MEDIUM — UI/UX Gaps
+## 🟢 MEDIUM - UI/UX Gaps
 
 ### Gap 8: PayPal Deposit History Item Has No "Continue" Link
 
@@ -320,7 +320,7 @@ if (effectiveExpiredAt === 0) return <span className="text-zinc-500">Expires soo
 2. Doesn't complete payment within 3 hours
 3. Order expires at PayPal
 4. Deposit remains PENDING in our database forever (until user cancels or admin intervenes)
-5. User tries to resume — PayPal shows "This order has expired"
+5. User tries to resume - PayPal shows "This order has expired"
 
 **Fix Applied:**
 - Added `@Cron(CronExpression.EVERY_5_MINUTES) cancelExpiredPayPalDeposits()` in `paypal.service.ts`.
@@ -378,7 +378,7 @@ await tx.deposit.updateMany({
 });
 ```
 
-But `cancelDeposit` used `update` (not `updateMany`) with no status precondition — last write wins.
+But `cancelDeposit` used `update` (not `updateMany`) with no status precondition - last write wins.
 
 **Fix Applied:**
 - `cancelDeposit()` now uses `updateMany` with `{ id, status: { in: [PENDING, PROCESSING] } }` atomic guard.
@@ -413,13 +413,13 @@ if (deposit.method === DepositMethod.PAYMONGO && deposit.paymentRef) {
 }
 ```
 
-**Missing:** PayPal orders are not voided on cancel. If user cancels deposit but then later clicks the PayPal approval URL, they can still pay. The payment would arrive via webhook but the deposit is CANCELLED — webhook would be ignored.
+**Missing:** PayPal orders are not voided on cancel. If user cancels deposit but then later clicks the PayPal approval URL, they can still pay. The payment would arrive via webhook but the deposit is CANCELLED - webhook would be ignored.
 
 **Fix:** On cancel, call PayPal API to void the order if it's still `CREATED`/`APPROVED`.
 
 ---
 
-## 🟢 MEDIUM — Missing Edge Cases
+## 🟢 MEDIUM - Missing Edge Cases
 
 ### Gap 14: No "Already have a pending deposit?" Warning
 
@@ -431,7 +431,7 @@ if (deposit.method === DepositMethod.PAYMONGO && deposit.paymentRef) {
 2. User creates PayMongo Deposit B → doesn't pay
 3. User creates PayMongo Deposit C → pays
 4. Now has 3 PENDING deposits, 2 of which will expire
-5. The "Resume" banner only shows the newest (Deposit C) — good
+5. The "Resume" banner only shows the newest (Deposit C) - good
 6. But Deposit A and B clutter the history and waste DB rows
 
 **Fix:** Before initiating a new deposit, warn if user already has a pending deposit of the same method. Offer to resume existing instead.
@@ -497,22 +497,22 @@ useSocketEvent('deposit:updated', (payload) => {
 
 ## Recommended Fix Order
 
-### Phase A — Critical Fixes (Must Do)
-1. **Store PayPal approval URL in `gatewayData`** — enables resume
-2. **Add PayPal and Crypto to resume banner** — fixes orphaned deposits
-3. **Add "Continue" links to deposit history** — fallback resume path
-4. **Fix cancel mutation to not destroy unrelated state** — prevents UX destruction
+### Phase A - Critical Fixes (Must Do)
+1. **Store PayPal approval URL in `gatewayData`** - enables resume
+2. **Add PayPal and Crypto to resume banner** - fixes orphaned deposits
+3. **Add "Continue" links to deposit history** - fallback resume path
+4. **Fix cancel mutation to not destroy unrelated state** - prevents UX destruction
 
-### Phase B — High Priority
-5. **Persist deposit form state to sessionStorage** — survives refresh/navigation
-6. **Protect PayPal return handler with `sessionStorage` flag** — prevents double-fire across sessions
-7. **Enable deposit history query on both tabs** — supports global resume banner
+### Phase B - High Priority
+5. **Persist deposit form state to sessionStorage** - survives refresh/navigation
+6. **Protect PayPal return handler with `sessionStorage` flag** - prevents double-fire across sessions
+7. **Enable deposit history query on both tabs** - supports global resume banner
 
-### Phase C — Polish & Hardening
-8. **Add PayPal order expiry cron** — auto-cancel stale orders
-9. **Fix cancel race with `updateMany`** — prevents credit leaks
-10. **Void PayPal orders on cancel** — prevents late payments
-11. **Warn before creating duplicate pending deposits** — reduces clutter
+### Phase C - Polish & Hardening
+8. **Add PayPal order expiry cron** - auto-cancel stale orders
+9. **Fix cancel race with `updateMany`** - prevents credit leaks
+10. **Void PayPal orders on cancel** - prevents late payments
+11. **Warn before creating duplicate pending deposits** - reduces clutter
 
 ---
 
@@ -536,7 +536,7 @@ User → /wallet (Deposit tab)
     → SUCCESS: User can resume
 ```
 
-### PayPal Flow (Current — BROKEN)
+### PayPal Flow (Current - BROKEN)
 ```
 User → /wallet (Deposit tab)
   → Select package → Step 2
@@ -558,7 +558,7 @@ User → /wallet (Deposit tab)
     → FAILURE: User is dead-ended
 ```
 
-### Crypto Flow (Current — PARTIAL, Auto mode fixed 2026-06-14)
+### Crypto Flow (Current - PARTIAL, Auto mode fixed 2026-06-14)
 ```
 User → /wallet (Deposit tab)
   → Select package → Step 2
@@ -580,9 +580,9 @@ User → /wallet (Deposit tab)
     → OK: User has multiple paths to resume (banner, history, sessionStorage)
 ```
 
-**Bug fixed (2026-06-14):** `isAvailable` in `useEvmWallet.ts` was a static boolean evaluated once at render time. If `window.ethereum` was injected asynchronously (common with MetaMask), `isAvailable` remained `false` and the "Connect Wallet" button stayed disabled — auto mode was completely broken. Fix: reactive `useState` + EIP-6963 provider discovery (`eip6963:announceProvider` / `eip6963:requestProvider`) + legacy `ethereum#initialized` event listener + 5-second polling fallback. Hook now also stores active provider in a `useRef` and attaches `accountsChanged`/`chainChanged` listeners to keep React state in sync.
+**Bug fixed (2026-06-14):** `isAvailable` in `useEvmWallet.ts` was a static boolean evaluated once at render time. If `window.ethereum` was injected asynchronously (common with MetaMask), `isAvailable` remained `false` and the "Connect Wallet" button stayed disabled - auto mode was completely broken. Fix: reactive `useState` + EIP-6963 provider discovery (`eip6963:announceProvider` / `eip6963:requestProvider`) + legacy `ethereum#initialized` event listener + 5-second polling fallback. Hook now also stores active provider in a `useRef` and attaches `accountsChanged`/`chainChanged` listeners to keep React state in sync.
 
-**UI update (2026-06-14):** Branded wallet selection grid implemented. When multiple wallets are detected via EIP-6963, each is shown with its name and icon in a 2-column grid. User must explicitly click to connect — prevents random auto-connect when multiple extensions are installed. Legacy `window.ethereum` falls back to generic "Connect Wallet" button.
+**UI update (2026-06-14):** Branded wallet selection grid implemented. When multiple wallets are detected via EIP-6963, each is shown with its name and icon in a 2-column grid. User must explicitly click to connect - prevents random auto-connect when multiple extensions are installed. Legacy `window.ethereum` falls back to generic "Connect Wallet" button.
 
 ---
 
@@ -590,7 +590,7 @@ User → /wallet (Deposit tab)
 
 ## Global Real-Time State Transition Audit
 
-**Scope:** Every deposit-related state change should propagate interactively across the entire application — no manual refresh, no tab switching required.
+**Scope:** Every deposit-related state change should propagate interactively across the entire application - no manual refresh, no tab switching required.
 
 **Current Mechanism:** Socket.io events `deposit:updated` and `wallet:updated` emitted by backend, consumed via `useSocketEvent` hook on frontend.
 
@@ -598,7 +598,7 @@ User → /wallet (Deposit tab)
 
 ---
 
-### 🔴 CRITICAL — Missing Real-Time Listeners Project-Wide
+### 🔴 CRITICAL - Missing Real-Time Listeners Project-Wide
 
 #### Gap 16: Dashboard Credit Balance Stale
 
@@ -617,15 +617,15 @@ User → /wallet (Deposit tab)
 1. Open `/dashboard` in Tab A
 2. Open `/wallet` in Tab B
 3. Complete a deposit in Tab B
-4. Watch Tab A — balance does NOT update automatically
+4. Watch Tab A - balance does NOT update automatically
 
 **All affected pages:**
-- `/dashboard` — credit balance card, campaign creation CTA
-- `/campaigns` — "Create Campaign" button availability (checks balance)
-- `/campaigns/create` — fee preview (needs current balance to show "you will have X left")
-- Header/navbar — if it shows a credit balance badge
-- `/profile` or `/settings` — lifetime stats
-- `/wallet` (Transaction History tab) — only Deposit tab has socket listeners; History tab does not
+- `/dashboard` - credit balance card, campaign creation CTA
+- `/campaigns` - "Create Campaign" button availability (checks balance)
+- `/campaigns/create` - fee preview (needs current balance to show "you will have X left")
+- Header/navbar - if it shows a credit balance badge
+- `/profile` or `/settings` - lifetime stats
+- `/wallet` (Transaction History tab) - only Deposit tab has socket listeners; History tab does not
 
 ---
 
@@ -642,10 +642,10 @@ User → /wallet (Deposit tab)
 5. Same for `/admin/revenue`, `/admin/abuse`, `/admin/deposits`
 
 **Affected admin pages:**
-- `/admin/finances` — "Fiat Revenue", "By Payment Method", totals
-- `/admin/revenue` — "Cash Flow" cards, daily breakdown table
-- `/admin/deposits` — deposit list table (if exists)
-- `/admin/abuse` — deposit-related abuse signals (volume spikes)
+- `/admin/finances` - "Fiat Revenue", "By Payment Method", totals
+- `/admin/revenue` - "Cash Flow" cards, daily breakdown table
+- `/admin/deposits` - deposit list table (if exists)
+- `/admin/abuse` - deposit-related abuse signals (volume spikes)
 
 ---
 
@@ -670,7 +670,7 @@ User → /wallet (Deposit tab)
 **File:** `apps/web/src/app/(dashboard)/wallet/page.tsx:297-304`  
 **Root Cause:** The `depositHistory` query has `refetchInterval` but ONLY when `tab === 'deposit'` AND only inside the Deposit tab content. The Transaction History tab has NO socket listener for `deposit:updated`.
 
-Wait — actually looking at the code:
+Wait - actually looking at the code:
 ```tsx
 const { data: depositHistory, ... } = useQuery({
   queryKey: ['wallet', 'deposits', depPage],
@@ -687,15 +687,15 @@ useSocketEvent('deposit:updated', (payload) => {
 });
 ```
 
-However, `invalidateQueries` only marks as stale — it doesn't force a refetch if the query is not actively being rendered (due to `enabled: tab === 'deposit'`). When user switches to the Deposit tab later, it WILL refetch the stale data. So this is partially OK but not instant.
+However, `invalidateQueries` only marks as stale - it doesn't force a refetch if the query is not actively being rendered (due to `enabled: tab === 'deposit'`). When user switches to the Deposit tab later, it WILL refetch the stale data. So this is partially OK but not instant.
 
 **Actual gap:** On the Transaction History tab, `txData` has `refetchInterval: 60_000` but no socket invalidation. A deposit completion doesn't immediately show a new transaction in the history.
 
-Wait — `deposit:updated` handler calls `invalidateQueries({ queryKey: ['wallet', 'deposits'] })` but NOT `['wallet', 'transactions']`. So the Transaction History doesn't get invalidated when a deposit completes.
+Wait - `deposit:updated` handler calls `invalidateQueries({ queryKey: ['wallet', 'deposits'] })` but NOT `['wallet', 'transactions']`. So the Transaction History doesn't get invalidated when a deposit completes.
 
 ---
 
-### 🟡 HIGH — Incomplete Event Emission Coverage
+### 🟡 HIGH - Incomplete Event Emission Coverage
 
 #### Gap 20: `wallet:updated` Not Emitted on All Balance Changes
 
@@ -728,16 +728,16 @@ this.eventsService.emitToUser(userId, 'deposit:updated', { depositId, status: De
 **Problem:** Frontend receives `{ depositId, status }` but doesn't know WHICH fields changed. It must refetch the entire deposit history.
 
 **Missing data that would enable optimistic UI updates:**
-- `creditsAwarded` — to immediately update balance display
-- `completedAt` — to show completion timestamp
-- `amountFiat` / `currency` — for transaction history rendering
-- `paymentRef` — for detail view
+- `creditsAwarded` - to immediately update balance display
+- `completedAt` - to show completion timestamp
+- `amountFiat` / `currency` - for transaction history rendering
+- `paymentRef` - for detail view
 
 **Impact:** Frontend has no choice but to call `invalidateQueries` → full refetch. With rich payloads, it could do targeted updates.
 
 ---
 
-### 🟢 MEDIUM — UI Transition Gaps
+### 🟢 MEDIUM - UI Transition Gaps
 
 #### Gap 22: No Visual Transition When Deposit Completes
 
@@ -806,44 +806,44 @@ During capture (which takes 1-3 seconds), there's no loading indicator. The page
 
 ## Recommended Fix Order (Combined)
 
-### Phase A — Critical (User Dead-Ends) ✅ FIXED 2026-06-13
+### Phase A - Critical (User Dead-Ends) ✅ FIXED 2026-06-13
 
 | # | Fix | Evidence |
 |---|-----|----------|
-| 1 | **Store PayPal approval URL in `gatewayData`** | `apps/api/src/modules/paypal/paypal.service.ts:110-116` — `createOrder()` now updates deposit with `gatewayData: { approvalUrl, mode: cfg.mode, createdAt }` alongside `paymentRef: orderId` |
-| 2 | **Add PayPal + Crypto to resume banner** | `apps/web/src/app/(dashboard)/wallet/page.tsx:533-605` — Banner now finds ANY pending/processing deposit with resumable data (PayMongo `checkoutUrl`, PayPal `approvalUrl`, or Crypto PENDING). Rendered ABOVE tabs so it's visible on both "Transaction History" and "Deposit Credits" tabs |
-| 3 | **Add "Continue" links to deposit history** | `apps/web/src/app/(dashboard)/wallet/page.tsx:1084-1129` — History items now show: "Continue to PayMongo" (with countdown), "Continue to PayPal", or "View Payment Instructions" (crypto) depending on method and pending status |
-| 4 | **Fix cancel mutation destroying unrelated state** | `apps/web/src/app/(dashboard)/wallet/page.tsx:383-391` — `onSuccess` now checks `depositResult?.deposit.id === depositId` before calling `resetDeposit()`. If `depositResult` is null (page refreshed), form state is preserved |
-| 5 | **Add `wallet:updated` listeners to Dashboard** | `apps/web/src/app/(dashboard)/dashboard/page.tsx:77-86` — Added `useSocketEvent('wallet:updated')` and `useSocketEvent('deposit:updated')` that invalidate `['wallet']`, `['my-stats']`, `['wallet','transactions']`, `['wallet','deposits']` |
-| 6 | **Global resume banner (visible on both tabs)** | `apps/web/src/app/(dashboard)/wallet/page.tsx:301-308` — `depositHistory` query no longer has `enabled: tab === 'deposit'`; fetches unconditionally. Banner is rendered above the tab switcher so it's visible regardless of active tab |
-| 7 | **Block duplicate pending deposits** | `apps/api/src/modules/wallet/wallet.service.ts:305-318` — `initiateDeposit()` rejects if user already has ANY `PENDING` or `PROCESSING` deposit. Eliminates the "multiple pending deposits" problem entirely |
-| 8 | **PayPal cancel: best-effort void + backend rejection** | `apps/api/src/modules/paypal/paypal.service.ts:220-259` — `cancelOrder()` fetches PayPal order status and logs it. `apps/api/src/modules/wallet/wallet.service.ts:484-491` — `cancelDeposit()` calls `cancelOrder()` for PayPal deposits. `captureOrder()` already rejects CANCELLED deposits at line 133-135 |
+| 1 | **Store PayPal approval URL in `gatewayData`** | `apps/api/src/modules/paypal/paypal.service.ts:110-116` - `createOrder()` now updates deposit with `gatewayData: { approvalUrl, mode: cfg.mode, createdAt }` alongside `paymentRef: orderId` |
+| 2 | **Add PayPal + Crypto to resume banner** | `apps/web/src/app/(dashboard)/wallet/page.tsx:533-605` - Banner now finds ANY pending/processing deposit with resumable data (PayMongo `checkoutUrl`, PayPal `approvalUrl`, or Crypto PENDING). Rendered ABOVE tabs so it's visible on both "Transaction History" and "Deposit Credits" tabs |
+| 3 | **Add "Continue" links to deposit history** | `apps/web/src/app/(dashboard)/wallet/page.tsx:1084-1129` - History items now show: "Continue to PayMongo" (with countdown), "Continue to PayPal", or "View Payment Instructions" (crypto) depending on method and pending status |
+| 4 | **Fix cancel mutation destroying unrelated state** | `apps/web/src/app/(dashboard)/wallet/page.tsx:383-391` - `onSuccess` now checks `depositResult?.deposit.id === depositId` before calling `resetDeposit()`. If `depositResult` is null (page refreshed), form state is preserved |
+| 5 | **Add `wallet:updated` listeners to Dashboard** | `apps/web/src/app/(dashboard)/dashboard/page.tsx:77-86` - Added `useSocketEvent('wallet:updated')` and `useSocketEvent('deposit:updated')` that invalidate `['wallet']`, `['my-stats']`, `['wallet','transactions']`, `['wallet','deposits']` |
+| 6 | **Global resume banner (visible on both tabs)** | `apps/web/src/app/(dashboard)/wallet/page.tsx:301-308` - `depositHistory` query no longer has `enabled: tab === 'deposit'`; fetches unconditionally. Banner is rendered above the tab switcher so it's visible regardless of active tab |
+| 7 | **Block duplicate pending deposits** | `apps/api/src/modules/wallet/wallet.service.ts:305-318` - `initiateDeposit()` rejects if user already has ANY `PENDING` or `PROCESSING` deposit. Eliminates the "multiple pending deposits" problem entirely |
+| 8 | **PayPal cancel: best-effort void + backend rejection** | `apps/api/src/modules/paypal/paypal.service.ts:220-259` - `cancelOrder()` fetches PayPal order status and logs it. `apps/api/src/modules/wallet/wallet.service.ts:484-491` - `cancelDeposit()` calls `cancelOrder()` for PayPal deposits. `captureOrder()` already rejects CANCELLED deposits at line 133-135 |
 
 **Additional fixes in this commit:**
-- `apps/api/src/modules/wallet/wallet.service.ts:351-370` — Crypto deposits now persist instructions (`walletAddress`, `network`, `amount`, `token`) in `gatewayData` on creation
-- `apps/web/src/app/(dashboard)/wallet/page.tsx:251-258` — Socket handler now also invalidates `['wallet','transactions']` so Transaction History tab updates immediately
-- `apps/web/src/app/(dashboard)/wallet/page.tsx:262-274` — `visibilitychange` handler refetches ALL wallet queries when tab returns from background
-- `apps/api/src/modules/paypal/paypal.service.ts:137-158` — Atomic `PENDING→PROCESSING` claim prevents `ORDER_ALREADY_CAPTURED` race condition
+- `apps/api/src/modules/wallet/wallet.service.ts:351-370` - Crypto deposits now persist instructions (`walletAddress`, `network`, `amount`, `token`) in `gatewayData` on creation
+- `apps/web/src/app/(dashboard)/wallet/page.tsx:251-258` - Socket handler now also invalidates `['wallet','transactions']` so Transaction History tab updates immediately
+- `apps/web/src/app/(dashboard)/wallet/page.tsx:262-274` - `visibilitychange` handler refetches ALL wallet queries when tab returns from background
+- `apps/api/src/modules/paypal/paypal.service.ts:137-158` - Atomic `PENDING→PROCESSING` claim prevents `ORDER_ALREADY_CAPTURED` race condition
 
-### Phase B — High Priority (Incomplete Propagation)
-1. **Persist deposit form state to `sessionStorage`** — survives refresh
-2. ~~**Protect PayPal return handler**~~ ✅ Done — atomic backend claim handles this
-3. **Emit `wallet:updated` from ALL balance mutations** — full coverage
+### Phase B - High Priority (Incomplete Propagation)
+1. **Persist deposit form state to `sessionStorage`** - survives refresh
+2. ~~**Protect PayPal return handler**~~ ✅ Done - atomic backend claim handles this
+3. **Emit `wallet:updated` from ALL balance mutations** - full coverage
 4. ~~**Add `['wallet', 'transactions']` invalidation**~~ ✅ Done in Phase A
 5. ~~**Enable deposit history query on both tabs**~~ ✅ Done in Phase A
 
-### Phase C — Polish & Hardening
-1. **Add PayPal order expiry cron** — auto-cancel stale orders
-2. **Fix cancel race with `updateMany`** — prevents credit leaks
-3. ~~**Void PayPal orders on cancel**~~ ✅ Done — `cancelOrder()` logs status; backend rejects capture for CANCELLED
-4. **Add toast notifications** — completion/failure feedback
-5. **Add loading states** — capture/processing indicators
+### Phase C - Polish & Hardening
+1. **Add PayPal order expiry cron** - auto-cancel stale orders
+2. **Fix cancel race with `updateMany`** - prevents credit leaks
+3. ~~**Void PayPal orders on cancel**~~ ✅ Done - `cancelOrder()` logs status; backend rejects capture for CANCELLED
+4. **Add toast notifications** - completion/failure feedback
+5. **Add loading states** - capture/processing indicators
 
 ---
 
 ## Event Emission Audit (Backend)
 
-### `deposit:updated` — Who emits it?
+### `deposit:updated` - Who emits it?
 
 | File | Method | When | Payload |
 |------|--------|------|---------|
@@ -855,12 +855,12 @@ During capture (which takes 1-3 seconds), there's no loading indicator. The page
 | `paypal.service.ts` | `processWebhookEvent` | PAYMENT.CAPTURE.DENIED | `{ depositId, status: 'FAILED' }` |
 | `paypal.service.ts` | `processWebhookEvent` | CHECKOUT.ORDER.VOIDED | `{ depositId, status: 'CANCELLED' }` |
 
-### `wallet:updated` — Who emits it?
+### `wallet:updated` - Who emits it?
 
 | File | Method | When |
 |------|--------|------|
 | `wallet.service.ts` | `completeDeposit` | After wallet balance updated |
-| `wallet.service.ts` | (others?) | ❌ Not audited — likely missing |
+| `wallet.service.ts` | (others?) | ❌ Not audited - likely missing |
 
 ### Missing emissions to audit:
 - `wallet.service.ts:deductForCampaign`
@@ -880,20 +880,20 @@ During capture (which takes 1-3 seconds), there's no loading indicator. The page
 | File | Listens? | Action |
 |------|----------|--------|
 | `wallet/page.tsx` | ✅ Yes | Resets deposit form if matching, invalidates queries |
-| `dashboard/page.tsx` | ❌ No | — |
-| `campaigns/create/page.tsx` | ❌ No | — |
-| `campaigns/page.tsx` | ❌ No | — |
-| `admin/finances/page.tsx` | ❌ No | — |
-| `admin/revenue/page.tsx` | ❌ No | — |
-| `admin/abuse/page.tsx` | ❌ No | — |
-| Any header/nav component | ❌ No | — |
+| `dashboard/page.tsx` | ❌ No | - |
+| `campaigns/create/page.tsx` | ❌ No | - |
+| `campaigns/page.tsx` | ❌ No | - |
+| `admin/finances/page.tsx` | ❌ No | - |
+| `admin/revenue/page.tsx` | ❌ No | - |
+| `admin/abuse/page.tsx` | ❌ No | - |
+| Any header/nav component | ❌ No | - |
 
 ### Who listens to `wallet:updated`?
 
 | File | Listens? | Action |
 |------|----------|--------|
 | `wallet/page.tsx` | ✅ Yes | Invalidates `['wallet', 'me']` |
-| Every other page | ❌ No | — |
+| Every other page | ❌ No | - |
 
 ---
 

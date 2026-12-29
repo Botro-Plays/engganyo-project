@@ -1,8 +1,8 @@
-# Sprint 1: VIP Tiers — Integration Strategy & Risk Analysis
+# Sprint 1: VIP Tiers - Integration Strategy & Risk Analysis
 
 > **Status:** ✅ IMPLEMENTED | All tasks complete | CI clean | Ready for production
 >
-> **Verdict: ✅ Sprint 1 is safe to implement.** — *Verified: implemented with zero breaking changes.*
+> **Verdict: ✅ Sprint 1 is safe to implement.** - *Verified: implemented with zero breaking changes.*
 
 ---
 
@@ -12,7 +12,7 @@ After reviewing every integration point across the backend (schema, services, co
 
 - **Zero breaking schema changes.** All additions are new tables or nullable fields with defaults.
 - **Zero breaking API changes.** New endpoints only; existing endpoints get additive response fields.
-- **One frontend type expansion** (`AuthUser`, `GamStats`, `MyStats`) — additive only.
+- **One frontend type expansion** (`AuthUser`, `GamStats`, `MyStats`) - additive only.
 - **Existing trust gate system remains untouched.** VIP tiers complement, do not replace, `TrustScore`.
 - **Existing fee calculation remains untouched.** VIP discounts stack on top of volume discounts.
 
@@ -20,7 +20,7 @@ After reviewing every integration point across the backend (schema, services, co
 
 ## 2. Existing System Inventory
 
-### 2.1 Database — `User` Model Fields (Relevant to Sprint 1)
+### 2.1 Database - `User` Model Fields (Relevant to Sprint 1)
 
 ```prisma
 model User {
@@ -146,7 +146,7 @@ model User {
 | `/profile` | Auth store | Profile card |
 | `/u/:username` | Public user query | Public profile |
 
-**All receive additive fields — no breaking changes.**
+**All receive additive fields - no breaking changes.**
 
 ---
 
@@ -180,11 +180,11 @@ model User {
 ```
 
 **Why non-breaking:**
-- `vp` has `@default(0)` — existing users auto-get 0.
-- `vipTierId` is nullable — existing users auto-get `null`.
-- `VipTier` is a new table — zero impact on existing queries.
+- `vp` has `@default(0)` - existing users auto-get 0.
+- `vipTierId` is nullable - existing users auto-get `null`.
+- `VipTier` is a new table - zero impact on existing queries.
 
-**Migration:** `npx prisma migrate dev --name add_vip_tiers` — fully additive, no data loss.
+**Migration:** `npx prisma migrate dev --name add_vip_tiers` - fully additive, no data loss.
 
 ---
 
@@ -223,7 +223,7 @@ This creates: `GamificationService → WalletService → GamificationService` (c
 Add `forwardRef` to **both** sides:
 
 ```typescript
-// gamification.service.ts — MODIFY constructor
+// gamification.service.ts - MODIFY constructor
 constructor(
   private readonly prisma: PrismaService,
   private readonly redisService: RedisService,
@@ -235,7 +235,7 @@ constructor(
 ```
 
 ```typescript
-// wallet.service.ts — MODIFY constructor
+// wallet.service.ts - MODIFY constructor
 constructor(
   private readonly prisma: PrismaService,
   private readonly currency: CurrencyService,
@@ -251,7 +251,7 @@ constructor(
 ) {}
 ```
 
-**Risk:** MEDIUM — `forwardRef` is already used in this codebase (WalletModule ↔ PayPalModule), but this is the first three-way circular dependency. Must verify module exports are correct.
+**Risk:** MEDIUM - `forwardRef` is already used in this codebase (WalletModule ↔ PayPalModule), but this is the first three-way circular dependency. Must verify module exports are correct.
 
 **Verification:** After adding `forwardRef`, run `npm run build --workspace=apps/api`. If NestJS starts without `Nest can't resolve dependencies` error, the circular dependency is resolved.
 
@@ -265,7 +265,7 @@ constructor(
 
 **Change:** After `awardXp()`, call `gamificationService.awardVp(userId, 1, 'task_verified')`.
 
-**Location:** `apps/api/src/modules/tasks/tasks.service.ts` — both auto-verify and manual-review paths.
+**Location:** `apps/api/src/modules/tasks/tasks.service.ts` - both auto-verify and manual-review paths.
 
 ### 5.2 Deposit Completion → VP Award
 
@@ -273,7 +273,7 @@ constructor(
 
 **Change:** After transaction creation, call `gamificationService.awardVp(userId, Math.round(amountFiat * 10), 'deposit_completed')`.
 
-**Location:** `apps/api/src/modules/wallet/wallet.service.ts` — inside `completeDeposit()`.
+**Location:** `apps/api/src/modules/wallet/wallet.service.ts` - inside `completeDeposit()`.
 
 **Note:** This is where the circular dependency arises. `forwardRef` required.
 
@@ -283,7 +283,7 @@ constructor(
 
 **Change:** After `awardXp()`, award VP based on streak milestone.
 
-**Location:** `apps/api/src/modules/gamification/gamification.service.ts` — inside `claimDailyReward()`.
+**Location:** `apps/api/src/modules/gamification/gamification.service.ts` - inside `claimDailyReward()`.
 
 | Streak Day | VP Award |
 |-----------|----------|
@@ -298,7 +298,7 @@ constructor(
 
 **Change:** When `leveledUp` is true, award `20 * newLevel` VP.
 
-**Location:** `apps/api/src/modules/gamification/gamification.service.ts` — inside `awardXp()`.
+**Location:** `apps/api/src/modules/gamification/gamification.service.ts` - inside `awardXp()`.
 
 ### 5.5 Campaign Creation → VP Award
 
@@ -306,7 +306,7 @@ constructor(
 
 **Change:** After successful creation, award 5 VP.
 
-**Location:** `apps/api/src/modules/campaigns/campaigns.service.ts` — inside `create()`.
+**Location:** `apps/api/src/modules/campaigns/campaigns.service.ts` - inside `create()`.
 
 **Note:** `CampaignsService` does NOT currently inject `GamificationService`. This is a **one-way dependency** (no circular). Safe to add directly.
 
@@ -332,7 +332,7 @@ if (dailyLimit !== undefined) {
 }
 ```
 
-**Risk:** MEDIUM — changes who can accept tasks. Needs unit tests for each tier.
+**Risk:** MEDIUM - changes who can accept tasks. Needs unit tests for each tier.
 
 ### 5.7 Fee Discount
 
@@ -353,7 +353,7 @@ if (userId) {
 }
 ```
 
-**Risk:** MEDIUM — affects revenue. Min 1% floor prevents zero-fee campaigns.
+**Risk:** MEDIUM - affects revenue. Min 1% floor prevents zero-fee campaigns.
 
 ---
 
@@ -362,7 +362,7 @@ if (userId) {
 ### 6.1 Type Changes (Additive Only)
 
 ```typescript
-// types/index.ts — ADD
+// types/index.ts - ADD
 export interface VipTierInfo {
   name: string;
   level: number;
@@ -401,7 +401,7 @@ export interface MyStats {
 }
 ```
 
-**Risk:** LOW — TypeScript will catch any mismatches at compile time.
+**Risk:** LOW - TypeScript will catch any mismatches at compile time.
 
 ### 6.2 Auth Store Cache Invalidation
 
@@ -474,17 +474,17 @@ if (user.data) {
 
 ### Unit Tests (Required Before Merge)
 
-- [ ] `awardVp()` — basic increment, no tier change
-- [ ] `awardVp()` — tier upgrade, event emitted
-- [ ] `awardVp()` — already at max tier, no change
-- [ ] `getUserVipTier()` — VP = 0 returns null
-- [ ] `getUserVipTier()` — VP = 100 returns Bronze
-- [ ] Task limit — Bronze user gets +5 bonus
-- [ ] Task limit — no tier, default limit
-- [ ] Fee calc — Gold user gets 15% discount
-- [ ] Fee calc — no tier, base rate
-- [ ] Fee calc — VIP + volume discount, takes lowest rate
-- [ ] `completeDeposit()` — $5 deposit = 50 VP
+- [ ] `awardVp()` - basic increment, no tier change
+- [ ] `awardVp()` - tier upgrade, event emitted
+- [ ] `awardVp()` - already at max tier, no change
+- [ ] `getUserVipTier()` - VP = 0 returns null
+- [ ] `getUserVipTier()` - VP = 100 returns Bronze
+- [ ] Task limit - Bronze user gets +5 bonus
+- [ ] Task limit - no tier, default limit
+- [ ] Fee calc - Gold user gets 15% discount
+- [ ] Fee calc - no tier, base rate
+- [ ] Fee calc - VIP + volume discount, takes lowest rate
+- [ ] `completeDeposit()` - $5 deposit = 50 VP
 
 ### Build Verification
 
@@ -539,23 +539,23 @@ const DEFAULT_VIP_TIERS = [
 
 ### Backend (8 files)
 
-1. `apps/api/prisma/schema.prisma` — Add `VipTier` table, extend `User`
-2. `apps/api/prisma/migrations/xxxx_add_vip_tiers/migration.sql` — Auto-generated
-3. `apps/api/src/modules/gamification/gamification.service.ts` — Add `awardVp`, `getUserVipTier`, `getVipStatus`, seed, extend `getMyStats`
-4. `apps/api/src/modules/gamification/gamification.controller.ts` — Add `GET /gamification/vip`
-5. `apps/api/src/modules/tasks/tasks.service.ts` — Wire VP award on task completion, read VIP for limit override
-6. `apps/api/src/modules/campaigns/campaigns.service.ts` — Wire VP award on campaign creation, add VIP discount
-7. `apps/api/src/modules/wallet/wallet.service.ts` — Wire VP award on deposit completion, add `forwardRef`
-8. `apps/api/src/modules/auth/auth.service.ts` — Extend `SafeUser` + `sanitizeUser()`
+1. `apps/api/prisma/schema.prisma` - Add `VipTier` table, extend `User`
+2. `apps/api/prisma/migrations/xxxx_add_vip_tiers/migration.sql` - Auto-generated
+3. `apps/api/src/modules/gamification/gamification.service.ts` - Add `awardVp`, `getUserVipTier`, `getVipStatus`, seed, extend `getMyStats`
+4. `apps/api/src/modules/gamification/gamification.controller.ts` - Add `GET /gamification/vip`
+5. `apps/api/src/modules/tasks/tasks.service.ts` - Wire VP award on task completion, read VIP for limit override
+6. `apps/api/src/modules/campaigns/campaigns.service.ts` - Wire VP award on campaign creation, add VIP discount
+7. `apps/api/src/modules/wallet/wallet.service.ts` - Wire VP award on deposit completion, add `forwardRef`
+8. `apps/api/src/modules/auth/auth.service.ts` - Extend `SafeUser` + `sanitizeUser()`
 
 ### Frontend (6 files)
 
-9. `apps/web/src/types/index.ts` — Add `VipTierInfo`, extend `User`, `GamStats`, `MyStats`
-10. `apps/web/src/store/auth.store.ts` — Extend `AuthUser`, handle cache migration
-11. `apps/web/src/app/(dashboard)/profile/page.tsx` — Add VIP badge + progress bar
-12. `apps/web/src/app/(dashboard)/users/[username]/page.tsx` — Add VIP badge (read-only)
-13. `apps/web/src/app/(dashboard)/dashboard/page.tsx` — Add VP card to stats grid
-14. `apps/web/src/app/(dashboard)/leaderboard/page.tsx` — Optional: add VP column
+9. `apps/web/src/types/index.ts` - Add `VipTierInfo`, extend `User`, `GamStats`, `MyStats`
+10. `apps/web/src/store/auth.store.ts` - Extend `AuthUser`, handle cache migration
+11. `apps/web/src/app/(dashboard)/profile/page.tsx` - Add VIP badge + progress bar
+12. `apps/web/src/app/(dashboard)/users/[username]/page.tsx` - Add VIP badge (read-only)
+13. `apps/web/src/app/(dashboard)/dashboard/page.tsx` - Add VP card to stats grid
+14. `apps/web/src/app/(dashboard)/leaderboard/page.tsx` - Optional: add VP column
 
 **Total: 14 files modified, 0 files deleted, 0 breaking changes.**
 

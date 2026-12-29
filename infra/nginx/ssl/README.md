@@ -2,7 +2,7 @@
 
 This directory is mounted into the nginx container at `/opt/engganyo-project/infra/nginx/ssl/`.
 
-Place these two files here **on the VPS only** — they are gitignored and must never be committed.
+Place these two files here **on the VPS only** - they are gitignored and must never be committed.
 
 | File | Description |
 |------|-------------|
@@ -14,7 +14,7 @@ Place these two files here **on the VPS only** — they are gitignored and must 
 1. Go to **Cloudflare Dashboard → engganyo.com → SSL/TLS → Origin Server**
 2. Click **Create Certificate**
 3. Select RSA 2048, add hostnames: `engganyo.com` and `*.engganyo.com`
-4. Set validity (15 years is fine — the cert is only trusted by Cloudflare)
+4. Set validity (15 years is fine - the cert is only trusted by Cloudflare)
 5. Download both files and save them here as `cert.pem` and `key.pem`
 
 ## On the VPS

@@ -355,7 +355,7 @@ describe('A11: JWT strategy requires ACTIVE status', () => {
 
       await expect(strategy.validate(accessPayload)).rejects.toBeInstanceOf(UnauthorizedException);
       expect(redisStub.del).toHaveBeenCalledWith('jwt:user:user-1');
-      // Must not fall through to the DB lookup — the cache rejection is final.
+      // Must not fall through to the DB lookup - the cache rejection is final.
       expect(prismaStub.user.findUnique).not.toHaveBeenCalled();
     },
   );

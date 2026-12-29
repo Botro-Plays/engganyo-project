@@ -1,4 +1,4 @@
-# Phase 4 — PayPal Deposit Implementation Scope
+# Phase 4 - PayPal Deposit Implementation Scope
 
 > **Status:** ✅ COMPLETE  
 > **Original estimate:** 2–3 days | **Actual time:** ~4 hours  
@@ -20,8 +20,8 @@ PayPal integration is **~70% already built**. Both backend service and frontend 
 |-----------|--------|-------|
 | `paypal.module.ts` | ✅ | Imported in `AppModule` |
 | `paypal.controller.ts` | ✅ | `POST /paypal/create-order`, `POST /paypal/capture/:orderId` |
-| `paypal.service.ts` | ✅ | `createOrder()` — creates PayPal order, stores `orderId` in `deposit.paymentRef` |
-| `paypal.service.ts` | ✅ | `captureOrder()` — captures order, validates amount, calls `walletService.completeDeposit()` |
+| `paypal.service.ts` | ✅ | `createOrder()` - creates PayPal order, stores `orderId` in `deposit.paymentRef` |
+| `paypal.service.ts` | ✅ | `captureOrder()` - captures order, validates amount, calls `walletService.completeDeposit()` |
 | Schema support | ✅ | `DepositMethod.PAYPAL`, `TransactionType.DEPOSIT_PAYPAL` already in enum |
 | Config keys | ✅ | `paypal_enabled`, `paypal_client_id`, `paypal_client_secret`, `paypal_mode` |
 
@@ -38,7 +38,7 @@ PayPal integration is **~70% already built**. Both backend service and frontend 
 
 ## What's Missing 🔧
 
-### 1. Frontend Return Handler (CRITICAL — blocks completion)
+### 1. Frontend Return Handler (CRITICAL - blocks completion)
 
 **Problem:** After user approves on PayPal, they are redirected to `/wallet?paypal=success&token=ORDER_ID`. The wallet page **does not read these query params** and never calls `POST /paypal/capture/:orderId`.
 
@@ -58,13 +58,13 @@ PayPal integration is **~70% already built**. Both backend service and frontend 
 - User refreshes page after success → must not re-capture (idempotent `completeDeposit` handles this)
 - User closes tab after approving but before capture → webhook (Item 2) handles async completion
 
-### 2. PayPal Webhook Handler (HIGH — needed for reliability)
+### 2. PayPal Webhook Handler (HIGH - needed for reliability)
 
 **Problem:** If user never returns to the site (closes tab after PayPal approval), the deposit stays PENDING forever. No webhook listens for PayPal `CHECKOUT.ORDER.APPROVED` or `PAYMENT.CAPTURE.COMPLETED`.
 
 **File:** `apps/api/src/modules/paypal/paypal.controller.ts` (new endpoint)  
 **Fix:**
-- Add `POST /webhooks/paypal` (public, no auth — PayPal calls it)
+- Add `POST /webhooks/paypal` (public, no auth - PayPal calls it)
 - Verify webhook signature using PayPal certificate / webhook ID
 - On `CHECKOUT.ORDER.APPROVED`:
   - Find deposit by `paymentRef` (order ID)
@@ -78,7 +78,7 @@ PayPal integration is **~70% already built**. Both backend service and frontend 
 **Config needed:**
 - Add `paypal_webhook_id` to `platformConfig` (for webhook signature verification)
 
-### 3. Idempotency Guard in `captureOrder` (MEDIUM — hardening)
+### 3. Idempotency Guard in `captureOrder` (MEDIUM - hardening)
 
 **Problem:** `captureOrder` calls PayPal API every time. If called twice (frontend + webhook), PayPal may reject the second capture with `ORDER_ALREADY_CAPTURED`. Current code doesn't handle this gracefully.
 
@@ -88,21 +88,21 @@ PayPal integration is **~70% already built**. Both backend service and frontend 
 - Catch `ORDER_ALREADY_CAPTURED` from PayPal → return success (deposit already done)
 - This makes capture idempotent
 
-### 4. Frontend Cancel Handling (LOW — UX polish)
+### 4. Frontend Cancel Handling (LOW - UX polish)
 
 **Problem:** If user cancels on PayPal, they return to `/wallet?paypal=cancel`. No UI feedback.
 
 **File:** `apps/web/src/app/(dashboard)/wallet/page.tsx`  
-**Fix:** Same as Item 1 — detect `paypal=cancel` and show toast.
+**Fix:** Same as Item 1 - detect `paypal=cancel` and show toast.
 
 ---
 
 ## Implementation Order
 
-1. **Frontend return handler** (Item 1) — unblocks the core flow immediately
-2. **Idempotency guard** (Item 3) — makes capture safe for retries
-3. **Webhook endpoint** (Item 2) — adds reliability for users who don't return
-4. **Cancel handling** (Item 4) — UX polish
+1. **Frontend return handler** (Item 1) - unblocks the core flow immediately
+2. **Idempotency guard** (Item 3) - makes capture safe for retries
+3. **Webhook endpoint** (Item 2) - adds reliability for users who don't return
+4. **Cancel handling** (Item 4) - UX polish
 
 ---
 

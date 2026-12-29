@@ -1,17 +1,17 @@
-# ENGGANYO — System Architecture
+# ENGGANYO - System Architecture
 
-> **Authoritative architecture documentation** — This document defines the system architecture, technology decisions, and architectural governance. All architectural changes should be documented here and referenced in CURRENT_DECISIONS.md.
+> **Authoritative architecture documentation** - This document defines the system architecture, technology decisions, and architectural governance. All architectural changes should be documented here and referenced in CURRENT_DECISIONS.md.
 >
 > **Related Documents**:
-> - [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md) — Product vision, business model, strategy
-> - [CURRENT_DECISIONS.md](./CURRENT_DECISIONS.md) — Architectural decisions, tradeoffs, migration plans
-> - [ROADMAP.md](./ROADMAP.md) — Development phases, priorities, immediate actions
+> - [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md) - Product vision, business model, strategy
+> - [CURRENT_DECISIONS.md](./CURRENT_DECISIONS.md) - Architectural decisions, tradeoffs, migration plans
+> - [ROADMAP.md](./ROADMAP.md) - Development phases, priorities, immediate actions
 
 ---
 
 ## Vision
 
-ENGGANYO is a **collaborative creator growth ecosystem** — a SaaS platform where real humans earn credits by completing engagement tasks (subscribing, following, liking) and spend credits to promote their own content, all within a trust-scored, gamified, moderated environment.
+ENGGANYO is a **collaborative creator growth ecosystem** - a SaaS platform where real humans earn credits by completing engagement tasks (subscribing, following, liking) and spend credits to promote their own content, all within a trust-scored, gamified, moderated environment.
 
 ---
 
@@ -211,7 +211,7 @@ Request → Rate Limiter → IP Analysis → Trust Score Check
 11. **2FA**: TOTP-based 2FA + backup codes for admin accounts. Enforced on all admin logins. PIN-protected sensitive actions.
 12. **Anti-Abuse**: Disposable email detection, progressive trust gates, task timing analysis, rapid-completion bot pattern detection, automated abuse flagging with auto-suspension.
 13. **Redis Caching**: Campaign browse (5m TTL), leaderboard (15m TTL), trust scores (1h TTL) via `ioredis`.
-14. **BullMQ Queues**: Email delivery, analytics snapshots, trust score recalculation — all async via Redis-backed queues.
+14. **BullMQ Queues**: Email delivery, analytics snapshots, trust score recalculation - all async via Redis-backed queues.
 
 **Security Gaps (See COMPREHENSIVE_AUDIT_2026-06-10.md for current status)**:
 - Anti-abuse IP tracking broken: `UserSession.ipAddress` never populated; `@Ip()` decorator returns proxy IP instead of real client IP
@@ -225,9 +225,9 @@ Request → Rate Limiter → IP Analysis → Trust Score Check
 - **Audit log** for all admin actions
 - **Optimistic locking** on wallet balance updates
 - **Database indexes** on all query-hot columns
-- **Integer credits** — never floats
-- **CUID2** primary keys — URL-safe, k-sortable
-- **Manual cascade deletion** for complex FK dependencies — raw SQL with explicit deletion order used when schema lacks `onDelete: Cascade` (see ADR-010 in CURRENT_DECISIONS.md)
+- **Integer credits** - never floats
+- **CUID2** primary keys - URL-safe, k-sortable
+- **Manual cascade deletion** for complex FK dependencies - raw SQL with explicit deletion order used when schema lacks `onDelete: Cascade` (see ADR-010 in CURRENT_DECISIONS.md)
 
 ---
 

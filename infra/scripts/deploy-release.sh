@@ -6,22 +6,22 @@ set -euo pipefail
 # Incident 2026-10: ~71 accumulated release images filled the 25GB VPS disk
 # mid-deploy. This section makes storage a first-class deploy gate:
 #
-#  - Preflight: refuse to pull when free space is below MIN_FREE_KB —
-#    after one safe prune pass — and fail BEFORE any release metadata is
+#  - Preflight: refuse to pull when free space is below MIN_FREE_KB -
+#    after one safe prune pass - and fail BEFORE any release metadata is
 #    written. A full disk can therefore never report a successful deploy.
 #  - Retention: only ghcr release tags for THIS repo are ever removed
-#    (api, web, and telegram-bot images — the bot deploy script has no
+#    (api, web, and telegram-bot images - the bot deploy script has no
 #    pruning of its own, so its tags are reclaimed here), plus legacy
 #    pre-automation engganyo-bot:<sha7> local tags.
 #    Protected = images referenced by any container (running or stopped)
 #    + the current DEPLOY_SHA + the last KEEP_RELEASES entries of
 #    .release-history (the rollback set). Base images (postgres, redis,
 #    nginx), containers, volumes, database data, uploads, and backups are
-#    never touched — `docker image prune -f` removes dangling layers only.
+#    never touched - `docker image prune -f` removes dangling layers only.
 #  - Recording: every prune run appends to .deploy-storage.log and stdout
 #    (captured by the Actions log).
 KEEP_RELEASES="${DEPLOY_KEEP_RELEASES:-2}"
-MIN_FREE_KB="${DEPLOY_DISK_MIN_FREE_KB:-4194304}"   # 4 GiB — ~2 release pairs fit with margin
+MIN_FREE_KB="${DEPLOY_DISK_MIN_FREE_KB:-4194304}"   # 4 GiB - ~2 release pairs fit with margin
 RELEASE_IMAGE_RE='^(ghcr\.io/botro-plays/engganyo-project/(api|web|telegram-bot):[0-9a-f]{40}|engganyo-bot:[0-9a-f]{7,40})$'
 HISTORY_FILE=.release-history
 STORAGE_LOG=.deploy-storage.log
@@ -33,7 +33,7 @@ docker_fs_free_kb() {
 }
 
 # SHAs that must never be pruned: every image reference held by a container
-# (compose may reference by tag or resolved ID — inspect covers both), plus
+# (compose may reference by tag or resolved ID - inspect covers both), plus
 # the rollback history, plus the SHA being deployed.
 protected_shas() {
   {
@@ -45,8 +45,8 @@ protected_shas() {
 }
 
 # Remove only unprotected engganyo release tags + dangling layers.
-# Per-image failures are warnings — a stuck image must not fail a healthy
-# deploy — but the docker daemon itself failing propagates via set -e.
+# Per-image failures are warnings - a stuck image must not fail a healthy
+# deploy - but the docker daemon itself failing propagates via set -e.
 prune_release_images() {
   local keep ref sha sz_kb removed=0 freed_kb=0
   keep=$(protected_shas)
@@ -76,7 +76,7 @@ prune_release_images() {
 # Serialization scope: callers run while this script holds .deploy.lock, so
 # platform deployments and manual invocations of THIS script are serialized.
 # The bot deploy (deploy-bot.sh) uses a different lock file, and arbitrary
-# manual `docker build` runs are not covered — operators must coordinate
+# manual `docker build` runs are not covered - operators must coordinate
 # manual builds/maintenance through these scripts or take .deploy.lock
 # themselves before running them.
 #
@@ -101,7 +101,7 @@ storage_preflight() {
   free_kb=$(docker_fs_free_kb)
   echo "storage preflight: ${free_kb}KB free on docker fs (minimum ${MIN_FREE_KB}KB)"
   if [ "$free_kb" -lt "$MIN_FREE_KB" ]; then
-    echo "storage: below minimum — pruning unprotected release images before pull"
+    echo "storage: below minimum - pruning unprotected release images before pull"
     prune_release_images | tee -a "$STORAGE_LOG"
     free_kb=$(docker_fs_free_kb)
     echo "storage preflight after prune: ${free_kb}KB free"
@@ -116,7 +116,7 @@ storage_preflight() {
 }
 
 # Runs after containers are healthy, BEFORE .release.env/.deployed-sha are
-# written — a storage failure here fails the deploy with metadata untouched.
+# written - a storage failure here fails the deploy with metadata untouched.
 record_release_and_prune() {
   # Dedup + append, keep last KEEP_RELEASES+1 SHAs (current + rollback set).
   { grep -vxF "$DEPLOY_SHA" "$HISTORY_FILE" 2>/dev/null || true; printf '%s\n' "$DEPLOY_SHA"; } \

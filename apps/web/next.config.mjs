@@ -69,7 +69,7 @@ const nextConfig = {
       },
       {
         // Brand assets are NOT name-versioned (files can change in
-        // place), so caching stays bounded — one day, not immutable.
+        // place), so caching stays bounded - one day, not immutable.
         source: '/brand/:path*',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=86400' },

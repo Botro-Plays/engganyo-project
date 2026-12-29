@@ -197,7 +197,7 @@ chmod 644 infra/nginx/ssl/cert.pem
 chmod 600 infra/nginx/ssl/key.pem
 ```
 
-Nginx requires a client certificate on every TLS handshake (Authenticated Origin Pulls), so direct requests to the VPS IP cannot reach the application — only traffic through the proxied Cloudflare hostnames connects. The trust anchor is `infra/nginx/ssl/aop-root-ca.pem`: a private CA generated on the VPS (key `aop-root-key.pem`, mode 600, never leaves the VPS). The client leaf `origin-pull-client.pem`/`origin-pull-key.pem` (mode 600) is uploaded to Cloudflare in two separate API operations:
+Nginx requires a client certificate on every TLS handshake (Authenticated Origin Pulls), so direct requests to the VPS IP cannot reach the application - only traffic through the proxied Cloudflare hostnames connects. The trust anchor is `infra/nginx/ssl/aop-root-ca.pem`: a private CA generated on the VPS (key `aop-root-key.pem`, mode 600, never leaves the VPS). The client leaf `origin-pull-client.pem`/`origin-pull-key.pem` (mode 600) is uploaded to Cloudflare in two separate API operations:
 
 ```bash
 # 1. Upload the leaf certificate + key; response carries the cert id
@@ -239,8 +239,8 @@ Complete server setup before pushing the restored automatic workflow to main. On
 The first startup applies migrations automatically. Seeding is deliberately not part of every deploy and happens only after explicit inspection, in this order:
 
 1. Deploy and let migrations complete; confirm containers are healthy.
-2. Inspect the database — confirm it is empty of application data and this is intentionally a fresh installation (the old production database was lost with the host). A seed is only appropriate for a confirmed-empty fresh install; never run it against a populated database.
-3. Inspect what the seed creates before running it (`apps/api/prisma/seed.ts`): two SUPER_ADMIN users (`ADMIN_EMAIL`/`ADMIN_PASSWORD` and the botro account `BOTRO_PASSWORD` — both must be explicitly set in `.env`, never the file's fallback defaults), welcome notifications, 7 achievements, 3 daily missions, 10 platform config rows, and 6 sample platform campaigns. It contains no real users, transactions, or uploads — those are unrecoverable.
+2. Inspect the database - confirm it is empty of application data and this is intentionally a fresh installation (the old production database was lost with the host). A seed is only appropriate for a confirmed-empty fresh install; never run it against a populated database.
+3. Inspect what the seed creates before running it (`apps/api/prisma/seed.ts`): two SUPER_ADMIN users (`ADMIN_EMAIL`/`ADMIN_PASSWORD` and the botro account `BOTRO_PASSWORD` - both must be explicitly set in `.env`, never the file's fallback defaults), welcome notifications, 7 achievements, 3 daily missions, 10 platform config rows, and 6 sample platform campaigns. It contains no real users, transactions, or uploads - those are unrecoverable.
 4. Seed once, as engganyo:
 
 ```bash
@@ -265,7 +265,7 @@ The API health JSON must report status ok (inside data), and containers should b
 
 ## reCAPTCHA (enabled)
 
-reCAPTCHA v3 is enabled in production through the Server Config `platformConfig` rows (`recaptcha_v3_site_key`, `recaptcha_v3_secret_key`, `recaptcha_enabled=true`). The backend verifies tokens against the DB secret (action, hostname, and score are checked; see AUDIT_REMEDIATION_STATUS.md, reCAPTCHA hardening — deployed at merge `cd7093f`), and the public config supplies the site key, so **no rebuild is required** to change keys.
+reCAPTCHA v3 is enabled in production through the Server Config `platformConfig` rows (`recaptcha_v3_site_key`, `recaptcha_v3_secret_key`, `recaptcha_enabled=true`). The backend verifies tokens against the DB secret (action, hostname, and score are checked; see AUDIT_REMEDIATION_STATUS.md, reCAPTCHA hardening - deployed at merge `cd7093f`), and the public config supplies the site key, so **no rebuild is required** to change keys.
 
 - `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` (Actions secret, baked at build) and `RECAPTCHA_SECRET` (`.env`) are only fallbacks used when the DB values are absent.
 - To disable for troubleshooting, set `recaptcha_enabled=false` in the admin server-config UI; the frontend reads the public config and skips token generation, so registration/login work without a widget. Do not leave it disabled on the live deployment.
@@ -273,8 +273,8 @@ reCAPTCHA v3 is enabled in production through the Server Config `platformConfig`
 
 ## Deferred external services (initial restricted deployment)
 
-- **Cloudflare Access**: a Zero Trust application covers `engganyo.com` and `www.engganyo.com` with an Allow policy for the two owner emails (demonstrated flow: sign in at the Access wall with the owner's Cloudflare account identity at `black-field-169f.cloudflareaccess.com`). Whether a one-time-PIN IdP is also configured is **unverified** — do not rely on it. Unauthenticated visitors get a 302 to the Access wall — the application itself is unreachable without Access. Remove or widen the policy before public launch.
-- **Outgoing email**: SMTP is configured (Brevo, sender `no-reply@engganyo.com`). Demonstrated so far: a **direct test message delivers**. The queued application flows — registration verification, password reset, and email-2FA — are configured but have **no separate end-to-end evidence** (they need a dedicated test account and a browser); treat each as unverified until individually demonstrated. New registrations land in `PENDING_VERIFICATION` and cannot log in until they verify. The seeded admin accounts are created `ACTIVE` and log in normally — email verification status is checked via `UserStatus`, not a separate flag. No startup or health-check dependency on SMTP exists; mail jobs fail/retry in the queue if SMTP is removed.
+- **Cloudflare Access**: a Zero Trust application covers `engganyo.com` and `www.engganyo.com` with an Allow policy for the two owner emails (demonstrated flow: sign in at the Access wall with the owner's Cloudflare account identity at `black-field-169f.cloudflareaccess.com`). Whether a one-time-PIN IdP is also configured is **unverified** - do not rely on it. Unauthenticated visitors get a 302 to the Access wall - the application itself is unreachable without Access. Remove or widen the policy before public launch.
+- **Outgoing email**: SMTP is configured (Brevo, sender `no-reply@engganyo.com`). Demonstrated so far: a **direct test message delivers**. The queued application flows - registration verification, password reset, and email-2FA - are configured but have **no separate end-to-end evidence** (they need a dedicated test account and a browser); treat each as unverified until individually demonstrated. New registrations land in `PENDING_VERIFICATION` and cannot log in until they verify. The seeded admin accounts are created `ACTIVE` and log in normally - email verification status is checked via `UserStatus`, not a separate flag. No startup or health-check dependency on SMTP exists; mail jobs fail/retry in the queue if SMTP is removed.
 - **Deferred**: Grafana monitoring, HeiGIT routing, and any other optional integrations. None are required for startup, health checks, or the seeded-admin login.
 
 ## Troubleshooting and operations

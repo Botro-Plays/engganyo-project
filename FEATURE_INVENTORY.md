@@ -1,7 +1,7 @@
 # Engganyo Feature Inventory
 
 > **Last Updated:** 2026-06-18 (store system added)  
-> **Purpose:** A single, visual guide to everything Engganyo can do — and what’s coming next. Built for admins, QA testers, and non-technical team members.  
+> **Purpose:** A single, visual guide to everything Engganyo can do - and what’s coming next. Built for admins, QA testers, and non-technical team members.  
 > **How to use this:** Pick a section, follow the **Test Steps** to verify it works, and check the **Status** column to see if it’s live or planned.
 
 ---
@@ -17,7 +17,7 @@
 
 ---
 
-# Part 1 — Implemented Features (Live)
+# Part 1 - Implemented Features (Live)
 
 ## 1. Authentication & Security ✅
 
@@ -160,7 +160,7 @@
 | **OAuth Config** | Manage platform API credentials (YouTube, Twitch, etc.). | 1. `/admin/integrations` → toggle platforms  <br>2. Update client ID/secret |
 | **Communications** | Weekly digest + announcement emailer. | 1. `/admin/communications` → send test digest  <br>2. Trigger digest for all users  <br>3. Send themed announcement |
 | **Abuse Monitoring** | Abuse flags list + social graph (shared IPs). | 1. `/admin/abuse` → view flags  <br>2. Click user → see shared-IP users |
-| **Chat Moderation** | See Phase 10.6 section above. | — |
+| **Chat Moderation** | See Phase 10.6 section above. | - |
 | **CSV Export** | Export any table as CSV (SUPER_ADMIN). | 1. `/admin` → Export button → download CSV |
 | **Database Reset** | Wipe all data except SUPER_ADMIN accounts (SUPER_ADMIN only). | 1. `/admin` → Reset → enter confirmation token → wiped |
 
@@ -207,9 +207,9 @@
 
 | Platform | Verification Method | Status | Test Steps |
 |----------|---------------------|--------|------------|
-| **YouTube** | OAuth API — confirm like/subscribe | ✅ Live | 1. Link YouTube account  <br>2. Complete YouTube task → auto-verified |
-| **Twitch** | OAuth API — confirm follow | ✅ Live | Same pattern |
-| **Spotify** | OAuth API — confirm follow | ✅ Live | Same pattern |
+| **YouTube** | OAuth API - confirm like/subscribe | ✅ Live | 1. Link YouTube account  <br>2. Complete YouTube task → auto-verified |
+| **Twitch** | OAuth API - confirm follow | ✅ Live | Same pattern |
+| **Spotify** | OAuth API - confirm follow | ✅ Live | Same pattern |
 | **Twitter/X** | Manual profile link + screenshot proof | ⏳ Planned API | Link account → submit proof → admin review |
 | **TikTok** | Manual profile link + screenshot proof | ⏳ Planned API | Same |
 | **Instagram** | Manual profile link + screenshot proof | ⏳ Planned API | Same |
@@ -236,7 +236,7 @@
 
 | Feature | What It Does | Test Steps |
 |---------|--------------|------------|
-| **Health Check** | `GET /api/health` — DB + Redis liveness probe. | 1. Visit `/api/health` → `{"status":"ok"}` |
+| **Health Check** | `GET /api/health` - DB + Redis liveness probe. | 1. Visit `/api/health` → `{"status":"ok"}` |
 | **BullMQ Queues** | Async email, trust score, analytics processing. | 1. Trigger action that enqueues email  <br>2. Check Redis/Bull dashboard → job processed |
 | **Redis Caching** | Campaign browse (5m), leaderboard (15m), trust scores (1h). | 1. Load `/tasks` → note speed  <br>2. Repeat → served from cache |
 | **Sentry Error Tracking** | Captures all 5xx errors with context. | 1. Induce a 500 (if safe test env)  <br>2. Check Sentry dashboard |
@@ -245,9 +245,9 @@
 
 ---
 
-# Part 2 — Planned Features (Coming Soon)
+# Part 2 - Planned Features (Coming Soon)
 
-## Phase 11 — Social Verification API Expansion ⏳
+## Phase 11 - Social Verification API Expansion ⏳
 
 | Feature | Why It Matters | ETA |
 |---------|----------------|-----|
@@ -257,7 +257,7 @@
 | Facebook OAuth auto-verification | Same for Facebook | TBD |
 | `VerificationJob` BullMQ worker | Queue verification attempts, retry on rate limit | TBD |
 
-## Phase 12 — Community & Social ⏳
+## Phase 12 - Community & Social ⏳
 
 | Feature | Why It Matters | ETA |
 |---------|----------------|-----|
@@ -266,7 +266,7 @@
 | Creator categories / niches | Better discovery | TBD |
 | Trending creators | Surface high-quality campaign makers | TBD |
 
-## Phase 12.5 — UX & Onboarding ⏳
+## Phase 12.5 - UX & Onboarding ⏳
 
 | Feature | Why It Matters | ETA |
 |---------|----------------|-----|
@@ -276,13 +276,13 @@
 | PWA (installable app) | Mobile retention | TBD |
 | Push notifications | Re-engage users for streaks/tasks | TBD |
 
-## Phase 13 — Gamification 2.0 (Store & Events) 🟠
+## Phase 13 - Gamification 2.0 (Store & Events) 🟠
 
 > Detailed in `GAMIFICATION_PLAN.md`
 
 | Feature | Why It Matters | ETA |
 |---------|----------------|-----|
-| **In-App Store** | Credit sink — prevents inflation | ✅ DONE 2026-06-16 |
+| **In-App Store** | Credit sink - prevents inflation | ✅ DONE 2026-06-16 |
 | **Loot Boxes** | Engagement + collection psychology | ✅ DONE 2026-06-16 |
 | **Spin the Wheel** | Daily retention hook | ✅ DONE 2026-06-16 |
 | **Active Effects Banner** | Global visibility of active boosts + countdown | ✅ DONE 2026-06-18 |
@@ -292,7 +292,7 @@
 | **Collections / Trading Cards** | Cosmetic engagement, no economy impact | TBD |
 | **Daily Missions 2.0** | Dynamic missions by user level | TBD |
 
-## Phase 15 — Monetization Expansion ⏳
+## Phase 15 - Monetization Expansion ⏳
 
 | Feature | Why It Matters | ETA |
 |---------|----------------|-----|
@@ -301,7 +301,7 @@
 
 ---
 
-# Part 3 — Admin Testing Checklist
+# Part 3 - Admin Testing Checklist
 
 Use this checklist to verify the platform end-to-end after each deploy.
 
@@ -347,7 +347,7 @@ Use this checklist to verify the platform end-to-end after each deploy.
 
 ---
 
-# Part 4 — Quick Reference
+# Part 4 - Quick Reference
 
 ## Frontend Routes
 
