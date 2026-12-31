@@ -16,7 +16,7 @@ import { SocialAuthService } from '../social-auth/social-auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
 import { ReferralsService } from '../referrals/referrals.service';
-import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
+import { resolveTaskTypeForUrl } from '../../common/utils/task-url.util';
 import { assertValidCampaignCounters, resolveFundedRefund } from './campaign-funding';
 import { claimCompletionForVerification, rejectCompletionAndReleaseSlot } from '../tasks/task-completion-verify';
 import type { CreateCampaignDto } from './dto/create-campaign.dto';
@@ -152,8 +152,11 @@ export class CampaignsService {
   }
 
   async create(userId: string, userRole: string, dto: CreateCampaignDto) {
-    // Rewarded-engagement policy gate (checked before any spend)
-    assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
+    // Rewarded-engagement policy gate (checked before any spend). The URL
+    // shape can name a different task type than the one picked - when only
+    // one type fits (bot link under Join Channel, channel link under a video
+    // task) the type is corrected to match the link.
+    dto.taskType = resolveTaskTypeForUrl(dto.taskType, dto.targetUrl) as TaskType;
 
     const totalCost = dto.totalSlots * dto.creditPerTask;
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
@@ -582,7 +585,7 @@ export class CampaignsService {
       // The task type is part of the same accepted terms: a worker who
       // reserved a slot for task X cannot have it silently become task Y.
       if (dto.taskType !== undefined && dto.taskType !== row.task_type) {
-        assertTargetUrlMatchesTaskType(dto.taskType, row.target_url);
+        dto.taskType = resolveTaskTypeForUrl(dto.taskType, row.target_url) as TaskType;
         if (row.completed_slots + row.pending_slots > 0) {
           throw new ConflictException(
             'Task type is locked because workers already accepted this campaign.',

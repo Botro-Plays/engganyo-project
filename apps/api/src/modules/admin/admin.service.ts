@@ -21,7 +21,7 @@ import { SocialAuthService } from '../social-auth/social-auth.service';
 import { EmailService, TESTABLE_TEMPLATES, type TestableTemplate } from '../email/email.service';
 import { WeeklyDigestService } from '../email/weekly-digest.service';
 import { ReferralsService } from '../referrals/referrals.service';
-import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
+import { resolveTaskTypeForUrl } from '../../common/utils/task-url.util';
 import { assertValidCampaignCounters, resolveFundedRefund } from '../campaigns/campaign-funding';
 import { claimCompletionForVerification, rejectCompletionAndReleaseSlot } from '../tasks/task-completion-verify';
 import type { ListUsersDto } from './dto/list-users.dto';
@@ -192,7 +192,7 @@ export class AdminService {
   }
 
   async createPlatformTask(adminId: string, dto: CreatePlatformTaskDto) {
-    assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
+    dto.taskType = resolveTaskTypeForUrl(dto.taskType, dto.targetUrl) as TaskType;
     const campaign = await this.prisma.campaign.create({
       data: {
         userId: adminId,
@@ -324,7 +324,12 @@ export class AdminService {
       select: { id: true, title: true, status: true, isPlatformTask: true, taskType: true },
     });
     if (!campaign) throw new NotFoundException('Campaign not found');
-    if (dto.targetUrl) assertTargetUrlMatchesTaskType(campaign.taskType, dto.targetUrl);
+    if (dto.targetUrl) {
+      const resolved = resolveTaskTypeForUrl(campaign.taskType, dto.targetUrl);
+      if (resolved !== campaign.taskType) {
+        throw new BadRequestException(`That link is a ${resolved.replace(/_/g, ' ').toLowerCase()} link - change the task type to match`);
+      }
+    }
     if (campaign.isPlatformTask) {
       throw new BadRequestException('Use the platform task editor for platform tasks');
     }
@@ -371,7 +376,12 @@ export class AdminService {
       select: { id: true, title: true, taskType: true, totalSlots: true, completedSlots: true, pendingSlots: true, creditPerTask: true, user: { select: { role: true } } },
     });
     if (!campaign) throw new NotFoundException('Task not found');
-    if (dto.targetUrl) assertTargetUrlMatchesTaskType(campaign.taskType, dto.targetUrl);
+    if (dto.targetUrl) {
+      const resolved = resolveTaskTypeForUrl(campaign.taskType, dto.targetUrl);
+      if (resolved !== campaign.taskType) {
+        throw new BadRequestException(`That link is a ${resolved.replace(/_/g, ' ').toLowerCase()} link - change the task type to match`);
+      }
+    }
     const adminRoles = [UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MODERATOR];
     if (!(adminRoles as UserRole[]).includes(campaign.user.role)) {
       throw new ForbiddenException('Can only edit platform-created tasks');

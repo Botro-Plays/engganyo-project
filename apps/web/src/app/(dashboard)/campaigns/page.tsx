@@ -22,7 +22,7 @@ import { PlatformSelect } from '@/components/platform-select';
 import { ChallengeFormModal } from '@/components/challenge-form-modal';
 import { MyChallenges } from '@/components/my-challenges';
 import type { ApiResponse } from '@/types';
-import { taskUrlError, taskUrlPlaceholder } from '@/lib/task-url';
+import { taskUrlError, taskUrlPlaceholder, resolveTaskTypeForUrl } from '@/lib/task-url';
 
 // ─── Task type → platform map ─────────────────────────────────
 const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
@@ -33,7 +33,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   FACEBOOK_PAGE_LIKE: 'FACEBOOK', FACEBOOK_POST_LIKE: 'FACEBOOK', FACEBOOK_SHARE: 'FACEBOOK', FACEBOOK_GROUP_JOIN: 'FACEBOOK',
   TWITCH_FOLLOW: 'TWITCH',
   SPOTIFY_FOLLOW: 'SPOTIFY', SPOTIFY_STREAM: 'SPOTIFY',
-  TELEGRAM_JOIN_CHANNEL: 'TELEGRAM', TELEGRAM_JOIN_GROUP: 'TELEGRAM',
+  TELEGRAM_JOIN_CHANNEL: 'TELEGRAM', TELEGRAM_JOIN_GROUP: 'TELEGRAM', TELEGRAM_START_BOT: 'TELEGRAM',
   DISCORD_JOIN_SERVER: 'DISCORD',
   WHATSAPP_JOIN_GROUP: 'WHATSAPP', WHATSAPP_JOIN_COMMUNITY: 'WHATSAPP', WHATSAPP_JOIN_CHANNEL: 'WHATSAPP',
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
@@ -66,6 +66,7 @@ const ALL_TASK_TYPES = [
   { value: 'SPOTIFY_FOLLOW',       label: 'Spotify · Follow' },
   { value: 'TELEGRAM_JOIN_CHANNEL',label: 'Telegram · Join Channel' },
   { value: 'TELEGRAM_JOIN_GROUP',  label: 'Telegram · Join Group' },
+  { value: 'TELEGRAM_START_BOT',   label: 'Telegram · Start Bot' },
   { value: 'DISCORD_JOIN_SERVER',  label: 'Discord · Join Server' },
   { value: 'WHATSAPP_JOIN_GROUP',  label: 'WhatsApp · Join Group' },
   { value: 'WHATSAPP_JOIN_COMMUNITY', label: 'WhatsApp · Join Community' },
@@ -341,6 +342,21 @@ export default function CampaignsPage() {
       form.setValue('autoVerify', getAutoVerifyDefault(watchedTaskType));
     }
   }, [watchedTaskType, form]);
+
+  // Auto-correct task type when the URL shape names exactly one type
+  // (e.g. a t.me bot link picked as Join Channel becomes Start Bot).
+  const watchedTargetUrl = form.watch('targetUrl');
+  useEffect(() => {
+    if (!watchedTaskType || !watchedTargetUrl?.startsWith('http')) return;
+    try {
+      const resolved = resolveTaskTypeForUrl(watchedTaskType, watchedTargetUrl);
+      if (resolved !== watchedTaskType) {
+        form.setValue('taskType', resolved as CreateFormData['taskType'], { shouldValidate: true });
+      }
+    } catch {
+      // Ambiguous or invalid - validation messages surface on submit.
+    }
+  }, [watchedTaskType, watchedTargetUrl, form]);
 
   const createMutation = useMutation({
     mutationFn: (d: CreateFormData) =>

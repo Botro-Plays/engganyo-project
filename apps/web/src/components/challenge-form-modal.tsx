@@ -12,7 +12,7 @@ import { useAuthStore } from '@/store/auth.store';
 import { formatCredits, creditLabel } from '@/lib/utils';
 import { PlatformSelect } from '@/components/platform-select';
 import type { ApiResponse } from '@/types';
-import { taskUrlError, taskUrlPlaceholder } from '@/lib/task-url';
+import { taskUrlError, taskUrlPlaceholder, resolveTaskTypeForUrl } from '@/lib/task-url';
 
 const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   YOUTUBE_SUBSCRIBE: 'YOUTUBE', YOUTUBE_LIKE: 'YOUTUBE', YOUTUBE_COMMENT: 'YOUTUBE', YOUTUBE_WATCH: 'YOUTUBE',
@@ -22,7 +22,7 @@ const TASK_TYPE_TO_PLATFORM: Record<string, string> = {
   FACEBOOK_PAGE_LIKE: 'FACEBOOK', FACEBOOK_POST_LIKE: 'FACEBOOK', FACEBOOK_SHARE: 'FACEBOOK',
   TWITCH_FOLLOW: 'TWITCH',
   SPOTIFY_FOLLOW: 'SPOTIFY', SPOTIFY_STREAM: 'SPOTIFY',
-  TELEGRAM_JOIN_CHANNEL: 'TELEGRAM', TELEGRAM_JOIN_GROUP: 'TELEGRAM',
+  TELEGRAM_JOIN_CHANNEL: 'TELEGRAM', TELEGRAM_JOIN_GROUP: 'TELEGRAM', TELEGRAM_START_BOT: 'TELEGRAM',
   DISCORD_JOIN_SERVER: 'DISCORD',
   WHATSAPP_JOIN_GROUP: 'WHATSAPP', WHATSAPP_JOIN_COMMUNITY: 'WHATSAPP', WHATSAPP_JOIN_CHANNEL: 'WHATSAPP',
   TRUSTPILOT_REVIEW: 'TRUSTPILOT',
@@ -59,6 +59,7 @@ export const CHALLENGE_TASK_TYPES = [
   { value: 'SPOTIFY_STREAM',       label: 'Spotify · Stream' },
   { value: 'TELEGRAM_JOIN_CHANNEL',label: 'Telegram · Join Channel' },
   { value: 'TELEGRAM_JOIN_GROUP',  label: 'Telegram · Join Group' },
+  { value: 'TELEGRAM_START_BOT',   label: 'Telegram · Start Bot' },
   { value: 'DISCORD_JOIN_SERVER',  label: 'Discord · Join Server' },
   { value: 'WHATSAPP_JOIN_GROUP',  label: 'WhatsApp · Join Group' },
   { value: 'WHATSAPP_JOIN_COMMUNITY', label: 'WhatsApp · Join Community' },
@@ -159,6 +160,21 @@ export function ChallengeFormModal({ onClose, onCreated }: Props) {
       form.setValue('taskType', taskTypeOptions[0].value as FormData['taskType']);
     }
   }, [taskTypeOptions, form]);
+
+  // Auto-correct task type when the URL shape names exactly one type
+  const watchedType = form.watch('taskType');
+  const watchedUrl = form.watch('targetUrl');
+  useEffect(() => {
+    if (!watchedType || !watchedUrl?.startsWith('http')) return;
+    try {
+      const resolved = resolveTaskTypeForUrl(watchedType, watchedUrl);
+      if (resolved !== watchedType && taskTypeOptions.some((t) => t.value === resolved)) {
+        form.setValue('taskType', resolved as FormData['taskType'], { shouldValidate: true });
+      }
+    } catch {
+      // Ambiguous or invalid - validation messages surface on submit.
+    }
+  }, [watchedType, watchedUrl, form, taskTypeOptions]);
 
   const { data: quote } = useQuery({
     queryKey: ['challenge-quote', reward],

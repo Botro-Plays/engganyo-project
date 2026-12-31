@@ -126,16 +126,211 @@ export function taskUrlError(taskType: string, targetUrl: string): string | null
   }
   const domains = taskTypeDomains(taskType);
   if (!domains) return null;
-  let hostname: string;
+  let url: URL;
   try {
-    hostname = new URL(targetUrl).hostname.toLowerCase().replace(/\.$/, '');
+    url = new URL(targetUrl);
   } catch {
     return null;
   }
-  if (domains.some((d) => hostMatches(hostname, d))) return null;
-  const prefix = taskType.split('_')[0].toUpperCase();
-  const label = PLATFORM_LABELS[prefix] ?? prefix;
-  return `Must be a ${label} link (${domains.join(', ')})`;
+  const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (!domains.some((d) => hostMatches(hostname, d))) {
+    const prefix = taskType.split('_')[0].toUpperCase();
+    const label = PLATFORM_LABELS[prefix] ?? prefix;
+    return `Must be a ${label} link (${domains.join(', ')})`;
+  }
+  // Auto-correctable mismatches produce no error (forms switch the type);
+  // ambiguous ones surface a hint.
+  return kindResolution(taskType, url)?.error ?? null;
+}
+
+// ── Entity-kind checks (mirror of apps/api task-url.util.ts) ───────────────
+// The domain map only proves the link is on the right site; the URL shape
+// can still name a different entity than the picked type (bot vs channel,
+// video vs profile). 'other' means the shape is inconclusive.
+
+function pathSegs(url: URL): string[] {
+  return url.pathname.split('/').filter(Boolean);
+}
+
+function telegramKind(url: URL): string {
+  const segs = pathSegs(url);
+  if (!segs.length) return 'other';
+  const first = segs[0];
+  if (first === 'joinchat' || first.startsWith('+')) return 'invite';
+  if (first === 'c' || first === 's') return 'channel';
+  if (!/^[A-Za-z0-9_]{5,32}$/.test(first)) return 'other';
+  if (/bot$/i.test(first) || url.searchParams.has('start') ||
+      url.searchParams.has('startgroup') || url.searchParams.has('startapp')) {
+    return 'bot';
+  }
+  return 'public';
+}
+
+function youtubeKind(url: URL): string {
+  const host = url.hostname.toLowerCase();
+  if (host === 'youtu.be' || host.endsWith('.youtu.be')) {
+    return pathSegs(url).length ? 'video' : 'other';
+  }
+  const segs = pathSegs(url);
+  if (!segs.length) return 'other';
+  const first = segs[0].toLowerCase();
+  if (['watch', 'shorts', 'live', 'embed', 'clip'].includes(first)) return 'video';
+  if (['channel', 'c', 'user'].includes(first) || segs[0].startsWith('@')) return 'channel';
+  return 'other';
+}
+
+function instagramKind(url: URL): string {
+  const segs = pathSegs(url);
+  if (!segs.length) return 'other';
+  const first = segs[0].toLowerCase();
+  if (['p', 'reel', 'reels', 'tv'].includes(first)) return 'post';
+  if (['explore', 'accounts', 'direct', 'stories', 'developer', 'legal', 'about', 'help', 'challenge'].includes(first)) return 'other';
+  return 'profile';
+}
+
+function tiktokKind(url: URL): string {
+  const segs = pathSegs(url);
+  if (!segs.length) return 'other';
+  if (segs.some((s) => /^(video|photo)$/i.test(s))) return 'video';
+  if (segs.length === 1 && segs[0].startsWith('@')) return 'profile';
+  return 'other';
+}
+
+function twitterKind(url: URL): string {
+  const segs = pathSegs(url);
+  if (!segs.length) return 'other';
+  if (segs.length >= 2 && segs[1].toLowerCase() === 'status') return 'tweet';
+  const first = segs[0].toLowerCase();
+  if (['home', 'explore', 'notifications', 'messages', 'settings', 'i', 'search', 'compose', 'hashtag'].includes(first)) return 'other';
+  if (segs.length === 1) return 'profile';
+  return 'other';
+}
+
+function facebookKind(url: URL): string {
+  const segs = pathSegs(url);
+  if (!segs.length) return 'other';
+  return segs[0].toLowerCase() === 'groups' ? 'group' : 'other';
+}
+
+function spotifyKind(url: URL): string {
+  const first = (pathSegs(url)[0] ?? '').toLowerCase();
+  if (first === 'artist' || first === 'user') return 'artist';
+  if (['track', 'album', 'playlist', 'episode', 'show'].includes(first)) return 'media';
+  return 'other';
+}
+
+function isDiscordInvite(url: URL): boolean {
+  const host = url.hostname.toLowerCase();
+  if (host === 'discord.gg' || host.endsWith('.discord.gg')) return pathSegs(url).length > 0;
+  const segs = pathSegs(url);
+  return segs.length >= 2 && segs[0].toLowerCase() === 'invite';
+}
+
+const YOUTUBE_VIDEO_TASKS = new Set(['YOUTUBE_LIKE', 'YOUTUBE_COMMENT', 'YOUTUBE_WATCH']);
+const INSTAGRAM_POST_TASKS = new Set(['INSTAGRAM_LIKE', 'INSTAGRAM_COMMENT']);
+const TIKTOK_VIDEO_TASKS = new Set(['TIKTOK_LIKE', 'TIKTOK_COMMENT']);
+const TWITTER_TWEET_TASKS = new Set(['TWITTER_LIKE', 'TWITTER_RETWEET', 'TWITTER_REPLY']);
+const FACEBOOK_NON_GROUP_TASKS = new Set(['FACEBOOK_PAGE_LIKE', 'FACEBOOK_POST_LIKE', 'FACEBOOK_SHARE']);
+
+/**
+ * Resolves the task type the URL's shape actually calls for, or an error
+ * message when the right type is ambiguous. Mirrors the API resolver.
+ */
+function kindResolution(taskType: string, url: URL): { correctTo?: string; error?: string } | null {
+  const t = taskType.toUpperCase();
+
+  if (t === 'TELEGRAM_START_BOT' || t === 'TELEGRAM_JOIN_CHANNEL' || t === 'TELEGRAM_JOIN_GROUP') {
+    const kind = telegramKind(url);
+    if (t === 'TELEGRAM_START_BOT') {
+      return kind === 'bot'
+        ? null
+        : { error: 'Must be a Telegram bot link (t.me/<name>bot or t.me/<name>?start=…)' };
+    }
+    return kind === 'bot' ? { correctTo: 'TELEGRAM_START_BOT' } : null;
+  }
+
+  if (t === 'YOUTUBE_SUBSCRIBE') {
+    return youtubeKind(url) === 'video'
+      ? { error: 'That is a video link - Subscribe needs a channel link (youtube.com/@name). For a video choose Watch, Like or Comment' }
+      : null;
+  }
+  if (YOUTUBE_VIDEO_TASKS.has(t)) {
+    return youtubeKind(url) === 'channel' ? { correctTo: 'YOUTUBE_SUBSCRIBE' } : null;
+  }
+
+  if (t === 'INSTAGRAM_FOLLOW') {
+    return instagramKind(url) === 'post'
+      ? { error: 'That is a post link - Follow needs a profile link (instagram.com/<name>). For a post choose Like or Comment' }
+      : null;
+  }
+  if (INSTAGRAM_POST_TASKS.has(t)) {
+    return instagramKind(url) === 'profile' ? { correctTo: 'INSTAGRAM_FOLLOW' } : null;
+  }
+
+  if (t === 'TIKTOK_FOLLOW') {
+    return tiktokKind(url) === 'video'
+      ? { error: 'That is a video link - Follow needs a profile link (tiktok.com/@<name>). For a video choose Like or Comment' }
+      : null;
+  }
+  if (TIKTOK_VIDEO_TASKS.has(t)) {
+    return tiktokKind(url) === 'profile' ? { correctTo: 'TIKTOK_FOLLOW' } : null;
+  }
+
+  if (t === 'TWITTER_FOLLOW') {
+    return twitterKind(url) === 'tweet'
+      ? { error: 'That is a post link - Follow needs a profile link (x.com/<name>). For a post choose Like, Retweet or Reply' }
+      : null;
+  }
+  if (TWITTER_TWEET_TASKS.has(t)) {
+    return twitterKind(url) === 'profile' ? { correctTo: 'TWITTER_FOLLOW' } : null;
+  }
+
+  if (t === 'FACEBOOK_GROUP_JOIN') {
+    return facebookKind(url) === 'group'
+      ? null
+      : { error: 'Must be a Facebook group link (facebook.com/groups/<name>)' };
+  }
+  if (FACEBOOK_NON_GROUP_TASKS.has(t)) {
+    return facebookKind(url) === 'group' ? { correctTo: 'FACEBOOK_GROUP_JOIN' } : null;
+  }
+
+  if (t === 'DISCORD_JOIN_SERVER') {
+    return isDiscordInvite(url)
+      ? null
+      : { error: 'Must be a Discord invite link (discord.gg/<code> or discord.com/invite/<code>)' };
+  }
+
+  if (t === 'SPOTIFY_FOLLOW') {
+    return spotifyKind(url) === 'media' ? { correctTo: 'SPOTIFY_STREAM' } : null;
+  }
+  if (t === 'SPOTIFY_STREAM') {
+    return spotifyKind(url) === 'artist' ? { correctTo: 'SPOTIFY_FOLLOW' } : null;
+  }
+
+  return null;
+}
+
+/**
+ * Returns the task type the URL's shape actually calls for. Auto-corrects
+ * when exactly one type fits (bot link under Join Channel); throws an Error
+ * with a hint when the right type is ambiguous. Mirrors the API.
+ */
+export function resolveTaskTypeForUrl(taskType: string, targetUrl: string): string {
+  const unsafe = targetUrlSafetyError(targetUrl);
+  if (unsafe) throw new Error(unsafe);
+  const url = new URL(targetUrl);
+  const domains = taskTypeDomains(taskType);
+  if (domains) {
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (!domains.some((d) => hostMatches(hostname, d))) {
+      const prefix = taskType.split('_')[0].toUpperCase();
+      const label = PLATFORM_LABELS[prefix] ?? prefix;
+      throw new Error(`Must be a ${label} link (${domains.join(', ')})`);
+    }
+  }
+  const res = kindResolution(taskType, url);
+  if (res?.error) throw new Error(res.error);
+  return res?.correctTo ?? taskType;
 }
 
 /** Placeholder hint for the URL input, e.g. "https://tiktok.com/…" */

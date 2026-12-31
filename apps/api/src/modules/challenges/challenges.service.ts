@@ -28,7 +28,7 @@ import { SocialAuthService } from '../social-auth/social-auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
 import { ReferralsService } from '../referrals/referrals.service';
-import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
+import { resolveTaskTypeForUrl } from '../../common/utils/task-url.util';
 import type {
   CreateChallengeDto,
   ClaimChallengeDto,
@@ -160,7 +160,7 @@ export class ChallengesService {
   // ─── Create + publish (atomic reserve) ─────────────────────
 
   async create(userId: string, userRole: string, dto: CreateChallengeDto) {
-    assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
+    dto.taskType = resolveTaskTypeForUrl(dto.taskType, dto.targetUrl) as TaskType;
 
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'MODERATOR';
     const cfg = await this.getConfig();

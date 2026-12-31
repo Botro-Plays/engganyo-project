@@ -6,7 +6,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   Prisma, RoomStatus, RoomRole, RoomOfferStatus, RoomSubmissionStatus,
   TransactionType, NotificationType, ReportStatus, ReportReason,
-  ChannelType, ChannelMemberRole, ChallengeVisibility, UserRole,
+  ChannelType, ChannelMemberRole, ChallengeVisibility, UserRole, TaskType,
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 
@@ -17,7 +17,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { EventsService } from '../events/events.service';
 import { AntiAbuseService } from '../anti-abuse/anti-abuse.service';
 import { SocialAuthService } from '../social-auth/social-auth.service';
-import { assertTargetUrlMatchesTaskType } from '../../common/utils/task-url.util';
+import { resolveTaskTypeForUrl } from '../../common/utils/task-url.util';
 import { parseExcludedIds } from '../../common/utils/leaderboard.util';
 import {
   CreateRoomDto, UpsertOfferDto, ApproveRoomDto, SubmitProofDto,
@@ -760,7 +760,7 @@ export class RoomsService {
     if (!dto.targetUrl.startsWith('http')) {
       throw new BadRequestException('targetUrl must be a valid URL');
     }
-    assertTargetUrlMatchesTaskType(dto.taskType, dto.targetUrl);
+    dto.taskType = resolveTaskTypeForUrl(dto.taskType, dto.targetUrl) as TaskType;
     const platform = SocialAuthService.getPlatformForTaskType(dto.taskType);
     if (platform) {
       const enabled = await this.socialAuth.isPlatformEnabled(platform);
