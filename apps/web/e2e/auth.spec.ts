@@ -50,7 +50,7 @@ test.describe('Authentication', () => {
     await page.goto('/login');
 
     await page.getByLabel(/email or username/i).fill(process.env['E2E_TEST_EMAIL'] ?? 'admin@engganyo.com');
-    await page.getByLabel(/password/i).fill(process.env['E2E_TEST_PASSWORD'] ?? 'Admin@123456');
+    await page.getByLabel(/password/i).fill(process.env['E2E_TEST_PASSWORD'] ?? '');
 
     await page.getByRole('button', { name: /login|sign in/i }).click();
 

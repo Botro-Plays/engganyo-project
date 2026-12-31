@@ -4,7 +4,7 @@ import { totpCodeStable } from './totp';
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
 const API = process.env.E2E_API_URL ?? 'http://localhost:3001/api';
 const EMAIL = process.env.E2E_BLOG_ADMIN_EMAIL ?? 'e2eblogadmin@engganyo.com';
-const PASSWORD = process.env.E2E_BLOG_ADMIN_PASSWORD ?? 'E2eBlogAdmin@123';
+const PASSWORD = process.env.E2E_BLOG_ADMIN_PASSWORD ?? '';
 
 const SLUG = `e2eblog${Date.now().toString(36)}`;
 const TITLE = 'E2E post with & <angle> chars';

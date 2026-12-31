@@ -24,7 +24,7 @@ if (!keyMaterial) {
 }
 
 const email = process.env.E2E_BLOG_ADMIN_EMAIL ?? 'e2eblogadmin@engganyo.com';
-const password = process.env.E2E_BLOG_ADMIN_PASSWORD ?? 'E2eBlogAdmin@123';
+const password = process.env.E2E_BLOG_ADMIN_PASSWORD ?? `Eb${randomBytes(10).toString('hex')}9!`;
 
 const key = scryptSync(keyMaterial, '2fa-salt', 32);
 const iv = randomBytes(16);
@@ -60,7 +60,7 @@ try {
   console.log(`E2E blog admin ready: ${user.email} (TOTP enabled)`);
 
   const superEmail = process.env.E2E_SUPER_ADMIN_EMAIL ?? 'e2esuperadmin@engganyo.com';
-  const superPassword = process.env.E2E_SUPER_ADMIN_PASSWORD ?? 'E2eSuperAdmin@123';
+  const superPassword = process.env.E2E_SUPER_ADMIN_PASSWORD ?? `Ec${randomBytes(10).toString('hex')}9!`;
   const superHash = await argon2.hash(superPassword);
   const superUser = await prisma.user.upsert({
     where: { email: superEmail },

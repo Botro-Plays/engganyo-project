@@ -3,7 +3,7 @@ import { totpCodeStable } from './totp';
 
 const API = process.env.E2E_API_URL ?? 'http://localhost:3001/api';
 const EMAIL = process.env.E2E_BLOG_ADMIN_EMAIL ?? 'e2eblogadmin@engganyo.com';
-const PASSWORD = process.env.E2E_BLOG_ADMIN_PASSWORD ?? 'E2eBlogAdmin@123';
+const PASSWORD = process.env.E2E_BLOG_ADMIN_PASSWORD ?? '';
 
 /**
  * Admin blog management smoke checks: the list renders the seeded

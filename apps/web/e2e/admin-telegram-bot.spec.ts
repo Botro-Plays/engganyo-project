@@ -3,8 +3,8 @@ import { totpCodeStable } from './totp';
 
 const API = process.env.E2E_API_URL ?? 'http://localhost:3001/api';
 const EMAIL = process.env.E2E_SUPER_ADMIN_EMAIL ?? 'e2esuperadmin@engganyo.com';
-const PASSWORD = process.env.E2E_SUPER_ADMIN_PASSWORD ?? 'E2eSuperAdmin@123';
-const BOT_KEY = process.env.E2E_TELEGRAM_BOT_SERVICE_KEY ?? 'e2e-telegram-service-key';
+const PASSWORD = process.env.E2E_SUPER_ADMIN_PASSWORD ?? '';
+const BOT_KEY = process.env.E2E_TELEGRAM_BOT_SERVICE_KEY ?? '';
 
 let adminToken = '';
 let adminUser: any = null;

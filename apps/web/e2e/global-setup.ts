@@ -19,7 +19,7 @@ async function globalSetup(config: FullConfig) {
   await page
     .getByLabel(/email or username/i)
     .fill(process.env['E2E_TEST_EMAIL'] ?? 'admin@engganyo.com');
-  await page.getByLabel(/password/i).fill(process.env['E2E_TEST_PASSWORD'] ?? 'Admin@123456');
+  await page.getByLabel(/password/i).fill(process.env['E2E_TEST_PASSWORD'] ?? '');
   await page.getByRole('button', { name: /login|sign in/i }).click();
 
   // The e2e admin has TOTP enabled (see api/scripts/e2e-admin-2fa.mjs),

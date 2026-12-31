@@ -257,7 +257,6 @@ jobs:
       FRONTEND_URL: http://localhost:3000
       API_PREFIX: api
       ADMIN_EMAIL: admin@engganyo.com
-      ADMIN_PASSWORD: Admin@123456
       ENABLE_EMAIL_VERIFICATION: "false"
       NEXT_PUBLIC_API_URL: http://localhost:3001/api
       NEXT_PUBLIC_TOUR_E2E_HOOK: "1"
@@ -296,6 +295,17 @@ jobs:
         run: npx playwright install chromium
         working-directory: apps/web
 
+      # All e2e credentials are generated fresh per run - nothing reusable
+      # ever sits in the repo where secret scanners (or worse) can read it.
+      - name: Generate disposable e2e credentials
+        run: |
+          echo "ADMIN_PASSWORD=Ea$(openssl rand -hex 12)9!" >> "$GITHUB_ENV"
+          echo "E2E_BLOG_ADMIN_PASSWORD=Eb$(openssl rand -hex 12)9!" >> "$GITHUB_ENV"
+          echo "E2E_SUPER_ADMIN_PASSWORD=Ec$(openssl rand -hex 12)9!" >> "$GITHUB_ENV"
+          echo "E2E_TELEGRAM_BOT_SERVICE_KEY=e2e-$(openssl rand -hex 20)" >> "$GITHUB_ENV"
+          TOTP=$(node -e "const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';const b=require('crypto').randomBytes(20);let s='';for(const x of b)s+=A[x%32];console.log(s)")
+          echo "E2E_ADMIN_TOTP_SECRET=$TOTP" >> "$GITHUB_ENV"
+
       - name: Run API migrations + seed
         run: |
           npm run db:migrate:prod
@@ -311,11 +321,8 @@ jobs:
       - name: Create e2e admin users (TOTP-enabled)
         working-directory: apps/api
         env:
-          E2E_ADMIN_TOTP_SECRET: JBSWY3DPEHPK3PXP
           E2E_BLOG_ADMIN_EMAIL: e2eblogadmin@engganyo.com
-          E2E_BLOG_ADMIN_PASSWORD: E2eBlogAdmin@123
           E2E_SUPER_ADMIN_EMAIL: e2esuperadmin@engganyo.com
-          E2E_SUPER_ADMIN_PASSWORD: E2eSuperAdmin@123
         run: node scripts/e2e-admin-2fa.mjs
 
       - name: Build API
@@ -347,7 +354,7 @@ jobs:
           export WEB_INTERNAL_URL=http://localhost:3000
           export INTERNAL_REVALIDATE_SECRET=e2e-revalidate-secret
           export TELEGRAM_LINKING=true
-          export TELEGRAM_BOT_SERVICE_KEY=e2e-telegram-service-key
+          export TELEGRAM_BOT_SERVICE_KEY="$E2E_TELEGRAM_BOT_SERVICE_KEY"
           export TELEGRAM_BOT_USERNAME=EngganyoBot
           node dist/main > /tmp/api.log 2>&1 &
         working-directory: apps/api
@@ -369,17 +376,14 @@ jobs:
         working-directory: apps/web
 
       - name: Run Playwright tests
-        run: npm run test:e2e --workspace=apps/web
+        run: |
+          export E2E_TEST_PASSWORD="$ADMIN_PASSWORD"
+          npm run test:e2e --workspace=apps/web
         env:
           E2E_BASE_URL: http://localhost:3000
           E2E_TEST_EMAIL: admin@engganyo.com
-          E2E_TEST_PASSWORD: Admin@123456
-          E2E_ADMIN_TOTP_SECRET: JBSWY3DPEHPK3PXP
           E2E_BLOG_ADMIN_EMAIL: e2eblogadmin@engganyo.com
-          E2E_BLOG_ADMIN_PASSWORD: E2eBlogAdmin@123
           E2E_SUPER_ADMIN_EMAIL: e2esuperadmin@engganyo.com
-          E2E_SUPER_ADMIN_PASSWORD: E2eSuperAdmin@123
-          E2E_TELEGRAM_BOT_SERVICE_KEY: e2e-telegram-service-key
           # Containerized job reaches the redis service container by its
           # Docker label hostname; the spec's fixture allowlist is loopback
           # by default and only accepts this explicit opt-in.

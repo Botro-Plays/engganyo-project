@@ -1,5 +1,6 @@
 import { PrismaClient, UserRole, UserStatus, CampaignStatus, TaskType, NotificationType } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { randomBytes } from 'crypto';
 import { seedBlogPosts } from './blog-seed';
 
 const prisma = new PrismaClient();
@@ -8,9 +9,13 @@ async function main(): Promise<void> {
   console.log('🌱 Seeding database...');
 
   // ─── Admin User ──────────────────────────────────────────────
-  const adminPassword = await argon2.hash(
-    process.env['ADMIN_PASSWORD'] ?? 'Admin@123456',
-  );
+  // No committed default password: random per seed when unset, printed
+  // once so local devs can still log in.
+  const seededAdminPassword = process.env['ADMIN_PASSWORD'] ?? `Seed${randomBytes(10).toString('hex')}9!`;
+  if (!process.env['ADMIN_PASSWORD']) {
+    console.log(`   admin password (set ADMIN_PASSWORD to pin): ${seededAdminPassword}`);
+  }
+  const adminPassword = await argon2.hash(seededAdminPassword);
 
   const admin = await prisma.user.upsert({
     where: { email: process.env['ADMIN_EMAIL'] ?? 'admin@engganyo.com' },
