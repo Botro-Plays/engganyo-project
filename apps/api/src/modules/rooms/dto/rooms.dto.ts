@@ -1,6 +1,6 @@
 import {
   IsString, IsNotEmpty, IsOptional, IsInt, Min, Max, IsBoolean,
-  IsEnum, IsDateString, MaxLength, MinLength, IsIn,
+  IsEnum, IsDateString, MaxLength, MinLength, IsIn, Matches,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ChallengeVisibility, TaskType, ReportReason } from '@prisma/client';
@@ -108,6 +108,10 @@ export class SubmitProofDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @Matches(
+    /^\/uploads\/proofs\/.+\.(png|jpg|jpeg|webp)$/i,
+    { message: 'Proof URL must be an internal upload path (e.g., /uploads/proofs/user/task/file.png)' },
+  )
   proofUrl?: string;
 
   @ApiPropertyOptional({ description: 'SHA256 from the upload response (recycled-proof check)' })
