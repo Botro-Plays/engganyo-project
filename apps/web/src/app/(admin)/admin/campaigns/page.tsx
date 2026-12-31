@@ -482,12 +482,12 @@ export default function AdminCampaignsPage() {
                       </a>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <a
-                        href={t.targetUrl} target="_blank" rel="noopener noreferrer"
+                      <Link
+                        href={`/tasks?q=${encodeURIComponent(t.title)}`}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 text-xs font-medium transition-all"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" /> Open
-                      </a>
+                        <Eye className="w-3.5 h-3.5" /> Open
+                      </Link>
                       <button onClick={() => openEdit(t)}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 text-xs font-medium transition-all">
                         <Loader2 className="w-3 h-3 hidden" /> Edit
@@ -597,12 +597,12 @@ export default function AdminCampaignsPage() {
                       </a>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <a
-                        href={c.targetUrl} target="_blank" rel="noopener noreferrer"
+                      <Link
+                        href={`/tasks?q=${encodeURIComponent(c.title)}`}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 text-brand-400 hover:bg-brand-500/20 text-xs font-medium transition-all"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" /> Open
-                      </a>
+                        <Eye className="w-3.5 h-3.5" /> Open
+                      </Link>
                       <Link
                         href={`/campaigns/${c.id}/analytics`}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-hover text-sc-muted hover:text-sc-text text-xs font-medium transition-all"
