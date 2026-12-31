@@ -1688,6 +1688,21 @@ export class AdminService {
       await tx.$executeRawUnsafe(`DELETE FROM "device_fingerprints" WHERE "user_id" = $1`, userId);
       await tx.$executeRawUnsafe(`DELETE FROM "audit_logs" WHERE "user_id" = $1`, userId);
 
+      // Step 9a: P2P rooms and challenges carry user FKs with no cascade.
+      // Child rows cascade from the room/challenge row, but each child also
+      // has its own user FK - clear those, detach the user from rooms and
+      // challenges they only joined (nulling preserves the other party's
+      // room/challenge), then delete the ones they created.
+      await tx.$executeRawUnsafe(`DELETE FROM "room_submissions" WHERE "submitted_by_id" = $1`, userId);
+      await tx.$executeRawUnsafe(`DELETE FROM "room_disputes" WHERE "opened_by_id" = $1`, userId);
+      await tx.$executeRawUnsafe(`DELETE FROM "room_offers" WHERE "proposer_id" = $1`, userId);
+      await tx.$executeRawUnsafe(`UPDATE "challenge_rooms" SET "claimer_id" = NULL WHERE "claimer_id" = $1`, userId);
+      await tx.$executeRawUnsafe(`DELETE FROM "challenge_rooms" WHERE "creator_id" = $1`, userId);
+      await tx.$executeRawUnsafe(`DELETE FROM "task_completions" WHERE "challenge_id" IN (SELECT "id" FROM "challenges" WHERE "creator_id" = $1)`, userId);
+      await tx.$executeRawUnsafe(`UPDATE "challenges" SET "claimed_by_id" = NULL WHERE "claimed_by_id" = $1`, userId);
+      await tx.$executeRawUnsafe(`DELETE FROM "challenges" WHERE "creator_id" = $1`, userId);
+      await tx.$executeRawUnsafe(`DELETE FROM "activity_reward_entitlements" WHERE "user_id" = $1`, userId);
+
       // Step 9b: Reserve the deleted user's VERIFIED social identities for
       // 24h - account deletion must not release an exclusive identity
       // early. Unverified declarations reserve nothing.
