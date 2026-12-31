@@ -410,7 +410,7 @@ function DashboardPageInner() {
       </div>
 
       {/* ── Bonuses row (secondary to the task action) ────── */}
-      <div className="grid sm:grid-cols-2 gap-4 mb-6 items-start">
+      <div className="grid sm:grid-cols-2 gap-4 mb-6 items-stretch">
       {/* Daily streak card */}
       {gamStats && (
         <DailyStreakCard
@@ -462,7 +462,7 @@ function DashboardPageInner() {
               </p>
             )}
           </div>
-          <div className="mt-4 sm:flex sm:justify-center">
+          <div className="mt-4 sm:mt-auto sm:flex sm:justify-center">
             <button
               onClick={() => setWheelOpen(true)}
               disabled={!wheelStatus.freeSpinAvailable && wheelStatus.paidSpinsRemaining === 0}

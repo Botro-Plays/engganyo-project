@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { X, Loader2, RotateCcw, Coins, Zap, Package, Snowflake, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
 import { getApiErrorMessage, isSpinPriceChanged } from '@/lib/api';
+import { scheduleSpinTicks, playWinJingle } from '@/lib/wheel-sound';
 
 interface SpinResult {
   prize: string;
@@ -169,6 +170,7 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
         setAnnouncement(`You won ${spinResult.prize}${spinResult.credits ? `, ${spinResult.credits} credits` : ''}.`);
         setShowResult(true);
         setIsSpinning(false);
+        playWinJingle();
         return;
       }
 
@@ -176,14 +178,17 @@ export function SpinWheelModal({ open, onClose, onSpin, onRecover, wheelStatus, 
       const currentAngle = cumulativeRotation.current % 360;
       let delta = baseAngle - currentAngle;
       if (delta < 0) delta += 360;
-      const targetRotation = cumulativeRotation.current + 360 * spins + delta;
+      const totalDelta = 360 * spins + delta;
+      const targetRotation = cumulativeRotation.current + totalDelta;
       cumulativeRotation.current = targetRotation;
       setResult(spinResult);
       setRotation(targetRotation);
+      scheduleSpinTicks(totalDelta, SPIN_DURATION, SEGMENT_ANGLE);
       setTimeout(() => {
         setShowResult(true);
         setIsSpinning(false);
         setAnnouncement(`You won ${spinResult.prize}${spinResult.credits ? `, ${spinResult.credits} credits` : ''}.`);
+        playWinJingle();
       }, SPIN_DURATION);
     } catch (err) {
       if (isSpinPriceChanged(err)) {

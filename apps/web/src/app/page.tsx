@@ -236,8 +236,7 @@ export default async function LandingPage() {
               </div>
 
               <p className="text-sm text-sc-dim mb-5 sm:mb-8">
-                200 free credits when you join. No card needed. We never ask for your social
-                passwords, tasks are done on your public profile by real members.
+                200 free credits when you join. No card. No passwords. Real members only.
               </p>
 
               {/* Social proof */}
