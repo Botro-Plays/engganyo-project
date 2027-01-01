@@ -454,6 +454,17 @@ export class AdminController {
     return this.adminService.reviewCampaign(admin.sub, id, dto);
   }
 
+  @Post('maintenance/reclassify-task-types')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Sweep campaigns, challenges and room offers; fix task types that disagree with the link (dryRun=true previews)' })
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  reclassifyTaskTypes(
+    @CurrentUser() admin: JwtPayload,
+    @Body() body: { dryRun?: boolean },
+  ) {
+    return this.adminService.reclassifyTaskTypes(admin.sub, body?.dryRun === true);
+  }
+
   // ─── Reports ──────────────────────────────────────────────
 
   @Get('reports')

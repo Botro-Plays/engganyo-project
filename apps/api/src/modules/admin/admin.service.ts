@@ -426,6 +426,87 @@ export class AdminService {
     return updated;
   }
 
+  /**
+   * Maintenance sweep: reclassifies campaigns, challenges and room offers
+   * whose stored task type disagrees with the target URL's entity kind
+   * (e.g. a t.me bot link saved as TELEGRAM_JOIN_CHANNEL). Only applies
+   * corrections the URL makes unambiguous; ambiguous or cross-platform
+   * mismatches are reported for manual review.
+   */
+  async reclassifyTaskTypes(adminId: string, dryRun: boolean) {
+    const corrected: { entity: string; id: string; label: string; from: string; to: string }[] = [];
+    const flagged: { entity: string; id: string; label: string; taskType: string; targetUrl: string; reason: string }[] = [];
+    let scanned = 0;
+
+    const sweep = async (
+      entity: string,
+      rows: { id: string; label: string; taskType: string; targetUrl: string }[],
+      update: (id: string, taskType: TaskType) => Promise<unknown>,
+    ) => {
+      for (const row of rows) {
+        scanned++;
+        let resolved: string;
+        try {
+          resolved = resolveTaskTypeForUrl(row.taskType, row.targetUrl);
+        } catch (err) {
+          flagged.push({
+            entity,
+            id: row.id,
+            label: row.label,
+            taskType: row.taskType,
+            targetUrl: row.targetUrl,
+            reason: err instanceof BadRequestException ? err.message : 'Could not evaluate link',
+          });
+          continue;
+        }
+        if (resolved === row.taskType) continue;
+        if (!dryRun) {
+          await update(row.id, resolved as TaskType);
+          await this.prisma.auditLog.create({
+            data: {
+              userId: adminId,
+              action: 'task_type.reclassified',
+              entityType: entity,
+              entityId: row.id,
+              oldValue: { taskType: row.taskType },
+              newValue: { taskType: resolved },
+            },
+          });
+        }
+        corrected.push({ entity, id: row.id, label: row.label, from: row.taskType, to: resolved });
+      }
+    };
+
+    const campaigns = await this.prisma.campaign.findMany({
+      select: { id: true, title: true, taskType: true, targetUrl: true },
+    });
+    await sweep(
+      'Campaign',
+      campaigns.map((c) => ({ id: c.id, label: c.title, taskType: c.taskType, targetUrl: c.targetUrl })),
+      (id, taskType) => this.prisma.campaign.update({ where: { id }, data: { taskType } }),
+    );
+
+    const challenges = await this.prisma.challenge.findMany({
+      select: { id: true, title: true, taskType: true, targetUrl: true },
+    });
+    await sweep(
+      'Challenge',
+      challenges.map((c) => ({ id: c.id, label: c.title, taskType: c.taskType, targetUrl: c.targetUrl })),
+      (id, taskType) => this.prisma.challenge.update({ where: { id }, data: { taskType } }),
+    );
+
+    const offers = await this.prisma.roomOffer.findMany({
+      select: { id: true, actionText: true, taskType: true, targetUrl: true },
+    });
+    await sweep(
+      'RoomOffer',
+      offers.map((o) => ({ id: o.id, label: o.actionText.slice(0, 80), taskType: o.taskType, targetUrl: o.targetUrl })),
+      (id, taskType) => this.prisma.roomOffer.update({ where: { id }, data: { taskType } }),
+    );
+
+    return { dryRun, scanned, correctedCount: corrected.length, flaggedCount: flagged.length, corrected, flagged };
+  }
+
   async cancelPlatformTask(adminId: string, taskId: string) {
     const campaign = await this.prisma.campaign.findUnique({
       where: { id: taskId },
